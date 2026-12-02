@@ -178,8 +178,19 @@ Same spirit as `ykasidit/tools` CLAUDE.md "Engineering rules, all languages" and
 - **Every new async call from Dart** is awaited or explicitly `unawaited(...)`; after an `await`, check `mounted` before touching UI (`use_build_context_synchronously`).
 
 ### Release discipline
-- Before every release: `cargo test` (rust/), Java unit tests (`./gradlew :app:testBtgnssDebugUnitTest` in `android/`; AGP 9 has no release unit-test task; the NTRIP test needs internet or `~/test_ntrip_conn_mgr.properties`), `python3 -m unittest test_next_version` in `tool/`, `flutter analyze --fatal-warnings`, then the release build via `./build.sh`. A release build nobody has run on a phone is not released.
+- Before every release: `cargo test` (rust/), Java unit tests (`./gradlew :app:testBtgnssDebugUnitTest` in `android/`; AGP 9 has no release unit-test task; the NTRIP test needs internet or `~/test_ntrip_conn_mgr.properties`), `python3 -m unittest test_next_version` in `tool/`, `flutter test`, `flutter analyze --fatal-warnings`, then the release build via `./build.sh`. A release build nobody has run on a phone is not released.
 - Signing: `../key.properties` only; never print, commit or move keys or passwords.
 - Never build or publish `batray`. No staged rollouts or beta tracks unless the owner asks.
 - Store text and README change in the same release as the code they describe.
+
+### Guarantees from the Dec 2026 review (8 rounds; each has a test in `rust/src/review_tests.rs`, `robustness_tests.rs`, `android/app/src/test/java/**/test_review_round*.java`, `test/*_test.dart`)
+- Rust never panics across JNI: `feed_guarded()` catches, resets the parser and returns `[]`; nmea 0.7 `satellites()` panics past 58 satellites, so it is only called in a `catch_unwind`. No `println!` in parse code (a test refuses it).
+- Every `onStartCommand` path calls `startForeground` (the app was started with `startForegroundService`); the notification's activity class and icon are set first.
+- The permission gate blocks Connect only for what the service needs (`Util.required_missing`): nearby devices and COARSE or FINE. Notifications, precise location and storage are asked once per run and never block. COARSE is declared for every API level (Android 12+ shows no dialog for FINE alone).
+- Nothing secret goes to `app_trace.txt` (users share it): NTRIP requests are logged with the auth masked; connect args only via `args_for_log()`.
+- Intents from other apps (Tasker CONNECT is exported): the saved NTRIP credentials stay with the saved caster (`apply_connect_overrides` compares the host that won); the service is not exported.
+- BLE: `connect()` is released only after the watcher runs (`ble_link_ready`); a link loss is reported to the service once (`ble_link_lost`). Dual-mode receivers use RFCOMM.
+- Mock: a void RMC is not mocked; the UI says "sent" only when an Android test provider took the location; activation failures retry every 5 s.
+- Bounded: RTCM queue (256, newest kept), trace file (cap, restarted in place), rx/csv logging stops under 200 MB free.
+- Known open (decided, not bugs): boot autostart of the location FGS on Android 14+ without background location; no mock without RMC; nmea 0.7 drops the GQ talker; the hidden Map tab still follows fixes.
 

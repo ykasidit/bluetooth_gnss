@@ -71,6 +71,7 @@ The app is built for arm64-v8a only.
    (cd rust && cargo test)                                   # Rust parser
    (cd android && ./gradlew :app:testBtgnssDebugUnitTest)    # Java (the NTRIP test needs internet, or a ~/test_ntrip_conn_mgr.properties caster)
    (cd tool && python3 -m unittest test_next_version)        # version tool
+   flutter test                                              # Dart (status line, log viewer)
    flutter analyze --fatal-warnings
    ```
 6. Set the version for a release. Versions are dates: `YYYY.MM.DDN`, where `N` is the release number of that day (0-9). The version code is `YYYYMMDDN`.
