@@ -178,6 +178,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (intent != null) {
             try {
                 HashMap<String, Object> connectArgs = (HashMap<String, Object>) intent.getSerializableExtra("args");
+                if (connectArgs == null)
+                    throw new Exception("no args in intent");
                 log(TAG, "onStartCommand args: "+connectArgs);
                 {
                     m_bdaddr = (String) connectArgs.get(BT_ARG_BDADDR);
@@ -211,14 +213,28 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             } catch (Exception e) {
                 String msg = "bluetooth_gnss_service: startservice: parse intent failed - cannot start... - exception: " + getStackTraceString(e);
                 log(TAG, msg);
+                start_problem = "Could not read the connect settings";
             }
 
         } else {
             String msg = "bluetooth_gnss_service: startservice: null intent - cannot start...";
             log(TAG, msg);
             toast(msg);
+            start_problem = "No connect settings";
         }
 
+        // started with startForegroundService(): Android kills the app if no path calls startForeground
+        if (!m_is_foreground) {
+            try {
+                if (start_problem == null)
+                    start_foreground("Connecting...", "target device: " + m_bdaddr, "");
+                else
+                    start_foreground("Not connected", start_problem + " - open Bluetooth GNSS to connect", "");
+            } catch (Throwable tr) {
+                log(TAG, "start_foreground failed: " + tr);
+            }
+        }
+        start_problem = null;
         return START_REDELIVER_INTENT;
     }
 
@@ -845,9 +861,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         }
                         onPositionUpdate(jsonToMap(params_state));
                     }
-                    if (parsed_nmea != null && mainActivity != null) {
-                        mainActivity.onDeviceMessage("nmea", jsonToMap(parsed_nmea));
-                    }
+                    // no per-sentence message to the UI: Dart cached them and never read them
                 }
             } catch (Exception e) {
                 log(TAG, "bluetooth_gnss_service on_readline parse exception: "+ getStackTraceString(e));
@@ -1039,6 +1053,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         logfile_trace = Log.getTraceLog(getApplicationContext());
     }
 
+    volatile boolean m_is_foreground = false;
+    String start_problem = null;
+
     void start_foreground(String title, String text, String ticker)
     {
         log(TAG, "start_forgroud 0");
@@ -1047,6 +1064,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         } else {
             startForeground(1, getMyActivityNotification(title, text, ticker), FOREGROUND_SERVICE_TYPE_LOCATION);
         }
+        m_is_foreground = true;
         log(TAG, "start_forgroud end");
     }
 
@@ -1209,6 +1227,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return def;
     }
 
+    // what the UI may call "sent": 0 when no Android test provider took the location
+    static long reported_mock_ts(java.util.Set<String> registered, long ts) {
+        return registered.isEmpty() ? 0 : ts;
+    }
+
     static double arg_double(Map<String, Object> args, String key, double def) {
         Object v = args.get(key);
         if (v instanceof Number)
@@ -1297,7 +1320,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         out_object.put("mock_location_timestamp_use_system_time", mock_location_timestamp_use_system_time);
         out_object.put("mock_location_base_ts", mock_base_ts);
         out_object.put("mock_timestamp_offset_secs", mock_timestamp_offset_secs);
-        out_object.put("mock_location_set_ts", mock_set_ts);
+        out_object.put("mock_location_set_ts", reported_mock_ts(registered_test_providers, mock_set_ts));
 
         out_object.put("mock_location_base_lat", latitude);
         out_object.put("mock_location_base_lon", longitude);
@@ -1541,13 +1564,16 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
     }*/
 
+    static final long MOCK_ACTIVATION_RETRY_MS = 5000;
+    long m_next_mock_activation_ms = 0;
+
     private void activate_mock_location() {
         if (closing) {
             d(TAG, "activate_mock_location ignore as already closing");
             return;
         }
         //init_sensors();
-        if (!is_mock_location_active()) {
+        if (!is_mock_location_active() && System.currentTimeMillis() >= m_next_mock_activation_ms) {
             try {
                 log(TAG, "activate_mock_location 0");
                 LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
@@ -1597,6 +1623,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             log("WARNING: setTestProviderEnabled for provider: " + provider + " exception: " + tr);
                         }
                     }
+                }
+                if (registered_test_providers.isEmpty()) {
+                    // e.g. not selected as the mock location app: report it and retry later, not per fix
+                    m_next_mock_activation_ms = System.currentTimeMillis() + MOCK_ACTIVATION_RETRY_MS;
+                    log(TAG, "activate_mock_location: no test provider accepted - is Bluetooth GNSS the selected mock location app? retry in " + MOCK_ACTIVATION_RETRY_MS + " ms");
+                    return;
                 }
                 m_handler.post(
                         new Runnable() {
@@ -1834,7 +1866,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public boolean onUnbind(Intent intent) {
         log(TAG, "onUnbind()");
         m_is_bound = false;
-        return super.onUnbind(intent);
+        return true; // ask for onRebind(), which sets m_is_bound again (onBind runs only once)
     }
 
     @Override

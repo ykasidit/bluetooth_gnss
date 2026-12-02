@@ -32,6 +32,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
   File? _file;
   RandomAccessFile? _raf;
   Timer? _timer;
+  Timer? _selectionTimer;
 
   int _pos = 0;
 
@@ -65,7 +66,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
     _initFile();
 
     // Poll selection every 300ms to update Copy button state
-    Timer.periodic(const Duration(milliseconds: 300), (_) {
+    _selectionTimer = Timer.periodic(const Duration(milliseconds: 300), (_) {
       if (mounted) setState(() {});
     });
   }
@@ -157,6 +158,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
   @override
   void dispose() {
     _timer?.cancel();
+    _selectionTimer?.cancel();
     _raf?.close();
     super.dispose();
   }

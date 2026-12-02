@@ -148,20 +148,20 @@ config: {bdaddr:"%bt_address"}
 If you don't use the BT Connection Event (see below) but the BT Connection state, you have to use the real address of your device:
 
 ```
-config: {bdaddr: "00:11:22:33:44:55:66"}
+config: {bdaddr: "00:11:22:33:44:55"}
 ```
 
 If you want to disable ntrip as well:
 
 ```
-config: {bdaddr: "00:11:22:33:44:55:66", disable_ntrip: true}
+config: {bdaddr: "00:11:22:33:44:55", disable_ntrip: true}
 ```
 
 ### Configure the event
 On the `PROFILES` tab, you can use a state change or a event. In this example, I'm using the [BT Connection event](https://tasker.joaoapps.com/userguide/en/help/eh_bt_connect_disconnect.html) with the following conditions:
 
 * `%bt_connected EQ true`
-* `$bt_address EQ 00:11:22:33:44:55:66`, the bluetooth address of the GPS receiver
+* `$bt_address EQ 00:11:22:33:44:55`, the bluetooth address of the GPS receiver
 
 This will trigger the event only when my GPS receiver is connected. You can add multiple devices here, which is why I choose this method: in the action, the variable `%bt_address` will be available as well and I'll use that to pass to Bluetooth GNSS.
 

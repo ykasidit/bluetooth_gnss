@@ -139,6 +139,7 @@ Future<void> connect() async {
   }
   dlog("main.dart connect() start1");
   paramMap.clear();
+  mockLocationSetStatus.value = waitingDev; // not the last session's "sent"
 
   String status = "unknown";
   try {

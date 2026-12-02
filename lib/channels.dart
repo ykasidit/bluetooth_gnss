@@ -35,6 +35,28 @@ class Message {
 List<String> MESSAGE_NAMES_CACHE = [];
 List<Message> MESSAGE_LIST_CACHE = [];
 const maxMsgListSize = 100;
+/// "Location sent" line for one engine event; null leaves the line as it is.
+String? mockStatusFor(Map<String, dynamic> ev, int nowMs, String spinner) {
+  if (ev["status"] == "Invalid") {
+    // the receiver reports no fix (void RMC): the service sends nothing
+    return "$errorEmoji Receiver has no fix: no location sent to other apps $spinner";
+  }
+  final ts = ev["mock_location_set_ts"];
+  if (ts is! int) {
+    return null;
+  }
+  if (ts == 0) {
+    return "$errorEmoji NO valid location sent to other apps $spinner";
+  }
+  final secsAgo = (nowMs - ts) / 1000.0;
+  var state = "Location sent ${secsAgo.toStringAsFixed(3)} seconds ago";
+  final ok = secsAgo < 3.0;
+  if (!ok) {
+    state += " (expired)";
+  }
+  return "${ok ? okEmoji : errorEmoji} $state $spinner";
+}
+
 StreamSubscription<dynamic> initEventChannels() {
   dlog("initEventChannels()");
   return _eventChannel.receiveBroadcastStream().listen((dynamic event) {
@@ -57,34 +79,15 @@ StreamSubscription<dynamic> initEventChannels() {
       }
       return; //update messages only
     } else {
-      dynamic mock_lat = channel_paramMap["mock_location_set_ts"];
-      if (mock_lat != null && mock_lat is int) {
-        mockLocationSetTs.value = mock_lat;
-        try {
-          int mockSetMillisAgo;
-          DateTime now = DateTime.now();
-          int nowts = now.millisecondsSinceEpoch;
-          mockLocationSetStatus.value = "";
-          mockSetMillisAgo = nowts - mockLocationSetTs.value;
-          //dlog("mockSetMillisAgo: $mockSetMillisAgo");
-          double secsAgo = mockSetMillisAgo / 1000.0;
-          String state = 'NO valid location sent to other apps';
-          bool ok = false;
-          location_status_update_spinner_count += 1;
-          String update_suffix = flashFrames[location_status_update_spinner_count%flashFrames.length];
-          if (mockLocationSetTs.value == 0) {
-          } else {
-            state = "Location sent ${secsAgo.toStringAsFixed(3)} seconds ago";
-            if (secsAgo < 3.0) {
-              ok = true;
-            } else {
-              state += " (expired)";
-            }
-          }
-          mockLocationSetStatus.value = (ok?okEmoji:errorEmoji)+" "+state + " " + update_suffix;
-        } catch (e, trace) {
-          dlog('get parsed param exception: $e $trace');
-        }
+      location_status_update_spinner_count += 1;
+      final status = mockStatusFor(channel_paramMap, DateTime.now().millisecondsSinceEpoch,
+          flashFrames[location_status_update_spinner_count % flashFrames.length]);
+      if (status != null) {
+        mockLocationSetStatus.value = status;
+      }
+      final mockTs = channel_paramMap["mock_location_set_ts"];
+      if (mockTs is int) {
+        mockLocationSetTs.value = mockTs;
       }
       if (channel_paramMap["lat"] != null &&
           channel_paramMap["lat"] is double) {

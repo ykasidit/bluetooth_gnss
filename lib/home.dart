@@ -40,7 +40,7 @@ class _HomeScreenState extends State<HomeScreen> {
     dlog("home initState()");
     dlog("home event stream sub");
     _eventChannelSubscription = initEventChannels();
-    Timer.periodic(const Duration(seconds: 2), (timer) {
+    _checkConnectTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
       checkConnectState();
     });
   }

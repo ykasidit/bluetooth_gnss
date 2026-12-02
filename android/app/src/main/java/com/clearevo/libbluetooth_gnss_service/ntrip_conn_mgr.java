@@ -172,6 +172,9 @@ public class ntrip_conn_mgr {
 
             } else {
 
+                // casters answer an unknown/offline mountpoint with "SOURCETABLE 200 OK": that is not RTCM
+                if (resp_header_first_line.contains("SOURCETABLE"))
+                    throw new Exception("mountpoint not available on this caster (it replied with its sourcetable): " + m_mount_point);
                 //follow through to start inputstream_to_queue_reader_thread which will return data buffers read via callbacks...
                 if (!resp_header_first_line.contains(HTTP_200_OK_STR))
                     throw new Exception("connect to mount_point failed as server resp_header_first_line does not contain: ["+HTTP_200_OK_STR+"] - resp_header_first_line: " + resp_header_first_line);

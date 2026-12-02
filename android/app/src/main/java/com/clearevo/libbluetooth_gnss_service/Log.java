@@ -31,6 +31,7 @@ public class Log {
     public static File traceFile;
     public static final long MAX_TRACE_FILE_SIZE_MB = 100;
     public static final long MAX_TRACE_FILE_SIZE_BYTES = MAX_TRACE_FILE_SIZE_MB*1_000_000;
+    static long max_trace_bytes = MAX_TRACE_FILE_SIZE_BYTES; // tests lower it
 
     public static File getLogsDir(Context context)
     {
@@ -79,6 +80,7 @@ public class Log {
             if (m_log_operations_fos != null) {
                 try { m_log_operations_fos.close(); } catch (Exception e) {}
                 m_log_operations_fos = new FileOutputStream(traceFile, false);
+                m_trace_bytes = 0;
                 return true;
             }
         } catch (Exception e) {
@@ -133,11 +135,26 @@ public class Log {
         append_logfile(tag, s);
     }
 
-    public static void append_logfile(String tag, String msg)
+    static long m_trace_bytes = -1;
+
+    public static synchronized void append_logfile(String tag, String msg)
     {
         if (m_log_operations_fos != null) {
             try {
-                m_log_operations_fos.write((msg+"\n").getBytes());
+                byte[] line = (msg+"\n").getBytes();
+                if (m_trace_bytes < 0)
+                    m_trace_bytes = traceFile != null ? traceFile.length() : 0;
+                if (m_trace_bytes + line.length > max_trace_bytes && traceFile != null) {
+                    // cap while the process lives (it may run for days): start the file again
+                    m_log_operations_fos.close();
+                    m_log_operations_fos = new FileOutputStream(traceFile, false);
+                    m_trace_bytes = 0;
+                    byte[] note = (format(new Date()) + ": trace file reached " + max_trace_bytes + " bytes, started again\n").getBytes();
+                    m_log_operations_fos.write(note);
+                    m_trace_bytes += note.length;
+                }
+                m_log_operations_fos.write(line);
+                m_trace_bytes += line.length;
                 m_log_operations_fos.flush();
             } catch (Throwable tr) {
                 android.util.Log.d(tag, "WARNING: append_logfile failed exception: "+Log.getStackTraceString(tr));
