@@ -558,6 +558,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public boolean close() {
         closing = true;
         log(TAG, "close()0");
+        link_wake(false);
         deactivate_mock_location();
 
 
@@ -641,6 +642,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public void on_rfcomm_connected()
     {
         log(TAG, "on_rfcomm_connected()");
+        link_wake(true);
         m_handler.post(
                 new Runnable() {
                     @Override
@@ -672,6 +674,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     public void on_rfcomm_disconnected()
     {
+        link_wake(false);
         log(TAG, "on_rfcomm_disconnected() m_auto_reconnect: "+m_auto_reconnect);
         m_handler.post(
                 new Runnable() {
@@ -1319,6 +1322,39 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     static double kmh_to_m_s(double kmh) {
         return kmh / 3.6;
+    }
+
+    // CPU awake while the receiver link is up: with the screen off (navigation app in front,
+    // or logging), Doze would otherwise delay reading, parsing and mocking
+    static final long LINK_WAKE_TIMEOUT_MS = 12L * 3600 * 1000; // safety net if a release is ever missed
+
+    static boolean link_wake_wanted(boolean link_up, boolean closing) {
+        return link_up && !closing;
+    }
+
+    private final Object m_wake_guard = new Object(); // taken alone, around PowerManager calls only
+    private android.os.PowerManager.WakeLock m_link_wake;
+
+    void link_wake(boolean link_up) {
+        synchronized (m_wake_guard) {
+            try {
+                boolean want = link_wake_wanted(link_up, closing);
+                if (want && m_link_wake == null) {
+                    android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                    m_link_wake = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "bluetooth_gnss:receiver_link");
+                    m_link_wake.setReferenceCounted(false);
+                    m_link_wake.acquire(LINK_WAKE_TIMEOUT_MS);
+                    log(TAG, "link wake lock acquired");
+                } else if (!want && m_link_wake != null) {
+                    if (m_link_wake.isHeld())
+                        m_link_wake.release();
+                    m_link_wake = null;
+                    log(TAG, "link wake lock released");
+                }
+            } catch (Throwable tr) {
+                log(TAG, "link wake lock: " + tr);
+            }
+        }
     }
 
     // ---- mock robustness helpers (test_mock_robustness) ----

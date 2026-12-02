@@ -191,6 +191,7 @@ Same spirit as `ykasidit/tools` CLAUDE.md "Engineering rules, all languages" and
 - Intents from other apps (Tasker CONNECT is exported): the saved NTRIP credentials stay with the saved caster (`apply_connect_overrides` compares the host that won); the service is not exported.
 - BLE: `connect()` is released only after the watcher runs (`ble_link_ready`); a link loss is reported to the service once (`ble_link_lost`). Dual-mode receivers use RFCOMM.
 - Mock: a void RMC is not mocked; the UI says "sent" only when an Android test provider took the location; activation waits for the mock-location AppOp and retries every 5 s; lost providers re-register; Play services mock mode retries every 30 s; accuracy never 0, no NaN speed.
+- Partial wake lock `bluetooth_gnss:receiver_link` only while the receiver link is up (`link_wake()`: acquired in on_rfcomm_connected, released on link loss / close / onDestroy, 12 h safety timeout). Flutter's wakelock_plus only keeps the screen on while the app is visible. Play vitals counts manual partial wake locks over 2 h in 24 h as excessive (location-API callbacks are exempt, this lock is not): watch the Play Console wake lock dashboard after release; if flagged, make it a setting.
 - Bounded: RTCM queue (256, newest kept), trace file (cap, restarted in place), rx/csv logging stops under 200 MB free.
 - Known open (decided, not bugs): boot autostart of the location FGS on Android 14+ without background location; no mock without RMC; nmea 0.7 drops the GQ talker; the hidden Map tab still follows fixes.
 
