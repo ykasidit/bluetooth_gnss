@@ -12,6 +12,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
@@ -200,13 +201,10 @@ public class ntrip_conn_mgr {
                             if (!sock_is_reader_thread.isAlive()) {
                                 throw new Exception("sock_is_reader_thread died");
                             }
-                            byte[] ntrip_buf = m_incoming_buffers.poll();
-                            if (ntrip_buf == null) {
-                                //queue is empty
-                                Thread.sleep(1);
-                            } else {
+                            // block until data (no busy wait); the timeout re-checks closed and the reader thread
+                            byte[] ntrip_buf = m_incoming_buffers.poll(500, TimeUnit.MILLISECONDS);
+                            if (ntrip_buf != null)
                                 m_cb.on_read(ntrip_buf);
-                            }
                         } catch (Exception e) {
                             if (e instanceof InterruptedException) {
                                 Log.d(TAG, "m_conn_state_watcher ending with signal from close()");
