@@ -10,6 +10,10 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:xterm/xterm.dart';
 
+/// Where to read from next: the service restarts the trace file at its size cap,
+/// after which the old offset is past the end.
+int nextReadStart(int len, int pos) => len < pos ? 0 : pos;
+
 class LogViewerXtermPage extends StatefulWidget {
   final String filePath;
   final Duration pollInterval;
@@ -86,6 +90,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
 
   Future<void> _pollAppend() async {
     final len = await _file!.length();
+    _pos = nextReadStart(len, _pos);
     if (len <= _pos) return;
 
     final readLen = len - _pos;

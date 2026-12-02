@@ -3,7 +3,6 @@ package com.clearevo.libbluetooth_gnss_service;
 
 import static android.app.PendingIntent.FLAG_IMMUTABLE;
 import static android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION;
-import static com.clearevo.bluetooth_gnss.MainActivity.MAIN_ACTIVITY_CLASSNAME;
 import static com.clearevo.bluetooth_gnss.MainActivity.get_bd_map;
 import static com.clearevo.libbluetooth_gnss_service.Log.LogObserver;
 import static com.clearevo.libbluetooth_gnss_service.Log.d;
@@ -172,6 +171,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         log(TAG, "onStartCommand");
         Log.logObserver = this;
         closing = false;
+        // needed by every notification, including the "Not connected" one below
+        m_target_activity_class = MainActivity.class;
+        m_icon_id = R.mipmap.ic_launcher;
 
         curInstance = this;
 
@@ -182,7 +184,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     throw new Exception("no args in intent");
                 log(TAG, "onStartCommand args: "+connectArgs);
                 {
-                    m_bdaddr = (String) connectArgs.get(BT_ARG_BDADDR);
+                    m_bdaddr = normalize_bdaddr((String) connectArgs.get(BT_ARG_BDADDR)); // Android wants upper case
                     if (m_bdaddr == null || m_bdaddr.isEmpty()) {
                         throw new Exception("invalid arg: "+BT_ARG_BDADDR+" val: "+m_bdaddr);
                     }
@@ -194,8 +196,6 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         m_device_cep = Double.parseDouble((String) connectArgs.get(BT_ARG_DEVICE_CEP));
                     } catch (Exception e) {}
                     setLiveArgs(connectArgs);
-                    m_target_activity_class = Class.forName(MAIN_ACTIVITY_CLASSNAME);
-                    m_icon_id = R.mipmap.ic_launcher;
 
                     if (m_log_bt_rx_log_uri != null) {
                         String log_uri = m_log_bt_rx_log_uri;
@@ -226,10 +226,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         // started with startForegroundService(): Android kills the app if no path calls startForeground
         if (!m_is_foreground) {
             try {
-                if (start_problem == null)
-                    start_foreground("Connecting...", "target device: " + m_bdaddr, "");
-                else
-                    start_foreground("Not connected", start_problem + " - open Bluetooth GNSS to connect", "");
+                String[] t = start_text(start_problem, m_bdaddr);
+                start_foreground(t[0], t[1], "");
             } catch (Throwable tr) {
                 log(TAG, "start_foreground failed: " + tr);
             }
@@ -248,11 +246,16 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 String msg = "bluetooth_gnss_service: startservice: Target Bluetooth device not specifed - cannot start...";
                 log(TAG, msg);
                 toast(msg);
+                start_problem = "No Bluetooth device selected";
             } else {
                 log(TAG, "onStartCommand got bdaddr");
+                if (need_reopen_logs(m_log_bt_rx_log_uri, m_log_bt_rx_fos))
+                    prepare_log_output_streams(); // auto-reconnect after close() dropped them
                 int start_ret = connect(connectArgs, m_bdaddr, m_secure_rfcomm, getApplicationContext());
                 if (start_ret == 0) {
                     start_foreground("Connecting...", "target device: " + m_bdaddr, "");
+                } else {
+                    start_problem = "Connect failed";
                 }
                 m_all_ntrip_params_specified = true;
                 try {
@@ -1225,6 +1228,22 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 return false;
         }
         return def;
+    }
+
+    // notification title/text for the end of onStartCommand
+    static String[] start_text(String problem, String bdaddr) {
+        if (problem == null)
+            return new String[] {"Connecting...", "target device: " + bdaddr};
+        return new String[] {"Not connected", problem + " - open Bluetooth GNSS to connect"};
+    }
+
+    static String normalize_bdaddr(String s) {
+        return s == null ? "" : s.trim().toUpperCase(java.util.Locale.ROOT);
+    }
+
+    // logging on, but close() after a link loss dropped the streams
+    static boolean need_reopen_logs(String log_uri, Object rx_fos) {
+        return log_uri != null && !log_uri.isEmpty() && rx_fos == null;
     }
 
     // what the UI may call "sent": 0 when no Android test provider took the location
