@@ -1,20 +1,35 @@
 Bluetooth GNSS / BatRay
 -----------------------
 
-> **Archived 2026-04.** This repository is no longer actively maintained. Stepping back from active maintenance to focus my time and energy on other priorities — this project has run its course and served its purpose. Thanks to everyone who used, tested, and contributed to it over the years. The published Google Play app will continue to work for existing users until Google's annual `targetSdk` floor eventually de-lists it. Source remains available under GPL v2 — feel free to fork and continue. See [`ARCHIVED_NOTES.md`](ARCHIVED_NOTES.md) for the last-known-good toolchain and build environment. Alternative apps for the same use case include Lefebure NTRIP Client, GNSS Master, and GPS Connector.
+> **Maintenance release, Dec 2026.** Version 3.0.8 ships to Google Play the fixes that were already in this repository but never reached Play (Play had 2.1.5 from Aug 2025). There is no active feature work. Issues are read, but not on a schedule. Source is GPL v2; forks are welcome. Toolchain and build notes: [`ARCHIVED_NOTES.md`](ARCHIVED_NOTES.md).
 >
-> **The one exception:** the Rust GNSS parser in this repo (`rust/` crate, branch [`wasm`](https://github.com/ykasidit/bluetooth_gnss/tree/wasm)) lives on, compiled to WebAssembly, as the engine of [GNSS Monitor online](https://www.clearevo.com/gnss/) — a browser-based live GPS/NMEA/UBX viewer. That branch is the only part still receiving updates; the Android app itself is not being updated.
+> The Rust GNSS parser in this repo (`rust/` crate, branch [`wasm`](https://github.com/ykasidit/bluetooth_gnss/tree/wasm)) also runs, compiled to WebAssembly, in [GNSS Monitor online](https://www.clearevo.com/gnss/), a browser-based GPS/NMEA/UBX viewer.
 
 This repo builds two Android apps from one codebase using Flutter flavors:
 
 - **Bluetooth GNSS** — Connect your Android phone to external Bluetooth GPS, GLONASS, Galileo and BeiDou receivers and use the received location via the mock location provider. Available on Google Play as [Bluetooth GNSS](https://play.google.com/store/apps/details?id=com.clearevo.bluetooth_gnss&hl=en&gl=US).
-- **BatRay** — (in development; archived along with the rest of this repo)
+- **BatRay** — not built or published from this repo.
 
 Thank you to everyone who used, contributed to, tested, and reported issues on this project over the years. 🌞
 
 
 
 
+
+Troubleshooting: navigation app does not follow the location
+-----------
+
+The app's own Map tab draws the receiver's position directly, so it can look fine while other apps still use the device's own location. To check whether your navigation app really uses the location from Bluetooth GNSS:
+
+1. Keep Android's location setting **on**, and pick Bluetooth GNSS in Developer options > "Select mock location app".
+2. Connect to your receiver.
+3. Open the **Map** tab and long-press a point far away from you (another city). The app adds that distance as an offset to the location it gives Android, and shows the offset in a message.
+4. Open your navigation app. If it now shows you at the far-away point, it is using Bluetooth GNSS. If it stays at your real position, it is using another location source.
+5. Set "Live latitude offset (meters)" and "Live longitude offset (meters)" in the **Settings** tab back to 0 afterwards.
+
+If the navigation app does not follow, please open an issue with your Android version, device, navigation app and the app trace from the Messages tab.
+
+Note: older store text mentioned a debug file named `bt_gnss_test_debug_mock_location_1_1_mode_flag`. Versions 3.x no longer read that file; use the offset test above.
 
 Build instructions
 -----------

@@ -1,12 +1,14 @@
-# Archived notes (2026-04)
+# Archived notes (2026-04, updated 2026-12)
 
-This repository was archived in April 2026. The notes below capture the
-last-known-good build environment and a few details a future forker would
-otherwise have to rediscover.
+This repository was archived in April 2026 and unarchived in December 2026
+for one maintenance release (3.0.8) that ships the fixes already in the repo
+to Google Play. The notes below capture the last-known-good build environment
+and a few details a future forker would otherwise have to rediscover.
 
 ## Last-known-good toolchain
 
-- **Flutter SDK:** 3.24.3 (`flutter downgrade v3.24.3`) — must match `pubspec.yaml`
+- **Flutter SDK:** 3.29.3 — `pubspec.lock` needs Dart >= 3.7 (3.24.3 cannot resolve it)
+- **cargokit** (in `rust_builder/cargokit`): irondash/cargokit 918f280. Newer cargokit skips the Rust build on Flutter 3.29 without failing; `build.sh` checks the APK for `librust_lib_bluetooth_gnss.so`.
 - **Rust:** 1.90 (`rustup install 1.90 && rustup default 1.90`)
 - **flutter_rust_bridge_codegen:** 2.11.1 — must match `pubspec.yaml`
 - **Android:** minSdk 26, targetSdk 36, compileSdk 36, NDK 27.0.12077973, Java 17
@@ -14,7 +16,9 @@ otherwise have to rediscover.
 
 ## Final app version on Google Play
 
-Last published version is in `pubspec.yaml` (`version:` field). Format is
+3.0.8 (build 308), the December 2026 maintenance release. Before it, Play had
+2.1.5 (build 215, August 2025) for over a year; the 3.0.x versions up to 3.0.7
+were GitHub pre-releases only. Version format in `pubspec.yaml` is
 `major.minor.patch+buildNumber`.
 
 ## Signing

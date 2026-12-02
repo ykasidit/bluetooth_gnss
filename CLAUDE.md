@@ -6,9 +6,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This repo builds two Android apps from one codebase using Flutter flavors:
 - **Bluetooth GNSS** — connects to external Bluetooth GPS/GNSS receivers and provides location data to Android via mock location providers. Published on [Google Play](https://play.google.com/store/apps/details?id=com.clearevo.bluetooth_gnss). Entry point: `lib/main.dart`
-- **BatRay** — (in development). Entry point: `lib/main_batray.dart`
+- **BatRay** — Not built or published (owner, 2026-12-02). Entry point: `lib/main_batray.dart`. Never build or publish the `batray` flavor.
 
 Both share the same Flutter + Rust + Java three-language stack and `libbluetooth_gnss_service`. Licensed under GPL v2.
+
+## Status: maintenance only (owner, 2026-12-02)
+
+Unarchived for ONE maintenance release that ships the fixes already on `master` to Google Play (Play had 2.1.5 from Aug 2025 while `master` was 3.0.7+307). No feature work, no merges of other apps, no refactors. Issues are read, not on a schedule. The app's job is to be a reliable bridge from the receiver into the app the user already chose (Google Maps, OsmAnd, GIS apps); judge every change by that. Users to keep in mind: tablets with weak or no GPS used as car navigation (largest group, Japan, Fire tablets), field GIS with Bad Elf, mining/exploration tablets, OSM mapping with u-blox F9P + NTRIP, boat/RV with Garmin GLO 2, legacy and DIY receivers.
 
 ## Build Commands
 
@@ -65,7 +69,8 @@ Test coverage is minimal — `test/widget_test.dart` and `test/some_test.dart` e
 
 ## Required Toolchain
 
-- **Flutter SDK**: must match version in `pubspec.yaml` (currently 3.24.3) — use `flutter downgrade v3.24.3`
+- **Flutter SDK**: 3.29.3 (`pubspec.lock` needs Dart >= 3.7; its SDK-pinned packages match 3.29.x). 3.24.3 cannot resolve the lock.
+- **rust_builder/**: the flutter_rust_bridge 2.11.1 app template with cargokit at irondash/cargokit `918f28083f9ef24ce08b9e90d2c46e6a52812d5d` (committed 2026-12-02; before that it existed only on the owner's machine). Newer cargokit looks for `com.flutter.gradle.FlutterPlugin` and, on Flutter 3.29, silently skips the Rust build: the APK then has no `librust_lib_bluetooth_gnss.so` and crashes on connect. `build.sh` fails the build if the .so is missing.
 - **Rust**: `rustup install 1.90 && rustup default 1.90`
 - **flutter_rust_bridge_codegen**: version must match `pubspec.yaml` (currently 2.11.1)
 - **Android signing**: `key.properties` file in parent directory (`../key.properties`) with keystore path and credentials
@@ -119,7 +124,7 @@ Test coverage is minimal — `test/widget_test.dart` and `test/some_test.dart` e
 - Analysis uses `flutter_lints` with `strict-casts: true` and `strict-raw-types: true`
 - Snake_case identifiers are allowed (non_constant_identifier_names and constant_identifier_names disabled)
 - Java code uses snake_case for class names (e.g., `bluetooth_gnss_service`, `rfcomm_conn_mgr`)
-- Minification is disabled in release builds (prevents runtime crashes with Rust/JNI)
+- R8 minification is ON in release builds (since 2026-03). `android/app/proguard-rules.pro` keeps `NativeParser` (JNI), all `com.clearevo.**`, Gson, microG and Flutter. A new JNI entry point, a native callback into Java, or new reflection = a keep rule in the same commit, then check the release APK (`apkanalyzer dex packages`), not the debug one.
 - Target ABI: arm64-v8a only
 - Android Gradle lint: `abortOnError = true`, `warningsAsErrors = true`
 
@@ -136,7 +141,7 @@ External apps (Tasker, Automate, etc.) can trigger connect/disconnect via intent
 
 ### Mock Location Providers
 
-Uses microg's `play-services-location` (`org.microg.gms:play-services-location`) — not Google Play Services. Sets mock location on both `"fused"` and `"gps"` providers.
+`gps` and `network` are LocationManager test providers (`addTestProvider` with the real provider's properties, or defaults when `getProvider()` returns null: devices without GPS hardware such as Fire tablets). `fused` goes through microG's client library `org.microg.gms:play-services-location` (`setMockMode`/`setMockLocation`; it binds to Google Play services on stock devices, does nothing on devices without them). History: 2.0.3-2.0.8 mocked every provider; 2.0.9-3.0.7 dropped `network` (Yandex-style apps then fell back to a coarse network fix, issue #101); 2.1.5 (Play until Dec 2026) also threw on a null `getProvider("gps")`, so no-GPS tablets got no mock at all. 3.0.8 restores `network`.
 
 ## Git Workflow
 
@@ -147,3 +152,34 @@ Uses microg's `play-services-location` (`org.microg.gms:play-services-location`)
 - Android: minSdk 26, targetSdk 36, compileSdk 36, NDK 27.0.12077973, Java 17
 - Version format: `major.minor.patch+buildNumber` (e.g., 3.0.5+305) in `pubspec.yaml`
 - `tag.py` handles git tagging for releases
+
+## House rules (merged from the ClearEvo tools rules, 2026-12-02)
+
+Same spirit as `ykasidit/tools` CLAUDE.md "Engineering rules, all languages" and the BatRay Lifecycle rule, in this repo's languages. They apply to NEW and CHANGED code; the legacy service is not refactored to match during maintenance (owner: no refactor), but a fix must not make it worse.
+
+### Truthfulness (store text, README, release notes, commit messages)
+- Every public sentence traces to the owner's words, the code, or a verified record. "Tested" = the owner tested it on a device; everything else is "reported by users". No plausible filler ("trusted by", "many users", "works with all apps"), no 32-bit claims (arm64-v8a only).
+- Never name an employer, customer, operator or vendor anywhere unless the owner put it there.
+- Disclose Claude co-authorship where Claude wrote code or text. After writing public copy, re-read it once as a hostile fact-checker.
+
+### Code
+- **Style:** Linux kernel coding style where it applies (brace rule: no braces around a single statement, but if one branch needs braces all do). Rust: rustfmt default. Dart: `flutter analyze --fatal-warnings` clean. Java: existing snake_case names stay.
+- **No emoji in program output** (log lines, toasts that go to logs, notifications text is UI and fine). Plain ASCII in logs.
+- **Comments concise:** one line on *why*; keep load-bearing facts (why an `unsafe` is sound, a corrected magic number) tersely.
+- **Functional core, imperative shell:** decode, rules and computation are pure functions (input in, result out, no IO, clock or device). The Rust parser is the model (`State` handle passed explicitly, no globals). IO, threads and Android APIs stay in a thin shell so the logic runs in PC tests from files.
+- **Every logic change gets PC tests** (`cargo test` in `rust/`, JUnit under `android/app/src/test`), positive AND negative cases (truncated / garbage / edge input is rejected or handled, never a crash or a silent wrong value). No device needed where avoidable.
+- **No OOP:** no class hierarchies, no single-impl interfaces (a real impl + a test fake is fine). Logic = static methods / free functions taking the struct explicitly (`f(&mut s)` in Rust, static methods in Java). Subclass only where Android forces it (Activity, Service, BroadcastReceiver) and keep that subclass a thin shell.
+- **Immutable by default:** Java fields `final`, Dart `final`/`const`; mutable only where it really changes.
+- **State lives in control flow, not state variables:** a multi-step flow (connect, NTRIP handshake, retry, read) is ONE sequential function on its own worker thread that blocks on each step; the line it is on and its logs are the state. Callbacks only post to a latch/queue (`CountDownLatch` one-shot, `BlockingQueue` streams) and return. Every wait is bounded and cancellable (timeout + wake on stop: interrupt or poison message), so disconnect never hangs. Retries are loops. Never block the main/UI thread. Exception: incremental byte parsers.
+- **Share memory by communicating:** queues/pipes between threads, not mutex-guarded shared buffers. Think twice before `synchronized` on a method: never hold a lock while calling out (listeners, another locked object); if a lock is really needed, state the lock order in a comment and add a liveness test (threads hammering it, `join` with a timeout).
+- **Bulk data = streams** (`InputStream`/`OutputStream`, Rust `Read`/`Write`), not queues of per-message objects.
+- **Android IPC:** prefer localhost HTTP or a unix socket over Intent broadcasts for anything big (binder kills receivers over ~0.5 MB); the small position broadcast for Tasker is fine.
+- **Mechanism low, policy in callers:** the Rust parser emits generic values (versioned JSON is its contract); thresholds, accuracy policy and formatting live in Java/Dart where they can change without a native rebuild.
+- **Every new async call from Dart** is awaited or explicitly `unawaited(...)`; after an `await`, check `mounted` before touching UI (`use_build_context_synchronously`).
+
+### Release discipline
+- Before every release: `cargo test` (rust/), Java unit tests (`./gradlew :app:testBtgnssReleaseUnitTest` in `android/`), `flutter analyze --fatal-warnings`, then the release build via `./build.sh`. A release build nobody has run on a phone is not released.
+- Signing: `../key.properties` only; never print, commit or move keys or passwords.
+- Never build or publish `batray`. No staged rollouts or beta tracks unless the owner asks.
+- Store text and README change in the same release as the code they describe.
+
