@@ -54,35 +54,44 @@ public class Util {
 
     // Apply Tasker/intent "config" overrides onto the saved connect args (unit tested)
     public static void apply_connect_overrides(HashMap<String, Object> args, org.json.JSONObject overrides) {
-        // exported Tasker entry: an intent may point NTRIP at another caster, but the saved
-        // credentials stay with the saved caster unless the intent brings its own
-        String new_host = overrides.optString(bluetooth_gnss_service.NTRIP_ARG_HOST, null);
-        org.json.JSONObject ex = overrides.optJSONObject("extra");
-        if (new_host == null && ex != null)
-            new_host = ex.optString(bluetooth_gnss_service.NTRIP_ARG_HOST, null);
-        Object old_host = args.get(bluetooth_gnss_service.NTRIP_ARG_HOST);
-        if (new_host != null && !new_host.trim().equals(old_host == null ? "" : old_host.toString().trim())) {
-            args.put(bluetooth_gnss_service.NTRIP_ARG_USER, "");
-            args.put(bluetooth_gnss_service.NTRIP_ARG_PASS, "");
-        }
+        final String host_before = host_key(args.get(bluetooth_gnss_service.NTRIP_ARG_HOST));
+        java.util.Set<String> supplied = new java.util.HashSet<>();
         java.util.ArrayList<String> all_args = new java.util.ArrayList<String>();
         all_args.addAll(java.util.Arrays.asList(bluetooth_gnss_service.BT_CONNECT_ARGS));
         all_args.addAll(java.util.Arrays.asList(bluetooth_gnss_service.BT_MOCK_ARGS));
         all_args.addAll(java.util.Arrays.asList(bluetooth_gnss_service.NTRIP_CONNECT_ARGS));
         for (String pk : all_args) {
             Object v = overrides.opt(pk);
-            if (v != null && v != org.json.JSONObject.NULL)
+            if (v != null && v != org.json.JSONObject.NULL) {
                 args.put(pk, override_value(args.get(pk), v));
+                supplied.add(pk);
+            }
         }
-        // README's legacy "extra" block with NTRIP settings
+        // README's legacy "extra" block with NTRIP settings (applied last, so it wins)
         org.json.JSONObject extra = overrides.optJSONObject("extra");
         if (extra != null) {
             for (String pk : bluetooth_gnss_service.NTRIP_CONNECT_ARGS) {
                 Object v = extra.opt(pk);
-                if (v != null && v != org.json.JSONObject.NULL)
+                if (v != null && v != org.json.JSONObject.NULL) {
                     args.put(pk, override_value(args.get(pk), v));
+                    supplied.add(pk);
+                }
             }
         }
+        // exported Tasker entry: an intent may point NTRIP at another caster, but the saved
+        // credentials stay with the saved caster; judged on the host that won
+        if (!host_key(args.get(bluetooth_gnss_service.NTRIP_ARG_HOST)).equals(host_before)) {
+            for (String k : new String[] {bluetooth_gnss_service.NTRIP_ARG_USER, bluetooth_gnss_service.NTRIP_ARG_PASS}) {
+                if (!supplied.contains(k)) {
+                    args.put(k, "");
+                    Log.d(TAG, "apply_connect_overrides: new NTRIP host, saved " + k + " not reused");
+                }
+            }
+        }
+    }
+
+    static String host_key(Object host) {
+        return host == null ? "" : host.toString().trim().toLowerCase(java.util.Locale.ROOT);
     }
 
     public static final String TAG = "btgnss_util";

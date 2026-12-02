@@ -935,7 +935,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         if ((log_bt_rx_bytes_written / 1_000_000) != ((log_bt_rx_bytes_written + read_buf.length) / 1_000_000)
                                 && !rx_log_space_ok(logfile_folder.getUsableSpace())) {
                             log(TAG, "log_bt_rx: less than " + MIN_FREE_BYTES_FOR_RX_LOG + " bytes free - stop rx/location logging");
-                            toast("Logging stopped: storage almost full");
+                            // reader thread has no Looper: show it from the main thread, and in the notification
+                            m_handler.post(() -> {
+                                toast("Logging stopped: storage almost full");
+                                updateNotification("Bluetooth GNSS - Active...", "Logging stopped: storage almost full", "");
+                            });
                             try { m_log_bt_rx_fos.close(); } catch (Exception e) {}
                             try { if (m_log_bt_rx_csv_fos != null) m_log_bt_rx_csv_fos.close(); } catch (Exception e) {}
                             m_log_bt_rx_fos = null;
