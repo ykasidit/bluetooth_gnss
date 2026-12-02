@@ -158,11 +158,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     public void setLiveArgs(HashMap<String, Object> connectArgs)
     {
-        mock_location_timestamp_use_system_time = (boolean) connectArgs.get(BT_ARG_MOCK_USE_SYSTEM_TIMESTAMP);
-        mock_timestamp_offset_secs = (double) connectArgs.get(BT_ARG_MOCK_TIMESTAMP_OFFSET_SECS);
-        mock_lat_offset_meters =  (double) connectArgs.get(BT_ARG_MOCK_LAT_OFFSET_METERS);
-        mock_lon_offset_meters =  (double) connectArgs.get(BT_ARG_MOCK_LON_OFFSET_METERS);
-        mock_alt_offset_meters =  (double) connectArgs.get(BT_ARG_MOCK_ALT_OFFSET_METERS);
+        // values come from Dart (Double), Gson (Double) or Tasker (String)
+        mock_location_timestamp_use_system_time = arg_bool(connectArgs, BT_ARG_MOCK_USE_SYSTEM_TIMESTAMP, true);
+        mock_timestamp_offset_secs = arg_double(connectArgs, BT_ARG_MOCK_TIMESTAMP_OFFSET_SECS, 0);
+        mock_lat_offset_meters = arg_double(connectArgs, BT_ARG_MOCK_LAT_OFFSET_METERS, 0);
+        mock_lon_offset_meters = arg_double(connectArgs, BT_ARG_MOCK_LON_OFFSET_METERS, 0);
+        mock_alt_offset_meters = arg_double(connectArgs, BT_ARG_MOCK_ALT_OFFSET_METERS, 0);
     }
 
     @Override
@@ -824,7 +825,6 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             start_ntrip_conn_if_specified_but_not_connected();
                         }
                         if (m_send_gga_to_ntrip && is_ntrip_connected()) {
-                            log(TAG, "consider send gga to ntrip if not sent since millis: " + SEND_GGA_TO_NTRIP_EVERY_MILLIS);
                             long now = System.currentTimeMillis();
                             if (now >= m_last_ntrip_gga_send_ts) {
                                 if (now - m_last_ntrip_gga_send_ts > SEND_GGA_TO_NTRIP_EVERY_MILLIS) {
@@ -1205,6 +1205,21 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 return true;
             if (s.equalsIgnoreCase("false"))
                 return false;
+        }
+        return def;
+    }
+
+    static double arg_double(Map<String, Object> args, String key, double def) {
+        Object v = args.get(key);
+        if (v instanceof Number)
+            return ((Number) v).doubleValue();
+        if (v instanceof String) {
+            try {
+                double d = Double.parseDouble(((String) v).trim());
+                if (!Double.isNaN(d) && !Double.isInfinite(d))
+                    return d;
+            } catch (NumberFormatException e) {
+            }
         }
         return def;
     }

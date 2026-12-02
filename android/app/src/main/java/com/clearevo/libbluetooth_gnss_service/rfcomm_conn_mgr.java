@@ -462,6 +462,35 @@ public class rfcomm_conn_mgr implements Closeable {
     }
 
     // keep the newest corrections; old RTCM is useless and nothing may drain the queue (BLE)
+    volatile boolean m_ble_ready = false;
+    final java.util.concurrent.atomic.AtomicBoolean m_ble_loss_reported = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    // BLE link usable: notifications on, connected reported, watcher running, and only
+    // then release connect(), which checks the watcher right after waking
+    void ble_link_ready(Runnable enable_notifications) {
+        enable_notifications.run();
+        if (m_rfcomm_to_tcp_callbacks != null)
+            m_rfcomm_to_tcp_callbacks.on_rfcomm_connected();
+        m_conn_state_watcher = ble_watcher(this, () -> closed, () -> is_bt_connected(), this::ble_link_lost, 1_000);
+        m_conn_state_watcher.start();
+        m_ble_ready = true;
+        ble_connecting_latch.countDown();
+    }
+
+    // GATT disconnect or watcher: tell the service once (it clears the mock), then close.
+    // Silent when we closed it ourselves or the link never came up (connect() reports that).
+    void ble_link_lost() {
+        boolean report = m_ble_ready && !closed && !m_ble_loss_reported.getAndSet(true);
+        if (report && m_rfcomm_to_tcp_callbacks != null) {
+            try {
+                m_rfcomm_to_tcp_callbacks.on_rfcomm_disconnected();
+            } catch (Exception e) {
+                log(TAG, "on_rfcomm_disconnected exception: " + Log.getStackTraceString(e));
+            }
+        }
+        close();
+    }
+
     static void offer_bounded(LinkedBlockingQueue<byte[]> q, byte[] buf, int max) {
         while (q.size() >= max)
             q.poll();
@@ -605,56 +634,40 @@ public class rfcomm_conn_mgr implements Closeable {
             } else if (newState == BluetoothGatt.STATE_DISCONNECTED) {
                 ble_connecting_latch.countDown();
                 log(TAG, "Disconnected from GATT server");
-                close();
+                ble_link_lost();
             }
         }
 
         @Override
         public void onServicesDiscovered(@NonNull BluetoothGatt gatt, int status) {
             super.onServicesDiscovered(gatt, status);
-            ble_connecting_latch.countDown(); //connecting completed
             log("ble onServicesDiscovered() gatt scan status: "+status);
+            BluetoothGattCharacteristic tx = null;
             if (status == BluetoothGatt.GATT_SUCCESS) {
-                // Get the Nordic UART Service
                 BluetoothGattService service = gatt.getService(nordic_uart_service_uuid);
-
                 if (service != null) {
-                    log(TAG, "Nordic UART Service discovered");
-                    // Auto-detect: check for Qstarz characteristic first, then NUS TX
-                    BluetoothGattCharacteristic txCharacteristic = service.getCharacteristic(qstarz_chrc_tx_uuid);
-                    if (txCharacteristic != null) {
+                    // Auto-detect: Qstarz characteristic first, then NUS TX
+                    tx = service.getCharacteristic(qstarz_chrc_tx_uuid);
+                    if (tx != null) {
                         log(TAG, "Qstarz TX Characteristic found (6E400004), enabling notifications...");
                     } else {
-                        txCharacteristic = service.getCharacteristic(nus_chrc_tx_uuid);
-                        if (txCharacteristic != null) {
+                        tx = service.getCharacteristic(nus_chrc_tx_uuid);
+                        if (tx != null)
                             log(TAG, "NUS TX Characteristic found (6E400003), enabling notifications for BLE NMEA...");
-                        }
                     }
-                    if (txCharacteristic != null) {
-                        // Enable notifications on the TX characteristic
-                        enableTxNotifications(gatt, txCharacteristic);
-                        //notify connected
-                        if (m_rfcomm_to_tcp_callbacks != null) {
-                            m_rfcomm_to_tcp_callbacks.on_rfcomm_connected();
-                        }
-
-                        //watch ble conn state
-                        m_conn_state_watcher = ble_watcher(rfcomm_conn_mgr.this, () -> closed, () -> is_bt_connected(), () -> {
-                            if (m_rfcomm_to_tcp_callbacks != null)
-                                m_rfcomm_to_tcp_callbacks.on_rfcomm_disconnected();
-                        }, 1_000);
-                        m_conn_state_watcher.start();
-                    }
+                } else {
+                    log(TAG, "no Nordic UART service on this BLE device");
                 }
+            }
+            if (tx != null) {
+                final BluetoothGattCharacteristic chrc = tx;
+                ble_link_ready(() -> enableTxNotifications(gatt, chrc)); // releases connect()
             } else {
-                //connect gatt failed - set to null
-                log("gatt scan failed: "+status+" - closing connection ");
+                log("ble: no usable link (status "+status+") - closing connection");
                 close_gatt();
+                ble_connecting_latch.countDown(); // connect() sees no watcher and fails
             }
         }
-
-
-
 
         @Override
         public void onCharacteristicRead(@NonNull BluetoothGatt gatt, @NonNull BluetoothGattCharacteristic characteristic, int status) {

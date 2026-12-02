@@ -58,8 +58,9 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_fee
     let byte_vec: Vec<u8> = env.convert_byte_array(byte_array).unwrap();
     let data = &byte_vec[0..nread as usize];
     let hint = ProtocolHint::from_i32(protocol_hint).unwrap_or(ProtocolHint::AutoDetectStream);
-    let mut ctx = CONTEXT.lock().unwrap();
-    let json_str = feed_and_parse(&mut ctx, data, hint);
+    // a poisoned lock only means an earlier parse panicked; feed_guarded reset the state
+    let mut ctx = CONTEXT.lock().unwrap_or_else(|e| e.into_inner());
+    let json_str = feed_guarded(&mut ctx, data, hint, feed_and_parse);
     let output = env.new_string(json_str).unwrap();
     output.into_inner()
 }
@@ -69,7 +70,9 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_res
     _env: JNIEnv,
     _class: JClass,
 ) {
-    CONTEXT.lock().unwrap().reset();
+    let mut ctx = CONTEXT.lock().unwrap_or_else(|e| e.into_inner());
+    ctx.reset();
+    ctx.buffer.clear(); // bytes from the previous connection must not prefix the next
 }
 
 #[cfg(test)]
@@ -77,3 +80,16 @@ mod robustness_tests;
 
 #[cfg(test)]
 mod review_tests;
+
+/// Runs one parse; a panic (ours or a dependency's) resets the state instead of
+/// unwinding into JNI, where it would abort the app.
+pub fn feed_guarded(ctx: &mut State, data: &[u8], hint: ProtocolHint, parse: impl FnOnce(&mut State, &[u8], ProtocolHint) -> String) -> String {
+	match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| parse(ctx, data, hint))) {
+		Ok(out) => out,
+		Err(_) => {
+			ctx.reset();
+			ctx.buffer.clear();
+			"[]".to_string()
+		}
+	}
+}

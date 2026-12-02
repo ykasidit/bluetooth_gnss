@@ -661,6 +661,10 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
     protected void onStop() {
         Log.d(TAG, "onStop()");
         super.onStop();
+        // unbindService() does not call onServiceDisconnected: drop the callback ourselves,
+        // or the service keeps building and posting UI messages for a stopped activity
+        if (m_service != null)
+            m_service.set_callback(null);
         unbindService(connection);
         mBound = false;
 

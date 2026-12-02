@@ -163,7 +163,6 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, pk
     inc_param(params, talker_id.to_string(), sentence_counter);
     let fix_type = parser.parse(nmea_str).map_err(|e| anyhow!("{e}"))?;
     let pr = parse_str(nmea_str).map_err(|e| {anyhow!("{e}")})?;
-    let sat_groups = parser.satellites();
 
     match pr {
         ParseResult::AAM(_) => {}
@@ -212,6 +211,8 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, pk
 	    
 	    put_param(params, talker_id.to_string(), "rmc_ts".to_string(), Value::from(rmc_ts));
 
+	    // nmea 0.7 satellites() panics past 58 satellites (fixed Vec + unwrap): keep the last count then
+	    let sat_groups = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| parser.satellites())).unwrap_or_default();
 	    let mut type_to_sat_map: HashMap<GnssType, Vec<Satellite>> = HashMap::new();
 	    for sg in sat_groups {
 		type_to_sat_map.entry(sg.gnss_type()).or_default().push(sg.clone());

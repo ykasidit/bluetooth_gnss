@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 // Review round 1 (2026-12): each test failed before its fix.
 public class test_review_round1 {
 
-    static Object alloc(Class<?> c) throws Exception {
+    public static Object alloc(Class<?> c) throws Exception {
         // an object without running its constructor (which needs a real Context/BluetoothDevice)
         Class<?> u = Class.forName("sun.misc.Unsafe");
         Field f = u.getDeclaredField("theUnsafe");

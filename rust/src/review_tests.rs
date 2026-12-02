@@ -80,3 +80,46 @@ fn no_println_in_parser_code() {
 		}
 	}
 }
+
+// Round 2: nmea 0.7 Nmea::satellites() panics past 58 satellites (fixed-capacity
+// Vec + unwrap). Four constellations in view in Asia get there; a panic aborts the app.
+fn gsv_line(talker: &str, total: usize, idx: usize, n_view: usize, prns: &[u32]) -> String {
+	let mut body = format!("{talker}GSV,{total},{idx},{n_view:02}");
+	for p in prns {
+		body += &format!(",{p:02},45,090,40");
+	}
+	let ck = body.bytes().fold(0u8, |a, b| a ^ b);
+	format!("${body}*{ck:02X}\r\n")
+}
+
+#[test]
+fn many_satellites_no_panic() {
+	let mut s = State::new();
+	let mut data = String::new();
+	for (t, base) in [("GP", 1u32), ("GL", 65), ("GA", 1), ("GB", 1), ("GQ", 193)] {
+		for page in 0..4 {
+			let prns: Vec<u32> = (0..4).map(|k| base + (page * 4 + k) as u32).collect();
+			data += &gsv_line(t, 4, page + 1, 16, &prns);
+		}
+	}
+	data += "$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A\r\n";
+	let n = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| objects(&mut s, data.as_bytes()).len()))
+		.expect("parser panicked with 80 satellites in view");
+	let names: Vec<String> = objects(&mut State::new(), data.as_bytes()).iter().map(|o| format!("{}{}", o["talker"].as_str().unwrap_or(""), o["name"].as_str().unwrap_or(""))).collect();
+	// GP/GL/GA/GB GSV (nmea 0.7 drops the GQ talker) and the RMC
+	assert_eq!(n, 17, "got {names:?}");
+	assert_eq!(names.last().map(|s| s.as_str()), Some("GPRMC"));
+	assert_eq!(s.params.get("status").and_then(|v| v.as_str()), Some("Autonomous"));
+}
+
+// The JNI entry must survive any parser panic: reset and carry on.
+#[test]
+fn feed_guarded_contains_panic() {
+	let mut s = State::new();
+	s.buffer.extend(b"$GPGGA,partial");
+	let out = crate::feed_guarded(&mut s, b"x", ProtocolHint::AutoDetectStream, |_, _, _| panic!("boom"));
+	assert_eq!(out, "[]");
+	assert!(s.buffer.is_empty(), "state not reset after a panic");
+	let out = crate::feed_guarded(&mut s, b"y", ProtocolHint::AutoDetectStream, |_, _, _| "[1]".to_string());
+	assert_eq!(out, "[1]");
+}
