@@ -29,8 +29,7 @@
 }
 
 
-# --- microg location services ---
--keep class org.microg.** { *; }
+# --- Google Play services location: the library ships its own consumer rules ---
 
 # --- Flutter ---
 -keep class io.flutter.** { *; }

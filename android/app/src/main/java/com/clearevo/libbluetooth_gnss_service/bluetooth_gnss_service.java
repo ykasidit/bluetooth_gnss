@@ -1321,6 +1321,35 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return kmh / 3.6;
     }
 
+    // which providers get a LocationManager test provider on this API level
+    static boolean lm_test_provider(String provider, int sdk) {
+        if (FUSED_PROVIDER.equals(provider))
+            return sdk >= Build.VERSION_CODES.S; // LocationManager.FUSED_PROVIDER exists from API 31
+        return true;
+    }
+
+    // Play services fused mock results: a trace line only when the outcome changes, not per fix
+    static String fused_status_line(String prev, String now) {
+        if (now == null || now.equals(prev))
+            return null;
+        return "Play services fused mock: " + now;
+    }
+
+    volatile String m_fused_mode_status = null;
+    volatile String m_fused_loc_status = null;
+    volatile boolean m_fused_unavailable = false;
+
+    // Task callbacks run on the main thread; they only record and log the change
+    void fused_status(boolean mode, String now) {
+        String line = fused_status_line(mode ? m_fused_mode_status : m_fused_loc_status, now);
+        if (mode)
+            m_fused_mode_status = now;
+        else
+            m_fused_loc_status = now;
+        if (line != null)
+            log(TAG, (mode ? "setMockMode: " : "setMockLocation: ") + line);
+    }
+
     public static final String FUSED_PROVIDER = "fused";
     public static final String GPS_PROVIDER = "gps";
     public static final float DEFAULT_MOCK_ACCURACY = 5.0f;
@@ -1436,21 +1465,32 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
                 newLocation.setElapsedRealtimeNanos(system_ts_nanos);
 
-                if (!TextUtils.equals(provider, FUSED_PROVIDER)) {
-                    if (!registered_test_providers.contains(provider)) {
-                        continue;
+                if (registered_test_providers.contains(provider)) {
+                    try {
+                        locationManager.setTestProviderLocation(provider, newLocation);
+                    } catch (Throwable tr) {
+                        if (!("" + tr).contains("unknown"))
+                            log("WARNING: setTestProviderLocation for provider: " + provider + " exception: " + tr);
                     }
-                    locationManager.setTestProviderLocation(provider, newLocation);
-                } else  {
-                    //FUSED_PROVIDER
+                }
+                if (TextUtils.equals(provider, FUSED_PROVIDER) && !m_fused_unavailable) {
+                    // Google Maps reads Play services' fused provider, which blends its own Wi-Fi/cell
+                    // fixes unless mock mode is on; the LocationManager test providers do not reach it
                     try {
                         if (fusedClient == null) {
                             fusedClient = LocationServices.getFusedLocationProviderClient(this);
-                            fusedClient.setMockMode(true);
+                            fusedClient.setMockMode(true)
+                                    .addOnSuccessListener(v -> fused_status(true, "ok"))
+                                    .addOnFailureListener(e -> {
+                                        fused_status(true, "failed: " + e);
+                                        m_fused_unavailable = true; // no Play services / refused: stop per-fix calls until reactivation
+                                    });
                         }
-                        fusedClient.setMockLocation(newLocation);
+                        fusedClient.setMockLocation(newLocation)
+                                .addOnSuccessListener(v -> fused_status(false, "ok"))
+                                .addOnFailureListener(e -> fused_status(false, "failed: " + e));
                     } catch (Throwable e) {
-                        Log.d(TAG, "WARNING: fusedClient mock failed: " + Log.getStackTraceString(e));
+                        fused_status(false, "failed: " + e);
                     }
                 }
 
@@ -1554,6 +1594,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             }
             fusedClient = null;
         }
+        m_fused_unavailable = false;
+        m_fused_mode_status = null;
+        m_fused_loc_status = null;
         if (is_mock_location_active()) {
             log(TAG, "deactivate_mock_location1");
             try {
@@ -1561,10 +1604,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
                 for (String provider : providers_to_mock) {
                     try {
-                        if (
-                                TextUtils.equals(provider, FUSED_PROVIDER)) {
+                        if (!lm_test_provider(provider, Build.VERSION.SDK_INT))
                             continue;
-                        }
                         //Log.d(TAG, "deactivate_mock_location() provider: " + provider+" START");
                         // Remove the test provider safely
                         log(TAG, "deactivate_mock_location set enabled false");
@@ -1631,9 +1672,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
                 for (String provider : providers_to_mock) {
                     try {
-                        if (TextUtils.equals(provider, FUSED_PROVIDER)) {
+                        if (!lm_test_provider(provider, Build.VERSION.SDK_INT))
                             continue;
-                        }
                         //Log.d(TAG, "activate_mock_location() provider: " + provider+" START");
                         LocationProvider providerObj = locationManager.getProvider(provider);
                         if (providerObj != null) {

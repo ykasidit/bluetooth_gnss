@@ -64,9 +64,12 @@ flutter_rust_bridge for the hot parsing path; FRB is only used for a small
 1. **Google Play `targetSdk` floor** rises every August — bump
    `android/app/build.gradle` and re-test.
 2. **Mock location API** behavior on new Android versions. The app sets mocks
-   on both `"fused"` and `"gps"` providers via microg's
-   `org.microg.gms:play-services-location` (intentionally not Google Play
-   Services). If this stops working, that's the most likely root cause.
+   on `"gps"`, `"network"` and (API 31+) `"fused"` LocationManager test
+   providers, plus Google Play services' fused provider via Google's
+   `play-services-location` (`setMockMode`). From July 2025 to Dec 2026 the
+   fused part used microG's client library, which sends only legacy calls; see
+   CLAUDE.md "Mock Location Providers". If Google Maps stops following, look
+   at the "Play services fused mock" lines in app_trace.txt first.
 3. **Bluetooth permission model** changes (Android 12 / 13 / 14 each tightened
    something).
 4. **Foreground-service-from-broadcast-receiver** restrictions on Android 12+

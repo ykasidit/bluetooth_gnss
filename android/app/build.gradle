@@ -120,5 +120,7 @@ dependencies {
     testImplementation 'org.json:json:20240303' // android.jar has only org.json stubs
     androidTestImplementation 'com.android.support.test:runner:1.0.2'
     androidTestImplementation 'com.android.support.test.espresso:espresso-core:3.0.2'
-    implementation 'org.microg.gms:play-services-location:0.3.6.244735'
+    // Google's client: microG's (up to 0.3.14) sends only the legacy setMockMode/setMockLocation
+    // calls; Google's uses the callback versions current Play services expect (Dec 2026 research)
+    implementation 'com.google.android.gms:play-services-location:21.4.0'
 }
