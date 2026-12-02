@@ -136,7 +136,7 @@ public class ntrip_conn_mgr {
 
 
             String request_msg = gen_http_request_msg(m_mount_point, m_user, m_pass, m_tcp_server_host, m_tcp_server_port);
-            Log.d(TAG, "request_msg: "+request_msg);
+            Log.d(TAG, "request_msg: "+request_msg.replaceAll("Authorization: Basic \\S+", "Authorization: Basic ***"));
             m_sock_os.write(request_msg.getBytes("ascii"));
 
             //read HTTP Response header

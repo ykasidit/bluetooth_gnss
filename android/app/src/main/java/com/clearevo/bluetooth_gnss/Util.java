@@ -80,7 +80,7 @@ public class Util {
     }
 
     public static int connect(final Context context, HashMap<String, Object> args) throws Exception {
-        Log.d(TAG, "connect(): args: " + args);
+        Log.d(TAG, "connect(): args: " + bluetooth_gnss_service.args_for_log(args));
         Intent intent = new Intent(context, bluetooth_gnss_service.class);
         intent.putExtra("args", args);
         final ComponentName ssret;

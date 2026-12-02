@@ -112,7 +112,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                             try {
                                 //Log.d(TAG, "got method call: "+call.method);
                                 if (call.method.equals("connect")) {
-                                    Log.d(TAG,"MethodChannel method: "+call.method+" args: "+call.arguments);
+                                    Log.d(TAG,"MethodChannel method: "+call.method+" args: "+bluetooth_gnss_service.args_for_log(call.arguments()));
                                     HashMap<String, Object> connectArgs = call.arguments();
                                     Util.save_connect_args(getApplicationContext(), connectArgs); //service read from this to get args for intent/autostart cases
                                     final Context context = getApplicationContext();

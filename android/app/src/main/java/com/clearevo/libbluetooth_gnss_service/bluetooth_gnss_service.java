@@ -182,7 +182,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 HashMap<String, Object> connectArgs = (HashMap<String, Object>) intent.getSerializableExtra("args");
                 if (connectArgs == null)
                     throw new Exception("no args in intent");
-                log(TAG, "onStartCommand args: "+connectArgs);
+                log(TAG, "onStartCommand args: "+args_for_log(connectArgs));
                 {
                     m_bdaddr = normalize_bdaddr((String) connectArgs.get(BT_ARG_BDADDR)); // Android wants upper case
                     if (m_bdaddr == null || m_bdaddr.isEmpty()) {
@@ -1228,6 +1228,16 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 return false;
         }
         return def;
+    }
+
+    // connect args as text for the trace log (which users share): no passwords
+    public static String args_for_log(Map<String, ?> args) {
+        if (args == null)
+            return "null";
+        java.util.TreeMap<String, Object> m = new java.util.TreeMap<>(args);
+        if (m.containsKey(NTRIP_ARG_PASS))
+            m.put(NTRIP_ARG_PASS, "***");
+        return m.toString();
     }
 
     // notification title/text for the end of onStartCommand
