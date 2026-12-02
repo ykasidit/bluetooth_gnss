@@ -36,7 +36,7 @@
             android:value="2" />
 
         <service android:name="com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service"
-            android:exported="true"
+            android:exported="false"
             android:foregroundServiceType="location"
             />
 

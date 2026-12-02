@@ -283,7 +283,8 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                 } else if (call.method.equals("is_location_enabled")) {
 
                                     Log.d(TAG, "is_location_enabled 0");
-                                    if (ContextCompat.checkSelfPermission(getApplicationContext(), Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
+                                    // approximate (COARSE only) is enough: the service mocks, it does not read the location
+                                    if (ContextCompat.checkSelfPermission(getApplicationContext(), Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                                             ContextCompat.checkSelfPermission(getApplicationContext(), Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                                     ) {
 
@@ -727,17 +728,20 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
                 }
             }
             List<String> notGrantedPermission = getNotGrantedPermissions(getApplicationContext(), needed);
-            if (notGrantedPermission.contains(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
-                notGrantedPermission.remove(Manifest.permission.WRITE_EXTERNAL_STORAGE); //not always required, only required if user enables logging
+            boolean coarse = ContextCompat.checkSelfPermission(getApplicationContext(), Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            // only what the service needs blocks Connect; optional ones are asked once per run
+            List<String> required = Util.required_missing(notGrantedPermission, coarse);
+            List<String> ask = new ArrayList<>(required);
+            for (String p : notGrantedPermission) {
+                if (!required.contains(p) && !askedPermissions.contains(p)) {
+                    ask.add(p);
+                    askedPermissions.add(p);
+                }
             }
-            if (notGrantedPermission.contains(Manifest.permission.READ_EXTERNAL_STORAGE)) {
-                notGrantedPermission.remove(Manifest.permission.READ_EXTERNAL_STORAGE); //not always required, only required if user enables logging
-            }
-        Log.d(TAG, "should ask manifest perm notGrantedPermission: " + Arrays.toString(notGrantedPermission.toArray()));
-            if (!notGrantedPermission.isEmpty()) {
-                Log.d(TAG, "ask now perm notGrantedPermission: " + Arrays.toString(notGrantedPermission.toArray()));
-                //already_asked_perm = true;
-                String[] perm_array = notGrantedPermission.toArray(new String[notGrantedPermission.size()]);
+        Log.d(TAG, "should ask manifest perm notGrantedPermission: " + Arrays.toString(notGrantedPermission.toArray()) + " required: " + required);
+            if (!ask.isEmpty()) {
+                Log.d(TAG, "ask now perm: " + Arrays.toString(ask.toArray()));
+                String[] perm_array = ask.toArray(new String[ask.size()]);
                 m_handler.post(new Runnable() {
                     @Override
                     public void run() {
@@ -745,7 +749,7 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
                     }
                 });
             }
-            return notGrantedPermission;
+            return required;
     }
 
     boolean isRequestingPermission = false;

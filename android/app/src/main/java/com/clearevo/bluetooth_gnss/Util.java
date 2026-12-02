@@ -22,6 +22,26 @@ import java.util.Map;
 
 public class Util {
 
+    // Permissions that must not block Connect: the location FGS does not need notifications
+    // (Android 13+ "Don't allow"), approximate location is enough, storage only for logging.
+    static final java.util.List<String> OPTIONAL_PERMISSIONS = java.util.Arrays.asList(
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.WRITE_EXTERNAL_STORAGE",
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.ACCESS_MOCK_LOCATION");
+
+    public static java.util.List<String> required_missing(java.util.List<String> not_granted, boolean coarse_granted) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String p : not_granted) {
+            if (OPTIONAL_PERMISSIONS.contains(p))
+                continue;
+            if (coarse_granted && p.equals("android.permission.ACCESS_FINE_LOCATION"))
+                continue;
+            out.add(p);
+        }
+        return out;
+    }
+
     // keep the saved arg's type: flags stay Boolean ("true" from Tasker included), the rest String
     static Object override_value(Object saved, Object v) {
         if (v instanceof Boolean)
@@ -34,6 +54,17 @@ public class Util {
 
     // Apply Tasker/intent "config" overrides onto the saved connect args (unit tested)
     public static void apply_connect_overrides(HashMap<String, Object> args, org.json.JSONObject overrides) {
+        // exported Tasker entry: an intent may point NTRIP at another caster, but the saved
+        // credentials stay with the saved caster unless the intent brings its own
+        String new_host = overrides.optString(bluetooth_gnss_service.NTRIP_ARG_HOST, null);
+        org.json.JSONObject ex = overrides.optJSONObject("extra");
+        if (new_host == null && ex != null)
+            new_host = ex.optString(bluetooth_gnss_service.NTRIP_ARG_HOST, null);
+        Object old_host = args.get(bluetooth_gnss_service.NTRIP_ARG_HOST);
+        if (new_host != null && !new_host.trim().equals(old_host == null ? "" : old_host.toString().trim())) {
+            args.put(bluetooth_gnss_service.NTRIP_ARG_USER, "");
+            args.put(bluetooth_gnss_service.NTRIP_ARG_PASS, "");
+        }
         java.util.ArrayList<String> all_args = new java.util.ArrayList<String>();
         all_args.addAll(java.util.Arrays.asList(bluetooth_gnss_service.BT_CONNECT_ARGS));
         all_args.addAll(java.util.Arrays.asList(bluetooth_gnss_service.BT_MOCK_ARGS));

@@ -931,6 +931,18 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             if (logfile_folder != null) {
                 if (m_log_bt_rx_log_uri != null && (!m_log_bt_rx_log_uri.isEmpty()) && read_buf != null) {
                     if (m_log_bt_rx_fos != null) {
+                        // check free space every ~1 MB, not per read
+                        if ((log_bt_rx_bytes_written / 1_000_000) != ((log_bt_rx_bytes_written + read_buf.length) / 1_000_000)
+                                && !rx_log_space_ok(logfile_folder.getUsableSpace())) {
+                            log(TAG, "log_bt_rx: less than " + MIN_FREE_BYTES_FOR_RX_LOG + " bytes free - stop rx/location logging");
+                            toast("Logging stopped: storage almost full");
+                            try { m_log_bt_rx_fos.close(); } catch (Exception e) {}
+                            try { if (m_log_bt_rx_csv_fos != null) m_log_bt_rx_csv_fos.close(); } catch (Exception e) {}
+                            m_log_bt_rx_fos = null;
+                            m_log_bt_rx_csv_fos = null;
+                            m_log_bt_rx_log_uri = ""; // also stops the reopen on reconnect
+                            return;
+                        }
                         m_log_bt_rx_fos.write(read_buf);
                         log_bt_rx_bytes_written += read_buf.length;
                         //log(TAG, "log_bt_rx: written n bytes: "+read_buf.length);
@@ -1228,6 +1240,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 return false;
         }
         return def;
+    }
+
+    static final long MIN_FREE_BYTES_FOR_RX_LOG = 200L * 1000 * 1000;
+
+    // keep the device usable: rx logging stops when free space runs low (no files deleted)
+    static boolean rx_log_space_ok(long usable_bytes) {
+        return usable_bytes >= MIN_FREE_BYTES_FOR_RX_LOG;
     }
 
     // connect args as text for the trace log (which users share): no passwords
