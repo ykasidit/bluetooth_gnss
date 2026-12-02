@@ -48,10 +48,10 @@ pub struct QstarzGsvField {
     pub snr: u8,
 }
 
-/// Convert DDDMM.MMMM format to decimal degrees.
-/// Formula: floor(value/100) + (value - floor(value/100)*100) / 60.0
-fn dddmm_to_decimal(value: f64) -> f64 {
-    let tmp = (value / 100.0).floor();
+/// Convert signed DDDMM.MMMM to decimal degrees. trunc, not floor: floor moves
+/// west/south values a whole degree (about 60 km at -121 deg).
+pub(crate) fn dddmm_to_decimal(value: f64) -> f64 {
+    let tmp = (value / 100.0).trunc();
     tmp + (value - tmp * 100.0) / 60.0
 }
 
@@ -136,7 +136,6 @@ pub fn parse_qstarz_pkt(payload: Vec<u8>) -> String {
     match QstarzBlePacket::read(&mut cursor) {
         Ok(pkt) => serde_json::to_string(&pkt.to_json()).unwrap(),
         Err(e) => {
-            println!("WARNING: binrw parse_qstarz_pkt error: {e}");
             "".to_string()
         }
     }

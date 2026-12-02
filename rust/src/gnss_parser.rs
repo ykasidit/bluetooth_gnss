@@ -15,7 +15,6 @@ pub fn queue_and_parse(
     read_buf: &[u8],
 ) -> Result<Vec<Value>> {
     input_buffer.extend(read_buf);
-    println!("read_buf len: {}", read_buf.len());
 
     let mut parsed_objects: Vec<Value> = vec![];
     loop {
@@ -28,7 +27,6 @@ pub fn queue_and_parse(
                 if err.to_string() == EOF_ERROR {
                     break;
                 }
-                println!("WARNING: parse_queue_get_next_object got err: {}", err);
                 continue;
             }
         }
@@ -50,12 +48,10 @@ fn parse_queue_get_next_object(
     //println!("parse_queue_get_next_object1");
     match gnss_pkt {
         GnssPacket::Nmea(nmea_packet) => {
-	    println!("got nmea pkt");
             let ret = parse_nmea_pkt(params_state, nmea_parser_state, nmea_packet)?;
             Ok(ret)
         }
         GnssPacket::Ubx(ubx_packet) => {
-	    println!("got ubx");
             let ret = parse_ubx_pkt(&ubx_packet)?;
             Ok(ret)
         }
@@ -94,8 +90,8 @@ pub fn next_gnss_packet(buf: &mut VecDeque<u8>) -> Option<GnssPacket> {
                 break; // candidate NMEA start
             }
             if b == 0xB5 {
-                // Need at least one more byte to check UBX sync2
-                if i + 1 < slice.len() && slice[i + 1] == 0x62 {
+                // a last-byte 0xB5 may be sync1 of a frame split across reads: keep it
+                if i + 1 == slice.len() || slice[i + 1] == 0x62 {
                     break; // candidate UBX start
                 }
             }

@@ -26,7 +26,6 @@ pub fn put_param(params: &mut HashMap<String, Value>, talker_id: String, param: 
     let key_any = format!("{}_{}", TALKER_ID_ANY, param);
     let key_ts = format!("{}_{}", key, SUFFIX_TIMESTAMP);
     let param_counter = format!("{}_{}", key, SUFFIX_COUNT);
-    println!("put_param: {key} {val} {param_counter}");
     params.insert(key, val.clone());
     params.insert(key_any, val);
     params.insert(key_ts, Value::from(get_current_time_millis()));

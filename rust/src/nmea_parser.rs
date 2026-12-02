@@ -88,7 +88,6 @@ pub fn get_gsa_talker_id_from_gsa_nmea(nmea: &str, sids: &[u32]) -> Option<&'sta
 	    part = &part[..star_pos];
 	}
 
-	println!("gsi: {part}");
 	
 	if let Ok(id) = part.parse::<u32>() {
 	    return get_talker_id_for_gnss_system_id_int(id);
@@ -118,15 +117,25 @@ pub fn get_gsa_talker_id_from_gsa_nmea(nmea: &str, sids: &[u32]) -> Option<&'sta
 }
 
 
+/// `$BODY*HH`: HH is the XOR of BODY's bytes.
+fn nmea_checksum_ok(line: &str) -> bool {
+    let Some(body) = line.strip_prefix('$') else { return false };
+    let Some((data, ck)) = body.rsplit_once('*') else { return false };
+    let Ok(want) = u8::from_str_radix(ck.trim(), 16) else { return false };
+    data.bytes().fold(0u8, |a, b| a ^ b) == want
+}
+
 pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, pkt: Vec<u8>) -> Result<Map<String, Value>> {
     let mut ret:Map<String, Value> = Map::new();
     ret.insert(TYPE_KEY.to_string(), Value::from(TYPE_NMEA));
     let nmea_str_pretrim = String::from_utf8(pkt).map_err(|e| {anyhow!("from_utf8 error: {e}")})?;
     let nmea_str = nmea_str_pretrim.trim();
-    println!("parse_neam_pkt: nmea_str: {}", nmea_str);
 
     if nmea_str.starts_with(TALKER_PUBX_NMEA_PREFIX) {
-	println!("got pubx");
+        // the nmea crate validates other sentences; PUBX bypasses it, so check here
+        if !nmea_checksum_ok(nmea_str) {
+            return Err(anyhow!("PUBX checksum mismatch"));
+        }
 	ret.insert("name".to_string(), Value::from("PUBX"));
 	ret.insert("nmea".to_string(), Value::from(nmea_str));
 	let parts: Vec<&str> = nmea_str.split(',').collect();
@@ -155,7 +164,6 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, pk
     let fix_type = parser.parse(nmea_str).map_err(|e| anyhow!("{e}"))?;
     let pr = parse_str(nmea_str).map_err(|e| {anyhow!("{e}")})?;
     let sat_groups = parser.satellites();
-    println!("sat_groups: {:?} fix prns: {:?}", sat_groups, parser.fix_satellites_prns);
 
     match pr {
         ParseResult::AAM(_) => {}
@@ -258,7 +266,6 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, pk
         ParseResult::ZTG(_) => {}
         ParseResult::PGRMZ(_) => {}
         ParseResult::Unsupported(us) => {
-	    println!("unsupported: {us}");
 	}
     }
 
