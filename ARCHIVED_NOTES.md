@@ -1,25 +1,26 @@
-# Archived notes (2026-04, updated 2026-12)
+# Archive notes (archived 2026-04, resumed 2026-12)
 
-This repository was archived in April 2026 and unarchived in December 2026
-for one maintenance release (3.0.8) that ships the fixes already in the repo
-to Google Play. The notes below capture the last-known-good build environment
-and a few details a future forker would otherwise have to rediscover.
+This repository was archived in April 2026 and resumed in December 2026: with
+the help of Claude Code (CLI) the pressure of development has lessened a lot.
+The notes below record the build environment and details that are otherwise
+easy to lose.
 
-## Last-known-good toolchain
+## Toolchain (December 2026)
 
-- **Flutter SDK:** 3.29.3 — `pubspec.lock` needs Dart >= 3.7 (3.24.3 cannot resolve it)
-- **cargokit** (in `rust_builder/cargokit`): irondash/cargokit 918f280. Newer cargokit skips the Rust build on Flutter 3.29 without failing; `build.sh` checks the APK for `librust_lib_bluetooth_gnss.so`.
-- **Rust:** 1.90 (`rustup install 1.90 && rustup default 1.90`)
-- **flutter_rust_bridge_codegen:** 2.11.1 — must match `pubspec.yaml`
-- **Android:** minSdk 26, targetSdk 36, compileSdk 36, NDK 27.0.12077973, Java 17
-- **Target ABI:** arm64-v8a only
+- **Flutter SDK:** 3.50.1 stable (Dart 3.14)
+- **Rust:** 1.100.1 stable, target `aarch64-linux-android`
+- **flutter_rust_bridge / codegen:** 2.13.0 (`pubspec.yaml` and `rust/Cargo.toml` must match)
+- **cargokit** (in `rust_builder/cargokit`): fzyzcjy/cargokit 6f7144d from the FRB 2.13 template, with one local patch (parse compileSdk `37.0`). `build.sh` checks the APK and AAB for `librust_lib_bluetooth_gnss.so` and arm64-only.
+- **Android:** AGP 9.3.1, Gradle 9.5.0, compileSdk 37 (minor 2), targetSdk 36 (Play minimum since Aug 2026), minSdk 26, NDK 28.2.13676358, Java 17
+- **Target ABI:** arm64-v8a only (`disable-abi-filtering=true` in `android/gradle.properties`, or Flutter adds 32-bit and x86_64)
+- NDK r28+ is needed for 16 KB page alignment of the Rust library (Play requirement for targetSdk 35+); NDK 27 produced 4 KB.
 
-## Final app version on Google Play
+History: 3.0.7 was built with Flutter 3.29.x (its `pubspec.lock` needs Dart 3.7; the docs said 3.24.3) and irondash/cargokit 918f280; `rust_builder/` was only on the build machine until December 2026.
 
-3.0.8 (build 308), the December 2026 maintenance release. Before it, Play had
-2.1.5 (build 215, August 2025) for over a year; the 3.0.x versions up to 3.0.7
-were GitHub pre-releases only. Version format in `pubspec.yaml` is
-`major.minor.patch+buildNumber`.
+## Versions on Google Play
+
+- 2.1.5 (build 215), August 2025, stayed on Play for over a year; 3.0.1 to 3.0.7 were GitHub pre-releases only.
+- From December 2026 versions are dates: name `YYYY.MM.DDN` (`N` = release number of that day, 0-9), code `YYYYMMDDN`. The first is 2026.12.020 (code 202612020). `tool/next_version.py --write` sets the next one.
 
 ## Signing
 

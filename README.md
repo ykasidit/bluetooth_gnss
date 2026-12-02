@@ -1,7 +1,7 @@
 Bluetooth GNSS / BatRay
 -----------------------
 
-> **Maintenance release, Dec 2026.** Version 3.0.8 ships to Google Play the fixes that were already in this repository but never reached Play (Play had 2.1.5 from Aug 2025). There is no active feature work. Issues are read, but not on a schedule. Source is GPL v2; forks are welcome. Toolchain and build notes: [`ARCHIVED_NOTES.md`](ARCHIVED_NOTES.md).
+> **Resumed, December 2026.** This project was archived in April 2026. With the help of Claude Code (CLI), the pressure of development has lessened a lot, so I decided to resume it. The first release since then (2026.12.020) brings to Google Play the fixes that were in this repository but never reached Play (Play had 2.1.5 from August 2025), plus reliability fixes from the review for that release. Issues are read, though not on a fixed schedule. Source is GPL v2; forks are welcome. Build history and notes: [`ARCHIVED_NOTES.md`](ARCHIVED_NOTES.md).
 >
 > The Rust GNSS parser in this repo (`rust/` crate, branch [`wasm`](https://github.com/ykasidit/bluetooth_gnss/tree/wasm)) also runs, compiled to WebAssembly, in [GNSS Monitor online](https://www.clearevo.com/gnss/), a browser-based GPS/NMEA/UBX viewer.
 
@@ -34,78 +34,61 @@ Note: older store text mentioned a debug file named `bt_gnss_test_debug_mock_loc
 Build instructions
 -----------
 
-* Install the the [Flutter SDK](https://flutter.dev/docs/get-started/install) as per official instructions including the 'Android setup' and make sure that the Android SDK is installed.
+Versions this repo is built and tested with (Dec 2026):
 
-* Make sure the flutter sdk version matches that in pubspec.yaml:
+| Tool | Version |
+|------|---------|
+| Flutter | 3.50.1 (stable; `environment: flutter:` in `pubspec.yaml`) |
+| Rust | 1.100.1 (stable) |
+| flutter_rust_bridge / codegen | 2.13.0 (same in `pubspec.yaml` and `rust/Cargo.toml`) |
+| Java | 17 |
+| Android Gradle Plugin / Gradle | 9.3.1 / 9.5.0 (wrapper) |
+| Android SDK | compileSdk 37 (minor 2), targetSdk 36, minSdk 26 |
+| Android NDK | 28.2.13676358 (r28c; links native code for 16 KB pages) |
 
-`flutter downgrade v<flutter ver in pubspec.yaml>`
+The app is built for arm64-v8a only.
 
-* In this folder run:
-`flutter pub get`
+1. Install the [Flutter SDK](https://docs.flutter.dev/get-started/install) version above, with its Android setup (Android SDK + command-line tools, Java 17). Then install the SDK parts:
+   ```
+   sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "ndk;28.2.13676358"
+   ```
+2. Install Rust from <https://rustup.rs/> and the Android target:
+   ```
+   rustup default stable
+   rustup target add aarch64-linux-android
+   ```
+   The Rust library is built during the Flutter build by cargokit (`rust_builder/`). You do not run cargo yourself.
+3. Fetch the Dart packages: `flutter pub get`
+4. Signing: create an upload keystore if you have none (<https://docs.flutter.dev/deployment/android#create-an-upload-keystore>). Then put `key.properties` in the **parent** of this folder:
+   ```
+   storeFile=/path/to/keystore.jks
+   storePassword=*********
+   keyAlias=bluetooth_gnss
+   keyPassword=**********
+   ```
+5. Run the tests:
+   ```
+   (cd rust && cargo test)                                   # Rust parser
+   (cd android && ./gradlew :app:testBtgnssDebugUnitTest)    # Java (the NTRIP test needs internet, or a ~/test_ntrip_conn_mgr.properties caster)
+   (cd tool && python3 -m unittest test_next_version)        # version tool
+   flutter analyze --fatal-warnings
+   ```
+6. Set the version for a release. Versions are dates: `YYYY.MM.DDN`, where `N` is the release number of that day (0-9). The version code is `YYYYMMDDN`.
+   ```
+   python3 tool/next_version.py --write      # e.g. 2026.12.020+202612020
+   ```
+7. Build the release APK and AAB:
+   ```
+   ./build.sh       # analyze, clean, build; fails if the Rust library or arm64-only check fails
+   ```
+   This writes `app-release.apk` (for GitHub releases) and `app-release.aab` (for Google Play).
+8. Debug run on a phone with adb: `flutter run --flavor btgnss -t lib/main.dart`
 
-* Install Rust - follow instructions in:
-`https://rustup.rs/`
+Only if you change the Rust API in `rust/src/api/`: regenerate the bindings with `cargo install flutter_rust_bridge_codegen --version 2.13.0`, then `flutter_rust_bridge_codegen generate`. The parsing path that Java uses (`NativeParser`, JNI in `rust/src/lib.rs`) does not go through these bindings.
 
-* Install flutter_rust_bridge: match that of flutter_rust_bridge in pubspec.yaml - see https://cjycode.com/flutter_rust_bridge/quickstart)
-example:
-```
-rustup install 1.90
-rustup default 1.90
-cargo install flutter_rust_bridge_codegen --version 2.11.1
-```
+To edit or debug the Java service in Android Studio, open the `android` subfolder as its own project.
 
-* If you modify the rust code or upgrade versions in above then you need to update update with:
-`flutter_rust_bridge_codegen generate`
-
-You might need below if above faces issues:
-```
-flutter_rust_bridge_codegen integrate
-```
-
-You might have to restore `main.dart` after above `generate` command:
-`git checkout lib/main.dart`
-
-
-* If you don't already have an android signing key, create one as per:
-<https://docs.flutter.dev/deployment/android#create-an-upload-keystore>
-
-* Create the file `key.properties` in parent of this folder and add your keystore information:
-```
-storeFile=/path/to/keystore.jks
-storePassword=*********
-keyAlias=bluetooth_gnss
-keyPassword=**********
-``` 
-* Connect an android phone with adb working
-`adb devices`
-
-* Try build and run the app in debug mode:
-```
-flutter run --flavor btgnss -t lib/main.dart          # Bluetooth GNSS
-flutter run --flavor batray -t lib/main_batray.dart    # BatRay
-```
-If all went well, you would see the app now run in your connected phone.
-
-* Try build a release android installer (apk) file:
-```
-flutter build apk --flavor btgnss -t lib/main.dart          # Bluetooth GNSS
-flutter build apk --flavor batray -t lib/main_batray.dart    # BatRay
-```
-Or use the build scripts:
-```
-./build.sh                          # Bluetooth GNSS
-./build_batray.sh                   # BatRay
-./build_and_push_release.sh         # Bluetooth GNSS build + push
-./build_and_push_release_batray.sh  # BatRay build + push
-```
-
-* Develop in Android studio:
-  - Open android studio, and choose 'Projects' > 'Open' to this folder (or File > Open... menu) and you can edit the source code then run 'main.dart' from there. This is suitable for editing the dart files in the lib folder.
-  - UI changes to main.dart can be seen immediately (hot-reload) on phone but function changes or java/engine part changes won't, you need to 'stop' then 'run' main.dart again for the changes to take effect.
-  - Auto-completion of java code (in the android subfolder) and running of the java unit-tests won't work as this Android Studio is run in a 'flutter' project mode.
-  - To edit the engine part and run the java unit tests, simply open the 'android' subfolder of this folder in a new Android Studio instance: File > Open ... choose: bluetooth_gnss > android. After Android Studio is ready, then you can try run some tests like browse on the left panel to libecodroidgnss_parse > java > (test) and right click on 'test_nmea_parse' > Run.
-
-* Use the `flutter build apk` command when you want to build a release apk file.
+The `batray` flavor in this repo is not built or published.
 
 Regen icons
 ------------

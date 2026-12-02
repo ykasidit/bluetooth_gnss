@@ -10,9 +10,9 @@ This repo builds two Android apps from one codebase using Flutter flavors:
 
 Both share the same Flutter + Rust + Java three-language stack and `libbluetooth_gnss_service`. Licensed under GPL v2.
 
-## Status: maintenance only (owner, 2026-12-02)
+## Status: resumed (owner, Dec 2026)
 
-Unarchived for ONE maintenance release that ships the fixes already on `master` to Google Play (Play had 2.1.5 from Aug 2025 while `master` was 3.0.7+307). No feature work, no merges of other apps, no refactors. Issues are read, not on a schedule. The app's job is to be a reliable bridge from the receiver into the app the user already chose (Google Maps, OsmAnd, GIS apps); judge every change by that. Users to keep in mind: tablets with weak or no GPS used as car navigation (largest group, Japan, Fire tablets), field GIS with Bad Elf, mining/exploration tablets, OSM mapping with u-blox F9P + NTRIP, boat/RV with Garmin GLO 2, legacy and DIY receivers.
+Resumed in Dec 2026 (owner: with Claude Code the pressure of development has lessened a lot). The first release, 2026.12.020, ships to Google Play the fixes that were on `master` but never released (Play had 2.1.5 from Aug 2025 while `master` was 3.0.7+307) plus the review fixes. For that release: no feature work, no merges of other apps, no refactors. Issues are read, not on a schedule. The app's job is to be a reliable bridge from the receiver into the app the user already chose (Google Maps, OsmAnd, GIS apps); judge every change by that. Users to keep in mind: tablets with weak or no GPS used as car navigation (largest group, Japan, Fire tablets), field GIS with Bad Elf, mining/exploration tablets, OSM mapping with u-blox F9P + NTRIP, boat/RV with Garmin GLO 2, legacy and DIY receivers.
 
 ## Build Commands
 
@@ -69,10 +69,10 @@ Test coverage is minimal — `test/widget_test.dart` and `test/some_test.dart` e
 
 ## Required Toolchain
 
-- **Flutter SDK**: 3.29.3 (`pubspec.lock` needs Dart >= 3.7; its SDK-pinned packages match 3.29.x). 3.24.3 cannot resolve the lock.
-- **rust_builder/**: the flutter_rust_bridge 2.11.1 app template with cargokit at irondash/cargokit `918f28083f9ef24ce08b9e90d2c46e6a52812d5d` (committed 2026-12-02; before that it existed only on the owner's machine). Newer cargokit looks for `com.flutter.gradle.FlutterPlugin` and, on Flutter 3.29, silently skips the Rust build: the APK then has no `librust_lib_bluetooth_gnss.so` and crashes on connect. `build.sh` fails the build if the .so is missing.
-- **Rust**: `rustup install 1.90 && rustup default 1.90`
-- **flutter_rust_bridge_codegen**: version must match `pubspec.yaml` (currently 2.11.1)
+- **Flutter SDK**: 3.50.1 stable (Dart 3.14). `package:flutter/material.dart` is deprecated since 3.47 in favour of `material_ui`, but `pref` and `flutter_map` still take Flutter-material types, so each import carries a reasoned `ignore`; migrate when they do.
+- **rust_builder/**: flutter_rust_bridge 2.13 app template, cargokit fzyzcjy/cargokit `6f7144d` with one local patch (`bluetooth_gnss patch` in `gradle/plugin.gradle`: AGP 9 reports compileSdk `android-37.0`). It builds the Rust .so during the Flutter build. Before Dec 2026 it existed only on the owner's machine, and irondash cargokit silently skipped the Rust build on a mismatched Flutter, so `build.sh` fails when the APK/AAB lacks `librust_lib_bluetooth_gnss.so` or carries a non-arm64 ABI.
+- **Rust**: 1.100.1 stable, `rustup target add aarch64-linux-android`
+- **flutter_rust_bridge_codegen**: 2.13.0, must match `pubspec.yaml` and `rust/Cargo.toml`; only needed when `rust/src/api/` changes
 - **Android signing**: `key.properties` file in parent directory (`../key.properties`) with keystore path and credentials
 
 ## Architecture
@@ -141,7 +141,7 @@ External apps (Tasker, Automate, etc.) can trigger connect/disconnect via intent
 
 ### Mock Location Providers
 
-`gps` and `network` are LocationManager test providers (`addTestProvider` with the real provider's properties, or defaults when `getProvider()` returns null: devices without GPS hardware such as Fire tablets). `fused` goes through microG's client library `org.microg.gms:play-services-location` (`setMockMode`/`setMockLocation`; it binds to Google Play services on stock devices, does nothing on devices without them). History: 2.0.3-2.0.8 mocked every provider; 2.0.9-3.0.7 dropped `network` (Yandex-style apps then fell back to a coarse network fix, issue #101); 2.1.5 (Play until Dec 2026) also threw on a null `getProvider("gps")`, so no-GPS tablets got no mock at all. 3.0.8 restores `network`.
+`gps` and `network` are LocationManager test providers (`addTestProvider` with the real provider's properties, or defaults when `getProvider()` returns null: devices without GPS hardware such as Fire tablets). `fused` goes through microG's client library `org.microg.gms:play-services-location` (`setMockMode`/`setMockLocation`; it binds to Google Play services on stock devices, does nothing on devices without them). History: 2.0.3-2.0.8 mocked every provider; 2.0.9-3.0.7 dropped `network` (Yandex-style apps then fell back to a coarse network fix, issue #101); 2.1.5 (Play until Dec 2026) also threw on a null `getProvider("gps")`, so no-GPS tablets got no mock at all. 2026.12.020 restores `network`.
 
 ## Git Workflow
 
@@ -149,9 +149,9 @@ External apps (Tasker, Automate, etc.) can trigger connect/disconnect via intent
 
 ## Key Build Notes
 
-- Android: minSdk 26, targetSdk 36, compileSdk 36, NDK 27.0.12077973, Java 17
-- Version format: `major.minor.patch+buildNumber` (e.g., 3.0.5+305) in `pubspec.yaml`
-- `tag.py` handles git tagging for releases
+- Android: AGP 9.3.1, Gradle 9.5.0, minSdk 26, targetSdk 36 (Play minimum since Aug 2026), compileSdk 37 + compileSdkMinor 2, NDK 28.2.13676358 (r28+ = 16 KB page alignment, a Play requirement; NDK 27 gave 4 KB), Java 17. `android/gradle.properties`: `disable-abi-filtering=true` keeps arm64-v8a only (Flutter 3.50 otherwise adds every ABI), `nonFinalResIds=true` (R8 resource shrinking), `newDsl/builtInKotlin=false` as in the Flutter template, heap 4 GB.
+- Version format (from Dec 2026): `YYYY.MM.DDN+YYYYMMDDN`, N = release of that day 0-9 (e.g. 2026.12.020+202612020). Set it with `python3 tool/next_version.py --write`; tests in `tool/test_next_version.py`. Flutter writes the name with its leading zeros unchanged.
+- `push_release.py` creates the GitHub release `v<version>` with `app-release.apk`; `build.sh` also writes `app-release.aab` for Play.
 
 ## House rules (merged from the ClearEvo tools rules, 2026-12-02)
 
@@ -178,7 +178,7 @@ Same spirit as `ykasidit/tools` CLAUDE.md "Engineering rules, all languages" and
 - **Every new async call from Dart** is awaited or explicitly `unawaited(...)`; after an `await`, check `mounted` before touching UI (`use_build_context_synchronously`).
 
 ### Release discipline
-- Before every release: `cargo test` (rust/), Java unit tests (`./gradlew :app:testBtgnssReleaseUnitTest` in `android/`), `flutter analyze --fatal-warnings`, then the release build via `./build.sh`. A release build nobody has run on a phone is not released.
+- Before every release: `cargo test` (rust/), Java unit tests (`./gradlew :app:testBtgnssDebugUnitTest` in `android/`; AGP 9 has no release unit-test task; the NTRIP test needs internet or `~/test_ntrip_conn_mgr.properties`), `python3 -m unittest test_next_version` in `tool/`, `flutter analyze --fatal-warnings`, then the release build via `./build.sh`. A release build nobody has run on a phone is not released.
 - Signing: `../key.properties` only; never print, commit or move keys or passwords.
 - Never build or publish `batray`. No staged rollouts or beta tracks unless the owner asks.
 - Store text and README change in the same release as the code they describe.
