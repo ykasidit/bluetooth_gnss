@@ -1195,7 +1195,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public static final String FUSED_PROVIDER = "fused";
     public static final String GPS_PROVIDER = "gps";
     public static final float DEFAULT_MOCK_ACCURACY = 5.0f;
-    String[] providers_to_mock = new String[] {FUSED_PROVIDER, GPS_PROVIDER};
+    public static final String NETWORK_PROVIDER = "network";
+    // network too (as up to 2.0.8): apps that blend providers (issue #101) otherwise switch to a coarse real network fix
+    String[] providers_to_mock = new String[] {FUSED_PROVIDER, GPS_PROVIDER, NETWORK_PROVIDER};
     Set<String> registered_test_providers = new HashSet<>();
 
     private void setMock(double latitude, double longitude, float accuracy, float vaccuracy, double altitude, double bearing_degrees, float speed_m_s, boolean alt_is_elipsoidal, int n_sats, double hdop, String talker, long gnss_ts, HashMap<String, Object> out_object) throws Exception
