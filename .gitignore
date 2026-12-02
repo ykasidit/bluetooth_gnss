@@ -92,3 +92,4 @@ devenv.local.nix
 android/app/.cxx/
 # build.sh output (attach to GitHub releases, never commit)
 /app-release.apk
+/app-release.aab

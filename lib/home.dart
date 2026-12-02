@@ -5,6 +5,7 @@ import 'package:bluetooth_gnss/log_viewer.dart';
 import 'package:bluetooth_gnss/main.dart';
 import 'package:bluetooth_gnss/settings_screen.dart';
 import 'package:bluetooth_gnss/utils_ui.dart';
+// ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';

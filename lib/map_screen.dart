@@ -1,5 +1,6 @@
 import 'package:bluetooth_gnss/main.dart';
 import 'package:bluetooth_gnss/utils_ui.dart';
+// ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -53,8 +54,8 @@ class MapScreenState extends State<MapScreen> {
             double lon_offset_m =
                 (tappedPosition!.longitude - lastOriPos.longitude) *
                     latlonDegtoMetersMultiplier;
-            prefService.set("mock_lat_offset_meters", lat_offset_m.toString());
-            prefService.set("mock_lon_offset_meters", lon_offset_m.toString());
+            await prefService.set("mock_lat_offset_meters", lat_offset_m.toString());
+            await prefService.set("mock_lon_offset_meters", lon_offset_m.toString());
             await setLiveArgs();
             await toast(
                 "Offset: Lat: ${lat_offset_m.toStringAsFixed(2)}m Lon: ${lon_offset_m.toStringAsFixed(2)}m");
@@ -92,7 +93,7 @@ class MapScreenState extends State<MapScreen> {
                       lastMovedPos = externalPos;
                       String ref_lat_lon =
                           "${externalPos.latitude.toStringAsFixed(7)},${externalPos.longitude.toStringAsFixed(7)}";
-                      prefService.set("ref_lat_lon", ref_lat_lon);
+                      await prefService.set("ref_lat_lon", ref_lat_lon);
                       await setLiveArgs();
                     }
                   });

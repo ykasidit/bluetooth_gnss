@@ -20,7 +20,7 @@ version: 3.0.8+308
 
 environment:
   sdk: '>=3.4.4 <4.0.0'
-  flutter: 3.29.3
+  flutter: 3.50.1
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -45,14 +45,13 @@ dependencies:
   modal_progress_hud_nsn: ^0.5.1
   wakelock_plus: ^1.2.7
   share_plus: ^10.0.1
-  flutter_rust_bridge: 2.11.1
+  flutter_rust_bridge: 2.13.0
   rust_lib_bluetooth_gnss:
     path: rust_builder
   flutter_map: ^8.2.1
   latlong2: ^0.9.1
   xterm: ^4.0.0
   path: ^1.9.1
-
 dev_dependencies:
   flutter_launcher_icons: 0.14.4
   flutter_test:

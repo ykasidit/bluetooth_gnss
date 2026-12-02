@@ -1,5 +1,6 @@
 import 'dart:async';
 
+// ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 import 'package:pref/pref.dart';
 import 'channels.dart';

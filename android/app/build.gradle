@@ -1,7 +1,6 @@
 plugins {
     id "com.android.application"
-    id "kotlin-android"
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    // The Flutter Gradle Plugin must be applied after the Android Gradle plugin.
     id "dev.flutter.flutter-gradle-plugin"
 }
 
@@ -29,8 +28,10 @@ keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 
 android {
     namespace = "com.clearevo.bluetooth_gnss"
-    compileSdk = 36
-    ndkVersion = "27.0.12077973"
+    compileSdk = 37
+    compileSdkMinor = 2
+    // r28+ links native libraries for 16 KB pages (Play requirement for targetSdk 35+)
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -48,6 +49,10 @@ android {
         ndk {
             abiFilters "arm64-v8a"
         }
+    }
+
+    buildFeatures {
+        resValues true // the flavors set app_name_display
     }
 
     flavorDimensions "app"

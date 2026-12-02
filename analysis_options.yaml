@@ -10,7 +10,14 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
-  exclude: [build/**, rust_builder/**]
+  exclude:
+    - build/**
+    - rust_builder/**
+    - android/**
+    - ios/**
+    - web/**
+    - macos/**
+    - linux/**
   language:
     strict-casts: true
     strict-raw-types: true

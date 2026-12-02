@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:bluetooth_gnss/channels.dart';
 import 'package:bluetooth_gnss/utils_ui.dart';
+// ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
