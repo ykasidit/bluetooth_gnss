@@ -397,15 +397,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                         final String configStr = extras.getString("config");
                         if (configStr != null && !configStr.isEmpty()) {
                             try {
-                                final org.json.JSONObject overrides = new org.json.JSONObject(configStr);
-                                ArrayList<String> all_args = new ArrayList<String>();
-                                all_args.addAll(Arrays.asList(bluetooth_gnss_service.BT_CONNECT_ARGS));
-                                all_args.addAll(Arrays.asList(bluetooth_gnss_service.BT_MOCK_ARGS));
-                                all_args.addAll(Arrays.asList(bluetooth_gnss_service.NTRIP_CONNECT_ARGS));
-                                for (String pk : all_args) {
-                                    final String value = overrides.optString(pk, null);
-                                    if (value != null) connectArgs.put(pk, value);
-                                }
+                                Util.apply_connect_overrides(connectArgs, new org.json.JSONObject(configStr));
                             } catch (Exception e) {
                                 Log.d(TAG, "handleExternalIntent config override exception: " + Log.getStackTraceString(e));
                             }

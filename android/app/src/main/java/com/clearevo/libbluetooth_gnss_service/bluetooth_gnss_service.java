@@ -70,10 +70,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class bluetooth_gnss_service extends Service implements rfcomm_conn_callbacks, ntrip_conn_callbacks, LogObserver {
 
-    static {
-        System.loadLibrary("rust_lib_bluetooth_gnss");
-    }
-
     static final String TAG = "btgnss_service";
     public static final String BLE_GAP_SCAN_MODE = "ble_gap_scan_mode";
     public static final UUID nordic_uart_service_uuid = UUID.fromString("6E400001-B5A3-F393-E0A9-E50E24DCCA9E");
@@ -187,10 +183,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     if (m_bdaddr == null || m_bdaddr.isEmpty()) {
                         throw new Exception("invalid arg: "+BT_ARG_BDADDR+" val: "+m_bdaddr);
                     }
-                    m_secure_rfcomm = (boolean) connectArgs.get(BT_ARG_SECURE);
-                    m_auto_reconnect = (boolean) connectArgs.get(BT_ARG_RECONNECT);
+                    m_secure_rfcomm = arg_bool(connectArgs, BT_ARG_SECURE, true);
+                    m_auto_reconnect = arg_bool(connectArgs, BT_ARG_RECONNECT, false);
                     m_log_bt_rx_log_uri = (String) connectArgs.get(BT_ARG_LOG_BT_RX_URI);
-                    m_disable_ntrip = (boolean) connectArgs.get(NTRIP_ARG_DISABLE);
+                    m_disable_ntrip = arg_bool(connectArgs, NTRIP_ARG_DISABLE, false);
                     try {
                         m_device_cep = Double.parseDouble((String) connectArgs.get(BT_ARG_DEVICE_CEP));
                     } catch (Exception e) {}
@@ -444,7 +440,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     //ok
                 }
                 // Use BLE mode for QSTARZ or any BLE-type device
-                m_ble_mode = m_ble_qstarz_mode || dev.getType() == BluetoothDevice.DEVICE_TYPE_LE || dev.getType() == BluetoothDevice.DEVICE_TYPE_DUAL;
+                m_ble_mode = use_ble_mode(m_ble_qstarz_mode, dev.getType());
                 log(TAG, "m_ble_mode:" + m_ble_mode + " dev.getType():" + dev.getType());
                 g_rfcomm_mgr = new rfcomm_conn_mgr(dev, secure, this, m_ble_mode, this);
                 start_connecting_thread(g_rfcomm_mgr);
@@ -799,7 +795,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     } catch (Exception e) {};
                     //d(TAG, "time: "+time_str);
 
-                    setMock(lat, lon, (float) accuracy, (float) vaccuracy, float_height_m, heading_degrees, (float) float_speed_kmh, false, satellite_count_used, hdop, "QSTARZ_BLE", new_ts, qstarz_param_map);
+                    setMock(lat, lon, (float) accuracy, (float) vaccuracy, float_height_m, heading_degrees, (float) kmh_to_m_s(float_speed_kmh), false, satellite_count_used, hdop, "QSTARZ_BLE", new_ts, qstarz_param_map);
                 }
 
                 try {
@@ -817,11 +813,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             // handle nmea parsed pkt
             try {
                 //log(TAG, "rfcomm on_read_object: "+object);
-                String nmea_name = object.getString("name");
+                if (!object.has("nmea"))
+                    return; // UBX and other non-NMEA objects: nothing to do here
+                String nmea_name = object.optString("name", null);
                 String nmea = object.getString("nmea");
-                if (nmea != null) {
-                    log_bt_rx(nmea.getBytes(StandardCharsets.UTF_8));
-                }
                 if (nmea_name != null) {
                     JSONObject parsed_nmea = object;
                     if (nmea_name.startsWith("GGA")) {
@@ -850,7 +845,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         }
                         onPositionUpdate(jsonToMap(params_state));
                     }
-                    if (parsed_nmea != null) {
+                    if (parsed_nmea != null && mainActivity != null) {
                         mainActivity.onDeviceMessage("nmea", jsonToMap(parsed_nmea));
                     }
                 }
@@ -906,6 +901,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     File logfile_location = null;
     SimpleDateFormat log_name_sdf = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US);
     SimpleDateFormat csv_sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
+    @Override
+    public void on_bt_rx(byte[] buf, int n) {
+        log_bt_rx(n == buf.length ? buf : java.util.Arrays.copyOf(buf, n));
+    }
+
     public void log_bt_rx(byte[] read_buf)
     {
         if (read_buf == null || read_buf.length == 0)
@@ -1192,6 +1192,45 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
 */
 
+    // ---- pure helpers, unit tested in test_review_round1 ----
+
+    // Tasker/intent configs arrive as Boolean or "true"/"false" strings
+    static boolean arg_bool(Map<String, Object> args, String key, boolean def) {
+        Object v = args.get(key);
+        if (v instanceof Boolean)
+            return (Boolean) v;
+        if (v instanceof String) {
+            String s = ((String) v).trim();
+            if (s.equalsIgnoreCase("true"))
+                return true;
+            if (s.equalsIgnoreCase("false"))
+                return false;
+        }
+        return def;
+    }
+
+    // BLE only for BLE-only devices (and Qstarz); dual-mode receivers keep RFCOMM as up to 3.0.7
+    static boolean use_ble_mode(boolean qstarz, int dev_type) {
+        return qstarz || dev_type == BluetoothDevice.DEVICE_TYPE_LE;
+    }
+
+    // the last RMC said "V" (void): the receiver has no fix, do not feed its stale position
+    static boolean mock_fix_usable(Map<String, Object> params) {
+        return !"Invalid".equals(params.get("status"));
+    }
+
+    // receiver time from the last RMC; fallback when there is none
+    static long gnss_time_ms(Map<String, Object> params, long fallback) {
+        Object v = params.get("ANY_rmc_ts");
+        if (v instanceof Number && ((Number) v).longValue() > 0)
+            return ((Number) v).longValue();
+        return fallback;
+    }
+
+    static double kmh_to_m_s(double kmh) {
+        return kmh / 3.6;
+    }
+
     public static final String FUSED_PROVIDER = "fused";
     public static final String GPS_PROVIDER = "gps";
     public static final float DEFAULT_MOCK_ACCURACY = 5.0f;
@@ -1234,7 +1273,6 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
         long system_ts = System.currentTimeMillis();
         long system_ts_nanos = SystemClock.elapsedRealtimeNanos();
-        Log.d(TAG, "setMock start gnss_ts: "+gnss_ts);
         activate_mock_location(); //this will check a static flag and not re-activate if already active
         LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         long mock_base_ts = (mock_location_timestamp_use_system_time? system_ts : gnss_ts);
@@ -1313,7 +1351,6 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         continue;
                     }
                     locationManager.setTestProviderLocation(provider, newLocation);
-                    Log.d(TAG, "setmock mock done for provider: "+provider);
                 } else  {
                     //FUSED_PROVIDER
                     try {
@@ -1322,7 +1359,6 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             fusedClient.setMockMode(true);
                         }
                         fusedClient.setMockLocation(newLocation);
-                        Log.d(TAG, "setmock fusedClient mock done for provider: "+provider);
                     } catch (Throwable e) {
                         Log.d(TAG, "WARNING: fusedClient mock failed: " + Log.getStackTraceString(e));
                     }
@@ -1658,7 +1694,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     long new_ts = (long) params_map.get("lat_ts");
                     Object lat_obj = params_map.get("lat");
                     Object lon_obj = params_map.get("lon");
-                    if (new_ts > 0 && lat_obj != null && lon_obj != null) {
+                    if (new_ts > 0 && lat_obj != null && lon_obj != null && mock_fix_usable(params_map)) {
                         lat = (double) lat_obj;
                         lon = (double) lon_obj;
                         String ellips_height_key = "ellipsoidal_height";
@@ -1729,7 +1765,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             vaccuracy = vdop * get_connected_device_CEP();
                         }
 
-                        setMock(lat, lon, (float) accuracy, (float) vaccuracy, alt, bearing, (float) speed, alt_is_ellipsoidal, n_sats, hdop, "", new_ts, params_map);
+                        setMock(lat, lon, (float) accuracy, (float) vaccuracy, alt, bearing, (float) speed, alt_is_ellipsoidal, n_sats, hdop, "", gnss_time_ms(params_map, new_ts), params_map);
 
                     } else {
                         //omit as same ts as last

@@ -117,6 +117,7 @@ flutter {
 dependencies {
     implementation 'com.google.code.gson:gson:2.11.0'
     testImplementation 'junit:junit:4.12'
+    testImplementation 'org.json:json:20240303' // android.jar has only org.json stubs
     androidTestImplementation 'com.android.support.test:runner:1.0.2'
     androidTestImplementation 'com.android.support.test.espresso:espresso-core:3.0.2'
     implementation 'org.microg.gms:play-services-location:0.3.6.244735'

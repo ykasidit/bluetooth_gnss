@@ -60,24 +60,7 @@ public class StartConnectionReceiver extends BroadcastReceiver {
         Objects.requireNonNull(connectArgs, "connectArgs must already been initialised");
         if (overriddenOptions != null && !overriddenOptions.isEmpty()) {
             try {
-                final JSONObject overrides = new JSONObject(overriddenOptions);
-
-                ArrayList<String> all_args = new ArrayList<String>();
-                all_args.addAll(Arrays.asList(bluetooth_gnss_service.BT_CONNECT_ARGS));
-                all_args.addAll(Arrays.asList(bluetooth_gnss_service.BT_MOCK_ARGS));
-                all_args.addAll(Arrays.asList(bluetooth_gnss_service.NTRIP_CONNECT_ARGS));
-                for (String pk : all_args) {
-                    final String value = overrides.optString(pk, null);
-                    if (value != null) connectArgs.put(pk, value);
-                }
-                //legacy 'extra' args
-                final JSONObject overrides_extra_params = overrides.optJSONObject("extra");
-                if (overrides_extra_params != null) {
-                    for (String pk : bluetooth_gnss_service.NTRIP_CONNECT_ARGS) {
-                        final String value = overrides_extra_params.optString(pk, null);
-                        if (value != null) connectArgs.put(pk, value);
-                    }
-                }
+                Util.apply_connect_overrides(connectArgs, new JSONObject(overriddenOptions));
             } catch (Exception e) {
                 Log.d(TAG, "WARNING: overrideconnectionwithoptions exception: "+Log.getStackTraceString(e));
             }

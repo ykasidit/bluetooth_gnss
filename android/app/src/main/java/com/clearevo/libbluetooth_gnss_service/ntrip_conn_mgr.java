@@ -235,7 +235,7 @@ public class ntrip_conn_mgr {
 
     static String to_base64(String src) throws Exception
     {
-        return Base64.encodeToString(src.getBytes("ascii"), Base64.CRLF);
+        return Base64.encodeToString(src.getBytes("ascii"), Base64.NO_WRAP); // one header line, any length
     }
 
 
@@ -253,9 +253,8 @@ public class ntrip_conn_mgr {
         request_msg += "Connection: close\r\n";
         if (user != null && pass != null) {
             String user_pass = user + ":" + pass;
-            String user_pass_base64 = to_base64(user_pass);
-            Log.d(TAG, "using auth base64: "+user_pass_base64);
-            request_msg += "Authorization: Basic " + user_pass_base64;
+            // never log this: it is the password (the trace log is shared from the app)
+            request_msg += "Authorization: Basic " + to_base64(user_pass) + "\r\n";
         } else {
             Log.d(TAG, "not using Authrorization as no user or pass specified...");
         }
@@ -328,14 +327,6 @@ public class ntrip_conn_mgr {
     {
         if (closed) {
             return false;
-        }
-        Log.d(TAG, "is_connected() m_conn_state_watcher: "+m_conn_state_watcher);
-        Log.d(TAG, "is_connected() m_tcp_server_sock: "+m_tcp_server_sock);
-        if (m_tcp_server_sock != null) {
-            Log.d(TAG, "is_connected() m_tcp_server_sock.isConnected(): "+m_tcp_server_sock.isConnected());
-        }
-        if (m_conn_state_watcher != null) {
-            Log.d(TAG, "is_connected() m_conn_state_watcher.isAlive(): "+m_conn_state_watcher.isAlive());
         }
         //return (m_conn_state_watcher != null && m_conn_state_watcher.isAlive() && m_tcp_server_sock != null && m_tcp_server_sock.isConnected());
         return (m_tcp_server_sock != null && m_tcp_server_sock.isConnected() && m_conn_state_watcher != null && m_conn_state_watcher.isAlive());

@@ -338,15 +338,7 @@ public class rfcomm_conn_mgr implements Closeable {
                                     throw new Exception("read_buf nread <= 0 means disconnected: "+nread);
                                 }
                                 try {
-                                    //Log.d(TAG, "call native parser read_buf nread: "+nread);
-                                    String parsed_object_json = feed_bytes(read_buf, nread, 0).strip();
-                                    if (parsed_object_json.isEmpty())
-                                        continue;
-                                    JSONArray jsonArray = new JSONArray(parsed_object_json);
-                                    for (int i = 0; i < jsonArray.length(); i++) {
-                                        JSONObject jsonObject = jsonArray.getJSONObject(i);
-                                        m_rfcomm_to_tcp_callbacks.on_read_object(jsonObject);
-                                    }
+                                    deliver_rx(read_buf, nread, 0, m_rfcomm_to_tcp_callbacks, NativeParser::feed_bytes);
                                 } catch (Exception e) {
                                     Log.d(TAG, "WARNING: NativeParser parse read_buff failed: "+Log.getStackTraceString(e));
                                 }
@@ -435,9 +427,60 @@ public class rfcomm_conn_mgr implements Closeable {
         return false;
     }
 
+    static final int MAX_OUTGOING_BUFFERS = 256;
+
     public void add_send_buffer(byte[] buffer)
     {
-        m_outgoing_buffers.add(buffer);
+        offer_bounded(m_outgoing_buffers, buffer, MAX_OUTGOING_BUFFERS);
+    }
+
+    // ---- helpers, unit tested in test_review_round1 ----
+
+    // BLE link watcher: polls the link each tick, reports loss, closes mgr when done
+    static Thread ble_watcher(final Closeable mgr, final java.util.function.BooleanSupplier stopped, final java.util.function.BooleanSupplier connected, final Runnable on_disconnected, final long tick_ms) {
+        return new Thread() {
+            public void run() {
+                // closing mgr belongs to the end of the watch, not to each tick
+                try (mgr) {
+                    while (true) {
+                        Thread.sleep(tick_ms);
+                        if (stopped.getAsBoolean())
+                            return;
+                        if (!connected.getAsBoolean()) {
+                            log(TAG, "ble watcher: bluetooth device disconnected");
+                            on_disconnected.run();
+                            return;
+                        }
+                    }
+                } catch (InterruptedException e) {
+                    // close() interrupted us
+                } catch (Exception e) {
+                    log(TAG, "ble watcher ending with exception: " + Log.getStackTraceString(e));
+                }
+            }
+        };
+    }
+
+    // keep the newest corrections; old RTCM is useless and nothing may drain the queue (BLE)
+    static void offer_bounded(LinkedBlockingQueue<byte[]> q, byte[] buf, int max) {
+        while (q.size() >= max)
+            q.poll();
+        q.add(buf);
+    }
+
+    interface parse_fn {
+        String feed(byte[] buf, int n, int protocol_hint);
+    }
+
+    // one read from the receiver: parse, hand objects to cb
+    static void deliver_rx(byte[] buf, int n, int protocol_hint, rfcomm_conn_callbacks cb, parse_fn parse) throws Exception {
+        cb.on_bt_rx(buf, n);
+        String json = parse.feed(buf, n, protocol_hint).strip();
+        if (json.isEmpty())
+            return;
+        JSONArray a = new JSONArray(json);
+        for (int i = 0; i < a.length(); i++)
+            cb.on_read_object(a.getJSONObject(i));
     }
 
     public boolean isClosed()
@@ -446,8 +489,15 @@ public class rfcomm_conn_mgr implements Closeable {
     }
 
 
-    public synchronized void close()
+    final java.util.concurrent.atomic.AtomicBoolean m_close_started = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    // Not synchronized: connect() holds the monitor while it blocks in socket.connect();
+    // closing the socket here is what unblocks it. Runs once.
+    public void close()
     {
+        closed = true;
+        if (m_close_started.getAndSet(true))
+            return;
         log(TAG, "rfcomm_conn_mgr "+hashCode()+" close() start");
         try {
             if (m_context != null && mReceiver != null) {
@@ -589,38 +639,10 @@ public class rfcomm_conn_mgr implements Closeable {
                         }
 
                         //watch ble conn state
-                        m_conn_state_watcher = new Thread() {
-                            public void run() {
-                                Log.d(TAG, "m_conn_state_watcher "+hashCode()+" start ble");
-                                while (m_conn_state_watcher == this) {
-                                    try (rfcomm_conn_mgr.this) {
-
-                                        Thread.sleep(1_000);
-
-                                        if (closed)
-                                            break; //if close() was called then dont notify on_bt_disconnected or on_target_tcp_disconnected
-
-                                        if (is_bt_connected() == false) {
-                                            throw new Exception("bluetooth device disconnected");
-                                        }
-
-                                    } catch (Exception e) {
-                                        if (e instanceof InterruptedException) {
-                                            log(TAG, "rfcomm_to_tcp m_conn_state_watcher ble ending with signal from close()");
-                                        } else {
-                                            log(TAG, "rfcomm_to_tcp m_conn_state_watcher ble ending with exception: " + Log.getStackTraceString(e));
-                                            try {
-                                                if (m_rfcomm_to_tcp_callbacks != null)
-                                                    m_rfcomm_to_tcp_callbacks.on_rfcomm_disconnected();
-                                            } catch (Exception ee) {
-                                            }
-                                        }
-                                        break;
-                                    }
-                                }
-                                Log.d(TAG, "m_conn_state_watcher "+hashCode()+" done ble");
-                            }
-                        };
+                        m_conn_state_watcher = ble_watcher(rfcomm_conn_mgr.this, () -> closed, () -> is_bt_connected(), () -> {
+                            if (m_rfcomm_to_tcp_callbacks != null)
+                                m_rfcomm_to_tcp_callbacks.on_rfcomm_disconnected();
+                        }, 1_000);
                         m_conn_state_watcher.start();
                     }
                 }
@@ -657,12 +679,6 @@ public class rfcomm_conn_mgr implements Closeable {
             if (data == null) {
                 data = new byte[]{};
             }
-            try {
-                bluetooth_gnss_service.curInstance.log_bt_rx(data);
-            } catch (Exception e) {
-                log(TAG, "chrc data log_bt_rx exception: "+Log.getStackTraceString(e));
-            }
-
             int protocolHint;
             if (qstarz_chrc_tx_uuid.equals(chrcUuid)) {
                 protocolHint = 1; // QstarzBleChunk
@@ -673,14 +689,7 @@ public class rfcomm_conn_mgr implements Closeable {
             }
 
             try {
-                String parsed_json = feed_bytes(data, data.length, protocolHint).strip();
-                if (parsed_json.isEmpty())
-                    return;
-                JSONArray jsonArray = new JSONArray(parsed_json);
-                for (int i = 0; i < jsonArray.length(); i++) {
-                    JSONObject jsonObject = jsonArray.getJSONObject(i);
-                    m_rfcomm_to_tcp_callbacks.on_read_object(jsonObject);
-                }
+                deliver_rx(data, data.length, protocolHint, m_rfcomm_to_tcp_callbacks, NativeParser::feed_bytes);
             } catch (Exception e) {
                 Log.d(TAG, "WARNING: feed_bytes BLE parse exception: "+Log.getStackTraceString(e));
             }

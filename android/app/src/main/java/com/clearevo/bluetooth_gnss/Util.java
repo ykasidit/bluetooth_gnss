@@ -22,6 +22,38 @@ import java.util.Map;
 
 public class Util {
 
+    // keep the saved arg's type: flags stay Boolean ("true" from Tasker included), the rest String
+    static Object override_value(Object saved, Object v) {
+        if (v instanceof Boolean)
+            return v;
+        String s = v.toString().trim();
+        if (saved instanceof Boolean && (s.equalsIgnoreCase("true") || s.equalsIgnoreCase("false")))
+            return Boolean.valueOf(s);
+        return s;
+    }
+
+    // Apply Tasker/intent "config" overrides onto the saved connect args (unit tested)
+    public static void apply_connect_overrides(HashMap<String, Object> args, org.json.JSONObject overrides) {
+        java.util.ArrayList<String> all_args = new java.util.ArrayList<String>();
+        all_args.addAll(java.util.Arrays.asList(bluetooth_gnss_service.BT_CONNECT_ARGS));
+        all_args.addAll(java.util.Arrays.asList(bluetooth_gnss_service.BT_MOCK_ARGS));
+        all_args.addAll(java.util.Arrays.asList(bluetooth_gnss_service.NTRIP_CONNECT_ARGS));
+        for (String pk : all_args) {
+            Object v = overrides.opt(pk);
+            if (v != null && v != org.json.JSONObject.NULL)
+                args.put(pk, override_value(args.get(pk), v));
+        }
+        // README's legacy "extra" block with NTRIP settings
+        org.json.JSONObject extra = overrides.optJSONObject("extra");
+        if (extra != null) {
+            for (String pk : bluetooth_gnss_service.NTRIP_CONNECT_ARGS) {
+                Object v = extra.opt(pk);
+                if (v != null && v != org.json.JSONObject.NULL)
+                    args.put(pk, override_value(args.get(pk), v));
+            }
+        }
+    }
+
     public static final String TAG = "btgnss_util";
     public static final String LAST_CONN_FILE_NAME = "last_connect_dev.json";
 
