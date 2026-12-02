@@ -71,3 +71,6 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_res
 ) {
     CONTEXT.lock().unwrap().reset();
 }
+
+#[cfg(test)]
+mod robustness_tests;

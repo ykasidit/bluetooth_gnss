@@ -71,6 +71,11 @@ pub enum GnssPacket {
 /// Try to extract the next GNSS packet from `buf`.
 /// - Returns `Some(GnssPacket)` when a full NMEA or UBX packet is present.
 /// - Returns `None` when more bytes are needed (buffer left unchanged except for leading garbage skips).
+// NMEA 0183 allows 82 chars; proprietary sentences run longer, none near this.
+const MAX_NMEA_LINE: usize = 1024;
+// Largest common u-blox frames (RXM-RAWX, NAV-SAT) stay well under this.
+const MAX_UBX_PAYLOAD: usize = 8192;
+
 pub fn next_gnss_packet(buf: &mut VecDeque<u8>) -> Option<GnssPacket> {
     loop {
         // Make it contiguous for fast scanning.
@@ -120,6 +125,11 @@ pub fn next_gnss_packet(buf: &mut VecDeque<u8>) -> Option<GnssPacket> {
             }
 
             let len = (slice[4] as usize) | ((slice[5] as usize) << 8);
+            if len > MAX_UBX_PAYLOAD {
+                // Corrupt length: waiting for it would hold back everything after it.
+                buf.pop_front();
+                continue;
+            }
             let total = 6 + len + 2;
             if slice.len() < total {
                 return None; // need more bytes
@@ -155,8 +165,17 @@ pub fn next_gnss_packet(buf: &mut VecDeque<u8>) -> Option<GnssPacket> {
                 }
             }
             let Some(end_idx) = lf_idx else {
+                if slice.len() > MAX_NMEA_LINE {
+                    // Stray '$' with no line end: drop it, rescan the bytes after it.
+                    buf.pop_front();
+                    continue;
+                }
                 return None; // no full line yet
             };
+            if end_idx > MAX_NMEA_LINE {
+                buf.pop_front();
+                continue;
+            }
 
             // Include LF
             let line_len = end_idx + 1;
