@@ -1113,12 +1113,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             log(TAG, "start_forgroud end");
         } catch (Throwable tr) {
             log(TAG, "start_foreground refused by Android: " + tr);
-            m_fgs_refused = true;
             if (m_was_foreground_at_start) {
-                // a re-assert on a session that was already foreground: Android keeps it so; keep it
+                // a re-assert on a session that was already foreground (Android 14+ checks again,
+                // e.g. Tasker with the screen off): Android keeps it foreground, so keep it and let
+                // it connect / reconnect as before
                 m_is_foreground = true;
                 return;
             }
+            m_fgs_refused = true;
             final int refused_gen = m_start_gen;
             updateNotification("Bluetooth GNSS not connected", "Android did not allow the location service to start (app in the background, or location permission off) - open Bluetooth GNSS to connect", "");
             if (m_handler != null) {
