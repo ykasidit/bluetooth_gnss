@@ -1,7 +1,7 @@
 Bluetooth GNSS / BatRay
 -----------------------
 
-> **Resumed, December 2026.** This project was archived in April 2026. With the help of Claude Code (CLI), the pressure of development has lessened a lot, so I decided to resume it. The first release since then (2026.12.020) brings to Google Play the fixes that were in this repository but never reached Play (Play had 2.1.5 from August 2025), plus reliability fixes from the review for that release. Issues are read, though not on a fixed schedule. Source is GPL v2; forks are welcome. Build history and notes: [`ARCHIVED_NOTES.md`](ARCHIVED_NOTES.md).
+> **Resumed, December 2026.** This project was archived in April 2026. With the help of Claude Code (CLI), the pressure of development has lessened a lot, so I decided to resume it. The first release since then (2026.12.030) brings to Google Play the fixes that were in this repository but never reached Play (Play had 2.1.5 from August 2025), plus reliability fixes from the review for that release. Issues are read, though not on a fixed schedule. Source is GPL v2; forks are welcome. Build history and notes: [`ARCHIVED_NOTES.md`](ARCHIVED_NOTES.md).
 >
 > The Rust GNSS parser in this repo (`rust/` crate, branch [`wasm`](https://github.com/ykasidit/bluetooth_gnss/tree/wasm)) also runs, compiled to WebAssembly, in [GNSS Monitor online](https://www.clearevo.com/gnss/), a browser-based GPS/NMEA/UBX viewer.
 
@@ -76,7 +76,7 @@ The app is built for arm64-v8a only.
    ```
 6. Set the version for a release. Versions are dates: `YYYY.MM.DDN`, where `N` is the release number of that day (0-9). The version code is `YYYYMMDDN`.
    ```
-   python3 tool/next_version.py --write      # e.g. 2026.12.020+202612020
+   python3 tool/next_version.py --write      # e.g. 2026.12.030+202612030
    ```
 7. Build the release APK and AAB:
    ```

@@ -12,7 +12,7 @@ Both share the same Flutter + Rust + Java three-language stack and `libbluetooth
 
 ## Status: resumed (owner, Dec 2026)
 
-Resumed in Dec 2026 (owner: with Claude Code the pressure of development has lessened a lot). The first release, 2026.12.020, ships to Google Play the fixes that were on `master` but never released (Play had 2.1.5 from Aug 2025 while `master` was 3.0.7+307) plus the review fixes. For that release: no feature work, no merges of other apps, no refactors. Issues are read, not on a schedule. The app's job is to be a reliable bridge from the receiver into the app the user already chose (Google Maps, OsmAnd, GIS apps); judge every change by that. Users to keep in mind: tablets with weak or no GPS used as car navigation (largest group, Japan, Fire tablets), field GIS with Bad Elf, mining/exploration tablets, OSM mapping with u-blox F9P + NTRIP, boat/RV with Garmin GLO 2, legacy and DIY receivers.
+Resumed in Dec 2026 (owner: with Claude Code the pressure of development has lessened a lot). The first release, 2026.12.030, ships to Google Play the fixes that were on `master` but never released (Play had 2.1.5 from Aug 2025 while `master` was 3.0.7+307) plus the review fixes. For that release: no feature work, no merges of other apps, no refactors. Issues are read, not on a schedule. The app's job is to be a reliable bridge from the receiver into the app the user already chose (Google Maps, OsmAnd, GIS apps); judge every change by that. Users to keep in mind: tablets with weak or no GPS used as car navigation (largest group, Japan, Fire tablets), field GIS with Bad Elf, mining/exploration tablets, OSM mapping with u-blox F9P + NTRIP, boat/RV with Garmin GLO 2, legacy and DIY receivers.
 
 ## Build Commands
 
@@ -150,7 +150,7 @@ External apps (Tasker, Automate, etc.) can trigger connect/disconnect via intent
 ## Key Build Notes
 
 - Android: AGP 9.3.1, Gradle 9.5.0, minSdk 26, targetSdk 36 (Play minimum since Aug 2026), compileSdk 37 + compileSdkMinor 2, NDK 28.2.13676358 (r28+ = 16 KB page alignment, a Play requirement; NDK 27 gave 4 KB), Java 17. `android/gradle.properties`: `disable-abi-filtering=true` keeps arm64-v8a only (Flutter 3.50 otherwise adds every ABI), `nonFinalResIds=true` (R8 resource shrinking), `newDsl/builtInKotlin=false` as in the Flutter template, heap 4 GB.
-- Version format (from Dec 2026): `YYYY.MM.DDN+YYYYMMDDN`, N = release of that day 0-9 (e.g. 2026.12.020+202612020). Set it with `python3 tool/next_version.py --write`; tests in `tool/test_next_version.py`. Flutter writes the name with its leading zeros unchanged.
+- Version format (from Dec 2026): `YYYY.MM.DDN+YYYYMMDDN`, N = release of that day 0-9 (e.g. 2026.12.030+202612030). Set it with `python3 tool/next_version.py --write`; tests in `tool/test_next_version.py`. Flutter writes the name with its leading zeros unchanged.
 - `push_release.py` creates the GitHub release `v<version>` with `app-release.apk`; `build.sh` also writes `app-release.aab` for Play.
 
 ## House rules (merged from the ClearEvo tools rules, 2026-12-02)
