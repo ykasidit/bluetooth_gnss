@@ -33,9 +33,14 @@ public class Log {
     public static final long MAX_TRACE_FILE_SIZE_BYTES = MAX_TRACE_FILE_SIZE_MB*1_000_000;
     static long max_trace_bytes = MAX_TRACE_FILE_SIZE_BYTES; // tests lower it
 
+    // getExternalFilesDir() is null when shared storage is unavailable
+    static File logs_dir_or_fallback(File external, File internal) {
+        return external != null ? external : internal;
+    }
+
     public static File getLogsDir(Context context)
     {
-        File dir = context.getExternalFilesDir(null);
+        File dir = logs_dir_or_fallback(context.getExternalFilesDir(null), context.getFilesDir());
         if (!dir.isDirectory()) {
             dir.mkdirs();
         }
