@@ -233,7 +233,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             }
         }
         start_problem = null;
-        return START_REDELIVER_INTENT;
+        return restart_policy(Build.VERSION.SDK_INT);
     }
 
     public static final String log_uri_pref_key = "flutter.pref_log_uri";
@@ -1078,16 +1078,35 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     volatile boolean m_is_foreground = false;
     String start_problem = null;
 
+    // Go foreground once; later calls only update the notification (a repeated startForeground
+    // from the background, e.g. auto-reconnect, is checked again on Android 14+). If Android
+    // refuses (location FGS from the background: SecurityException /
+    // ForegroundServiceStartNotAllowedException; 95.6% of 2.1.5's crashes), say so in a plain
+    // notification and stop instead of crashing.
     void start_foreground(String title, String text, String ticker)
     {
-        log(TAG, "start_forgroud 0");
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            startForeground(1, getMyActivityNotification(title, text, ticker));
-        } else {
-            startForeground(1, getMyActivityNotification(title, text, ticker), FOREGROUND_SERVICE_TYPE_LOCATION);
+        if (m_is_foreground) {
+            updateNotification(title, text, ticker);
+            return;
         }
-        m_is_foreground = true;
-        log(TAG, "start_forgroud end");
+        log(TAG, "start_forgroud 0");
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU)
+                startForeground(1, getMyActivityNotification(title, text, ticker));
+            else
+                startForeground(1, getMyActivityNotification(title, text, ticker), FOREGROUND_SERVICE_TYPE_LOCATION);
+            m_is_foreground = true;
+            log(TAG, "start_forgroud end");
+        } catch (Throwable tr) {
+            log(TAG, "start_foreground refused by Android: " + tr);
+            updateNotification("Bluetooth GNSS not connected", "Android did not allow it to start in the background - open Bluetooth GNSS to connect", "");
+            if (m_handler != null) {
+                m_handler.post(() -> {
+                    close();
+                    stopSelf();
+                });
+            }
+        }
     }
 
     String notification_channel_id = "BLUETOOTH_GNSS_CHANNEL_ID";
@@ -1125,16 +1144,19 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return notification;
     }
 
-    private void updateNotification(String title, String text, String ticker) {
+    void updateNotification(String title, String text, String ticker) {
 
         if (ticker == null || ticker.length() == 0) {
             ticker = new Date().toString();
         }
 
-        Notification notification = getMyActivityNotification(title, text, ticker);
-
-        NotificationManager mNotificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        mNotificationManager.notify(1, notification);
+        try {
+            Notification notification = getMyActivityNotification(title, text, ticker);
+            NotificationManager mNotificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            mNotificationManager.notify(1, notification);
+        } catch (Throwable tr) {
+            log(TAG, "updateNotification failed: " + tr); // 2.1.5 crashed here with SecurityException
+        }
     }
 
     public static boolean is_location_enabled(Context context)
@@ -1264,6 +1286,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (m.containsKey(NTRIP_ARG_PASS))
             m.put(NTRIP_ARG_PASS, "***");
         return m.toString();
+    }
+
+    // onStartCommand result: Android 14+ refuses a location FGS started in the background,
+    // which is what a redelivered start after process death is
+    static int restart_policy(int sdk) {
+        return sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ? START_NOT_STICKY : START_REDELIVER_INTENT;
     }
 
     // notification title/text for the end of onStartCommand
