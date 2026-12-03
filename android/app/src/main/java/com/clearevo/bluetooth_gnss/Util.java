@@ -42,6 +42,12 @@ public class Util {
         return out;
     }
 
+    // Service to ask for connection state: the bound one, else the running instance in this
+    // process (on resume the activity is briefly unbound; asking nobody showed "not connected")
+    static <T> T state_source(boolean bound, T bound_service, T running_service) {
+        return bound && bound_service != null ? bound_service : running_service;
+    }
+
     // keep the saved arg's type: flags stay Boolean ("true" from Tasker included), the rest String
     static Object override_value(Object saved, Object v) {
         if (v instanceof Boolean)

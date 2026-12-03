@@ -2154,6 +2154,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public void onDestroy() {
         log(TAG, "onDestroy()");
         boolean was_connected = close();
+        if (curInstance == this)
+            curInstance = null; // MainActivity reads state from it while unbound
         stop_auto_reconnect_thread();
         toast("Stopped Bluetooth GNSS Service...");
     }

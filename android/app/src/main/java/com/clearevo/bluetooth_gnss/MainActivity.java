@@ -214,7 +214,8 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                 } else if (call.method.equals("is_bluetooth_on")) {
                                     return_success_val = rfcomm_conn_mgr.is_bluetooth_on();
                                 } else if (call.method.equals("is_ntrip_connected")) {
-                                    return_success_val = m_service != null && m_service.is_ntrip_connected();
+                                    bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+                                    return_success_val = s != null && s.is_ntrip_connected();
                                 } else if (call.method.equals("get_ntrip_cb_count")) {
                                     if (m_service != null) {
                                         return_success_val = m_service.get_ntrip_cb_count();
@@ -222,9 +223,11 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                         return_success_val = 0;
                                     }
                                 } else if (call.method.equals("is_bt_connected")) {
-                                    return_success_val = mBound && m_service != null && m_service.is_bt_connected();
+                                    bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+                                    return_success_val = s != null && s.is_bt_connected();
                                 } else if (call.method.equals("is_conn_thread_alive")) {
-                                    return_success_val = mBound && m_service != null && m_service.is_trying_bt_connect();
+                                    bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+                                    return_success_val = s != null && s.is_trying_bt_connect();
                                 } else if (call.method.equals("open_phone_settings")) {
                                     return_success_val = open_phone_settings();
                                 } else if (call.method.equals("open_phone_developer_settings")) {
