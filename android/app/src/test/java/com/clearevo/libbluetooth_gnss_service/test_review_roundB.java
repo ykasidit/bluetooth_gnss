@@ -41,7 +41,7 @@ public class test_review_roundB {
     public void refusal_stops_auto_reconnect() throws Exception {
         String s = new String(Files.readAllBytes(new File("src/main/java/com/clearevo/libbluetooth_gnss_service/bluetooth_gnss_service.java").toPath()), "UTF-8");
         int a = s.indexOf("m_fgs_refused = true;");
-        int b = s.indexOf("stopSelf();", a);
+        int b = s.indexOf("stopSelf(", a);
         assertTrue(a > 0 && b > a);
         assertTrue("refusal leaves auto-reconnect running", s.substring(a, b).contains("stop_auto_reconnect_thread()"));
     }
