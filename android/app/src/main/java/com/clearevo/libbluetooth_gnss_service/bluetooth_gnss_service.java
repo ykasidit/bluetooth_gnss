@@ -177,6 +177,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         // every startForegroundService must be answered by startForeground: the flag can be stale
         // (Android 9-13 silently ignores startForeground for a battery-restricted app)
         m_start_gen++;
+        m_last_start_id = startId;
         m_was_foreground_at_start = m_is_foreground;
         m_is_foreground = false;
         // needed by every notification, including the "Not connected" one below
@@ -1122,6 +1123,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             }
             m_fgs_refused = true;
             final int refused_gen = m_start_gen;
+            final int refused_start_id = m_last_start_id;
             updateNotification("Bluetooth GNSS not connected", "Android did not allow the location service to start (app in the background, or location permission off) - open Bluetooth GNSS to connect", "");
             if (m_handler != null) {
                 m_handler.post(() -> {
@@ -1131,7 +1133,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     }
                     stop_auto_reconnect_thread(); // it would keep posting connects that cannot go foreground
                     close();
-                    stopSelf();
+                    // with its own startId: a no-op if a newer start already reached the system
+                    // (-1, never started, is what stopSelf() itself passes)
+                    stopSelf(refused_start_id);
                 });
             }
         }
@@ -1330,6 +1334,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     volatile boolean m_fgs_refused = false;
     volatile int m_start_gen = 0;
+    volatile int m_last_start_id = -1;
     volatile boolean m_was_foreground_at_start = false;
 
     // a refusal's close-and-stop belongs to the start it happened in, and never ends a session
