@@ -28,6 +28,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
 
+    <!-- Android 11+ package visibility: lets GoogleApiAvailability see Play services when it is a user app (e.g. sideloaded) -->
+    <queries>
+        <package android:name="com.google.android.gms" />
+    </queries>
+
     <application
 
         android:label="@string/app_name_display"

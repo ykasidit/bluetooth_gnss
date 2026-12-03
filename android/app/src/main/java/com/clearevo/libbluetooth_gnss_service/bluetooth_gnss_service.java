@@ -224,7 +224,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
 
         // started with startForegroundService(): Android kills the app if no path calls startForeground
-        if (!m_is_foreground) {
+        if (!m_is_foreground && !m_fgs_refused) {
             try {
                 String[] t = start_text(start_problem, m_bdaddr);
                 start_foreground(t[0], t[1], "");
@@ -249,13 +249,16 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 start_problem = "No Bluetooth device selected";
             } else {
                 log(TAG, "onStartCommand got bdaddr");
+                // foreground first: if Android refuses, do not open the receiver link at all
+                start_foreground("Connecting...", "target device: " + m_bdaddr, "");
+                if (m_fgs_refused)
+                    return;
                 if (need_reopen_logs(m_log_bt_rx_log_uri, m_log_bt_rx_fos))
                     prepare_log_output_streams(); // auto-reconnect after close() dropped them
                 int start_ret = connect(connectArgs, m_bdaddr, m_secure_rfcomm, getApplicationContext());
-                if (start_ret == 0) {
-                    start_foreground("Connecting...", "target device: " + m_bdaddr, "");
-                } else {
+                if (start_ret != 0) {
                     start_problem = "Connect failed";
+                    updateNotification("Not connected", "Connect failed - target device: " + m_bdaddr, "");
                 }
                 m_all_ntrip_params_specified = true;
                 try {
@@ -894,6 +897,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         Thread.sleep(1000);
                     }
                 } catch (final Exception e) {
+                    link_wake(false); // also when connect() failed after reporting connected
                     m_handler.post(
                             new Runnable() {
                                 @Override
@@ -903,7 +907,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                                         updateNotification("Disconnected", "Target device: "+m_bdaddr, "");
                                     } else {
                                         toast(emsg);
-                                        updateNotification("Connect failed: " + getStackTraceString(e), "Target device: " + m_bdaddr, emsg);
+                                        updateNotification(connected.get() ? "Disconnected" : "Connect failed", "Target device: " + m_bdaddr + " - " + e.getMessage(), "");
                                     }
                                 }
                             }
@@ -1089,6 +1093,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             updateNotification(title, text, ticker);
             return;
         }
+        if (m_fgs_refused)
+            return; // already handled: notification posted, service stopping
         log(TAG, "start_forgroud 0");
         try {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU)
@@ -1099,7 +1105,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             log(TAG, "start_forgroud end");
         } catch (Throwable tr) {
             log(TAG, "start_foreground refused by Android: " + tr);
-            updateNotification("Bluetooth GNSS not connected", "Android did not allow it to start in the background - open Bluetooth GNSS to connect", "");
+            m_fgs_refused = true;
+            updateNotification("Bluetooth GNSS not connected", "Android did not allow the location service to start (app in the background, or location permission off) - open Bluetooth GNSS to connect", "");
             if (m_handler != null) {
                 m_handler.post(() -> {
                     close();
@@ -1288,6 +1295,20 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return m.toString();
     }
 
+    // re-take the link wake lock: wanted and (never taken, or its 12 h timeout ran out)
+    static boolean link_wake_acquire_due(boolean want, boolean have, boolean held) {
+        return want && (!have || !held);
+    }
+
+    // Play services mocking pauses (30 s retry) only after this many setMockLocation failures in a row
+    static boolean fused_pause_after(int consecutive_failures) {
+        return consecutive_failures >= 3;
+    }
+
+    volatile int m_fused_loc_failures = 0;
+
+    volatile boolean m_fgs_refused = false;
+
     // onStartCommand result: Android 14+ refuses a location FGS started in the background,
     // which is what a redelivered start after process death is
     static int restart_policy(int sdk) {
@@ -1367,10 +1388,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         synchronized (m_wake_guard) {
             try {
                 boolean want = link_wake_wanted(link_up, closing);
-                if (want && m_link_wake == null) {
-                    android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
-                    m_link_wake = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "bluetooth_gnss:receiver_link");
-                    m_link_wake.setReferenceCounted(false);
+                if (link_wake_acquire_due(want, m_link_wake != null, m_link_wake != null && m_link_wake.isHeld())) {
+                    if (m_link_wake == null) {
+                        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                        m_link_wake = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "bluetooth_gnss:receiver_link");
+                        m_link_wake.setReferenceCounted(false);
+                    }
                     m_link_wake.acquire(LINK_WAKE_TIMEOUT_MS);
                     log(TAG, "link wake lock acquired");
                 } else if (!want && m_link_wake != null) {
@@ -1474,6 +1497,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             }
             fusedClient = null;
             m_fused_failed_at = 0;
+            m_fused_loc_failures = 0;
             m_fused_gen++;
             log(TAG, "Play services fused mock: retrying");
         }
@@ -1495,14 +1519,16 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             }
             fusedClient.setMockLocation(loc)
                     .addOnSuccessListener(v -> {
-                        if (gen == m_fused_gen)
-                            fused_status(false, "ok");
+                        if (gen != m_fused_gen)
+                            return;
+                        m_fused_loc_failures = 0;
+                        fused_status(false, "ok");
                     })
                     .addOnFailureListener(e -> {
                         if (gen != m_fused_gen)
                             return;
                         fused_status(false, "failed: " + e);
-                        if (m_fused_failed_at == 0)
+                        if (fused_pause_after(++m_fused_loc_failures) && m_fused_failed_at == 0)
                             m_fused_failed_at = System.currentTimeMillis();
                     });
         } catch (Throwable e) {
@@ -1560,6 +1586,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     "Don't set bearing when you're stationary or it'll mess up the arrow."
         * */
 
+        if (m_link_wake != null)
+            link_wake(true); // re-takes it after the 12 h safety timeout in long sessions
         long system_ts = System.currentTimeMillis();
         long system_ts_nanos = SystemClock.elapsedRealtimeNanos();
         activate_mock_location(); //this will check a static flag and not re-activate if already active

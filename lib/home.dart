@@ -128,7 +128,11 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
-      body: IndexedStack(index: currentIndex, children: screens.values.toList()),
+      // left/right insets (landscape cutout, side navigation bar); AppBar and NavigationBar take top/bottom
+      body: SafeArea(
+          top: false,
+          bottom: false,
+          child: IndexedStack(index: currentIndex, children: screens.values.toList())),
       bottomNavigationBar: NavigationBar(
         selectedIndex: currentIndex,
         onDestinationSelected: (index) => setState(() {
