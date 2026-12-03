@@ -20,7 +20,7 @@ History: 3.0.7 was built with Flutter 3.29.x (its `pubspec.lock` needs Dart 3.7;
 ## Versions on Google Play
 
 - 2.1.5 (build 215), August 2025, stayed on Play for over a year; 3.0.1 to 3.0.7 were GitHub pre-releases only.
-- From December 2026 versions are dates: name `YYYY.MM.DDN` (`N` = release number of that day, 0-9), code `YYYYMMDDN`. The first is 2026.12.030 (code 202612030). `tool/next_version.py --write` sets the next one.
+- From December 2026 versions are dates: name `YYYY.MM.DDN` (`N` = release number of that day, 0-9), code `YYYYMMDDN`. The first is 2026.12.031 (code 202612031). `tool/next_version.py --write` sets the next one.
 
 ## Signing
 
