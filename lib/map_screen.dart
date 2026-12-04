@@ -44,6 +44,9 @@ class MapScreenState extends State<MapScreen> {
       initialCenter: LatLng(0, 0),
       initialZoom: 1,
       onLongPress: (tapPosition, latlng) async {
+        if (!isBtConnected.value) {
+          return; // the marker is the last session's: an offset from it would shift the next one
+        }
         tappedPosition = latlng;
         try {
           LatLng? lastOriPos = mapExternalDevPosOri.value;
