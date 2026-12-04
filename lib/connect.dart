@@ -136,6 +136,8 @@ Future<void> connect() async {
   if (bdaddr.isEmpty) {
     throw "No bluetooth device selected in settings";
   }
+  // the receiver chosen now, not at the last idle tick (also sets isQstarz)
+  connectSelectedDevice.value = await getSelectedBdSummary(prefService);
   dlog("main.dart connect() start1");
   paramMap.clear();
   mockStatusReset(); // not the last session's "sent"

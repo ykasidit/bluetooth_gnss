@@ -119,6 +119,9 @@ Row paramRow(BuildContext context, String param,
       ValueListenableBuilder<dynamic>(
         valueListenable: paramMap[param]!,
         builder: (context, value, child) {
+          if (value is double && !value.isFinite) {
+            value = null; // the receiver did not send it: "No data", never "NaN"
+          }
           if (value is double) {
             if (param.endsWith("_lat") || param.endsWith("_lon")) {
               double_fraction_digits = 7;

@@ -144,6 +144,9 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
 
     final lower = line.toLowerCase();
     final q = _search.toLowerCase();
+    if (lower.length != line.length || q.length != _search.length) {
+      return line; // lowercasing changed the length (e.g. U+0130): indexes would not match
+    }
     int start = 0;
     final buf = StringBuffer();
 
@@ -259,6 +262,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
                     onChanged: (v) {
                       setState(() => _follow = v);
                       if (v) {
+                        _rebuildVisible(); // the lines that came while Follow was off
                         _scrollToBottom();
                       }
                     },
