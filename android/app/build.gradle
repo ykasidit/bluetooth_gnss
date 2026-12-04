@@ -119,7 +119,10 @@ tasks.withType(Test).configureEach {
     systemProperty "java.library.path", "${rootDir}/../rust/target/release"
     systemProperty "longrun.days", (project.findProperty("longrunDays") ?: "0").toString()
     systemProperty "longrun.hz", (project.findProperty("longrunHz") ?: "10").toString()
-    maxHeapSize = "1g"
+    // fixed, pre-touched heap: RSS growth in test_longrun is then native (Rust, JNI, JIT), not heap resizing
+    minHeapSize = "512m"
+    maxHeapSize = "512m"
+    jvmArgs "-XX:+AlwaysPreTouch"
     testLogging { showStandardStreams = project.hasProperty("longrunDays") }
 }
 
