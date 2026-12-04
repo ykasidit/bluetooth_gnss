@@ -6,9 +6,10 @@
 //
 // Default: 10 simulated minutes, a frame for every event.
 //   flutter test test/longrun_test.dart
-// A month: every event through the state path, a frame for every event in the first minute and
-// in every tunnel (void RMC), otherwise one frame a simulated minute.
-//   flutter test test/longrun_test.dart --dart-define=LONGRUN_DAYS=30
+// Days: every event through the state path, a frame for every event in the first minute and
+// in every tunnel (void RMC), otherwise one frame a simulated minute. 5 days (~10 min) between
+// review rounds and before a release; the second half's Dart heap must not grow (HEAP).
+//   flutter test test/longrun_test.dart --dart-define=LONGRUN_DAYS=5
 // LONGRUN_MINUTES=n for other short runs. The report is printed as "LONGRUN ..." lines.
 import 'dart:async';
 import 'dart:io';
@@ -40,6 +41,7 @@ int elementsWithoutMap(WidgetTester tester) {
 }
 
 const _days = String.fromEnvironment("LONGRUN_DAYS");
+const heapMaxMb = 8.0; // second half of a days run; the test harness itself keeps ~1 MB a day
 const _minutes = String.fromEnvironment("LONGRUN_MINUTES", defaultValue: "10");
 const hz = 10;
 const viewerMaxLines = 10000;
@@ -413,7 +415,8 @@ void main() {
           continue;
         }
         if (tick % (24 * hTicks) == 3 * hTicks || (!fast && tick == 400 * hz)) {
-          await tabTour(t, fast ? 2000 : 12000);
+          // the first tour fills the viewer to its cap, so later heap growth is not the fill
+          await tabTour(t, fast && tick > 3 * hTicks ? 2000 : 12000);
           tick += 3 * hz;
           continue;
         }
@@ -561,6 +564,14 @@ void main() {
       debugPrint("LONGRUN paused $pausedSecs s: ${pausedSecs == 0 ? 0 : (pausedCalls * 60 / pausedSecs).toStringAsFixed(0)} platform calls/min, ${pausedSecs == 0 ? 0 : (pausedViewerRebuilds * 60 / pausedSecs).toStringAsFixed(0)} log viewer rebuilds/min");
       debugPrint("LONGRUN Dart heap since t=90 s: ${heapGrowth(heapStart, heapEnd)}");
       debugPrint("LONGRUN Dart heap, second half (since t=${heapMidTick ~/ hz} s): ${heapGrowth(heapMid, heapEnd)}");
+      if (fast) {
+        int total(Map<String, (int, int)> m) => m.values.fold(0, (s, v) => s + v.$1);
+        final grewMb = (total(heapEnd) - total(heapMid)) / 1048576;
+        // a leak of one small object per event is 40+ MB over 2.5 days at 10 Hz
+        if (grewMb > heapMaxMb) {
+          bad.add("HEAP", "Dart heap grew ${grewMb.toStringAsFixed(1)} MB in the second half: ${heapGrowth(heapMid, heapEnd)}");
+        }
+      }
       debugPrint("LONGRUN platform calls: ${fp.calls}");
       debugPrint("LONGRUN dlog lines by start: ${fp.dlogKinds}");
       debugPrint("LONGRUN violations: ${bad.count.isEmpty ? 'none' : '\n$bad'}");
