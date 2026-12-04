@@ -75,7 +75,11 @@ void mockStatusTick(int nowMs) {
   }
 }
 
+/// Session over or starting: no "sent" line and no receiver marker from the last link
+/// (a map long press measures offsets from the marker).
 void mockStatusReset() {
+  mapExternalDevPos.value = null;
+  mapExternalDevPosOri.value = null;
   if (_lastMockEv.isEmpty && mockLocationSetStatus.value == waitingDev) {
     return;
   }
