@@ -264,6 +264,7 @@ struct Track {
     seen: f64,
     prev_seen: f64,
     digits: u8,
+    seen_digits: u8,
 }
 
 /// seconds of day of an hhmmss[.f] field
@@ -305,7 +306,7 @@ fn suspect_fields(shapes: &mut Shapes, key: &str, id: &str, f: &[&str]) -> Vec<u
         return out;
     }
     let speed_kn = if id == "RMC" { f.get(7).and_then(|v| v.parse::<f64>().ok()).unwrap_or(f64::NAN) } else { f64::NAN };
-    let none = Track { accepted: f64::NAN, seen: f64::NAN, prev_seen: f64::NAN, digits: 0 };
+    let none = Track { accepted: f64::NAN, seen: f64::NAN, prev_seen: f64::NAN, digits: 0, seen_digits: 0 };
     let now = time_of_day(f.get(1).copied().unwrap_or(""));
     let then = shapes.track_time.insert(key.to_string(), now).unwrap_or(f64::NAN);
     let dt = (now - then).rem_euclid(86400.0); // midnight
@@ -324,7 +325,10 @@ fn suspect_fields(shapes: &mut Shapes, key: &str, id: &str, f: &[&str]) -> Vec<u
         let trend = if course { t.seen + wrap_signed(t.seen - t.prev_seen) } else { t.seen + (t.seen - t.prev_seen) };
         let first = t.accepted.is_nan();
         let standstill = course && !(speed_kn > 5.0); // course is noise at standstill
-        let digits_ok = course || first || int_digits(raw).abs_diff(t.digits) <= 1;
+        // within one digit of the accepted or the last seen value: a real change is taken on its second sentence
+        let nd = int_digits(raw);
+        let digits_ok = course || first || nd.abs_diff(t.digits) <= 1 || nd.abs_diff(t.seen_digits) <= 1;
+        t.seen_digits = nd;
         let ok = first || standstill
             || (digits_ok && (near(v, t.accepted, max, course) || near(v, trend, max, course) || near(v, t.seen, max, course) && t.seen != t.accepted));
         t.prev_seen = if t.seen.is_nan() { v } else { t.seen };
