@@ -59,7 +59,22 @@ String getLatLonCsv() {
   return "$lat,$lon"; //for share gmaps - no space after comma
 }
 
+bool _tapBusy = false;
+
+/// One tap at a time: a double tap before the state changes must not connect twice.
 Future<void> onFloatingButtonTap() async {
+  if (_tapBusy) {
+    return;
+  }
+  _tapBusy = true;
+  try {
+    await _onFloatingButtonTap();
+  } finally {
+    _tapBusy = false;
+  }
+}
+
+Future<void> _onFloatingButtonTap() async {
   ConnectState state = connectState.value;
   switch (state) {
     case ConnectState.Loading:

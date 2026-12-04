@@ -322,8 +322,8 @@ List<Widget> getStatRows(BuildContext context) {
     ["Final Mock Alt (m)", "mock_location_set_alt"],
     ["Final Mock Bearing (deg)", "mock_location_set_bearing"],
     ["Mock altitude type", "alt_type"],
-    ["GGA count", "GN_GGA_count"],
-    ["RMC count", "GN_RMC_count"],
+    ["GGA count", "ALL_GGA_count"], // summed over talkers in channels.dart
+    ["RMC count", "ALL_RMC_count"],
     ["Log folder", "logfile_folder"],
     ["Trace log", "logfile_trace"],
     ["Trace log size", "logfile_trace_n_bytes"],

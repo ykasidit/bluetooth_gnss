@@ -134,14 +134,26 @@ StreamSubscription<dynamic> initEventChannels() {
       if (posOri != null) {
         mapExternalDevPosOri.value = posOri;
       }
+      // the parser counts per talker (GP_GGA_count, GN_GGA_count, ...): the rows show the sum
+      int gga = 0, rmc = 0;
       for (MapEntry<String, dynamic> entry in channel_paramMap.entries) {
         String k = entry.key;
+        final v = entry.value;
+        if (v is int) {
+          if (k.endsWith("_GGA_count")) {
+            gga += v;
+          } else if (k.endsWith("_RMC_count")) {
+            rmc += v;
+          }
+        }
         if (!paramMap.containsKey(k)) {
           //not subscribed
         } else {
-          paramMap[k]!.value = entry.value;
+          paramMap[k]!.value = v;
         }
       }
+      paramMap["ALL_GGA_count"]?.value = gga;
+      paramMap["ALL_RMC_count"]?.value = rmc;
     }
   }, onError: (dynamic error) {
     dlog('Received error: ${error.message}');

@@ -244,7 +244,7 @@ void main() {
           return;
         }
         bool eq(String k, Object? want) => paramMap[k]?.value == want;
-        if (!eq('lat', r.lat) || !eq('lon', r.lon) || !eq('ANY_rmc_ts', gnssMs) || !eq('GN_RMC_count', js.n) || !eq('hdop', ev['hdop'])) {
+        if (!eq('lat', r.lat) || !eq('lon', r.lon) || !eq('ANY_rmc_ts', gnssMs) || !eq('ALL_RMC_count', js.n) || !eq('hdop', ev['hdop'])) {
           bad.add("STATE", "t=$t lat ${paramMap['lat']?.value} truth ${r.lat}, rmc_ts ${paramMap['ANY_rmc_ts']?.value} truth $gnssMs");
         }
         if (r.valid && (!eq('mock_location_set_lat', r.lat) || !eq('n_sats', r.nSats) || !eq('speed_kmh', ev['speed_kmh']))) {

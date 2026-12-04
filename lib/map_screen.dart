@@ -65,8 +65,8 @@ class MapScreenState extends State<MapScreen> {
         }
       },
       onPositionChanged: (position, hasGesture) {
-        if (hasGesture) {
-          follow = false;
+        if (hasGesture && follow) {
+          setState(() => follow = false); // the button shows it
         }
       },
     );
