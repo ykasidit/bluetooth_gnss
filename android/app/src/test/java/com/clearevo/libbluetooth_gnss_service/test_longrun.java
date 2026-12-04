@@ -113,9 +113,14 @@ public class test_longrun {
             this.absent = absent;
         }
 
+        PrintStream live; // failures as they happen (the run can be hours long)
+
         void fail(String m) {
-            if (fails++ < 20)
+            if (fails++ < 20) {
                 err.append(m).append('\n');
+                if (live != null)
+                    live.println("FAIL " + m);
+            }
         }
 
         static boolean near(double a, double b, double tol) {
@@ -209,6 +214,7 @@ public class test_longrun {
         StringBuilder report = new StringBuilder();
         long cpu = 0, heap0 = -1, native0 = -1, heap_max = 0, native_max = 0, damaged = 0, wire_bytes = 0;
         checker chk = new checker(start, period, relaxed, absent);
+        chk.live = old_out;
         service_shell sh;
         OutputStream os = new BufferedOutputStream(new FileOutputStream(csv), 1 << 16);
         try {

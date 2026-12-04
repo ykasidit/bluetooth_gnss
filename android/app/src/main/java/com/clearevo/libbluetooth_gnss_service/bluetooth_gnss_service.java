@@ -299,15 +299,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             return;
         }
 
-        if (is_trying_ntrip_connect()) {
-            log(TAG, "start_ntrip_conn_if_specified - ntrip already is_trying_ntrip_connect - omit this call");
+        // called per GGA (10 a second at 10 Hz): the steady states log nothing
+        if (is_trying_ntrip_connect() || is_ntrip_connected())
             return;
-        }
-
-        if (is_ntrip_connected()) {
-            log(TAG, "start_ntrip_conn_if_specified - ntrip already connected - omit this call");
-            return;
-        }
 
         try {
             if (System.currentTimeMillis() - last_ntrip_connect_retry > 10000) {
@@ -864,7 +858,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                                 if (now - m_last_ntrip_gga_send_ts > SEND_GGA_TO_NTRIP_EVERY_MILLIS) {
                                     m_last_ntrip_gga_send_ts = now;
                                     String send_str = (nmea.strip()) + "\r\n";
-                                    log(TAG, "yes send to ntrip now: " + send_str);
+                                    // app_trace.txt is shared by users: no position in it
+                                    log(TAG, "GGA sent to NTRIP (" + send_str.length() + " bytes)");
                                     m_ntrip_conn_mgr.send_buff_to_server(send_str.getBytes("ascii"));
                                 }
                             } else {
@@ -1672,7 +1667,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 newLocation.setLatitude(latitude);
                 newLocation.setLongitude(longitude);
                 newLocation.setAccuracy(accuracy);
-                newLocation.setAltitude(altitude);
+                if (!Double.isNaN(altitude)) // RMC-only receivers: no altitude, not NaN
+                    newLocation.setAltitude(altitude);
                 if (!Float.isNaN(vaccuracy)) {
                     newLocation.setVerticalAccuracyMeters(vaccuracy);
                 }

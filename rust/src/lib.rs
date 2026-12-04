@@ -26,6 +26,7 @@ pub struct State {
     pub params: HashMap<String, Value>,
     pub nmea: Nmea,
     pub qstarz_buf: Vec<Vec<u8>>,
+    pub shapes: nmea_parser::Shapes,
 }
 
 impl State {
@@ -35,6 +36,7 @@ impl State {
             params: HashMap::new(),
             nmea: Nmea::default(),
             qstarz_buf: Vec::new(),
+            shapes: nmea_parser::Shapes::new(),
         }
     }
 
@@ -42,6 +44,7 @@ impl State {
         self.nmea = Nmea::default();
         self.params.clear();
         self.qstarz_buf.clear();
+        self.shapes.clear();
     }
 }
 
@@ -83,6 +86,9 @@ mod review_tests;
 
 #[cfg(test)]
 mod longrun_tests;
+
+#[cfg(test)]
+mod review_jr1_tests;
 
 /// Runs one parse; a panic (ours or a dependency's) resets the state instead of
 /// unwinding into JNI, where it would abort the app.

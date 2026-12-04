@@ -69,7 +69,7 @@ pub fn get_talker_id_for_gt(gt: &GnssType) -> Option<&'static str> {
     }
 }
 
-pub fn get_gsa_talker_id_from_gsa_nmea(nmea: &str, sids: &[u32]) -> Option<&'static str> {
+pub fn get_gsa_talker_id_from_gsa_nmea(nmea: &str, talker: &str, sids: &[u32]) -> Option<&'static str> {
     if !nmea.contains(',') {
         return None;
     }
@@ -94,7 +94,20 @@ pub fn get_gsa_talker_id_from_gsa_nmea(nmea: &str, sids: &[u32]) -> Option<&'sta
 	}
     }
 
-    // Otherwise infer from satellite IDs
+    // NMEA 4.0 and older: a talker-specific GSA names its constellation (PRNs restart at 1 in each)
+    match talker {
+        // older receivers also send GLONASS (65..96) in a second $GPGSA
+        "GP" if !sids.is_empty() && sids.iter().all(|s| (65..=96).contains(s)) => return Some(TALKER_GL),
+        "GP" => return Some(TALKER_GP),
+        "GL" => return Some(TALKER_GL),
+        "GA" => return Some(TALKER_GA),
+        "GB" | "BD" => return Some(TALKER_GB),
+        "GQ" | "QZ" => return Some(TALKER_GQ),
+        "GI" => return Some(TALKER_GI),
+        _ => {}
+    }
+
+    // Otherwise (GN) infer from satellite IDs
     let mut is_gps = false;
     let mut is_glonass = false;
 
@@ -137,7 +150,147 @@ fn gsv_pages_ok(line: &str) -> bool {
     }
 }
 
-pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, pkt: Vec<u8>) -> Result<Map<String, Value>> {
+/// Strict field formats for the sentences a fix comes from. The 8-bit XOR checksum passes
+/// when a link drops bytes that XOR to 0 (two equal digits); the crate is lenient and would
+/// take "0231.90" as a time or 51226 as a course. A malformed sentence is refused.
+fn digits(f: &str) -> bool {
+    !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `int_digits` digits, optional '.' + digits (int_digits 0 = any count >= 1)
+fn decimal(f: &str, int_digits: usize) -> bool {
+    let (i, frac) = match f.split_once('.') {
+        Some((i, fr)) => (i, Some(fr)),
+        None => (f, None),
+    };
+    digits(i) && (int_digits == 0 || i.len() == int_digits) && frac.map_or(true, digits)
+}
+
+fn signed_decimal(f: &str) -> bool {
+    decimal(f.strip_prefix('-').unwrap_or(f), 0)
+}
+
+fn num(f: &str) -> f64 {
+    f.parse::<f64>().unwrap_or(f64::NAN)
+}
+
+fn time_ok(f: &str) -> bool {
+    decimal(f, 6) && num(&f[0..2]) < 24.0 && num(&f[2..4]) < 60.0 && num(&f[4..6]) <= 60.0
+}
+
+fn coord_ok(f: &str, hemi: &str, deg_digits: usize, max_deg: f64, pos: &str, neg: &str) -> bool {
+    if f.is_empty() && hemi.is_empty() {
+        return true; // no fix: the crate keeps it as none
+    }
+    decimal(f, deg_digits + 2) && (hemi == pos || hemi == neg) && num(&f[..deg_digits]) <= max_deg && num(&f[deg_digits..]) < 60.0
+}
+
+fn opt(f: &str, ok: fn(&str) -> bool) -> bool {
+    f.is_empty() || ok(f)
+}
+
+fn course_ok(f: &str) -> bool {
+    decimal(f, 0) && num(f) <= 360.0
+}
+
+fn unsigned(f: &str) -> bool {
+    decimal(f, 0)
+}
+
+fn date_ok(f: &str) -> bool {
+    f.len() == 6 && digits(f) && (1.0..=31.0).contains(&num(&f[0..2])) && (1.0..=12.0).contains(&num(&f[2..4]))
+}
+
+fn fix_fields_ok(sentence_id: &str, line: &str) -> bool {
+    let body = line.rsplit_once('*').map_or(line, |(b, _)| b);
+    let f: Vec<&str> = body.split(',').collect();
+    let g = |i: usize| f.get(i).copied().unwrap_or("");
+    match sentence_id {
+        "RMC" => f.len() >= 10 && opt(g(1), time_ok) && (g(2) == "A" || g(2) == "V")
+            && coord_ok(g(3), g(4), 2, 90.0, "N", "S") && coord_ok(g(5), g(6), 3, 180.0, "E", "W")
+            && opt(g(7), unsigned) && opt(g(8), course_ok) && opt(g(9), date_ok),
+        "GGA" => f.len() >= 15 && opt(g(1), time_ok)
+            && coord_ok(g(2), g(3), 2, 90.0, "N", "S") && coord_ok(g(4), g(5), 3, 180.0, "E", "W")
+            && g(6).len() == 1 && digits(g(6)) && opt(g(7), digits) && g(7).len() <= 2
+            && opt(g(8), unsigned) && opt(g(9), signed_decimal) && opt(g(11), signed_decimal),
+        "GSA" => f.len() >= 18 && (3..=14).all(|i| g(i).is_empty() || (digits(g(i)) && g(i).len() <= 3))
+            && (15..=17).all(|i| opt(g(i), unsigned)),
+        "VTG" => f.len() >= 9 && opt(g(1), course_ok) && opt(g(5), unsigned) && opt(g(7), unsigned),
+        _ => true,
+    }
+}
+
+/// Per sentence (talker + id): the last accepted field shape, and a new shape seen in a row.
+/// Receivers print each field with fixed decimals, so a splice that keeps the checksum and the
+/// format (dropping "99" from "0347.990003") still changes the shape: refused once. A real
+/// change (receiver reconfigured) is taken on its second sentence.
+pub struct Shapes {
+    last: HashMap<String, Vec<Option<(u8, u8)>>>,
+    pending: HashMap<String, (Vec<Option<(u8, u8)>>, u8)>,
+}
+
+impl Shapes {
+    pub fn new() -> Self {
+        Shapes { last: HashMap::new(), pending: HashMap::new() }
+    }
+
+    pub fn clear(&mut self) {
+        self.last.clear();
+        self.pending.clear();
+    }
+}
+
+/// (integer digits, decimals) per field; None for an empty field
+fn shape_of(line: &str) -> Vec<Option<(u8, u8)>> {
+    let body = line.rsplit_once('*').map_or(line, |(b, _)| b);
+    body.split(',')
+        .map(|f| {
+            if f.is_empty() {
+                return None;
+            }
+            let f = f.strip_prefix('-').unwrap_or(f);
+            let (i, d) = f.split_once('.').map_or((f, ""), |(i, d)| (i, d));
+            Some((i.len().min(255) as u8, d.len().min(255) as u8))
+        })
+        .collect()
+}
+
+/// course may wrap 359 -> 0 (integer digits 3 -> 1); other numbers move by at most one digit
+fn shape_fits(id: &str, old: &[Option<(u8, u8)>], new: &[Option<(u8, u8)>]) -> bool {
+    let course = match id {
+        "RMC" => 8,
+        "VTG" => 1,
+        _ => usize::MAX,
+    };
+    old.len() == new.len()
+        && old.iter().zip(new).enumerate().all(|(i, (o, n))| match (o, n) {
+            (Some((oi, od)), Some((ni, nd))) => od == nd && (i == course || oi.abs_diff(*ni) <= 1),
+            _ => true,
+        })
+}
+
+fn shape_ok(shapes: &mut Shapes, key: &str, id: &str, line: &str) -> bool {
+    let new = shape_of(line);
+    let ok = match shapes.last.get(key) {
+        None => true,
+        Some(old) => shape_fits(id, old, &new),
+    };
+    if ok {
+        shapes.pending.remove(key);
+        shapes.last.insert(key.to_string(), new);
+        return true;
+    }
+    let again = matches!(shapes.pending.get(key), Some((p, _)) if shape_fits(id, p, &new));
+    if again {
+        shapes.pending.remove(key);
+        shapes.last.insert(key.to_string(), new);
+        return true;
+    }
+    shapes.pending.insert(key.to_string(), (new, 1));
+    false
+}
+
+pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, shapes: &mut Shapes, pkt: Vec<u8>) -> Result<Map<String, Value>> {
     let mut ret:Map<String, Value> = Map::new();
     ret.insert(TYPE_KEY.to_string(), Value::from(TYPE_NMEA));
     let nmea_str_pretrim = String::from_utf8(pkt).map_err(|e| {anyhow!("from_utf8 error: {e}")})?;
@@ -173,6 +326,12 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, pk
     let parser = parser;
     let sentence_counter = format!("{sentence_id}_count");
     inc_param(params, talker_id.to_string(), sentence_counter);
+    if !fix_fields_ok(sentence_id, nmea_str) {
+        return Err(anyhow!("{sentence_id} field format refused"));
+    }
+    if matches!(sentence_id, "RMC" | "GGA" | "GSA" | "VTG") && !shape_ok(shapes, &nmea_str[1..6.min(nmea_str.len())], sentence_id, nmea_str) {
+        return Err(anyhow!("{sentence_id} field shape changed"));
+    }
     if sentence_id == "GSV" && !gsv_pages_ok(nmea_str) {
         return Err(anyhow!("GSV page number out of range"));
     }
@@ -203,7 +362,7 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, pk
         ParseResult::GNS(_) => {}
         ParseResult::GSA(gsa) => {
 	    let sids = gsa.fix_sats_prn;
-	    if let Some(talker) = get_gsa_talker_id_from_gsa_nmea(nmea_str, &sids) {
+	    if let Some(talker) = get_gsa_talker_id_from_gsa_nmea(nmea_str, talker_id, &sids) {
 		//println!("Detected talker: {}", talker);
 		put_param(params, format!("{}", talker), "n_sats_used".to_string(), Value::from(sids.len()));
 	    } else {

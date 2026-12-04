@@ -3,22 +3,33 @@ use nmea::Nmea;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, VecDeque};
 
-use crate::nmea_parser::parse_nmea_pkt;
+use crate::nmea_parser::{parse_nmea_pkt, Shapes};
 use crate::ubx_parser::parse_ubx_pkt;
 const EOF_ERROR: &str = "eof";
 
 
+/// Without a shape lock (unit tests that build their own state).
 pub fn queue_and_parse(
     input_buffer: &mut VecDeque<u8>,
     params_state: &mut HashMap<String, Value>,
     nmea_parser_state: &mut Nmea,
     read_buf: &[u8],
 ) -> Result<Vec<Value>> {
+    queue_and_parse_with(input_buffer, params_state, nmea_parser_state, &mut Shapes::new(), read_buf)
+}
+
+pub fn queue_and_parse_with(
+    input_buffer: &mut VecDeque<u8>,
+    params_state: &mut HashMap<String, Value>,
+    nmea_parser_state: &mut Nmea,
+    shapes: &mut Shapes,
+    read_buf: &[u8],
+) -> Result<Vec<Value>> {
     input_buffer.extend(read_buf);
 
     let mut parsed_objects: Vec<Value> = vec![];
     loop {
-        let val = parse_queue_get_next_object(params_state, nmea_parser_state, input_buffer);
+        let val = parse_queue_get_next_object(params_state, nmea_parser_state, shapes, input_buffer);
         match val {
             Ok(obj) => {
                 parsed_objects.push(Value::from(obj));
@@ -37,6 +48,7 @@ pub fn queue_and_parse(
 fn parse_queue_get_next_object(
     params_state: &mut HashMap<String, Value>,
     nmea_parser_state: &mut Nmea,
+    shapes: &mut Shapes,
     buf: &mut VecDeque<u8>,
 ) -> Result<Map<String, Value>> {
     if buf.is_empty() {
@@ -48,7 +60,7 @@ fn parse_queue_get_next_object(
     //println!("parse_queue_get_next_object1");
     match gnss_pkt {
         GnssPacket::Nmea(nmea_packet) => {
-            let ret = parse_nmea_pkt(params_state, nmea_parser_state, nmea_packet)?;
+            let ret = parse_nmea_pkt(params_state, nmea_parser_state, shapes, nmea_packet)?;
             Ok(ret)
         }
         GnssPacket::Ubx(ubx_packet) => {
@@ -170,6 +182,12 @@ pub fn next_gnss_packet(buf: &mut VecDeque<u8>) -> Option<GnssPacket> {
             };
             if end_idx > MAX_NMEA_LINE {
                 buf.pop_front();
+                continue;
+            }
+            // A '$'/'!' inside the line starts a newer sentence (the one before lost its end, or
+            // the '$' was a byte of binary data): drop up to it, keep the intact sentence.
+            if let Some(i) = slice[1..end_idx].iter().rposition(|&b| b == b'$' || b == b'!') {
+                buf.drain(0..i + 1);
                 continue;
             }
 

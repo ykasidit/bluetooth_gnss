@@ -2,7 +2,7 @@ use std::io::Write;
 
 use serde_json::Value;
 
-use crate::gnss_parser::queue_and_parse;
+use crate::gnss_parser::queue_and_parse_with;
 use crate::protocol::ProtocolHint;
 use crate::qstarz_parser::parse_qstarz_pkt;
 use crate::State;
@@ -17,10 +17,11 @@ pub fn feed_and_parse(ctx: &mut State, data: &[u8], hint: ProtocolHint) -> Strin
 
 /// Feed NMEA/UBX bytes into the existing queue_and_parse pipeline.
 fn feed_nmea_ubx_stream(ctx: &mut State, data: &[u8]) -> String {
-    let parsed_result = queue_and_parse(
+    let parsed_result = queue_and_parse_with(
         &mut ctx.buffer,
         &mut ctx.params,
         &mut ctx.nmea,
+        &mut ctx.shapes,
         data,
     );
     match parsed_result {

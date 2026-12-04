@@ -39,3 +39,87 @@ fn gsv_page_beyond_total_rejected() {
 	assert_eq!(count(&mut s, ck("GPGSV,3,3,12,01,10,223,30").as_bytes()), 1);
 }
 
+
+// The month run at 10 Hz: a link that drops a run of bytes whose XOR is 0 (e.g. two equal
+// digits) keeps the NMEA checksum valid. The crate then took "011231.935" as a time and
+// 51226.0 as a course: one teleported fix. Every spliced sentence that still passes the
+// checksum must be refused or give exactly the original values.
+fn core(s: &State) -> Vec<String> {
+	["lat", "lon", "ANY_rmc_ts", "true_course", "speed_over_ground", "alt", "hdop", "status"]
+		.iter()
+		.map(|k| s.params.get(*k).map(|v| v.to_string()).unwrap_or_default())
+		.collect()
+}
+
+fn splices_never_change_the_fix(base: &[&str], victim: &str, suffix: &str) {
+	let mut ref_s = State::new();
+	let prefix: String = base.iter().map(|b| ck(b)).collect();
+	count(&mut ref_s, prefix.as_bytes());
+	count(&mut ref_s, ck(victim).as_bytes());
+	let tail = if suffix.is_empty() { String::new() } else { ck(suffix) };
+	count(&mut ref_s, tail.as_bytes());
+	let want = core(&ref_s);
+	let line = ck(victim);
+	let b = line.as_bytes();
+	let mut accepted = 0;
+	let unchanged = core(&{ let mut p = State::new(); count(&mut p, prefix.as_bytes()); count(&mut p, tail.as_bytes()); p });
+	assert!(want != unchanged, "the victim must change the fix");
+	for a in 1..b.len() - 2 {
+		for n in 1..=40.min(b.len() - 2 - a) {
+			let mut v = b[..a].to_vec();
+			v.extend_from_slice(&b[a + n..]);
+			let mut s = State::new();
+			count(&mut s, prefix.as_bytes());
+			assert_ne!(count(&mut s, &v), usize::MAX, "panic on {}", String::from_utf8_lossy(&v));
+			count(&mut s, tail.as_bytes());
+			let after = core(&s);
+			if after != unchanged {
+				accepted += 1;
+				assert_eq!(after, want, "spliced line changed the fix: {}", String::from_utf8_lossy(&v).trim());
+			}
+		}
+	}
+	let _ = accepted;
+}
+
+#[test]
+fn spliced_rmc_with_valid_checksum_refused() {
+	splices_never_change_the_fix(&["GNGGA,011231.80,0347.990011,N,17937.562302,E,1,11,0.74,71.960,M,20.000,M,,",
+		"GNRMC,011231.80,A,0347.990011,N,17937.562302,E,13.093,45.00,051226,,,A",
+		"GNGGA,011231.90,0347.990003,N,17937.562331,E,1,11,0.74,71.960,M,20.000,M,,"],
+		"GNRMC,011231.90,A,0347.990003,N,17937.562331,E,13.093,45.00,051226,,,A", "");
+}
+
+#[test]
+fn spliced_gga_with_valid_checksum_refused() {
+	splices_never_change_the_fix(&["GNGGA,011231.90,0347.990003,N,17937.562331,E,1,11,0.74,71.960,M,20.000,M,,",
+		"GNRMC,011231.90,A,0347.990003,N,17937.562331,E,13.093,45.00,051226,,,A"],
+		"GNGGA,011232.00,0347.990011,N,17937.562300,E,1,11,0.81,72.433,M,20.000,M,,",
+		"GNRMC,011232.00,A,0347.990011,N,17937.562300,E,13.093,45.00,051226,,,A");
+}
+
+fn status(s: &State) -> String {
+	s.params.get("lat").map(|v| v.to_string()).unwrap_or_default()
+}
+
+// the lock must not refuse a receiver that changed its output (decimals): second one is taken
+#[test]
+fn shape_change_taken_on_second_sentence() {
+	let mut s = State::new();
+	count(&mut s, ck("GNRMC,011231.90,A,0347.99001,N,17937.56230,E,13.093,45.00,051226,,,A").as_bytes());
+	count(&mut s, ck("GNRMC,011232.00,A,0348.000000,N,17937.562300,E,13.093,45.00,051226,,,A").as_bytes());
+	assert_eq!(status(&s), "3.7998335", "first new-shape sentence refused");
+	count(&mut s, ck("GNRMC,011232.10,A,0348.000000,N,17937.562300,E,13.093,45.00,051226,,,A").as_bytes());
+	assert_eq!(status(&s), "3.8", "second new-shape sentence taken");
+}
+
+// tunnel: empty fields are not a shape change, before, during and after
+#[test]
+fn empty_fields_never_refused() {
+	let mut s = State::new();
+	count(&mut s, ck("GNRMC,011231.90,A,0347.990011,N,17937.562302,E,13.093,45.00,051226,,,A").as_bytes());
+	count(&mut s, ck("GNRMC,011232.00,V,,,,,,,051226,,,N").as_bytes());
+	assert_eq!(s.params.get("status").map(|v| v.to_string()).unwrap_or_default(), "\"Invalid\"");
+	count(&mut s, ck("GNRMC,011232.10,A,0348.000000,N,17937.562300,E,13.093,45.00,051226,,,A").as_bytes());
+	assert_eq!(status(&s), "3.8");
+}

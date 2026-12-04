@@ -177,6 +177,20 @@ Same spirit as `ykasidit/tools` CLAUDE.md "Engineering rules, all languages" and
 - **Mechanism low, policy in callers:** the Rust parser emits generic values (versioned JSON is its contract); thresholds, accuracy policy and formatting live in Java/Dart where they can change without a native rebuild.
 - **Every new async call from Dart** is awaited or explicitly `unawaited(...)`; after an `await`, check `mounted` before touching UI (`use_build_context_synchronously`).
 
+### Long-running service rules (merged from the ClearEvo tools / BatRay rules, Dec 2026; new and changed code)
+The app runs for days to months (car tablets, field GIS, 10 Hz receivers). Same spirit as `ykasidit/tools` CLAUDE.md "Lifecycle rule" and the BatRay 0.9.52-0.9.95 notes:
+- **One loop, one writer per lifecycle.** A link (receiver, NTRIP) is one function with a loop on its own thread and the only writer of that link's state; start refuses a second loop, stop cancels it. A result that arrives after its attempt was stopped or replaced reports nothing (generation check after every blocking step, as `m_start_gen` / `m_fused_gen` do).
+- **Supervised loops:** a lifecycle thread that throws is logged and restarted or its link closed; it never ends silently while the session goes on.
+- **Deadlines are monotonic** (`SystemClock.elapsedRealtime()` / `System.nanoTime()`, Rust `Instant`); wall-clock time only for timestamps shown, logged or mocked.
+- **Periodic work never overlaps:** one loop with a sleep, not timers or posts that can stack.
+- **Log every state change, nothing per sentence or per fix.** A steady state writes no trace line; a repeating failure is one line per change plus a count. `app_trace.txt` must hold days, not hours (10 Hz = 864,000 epochs a day).
+- **No position in the trace log.** `app_trace.txt` is shared by users: no NMEA sentences, coordinates or credentials in it. Raw receiver data goes only to the rx log the user switched on.
+- **Unknown is not a number:** a value the receiver did not send (altitude, speed, bearing, accuracy) is left unset on the Location, never NaN or 0.
+- **Bounded everything, with the number stated:** queues, files, buffers, retries per hour.
+- **Long run before every release and between review rounds:** `tool/longrun.sh` (a month at 10 Hz on a simulated clock from now: sine-wave truth -> NMEA bytes with link damage -> Rust parser over JNI -> `fix_from_params` -> `csv_line` -> location CSV; every row checked against the truth, every clean epoch must have its row; Java heap, native memory and CPU per epoch must stay flat). `DAYS=1 HZ=1 tool/longrun.sh` for a short one. A new input kind (UBX, PUBX, BLE, NTRIP) joins the harness with the change that adds it. Never rebuild `rust/target/release` while a long run is using it.
+- **Review method:** every finding is a test that fails first; read why it fails, not only that it fails. Wiring between a callback and the logic is tested through the real handler (`on_read_object`) where the JVM allows, not only a copy of it.
+- **No new `#![allow(warnings)]`;** new Rust code is clippy-clean.
+
 ### Release discipline
 - Before every release: `cargo test` (rust/), Java unit tests (`./gradlew :app:testBtgnssDebugUnitTest` in `android/`; AGP 9 has no release unit-test task; the NTRIP test needs internet or `~/test_ntrip_conn_mgr.properties`), `python3 -m unittest test_next_version` in `tool/`, `flutter test`, `flutter analyze --fatal-warnings`, then the release build via `./build.sh`. A release build nobody has run on a phone is not released.
 - Signing: `../key.properties` only; never print, commit or move keys or passwords.
