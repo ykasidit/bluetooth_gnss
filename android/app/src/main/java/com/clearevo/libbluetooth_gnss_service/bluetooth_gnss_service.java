@@ -74,7 +74,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public static final UUID nordic_uart_service_uuid = UUID.fromString("6E400001-B5A3-F393-E0A9-E50E24DCCA9E");
     public static final UUID qstarz_chrc_tx_uuid = UUID.fromString("6E400004-B5A3-F393-E0A9-E50E24DCCA9E");
     public static final UUID nus_chrc_tx_uuid = UUID.fromString("6E400003-B5A3-F393-E0A9-E50E24DCCA9E");
-    String[] SATS_USED_KEYS = new String[]{"GP_n_sats_used", "GL_n_sats_used", "GA_n_sats_used", "GB_n_sats_used", "GQ_n_sats_used"};
+    static final String[] SATS_USED_KEYS = new String[]{"GP_n_sats_used", "GL_n_sats_used", "GA_n_sats_used", "GB_n_sats_used", "GQ_n_sats_used"};
 
     rfcomm_conn_mgr g_rfcomm_mgr = null;
     ntrip_conn_mgr m_ntrip_conn_mgr = null;
@@ -933,7 +933,6 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     File logfile_rx = null;
     File logfile_location = null;
     SimpleDateFormat log_name_sdf = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US);
-    SimpleDateFormat csv_sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
     @Override
     public void on_bt_rx(byte[] buf, int n) {
         log_bt_rx(n == buf.length ? buf : java.util.Arrays.copyOf(buf, n));
@@ -1030,7 +1029,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             log_bt_rx_bytes_written = 0;
             m_log_bt_rx_fos = get_df_os(df);
             m_log_bt_rx_csv_fos = get_df_os(df_csv);
-            m_log_bt_rx_csv_fos.write("time,lat,lon,alt\n".getBytes());
+            m_log_bt_rx_csv_fos.write(CSV_HEADER.getBytes());
             m_log_bt_rx_csv_fos.flush();
             log(TAG, "log_bt_rx: m_log_bt_rx_fos ready");
         } catch (Throwable tr) {
@@ -1796,7 +1795,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
         if (m_log_bt_rx_csv_fos != null) {
             try {
-                String line = csv_sdf.format(mock_set_ts)+","+latitude+","+longitude+","+altitude+"\n";
+                String line = csv_line(mock_set_ts, java.time.ZoneId.systemDefault(), latitude, longitude, altitude, gnss_ts, hdop,
+                        getDoubleOrNaN(out_object, "vdop"), accuracy, vaccuracy, n_sats, speed_m_s, bearing_degrees);
                 m_log_bt_rx_csv_fos.write(line.getBytes());
                 m_log_bt_rx_csv_fos.flush();
             } catch (Exception e) {
@@ -2066,6 +2066,85 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return (v instanceof Number) ? ((Number)v).doubleValue() : Double.NaN;
     }
     
+    // One position from the parser's state at an RMC: what is mocked and logged.
+    static final class fix {
+        final double lat, lon, alt, hdop, vdop, speed_m_s, bearing, accuracy, vaccuracy;
+        final boolean alt_is_ellipsoidal;
+        final int n_sats;
+        final long gnss_ts;
+
+        fix(double lat, double lon, double alt, boolean alt_is_ellipsoidal, double hdop, double vdop, double speed_m_s,
+            double bearing, double accuracy, double vaccuracy, int n_sats, long gnss_ts) {
+            this.lat = lat;
+            this.lon = lon;
+            this.alt = alt;
+            this.alt_is_ellipsoidal = alt_is_ellipsoidal;
+            this.hdop = hdop;
+            this.vdop = vdop;
+            this.speed_m_s = speed_m_s;
+            this.bearing = bearing;
+            this.accuracy = accuracy;
+            this.vaccuracy = vaccuracy;
+            this.n_sats = n_sats;
+            this.gnss_ts = gnss_ts;
+        }
+    }
+
+    static double ubx_acc(Map<String, Object> p, String key) {
+        Object v = p.get(key);
+        if (v instanceof String) {
+            try {
+                return Double.parseDouble((String) v);
+            } catch (NumberFormatException e) {
+                return Double.NaN;
+            }
+        }
+        return v instanceof Number ? ((Number) v).doubleValue() : Double.NaN;
+    }
+
+    // Pure: the parser state at an RMC -> the fix to mock and log, or null when there is none.
+    static fix fix_from_params(Map<String, Object> p, double cep, String[] sats_used_keys) {
+        Object ts = p.get("lat_ts"), la = p.get("lat"), lo = p.get("lon");
+        if (!(ts instanceof Number) || ((Number) ts).longValue() <= 0 || !(la instanceof Number) || !(lo instanceof Number) || !mock_fix_usable(p))
+            return null;
+        boolean ell = p.containsKey("ellipsoidal_height");
+        double alt = getDoubleOrNaN(p, ell ? "ellipsoidal_height" : "alt");
+        int n_sats = 0;
+        for (String sk : sats_used_keys) {
+            Object v = p.get(sk);
+            if (v instanceof Number)
+                n_sats += ((Number) v).intValue();
+        }
+        if (n_sats == 0 && p.get("n_sats_used") instanceof Number)
+            n_sats = ((Number) p.get("n_sats_used")).intValue(); // no per-talker count: the parser's total
+        double hdop = getDoubleOrNaN(p, "hdop");
+        double vdop = getDoubleOrNaN(p, "vdop");
+        double speed = getDoubleOrNaN(p, "speed_over_ground") * 0.514444; // knots -> m/s
+        // VTG's true_course, else RMC's course
+        double bearing = getDoubleOrNaN(p, p.containsKey("true_course") ? "true_course" : "course");
+        double acc = ubx_acc(p, "UBX_POSITION_hAcc");
+        double vacc = ubx_acc(p, "UBX_POSITION_vAcc");
+        if (Double.isNaN(acc))
+            acc = hdop * cep;
+        if (Double.isNaN(vacc))
+            vacc = vdop * cep;
+        return new fix(((Number) la).doubleValue(), ((Number) lo).doubleValue(), alt, ell, hdop, vdop, speed, bearing, acc, vacc, n_sats,
+                gnss_time_ms(p, ((Number) ts).longValue()));
+    }
+
+    static final String CSV_HEADER = "time,lat,lon,alt,gnss_time,hdop,vdop,accuracy,vaccuracy,n_sats,speed_m_s,bearing\n";
+    static final DateTimeFormatter CSV_LOCAL_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS", Locale.US);
+    static final DateTimeFormatter CSV_GNSS_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).withZone(ZoneOffset.UTC);
+
+    // Pure: one location CSV row. time = the timestamp given to the mock (local zone), gnss_time = the
+    // receiver's (UTC); lat/lon/alt are what was mocked (offsets applied).
+    static String csv_line(long mock_ts, java.time.ZoneId zone, double lat, double lon, double alt, long gnss_ts, double hdop, double vdop,
+                           double accuracy, double vaccuracy, int n_sats, double speed_m_s, double bearing) {
+        return CSV_LOCAL_TIME.format(Instant.ofEpochMilli(mock_ts).atZone(zone)) + "," + lat + "," + lon + "," + alt + ","
+                + CSV_GNSS_TIME.format(Instant.ofEpochMilli(gnss_ts)) + "," + hdop + "," + vdop + "," + accuracy + "," + vaccuracy + "," + n_sats + ","
+                + speed_m_s + "," + bearing + "\n";
+    }
+
     public void onPositionUpdate(HashMap<String, Object> params_map) {
 
         if (closing) {
@@ -2089,96 +2168,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         } catch (Throwable tr) {
             log(TAG, "WARNING: broadcast position intent failed exception: "+ getStackTraceString(tr));
         }
-        //try set_mock
-        double lat = Double.NaN, lon = Double.NaN, alt = Double.NaN, hdop = Double.NaN, vdop = Double.NaN, speed = 0.0, bearing = Double.NaN, accuracy = Double.NaN;
-        int n_sats = 0;
-        {
-
-            try {
-                if (params_map.containsKey("lat_ts") && params_map.containsKey("lat") && params_map.containsKey("lon") && params_map.containsKey("lon")) {
-                    long new_ts = (long) params_map.get("lat_ts");
-                    Object lat_obj = params_map.get("lat");
-                    Object lon_obj = params_map.get("lon");
-                    if (new_ts > 0 && lat_obj != null && lon_obj != null && mock_fix_usable(params_map)) {
-                        lat = (double) lat_obj;
-                        lon = (double) lon_obj;
-                        String ellips_height_key = "ellipsoidal_height";
-                        boolean alt_is_ellipsoidal = false;
-                        if (params_map.containsKey(ellips_height_key)) {
-                            alt_is_ellipsoidal = true;
-                            alt = getDoubleOrNaN(params_map, ellips_height_key);
-                            //log(TAG, "ellips_height_key valid");
-                        } else {
-                            alt = getDoubleOrNaN(params_map, "alt");
-                            //log(TAG, "ellips_height_key not valid");
-                        }
-
-                        for (String sk : SATS_USED_KEYS) {
-                            if (params_map.containsKey(sk)) {
-                                Object val = params_map.get(sk);
-                                if (val != null && val instanceof Integer) {
-                                    n_sats += (Integer) val;
-                                }
-                            }
-                        }
-                        if (n_sats == 0) {
-                            //in case missing neam that tells per talker, just take from parser collected stats
-                            if (params_map.containsKey("n_sats_used")) {
-                                Object nsu = params_map.get("n_sats_used");
-                                if (nsu != null && nsu instanceof Integer) {
-                                    n_sats = (Integer) nsu;
-                                }
-                            }
-                        }
-                        hdop = getDoubleOrNaN(params_map,"hdop");
-                        speed = getDoubleOrNaN(params_map, "speed_over_ground"); //Speed in knots (nautical miles per hour).
-                        try {
-                            vdop = (double)getDoubleOrNaN(params_map,"vdop");
-                        } catch (Exception e) {}
-                        speed = speed * 0.514444; //convert to m/s
-                        try {
-                            Object course = null;
-                            if (params_map.containsKey("true_course")) {  // value from VTG
-                                course = params_map.get("true_course");
-                            } else if (params_map.containsKey("course")) {  // value from RMC (RMC course = VTG true course)
-                                course = params_map.get("course");
-                            }
-                            //log(TAG, "course: "+course);
-                            if (course != null) {
-                                bearing = (double) course;
-                            }
-                        } catch (Exception e) {
-                            log(TAG, "get course failed exception: "+ getStackTraceString(e));
-                        }
-                        if (params_map.containsKey("UBX_POSITION_hAcc")) {
-                            try {
-                                accuracy = Double.parseDouble((String) params_map.get("UBX_POSITION_hAcc"));
-                            } catch (Exception e) {}
-                        }
-                        double vaccuracy = Double.NaN;
-                        if (params_map.containsKey("UBX_POSITION_vAcc")) {
-                            try {
-                                vaccuracy = Double.parseDouble((String) params_map.get("UBX_POSITION_vAcc"));
-                            } catch (Exception e) {}
-                        }
-
-                        //if not ubx or ubx conv failed...
-                        if (Double.isNaN(accuracy)) {
-                            accuracy = hdop * get_connected_device_CEP();
-                        }
-                        if (Double.isNaN(vaccuracy)) {
-                            vaccuracy = vdop * get_connected_device_CEP();
-                        }
-
-                        setMock(lat, lon, (float) accuracy, (float) vaccuracy, alt, bearing, (float) speed, alt_is_ellipsoidal, n_sats, hdop, "", gnss_time_ms(params_map, new_ts), params_map);
-
-                    } else {
-                        //omit as same ts as last
-                    }
-                }
-            } catch (Exception e) {
-                log(TAG, "bluetooth_gnss_service on_updated_nmea_params talker: "+""+" exception: "+ getStackTraceString(e));
-            }
+        try {
+            fix f = fix_from_params(params_map, get_connected_device_CEP(), SATS_USED_KEYS);
+            if (f != null)
+                setMock(f.lat, f.lon, (float) f.accuracy, (float) f.vaccuracy, f.alt, f.bearing, (float) f.speed_m_s, f.alt_is_ellipsoidal, f.n_sats, f.hdop, "", f.gnss_ts, params_map);
+        } catch (Exception e) {
+            log(TAG, "bluetooth_gnss_service onPositionUpdate exception: " + getStackTraceString(e));
         }
 
         //log(TAG, "service: on_updated_nmea_params() act");

@@ -114,6 +114,15 @@ flutter {
     source = "../.."
 }
 
+// JVM tests: the host-built Rust parser (cargo build --release in rust/) for test_longrun
+tasks.withType(Test).configureEach {
+    systemProperty "java.library.path", "${rootDir}/../rust/target/release"
+    systemProperty "longrun.days", (project.findProperty("longrunDays") ?: "0").toString()
+    systemProperty "longrun.hz", (project.findProperty("longrunHz") ?: "10").toString()
+    maxHeapSize = "1g"
+    testLogging { showStandardStreams = project.hasProperty("longrunDays") }
+}
+
 dependencies {
     implementation 'com.google.code.gson:gson:2.11.0'
     testImplementation 'junit:junit:4.12'

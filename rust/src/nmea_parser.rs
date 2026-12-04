@@ -125,6 +125,18 @@ fn nmea_checksum_ok(line: &str) -> bool {
     data.bytes().fold(0u8, |a, b| a ^ b) == want
 }
 
+/// nmea 0.7 keeps at most 15 GSV pages per constellation and panics past that once a page
+/// number >= 15 was seen; page numbers must also be 1..=total.
+const GSV_MAX_PAGE: u16 = 14;
+fn gsv_pages_ok(line: &str) -> bool {
+    let mut f = line.split(',').skip(1);
+    let (Some(total), Some(page)) = (f.next(), f.next()) else { return false };
+    match (total.parse::<u16>(), page.parse::<u16>()) {
+        (Ok(t), Ok(p)) => p >= 1 && p <= t && t <= GSV_MAX_PAGE,
+        _ => false,
+    }
+}
+
 pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, pkt: Vec<u8>) -> Result<Map<String, Value>> {
     let mut ret:Map<String, Value> = Map::new();
     ret.insert(TYPE_KEY.to_string(), Value::from(TYPE_NMEA));
@@ -161,6 +173,9 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, pk
     let parser = parser;
     let sentence_counter = format!("{sentence_id}_count");
     inc_param(params, talker_id.to_string(), sentence_counter);
+    if sentence_id == "GSV" && !gsv_pages_ok(nmea_str) {
+        return Err(anyhow!("GSV page number out of range"));
+    }
     let fix_type = parser.parse(nmea_str).map_err(|e| anyhow!("{e}"))?;
     let pr = parse_str(nmea_str).map_err(|e| {anyhow!("{e}")})?;
 
