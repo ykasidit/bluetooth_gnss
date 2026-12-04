@@ -423,15 +423,41 @@ Map<String, int> listFieldLengths(String className) {
   }
 }
 
-/// Shallow bytes and instance count per class (classes of 64 KB and more).
+/// Shallow bytes and instance count per class (classes of 64 KB and more), counting only objects
+/// reachable from the roots without passing through the test runner's stack chains: `flutter test`
+/// always runs with --chain-stack-traces, which keeps a node (and what its trace captured) per
+/// async step of the long loop - tens of MB a day that are not the app's.
 Map<String, (int, int)> heapByClass() {
   final dir = Directory.systemTemp.createTempSync("btgnss_heap");
   try {
     final f = "${dir.path}/heap.bin";
     NativeRuntime.writeHeapSnapshotToFile(f);
     final g = HeapSnapshotGraph.fromChunks([ByteData.sublistView(File(f).readAsBytesSync())]);
+    final chain = <int>{
+      for (var i = 0; i < g.classes.length; i++)
+        if (g.classes[i].name == "_Node" || g.classes[i].name == "LazyTrace") i,
+    };
+    final seen = List<bool>.filled(g.objects.length, false);
+    final stack = <int>[1]; // 0 is the sentinel, 1 the root
+    seen[1] = true;
+    while (stack.isNotEmpty) {
+      final o = g.objects[stack.removeLast()];
+      if (chain.contains(o.classId)) {
+        continue;
+      }
+      for (final r in o.references) {
+        if (r > 0 && r < seen.length && !seen[r]) {
+          seen[r] = true;
+          stack.add(r);
+        }
+      }
+    }
     final bytes = <int, int>{}, n = <int, int>{};
-    for (final o in g.objects) {
+    for (var i = 1; i < g.objects.length; i++) {
+      if (!seen[i] || chain.contains(g.objects[i].classId)) {
+        continue;
+      }
+      final o = g.objects[i];
       bytes[o.classId] = (bytes[o.classId] ?? 0) + o.shallowSize;
       n[o.classId] = (n[o.classId] ?? 0) + 1;
     }
