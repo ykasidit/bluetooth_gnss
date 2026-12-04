@@ -229,23 +229,29 @@ pub struct Shapes {
     last: HashMap<String, Vec<Option<(u8, u8)>>>,
     pending: HashMap<String, Vec<Option<(u8, u8)>>>,
     tracks: HashMap<String, Vec<Track>>,
+    track_time: HashMap<String, f64>,
 }
 
 impl Shapes {
     pub fn new() -> Self {
-        Shapes { last: HashMap::new(), pending: HashMap::new(), tracks: HashMap::new() }
+        Shapes { last: HashMap::new(), pending: HashMap::new(), tracks: HashMap::new(), track_time: HashMap::new() }
     }
 
     pub fn clear(&mut self) {
         self.last.clear();
         self.pending.clear();
         self.tracks.clear();
+        self.track_time.clear();
     }
 }
 
-/// A course splice can still land within this of the expected course (355.5 -> 3.5 is 8
-/// degrees): that much error on one epoch's heading is a residual risk.
-pub const COURSE_STEP_MAX: f64 = 45.0;
+/// Largest deviation from the expected value: base + rate x seconds since the previous sentence
+/// of the same key. A course splice can still land within it (355.5 -> 3.5 is 8 degrees): at
+/// 10 Hz that is <= 6.5 degrees on one epoch, at 1 Hz <= 47.
+pub const COURSE_BASE: f64 = 2.0;
+pub const COURSE_RATE: f64 = 45.0;
+/// A gap longer than this (seconds) starts the tracks again.
+const TRACK_GAP_S: f64 = 5.0;
 
 /// Free-width numbers (altitude, speed, course) cannot be shape-locked. A splice in their
 /// integer digits ("1100.5" -> "10.5", "011.5" -> "0.5") is a lone jump: the value must be near
@@ -260,11 +266,19 @@ struct Track {
     digits: u8,
 }
 
-/// (field, largest distance from an expected value, is a course in degrees)
-fn tracked_fields(id: &str) -> &'static [(usize, f64, bool)] {
+/// seconds of day of an hhmmss[.f] field
+fn time_of_day(f: &str) -> f64 {
+    if f.len() < 6 || !f.is_char_boundary(6) {
+        return f64::NAN;
+    }
+    num(&f[0..2]) * 3600.0 + num(&f[2..4]) * 60.0 + num(&f[4..])
+}
+
+/// (field, base, rate per second, is a course in degrees)
+fn tracked_fields(id: &str) -> &'static [(usize, f64, f64, bool)] {
     match id {
-        "RMC" => &[(7, 20.0, false), (8, COURSE_STEP_MAX, true)],
-        "GGA" => &[(9, 20.0, false)],
+        "RMC" => &[(7, 1.0, 20.0, false), (8, COURSE_BASE, COURSE_RATE, true)],
+        "GGA" => &[(9, 2.0, 20.0, false)],
         _ => &[],
     }
 }
@@ -292,8 +306,15 @@ fn suspect_fields(shapes: &mut Shapes, key: &str, id: &str, f: &[&str]) -> Vec<u
     }
     let speed_kn = if id == "RMC" { f.get(7).and_then(|v| v.parse::<f64>().ok()).unwrap_or(f64::NAN) } else { f64::NAN };
     let none = Track { accepted: f64::NAN, seen: f64::NAN, prev_seen: f64::NAN, digits: 0 };
+    let now = time_of_day(f.get(1).copied().unwrap_or(""));
+    let then = shapes.track_time.insert(key.to_string(), now).unwrap_or(f64::NAN);
+    let dt = (now - then).rem_euclid(86400.0); // midnight
     let tracks = shapes.tracks.entry(key.to_string()).or_insert_with(|| vec![none; fields.len()]);
-    for (j, &(i, max, course)) in fields.iter().enumerate() {
+    if !(dt > 0.0 && dt <= TRACK_GAP_S) {
+        tracks.iter_mut().for_each(|t| *t = none); // first, after a gap, or no time: start again
+    }
+    for (j, &(i, base, rate, course)) in fields.iter().enumerate() {
+        let max = base + rate * if dt.is_nan() { 0.0 } else { dt.min(TRACK_GAP_S) };
         let raw = f.get(i).copied().unwrap_or("");
         let v = raw.parse::<f64>().unwrap_or(f64::NAN);
         if v.is_nan() {

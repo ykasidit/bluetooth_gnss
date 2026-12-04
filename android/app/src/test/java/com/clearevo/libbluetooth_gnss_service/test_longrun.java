@@ -172,11 +172,14 @@ public class test_longrun {
                 max_dlat = Math.max(max_dlat, Math.max(Math.abs(lat - r.lat), dlon));
                 if (!near(lat, r.lat, 1e-9) || dlon > 1e-9)
                     fail("epoch " + k + " lat/lon " + lat + "," + lon + " truth " + r.lat + "," + r.lon);
-                if (!near(Double.parseDouble(c[10]), r.speed_kn * 0.514444, 1e-3))
+                // a damaged epoch may have a suspect value blanked (NaN = unknown, not wrong)
+                boolean rel = relaxed.get((int) k);
+                double sp = Double.parseDouble(c[10]), br = Double.parseDouble(c[11]);
+                if (!(rel && Double.isNaN(sp)) && !near(sp, r.speed_kn * 0.514444, 1e-3))
                     fail("epoch " + k + " speed " + c[10] + " truth " + r.speed_kn * 0.514444);
-                if (!near(Double.parseDouble(c[11]), r.course, 1e-3))
+                if (!(rel && Double.isNaN(br)) && !near(br, r.course, 1e-3))
                     fail("epoch " + k + " bearing " + c[11] + " truth " + r.course);
-                if (relaxed.get((int) k))
+                if (rel)
                     continue; // this epoch's GGA/GSA may be the damaged part: they hold the last good values
                 double alt = Double.parseDouble(c[3]), hdop = Double.parseDouble(c[5]), vdop = Double.parseDouble(c[6]);
                 max_dalt = Math.max(max_dalt, Math.abs(alt - (r.alt_msl + r.geoid)));

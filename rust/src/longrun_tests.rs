@@ -84,7 +84,7 @@ fn splices_never_change_the_fix(base: &[&str], victim: &str, suffix: &str) {
 					} else if i == 3 {
 						let (x, y) = (a.parse::<f64>().unwrap_or(f64::NAN), w.parse::<f64>().unwrap_or(f64::NAN));
 						let d = (x - y).abs().min(360.0 - (x - y).abs());
-						assert!(d <= crate::nmea_parser::COURSE_STEP_MAX, "spliced line moved the course by {d}: {}", line.trim());
+						assert!(d <= crate::nmea_parser::COURSE_BASE + crate::nmea_parser::COURSE_RATE * 0.1 + 1e-9, "spliced line moved the course by {d}: {}", line.trim());
 					} else if matches!(i, 4 | 5 | 6) {
 						let (x, y) = (a.parse::<f64>().unwrap_or(f64::NAN), w.parse::<f64>().unwrap_or(f64::NAN));
 						assert!((x - y).abs() < 1.0, "spliced line moved field {i} by {}: {}", (x - y).abs(), line.trim());
@@ -200,4 +200,19 @@ fn fast_turn_and_descent_followed() {
 		}
 	}
 	assert!(unknown <= 1, "altitude unknown for {unknown} epochs of a steady 25 m/s descent");
+}
+
+// month run (round-1 code), epoch 7235595 at 10 Hz: "331.65" lost "33" -> "1.65", a 30 degree
+// jump that the fixed 45 degree step let through. The limit now scales with the epoch interval.
+#[test]
+fn course_splice_at_10hz_blanked() {
+	let mut s = State::new();
+	for (i, c) in ["331.51", "331.58", "331.65"].iter().enumerate() {
+		let t = format!("0112{:02}.{}0", 31 + (i + 8) / 10, (i + 8) % 10);
+		let line = ck(&format!("GNRMC,{t},A,0347.990003,N,17937.562331,E,13.093,{c},051226,,,A"));
+		let line = if i == 2 { line.replacen(",331.65,", ",1.65,", 1) } else { line };
+		count(&mut s, line.as_bytes());
+	}
+	assert_eq!(s.params.get("true_course").map(|v| v.to_string()).unwrap_or_default(), "null", "the spliced course must be unknown, not 1.65");
+	assert_eq!(s.params.get("lat").map(|v| v.to_string()).unwrap_or_default(), "3.7998333833333335", "the fix itself is kept");
 }
