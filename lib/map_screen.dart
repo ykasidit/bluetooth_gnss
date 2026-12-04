@@ -94,7 +94,9 @@ class MapScreenState extends State<MapScreen> {
                       String ref_lat_lon =
                           "${externalPos.latitude.toStringAsFixed(7)},${externalPos.longitude.toStringAsFixed(7)}";
                       await prefService.set("ref_lat_lon", ref_lat_lon);
-                      await setLiveArgs();
+                      // refresh the Settings field only: setLiveArgs() would replace the
+                      // offsets the session started with (Tasker config overrides)
+                      setLiveArgsTs.value = DateTime.timestamp();
                     }
                   });
                 }

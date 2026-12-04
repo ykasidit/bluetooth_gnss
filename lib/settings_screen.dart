@@ -130,7 +130,7 @@ class SettingsScreenState extends State<SettingsScreen> {
                     }
                   }
                 }
-                dlog('last_pos_valid: $lastPosValid $lastLat $lastLon');
+                dlog('last_pos_valid: $lastPosValid'); // no position in the trace file
 
                 if (lastPosValid) {
                   //calc distance into the map in the list

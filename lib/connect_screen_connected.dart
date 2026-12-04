@@ -254,23 +254,21 @@ List<Widget> connectedRows(BuildContext context) {
 List<Widget> getDevSepcificRows(BuildContext context) {
   if (isQstarz.value) {
     List<List<String>> m = [
-      ["Device Time", "QSTARZ_timestamp"],
-      ["Fix status", "QSTARZ_fix_status_matched"],
-      ['RCR', "QSTARZ_rcr_logtype"],
-      //['RCR_raw', "QSTARZ_rcr"],
-      ['Float speed (km/h)', "QSTARZ_float_speed_kmh"],
-      ['Float height (m)', "QSTARZ_float_height_m"],
-      ["Heading (degrees)", "QSTARZ_heading_degrees"],
-      ['G-sensor X', "QSTARZ_g_sensor_x"],
-      ['G-sensor Y', "QSTARZ_g_sensor_y"],
-      ['G-sensor Z', "QSTARZ_g_sensor_z"],
-      ["Max SNR", "QSTARZ_max_snr"],
-      ["HDOP", "QSTARZ_hdop"],
-      ["VDOP", "QSTARZ_vdop"],
-      ['N Satellites in view', "QSTARZ_satellite_count_view"],
-      ['N Satellites used', "QSTARZ_satellite_count_used_str"],
-      ['Fix quality', "QSTARZ_fix_quality_matched"],
-      ['Battery (%)', "QSTARZ_battery_percent"],
+      // the keys of the Rust Qstarz packet as the service sends them (no prefix since Oct 2025)
+      ["Fix status", "fix_status_matched"],
+      ['Float speed (km/h)', "float_speed_kmh"],
+      ['Float height (m)', "float_height_m"],
+      ["Heading (degrees)", "heading_degrees"],
+      ['G-sensor X', "g_sensor_x"],
+      ['G-sensor Y', "g_sensor_y"],
+      ['G-sensor Z', "g_sensor_z"],
+      ["Max SNR", "max_snr"],
+      ["HDOP", "hdop"],
+      ["VDOP", "vdop"],
+      ['N Satellites in view', "satellite_count_view"],
+      ['N Satellites used', "satellite_count_used"],
+      ['Fix quality', "fix_quality_matched"],
+      ['Battery (%)', "battery_percent"],
     ];
     return paramRowList(context, m);
   } else {

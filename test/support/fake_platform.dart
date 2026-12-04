@@ -61,6 +61,7 @@ class FakePlatform {
   final FakeWake wake = FakeWake();
   int connectCalls = 0, disconnectCalls = 0;
   Map<Object?, Object?>? lastConnectArgs;
+  Map<Object?, Object?>? lastLiveArgs; // the last setLiveArgs from Dart
 
   int get methodCalls => calls.values.fold(0, (a, b) => a + b);
 
@@ -156,6 +157,7 @@ class FakePlatform {
         traceFile?.writeAsStringSync("", flush: true);
         return true;
       case "setLiveArgs":
+        lastLiveArgs = call.arguments as Map<Object?, Object?>;
         return 0;
     }
     return null;
