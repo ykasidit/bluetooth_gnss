@@ -75,7 +75,21 @@ fn splices_never_change_the_fix(base: &[&str], victim: &str, suffix: &str) {
 			let after = core(&s);
 			if after != unchanged {
 				accepted += 1;
-				assert_eq!(after, want, "spliced line changed the fix: {}", String::from_utf8_lossy(&v).trim());
+				// time, position, status exact; free-width numbers (speed, course, altitude,
+				// HDOP) may only move by less than one unit (a splice in their decimals)
+				let line = String::from_utf8_lossy(&v);
+				for (i, (a, w)) in after.iter().zip(&want).enumerate() {
+					if i == 3 {
+						let (x, y) = (a.parse::<f64>().unwrap_or(f64::NAN), w.parse::<f64>().unwrap_or(f64::NAN));
+						let d = (x - y).abs().min(360.0 - (x - y).abs());
+						assert!(d <= crate::nmea_parser::COURSE_STEP_MAX, "spliced line moved the course by {d}: {}", line.trim());
+					} else if matches!(i, 4 | 5 | 6) {
+						let (x, y) = (a.parse::<f64>().unwrap_or(f64::NAN), w.parse::<f64>().unwrap_or(f64::NAN));
+						assert!((x - y).abs() < 1.0, "spliced line moved field {i} by {}: {}", (x - y).abs(), line.trim());
+					} else {
+						assert_eq!(a, w, "spliced line changed the fix: {}", line.trim());
+					}
+				}
 			}
 		}
 	}
@@ -122,4 +136,30 @@ fn empty_fields_never_refused() {
 	assert_eq!(s.params.get("status").map(|v| v.to_string()).unwrap_or_default(), "\"Invalid\"");
 	count(&mut s, ck("GNRMC,011232.10,A,0348.000000,N,17937.562300,E,13.093,45.00,051226,,,A").as_bytes());
 	assert_eq!(status(&s), "3.8");
+}
+
+// integer digits that repeat: a splice there is a jump (refused once), not a shape change
+#[test]
+fn spliced_integer_digits_refused() {
+	splices_never_change_the_fix(&["GNGGA,011231.90,0347.990003,N,17937.562331,E,1,11,0.74,1100.960,M,20.000,M,,",
+		"GNRMC,011231.90,A,0347.990003,N,17937.562331,E,113.093,355.40,051226,,,A"],
+		"GNRMC,011232.00,A,0347.990011,N,17937.562300,E,113.193,355.50,051226,,,A", "");
+	splices_never_change_the_fix(&["GNGGA,011231.90,0347.990003,N,17937.562331,E,1,11,0.74,1100.960,M,20.000,M,,",
+		"GNRMC,011231.90,A,0347.990003,N,17937.562331,E,113.093,355.40,051226,,,A"],
+		"GNGGA,011232.00,0347.990011,N,17937.562300,E,1,11,0.81,1100.433,M,20.000,M,,",
+		"GNRMC,011232.00,A,0347.990011,N,17937.562300,E,113.193,355.50,051226,,,A");
+}
+
+// a real jump (bad fix -> good fix after a tunnel) is taken on the second sentence
+#[test]
+fn real_altitude_jump_taken_on_second_sentence() {
+	let mut s = State::new();
+	let gga = |t: &str, alt: &str| ck(&format!("GNGGA,{t},0347.990003,N,17937.562331,E,1,11,0.74,{alt},M,20.000,M,,"));
+	let rmc = |t: &str| ck(&format!("GNRMC,{t},A,0347.990003,N,17937.562331,E,1.093,35.40,051226,,,A"));
+	let alt = |s: &State| s.params.get("alt").map(|v| v.to_string()).unwrap_or_default();
+	count(&mut s, (gga("011231.00", "100.000") + &rmc("011231.00")).as_bytes());
+	count(&mut s, (gga("011232.00", "250.000") + &rmc("011232.00")).as_bytes());
+	assert_eq!(alt(&s), "100.0");
+	count(&mut s, (gga("011233.00", "251.000") + &rmc("011233.00")).as_bytes());
+	assert_eq!(alt(&s), "251.0");
 }
