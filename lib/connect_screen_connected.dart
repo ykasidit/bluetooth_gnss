@@ -57,7 +57,7 @@ List<Widget> connectedRows(BuildContext context) {
               const Padding(
                 padding: EdgeInsets.all(5.0),
               ),
-              Text(connectSelectedDevice.value),
+              reactiveText(connectSelectedDevice),
               const Padding(
                 padding: EdgeInsets.all(5.0),
               ),
@@ -94,7 +94,9 @@ List<Widget> connectedRows(BuildContext context) {
                   Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
-                        reactiveText(mockLocationSetStatus),
+                        Flexible(
+                            child: reactiveText(mockLocationSetStatus,
+                                textAlign: TextAlign.center)),
                       ]),
                   const Padding(
                     padding: EdgeInsets.all(5.0),
@@ -160,14 +162,15 @@ List<Widget> connectedRows(BuildContext context) {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                isNtripConnected.value
-                    ? 'NTRIP Connected'
-                    : 'NTRIP Not Connected',
-                style: Theme.of(context).textTheme.titleSmall!.copyWith(
-                      fontFamily: 'GoogleSans',
-                      color: Colors.blueGrey,
-                    ),
+              ValueListenableBuilder<bool>(
+                valueListenable: isNtripConnected,
+                builder: (context, up, _) => Text(
+                  up ? 'NTRIP Connected' : 'NTRIP Not Connected',
+                  style: Theme.of(context).textTheme.titleSmall!.copyWith(
+                        fontFamily: 'GoogleSans',
+                        color: Colors.blueGrey,
+                      ),
+                ),
               ),
               const Padding(padding: EdgeInsets.all(10.0)),
               Text((PrefService.of(context).get('ntrip_host') != null &&

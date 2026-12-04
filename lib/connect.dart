@@ -20,13 +20,12 @@ enum ConnectState {
 
 ValueNotifier<ConnectState> connectState = ValueNotifier(ConnectState.Loading);
 ValueNotifier<String> connectStatus = ValueNotifier("Loading status...");
-ValueNotifier<String> connectSelectedDevice =
-    ValueNotifier("Loading selected device...");
+const loadingSelectedDevice = "Loading selected device...";
+ValueNotifier<String> connectSelectedDevice = ValueNotifier(loadingSelectedDevice);
 ValueNotifier<bool> isBtConnected = ValueNotifier(false);
 ValueNotifier<DateTime> setLiveArgsTs = ValueNotifier(DateTime.now());
 ValueNotifier<bool> isQstarz = ValueNotifier(false);
 ValueNotifier<bool> isBtConnThreadConnecting = ValueNotifier(false);
-ValueNotifier<int> mockLocationSetTs = ValueNotifier(0);
 ValueNotifier<String> mockLocationSetStatus = ValueNotifier(waitingDev);
 ValueNotifier<bool> isNtripConnected = ValueNotifier(false);
 ValueNotifier<int> ntripPacketsCount = ValueNotifier(0);
@@ -139,7 +138,7 @@ Future<void> connect() async {
   }
   dlog("main.dart connect() start1");
   paramMap.clear();
-  mockLocationSetStatus.value = waitingDev; // not the last session's "sent"
+  mockStatusReset(); // not the last session's "sent"
 
   String status = "unknown";
   try {
@@ -213,7 +212,23 @@ Future<String> getSelectedBdSummary(BasePrefService prefService) async {
   return ret;
 }
 
+bool _checking = false;
+
+/// One check at a time: the 2 s timer must not start one while the last still waits on Java.
 Future<void> checkConnectState() async {
+  if (_checking) {
+    return;
+  }
+  _checking = true;
+  try {
+    await _checkConnectStateOnce();
+  } finally {
+    _checking = false;
+  }
+}
+
+Future<void> _checkConnectStateOnce() async {
+  mockStatusTick(DateTime.now().millisecondsSinceEpoch);
   Map<String, Icon> new_icon_map = {};
   ConnectState state = await _checkUpdateSelectedDev(new_icon_map);
   if (state.index <= ConnectState.ReadyToConnect.index) {
@@ -230,6 +245,9 @@ Future<void> checkConnectState() async {
       floatingButtonIcon.value = Icons.access_time_rounded;
     case ConnectState.Connected:
       floatingButtonIcon.value = Icons.bluetooth_disabled_rounded;
+  }
+  if (state != ConnectState.Connected) {
+    mockStatusReset(); // link lost: no "sent" line from the last link
   }
   connectState.value = state;
 }
@@ -254,6 +272,10 @@ Future<ConnectState> _checkUpdateSelectedDev(Map<String, Icon> icon_map) async {
 
     if (isBtConnected.value) {
       connectStatus.value = "Connected";
+      if (connectSelectedDevice.value == loadingSelectedDevice) {
+        // the app opened on a session the service already had: read the device once
+        connectSelectedDevice.value = await getSelectedBdSummary(prefService);
+      }
       return ConnectState.Connected;
     }
   } catch (e) {

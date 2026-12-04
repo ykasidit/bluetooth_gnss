@@ -1,0 +1,570 @@
+// A month (or less) of the Dart side at 10 Hz, as test_longrun.java does for the service:
+// truth (sine waves of time, longrun_sim.java) -> Java-shaped engine events through the platform
+// codec -> channels.dart -> the notifiers -> the real widget tree (App: Connect, Map, Settings,
+// Messages). Every event is checked in the state the UI reads; the text on screen is checked on
+// every pumped frame. Sizes, timers, subscriptions, rebuilds, CPU per event and RSS must stay flat.
+//
+// Default: 10 simulated minutes, a frame for every event.
+//   flutter test test/longrun_test.dart
+// A month: every event through the state path, a frame for every event in the first minute and
+// in every tunnel (void RMC), otherwise one frame a simulated minute.
+//   flutter test test/longrun_test.dart --dart-define=LONGRUN_DAYS=30
+// LONGRUN_MINUTES=n for other short runs. The report is printed as "LONGRUN ..." lines.
+import 'dart:async';
+import 'dart:io';
+
+import 'package:bluetooth_gnss/channels.dart';
+import 'package:bluetooth_gnss/connect.dart';
+import 'package:bluetooth_gnss/const.dart';
+import 'package:bluetooth_gnss/main.dart' as app;
+import 'package:bluetooth_gnss/utils_ui.dart';
+// ignore: deprecated_member_use -- as lib/: pref and flutter_map still take package:flutter/material types
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:xterm/xterm.dart';
+
+import 'support/fake_platform.dart';
+
+int elementsWithoutMap(WidgetTester tester) {
+  var n = 0;
+  void walk(Element e) {
+    if (e.widget.runtimeType.toString() == "MapScreen") {
+      return;
+    }
+    n++;
+    e.visitChildren(walk);
+  }
+
+  tester.binding.rootElement!.visitChildren(walk);
+  return n;
+}
+
+const _days = String.fromEnvironment("LONGRUN_DAYS");
+const _minutes = String.fromEnvironment("LONGRUN_MINUTES", defaultValue: "10");
+const hz = 10;
+const viewerMaxLines = 10000;
+
+class Violations {
+  final Map<String, int> count = {};
+  final Map<String, List<String>> first = {};
+  void add(String id, String msg) {
+    count[id] = (count[id] ?? 0) + 1;
+    final l = first.putIfAbsent(id, () => []);
+    if (l.length < 2) {
+      l.add(msg);
+    }
+  }
+
+  @override
+  String toString() => [
+        for (final id in count.keys) "$id x${count[id]}: ${first[id]!.join(' || ')}",
+      ].join("\n");
+}
+
+class Stat {
+  int first = -1, last = 0, max = 0;
+  void add(int v) {
+    if (first < 0) {
+      first = v;
+    }
+    last = v;
+    if (v > max) {
+      max = v;
+    }
+  }
+
+  @override
+  String toString() => "first $first last $last max $max";
+}
+
+int rssMb() => ProcessInfo.currentRss ~/ (1024 * 1024);
+
+void main() {
+  testWidgets('long run at 10 Hz: the screen shows the truth and nothing grows', (tester) async {
+    final double seconds = _days.isNotEmpty ? double.parse(_days) * simDay : double.parse(_minutes) * 60;
+    final bool fast = _days.isNotEmpty; // one frame a simulated minute outside the first minute and the tunnels
+    final int ticks = (seconds * hz).round();
+    final bad = Violations();
+    final timers = <Timer>[];
+    int liveTimers() {
+      timers.removeWhere((t) => !t.isActive);
+      return timers.length;
+    }
+
+    // every Timer made by the app under test
+    final spec = ZoneSpecification(createTimer: (self, parent, zone, d, f) {
+      final t = parent.createTimer(zone, d, f);
+      if (d > Duration.zero) {
+        timers.add(t);
+      }
+      return t;
+    }, createPeriodicTimer: (self, parent, zone, d, f) {
+      final t = parent.createPeriodicTimer(zone, d, f);
+      timers.add(t);
+      return t;
+    });
+
+    await runZoned(() async {
+      tester.view.physicalSize = const Size(1600, 1200); // the test font is 1 em a glyph
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final dir = Directory.systemTemp.createTempSync("btgnss_longrun");
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final fp = FakePlatform()..install();
+      addTearDown(fp.uninstall);
+      fp.traceFile = File("${dir.path}/app_trace.txt")..writeAsStringSync("");
+      fp.deferTrace = true;
+      app.log_dir = dir.path;
+      await initPrefs({"target_bdaddr": "00:11:22:33:44:55", "reconnect": true});
+
+      // ---- rebuild ledger ----
+      final rebuildsByType = <String, int>{};
+      var rebuildTotal = 0;
+      var steady = false;
+      debugOnRebuildDirtyWidget = (Element e, bool builtOnce) {
+        rebuildTotal++;
+        if (steady) {
+          final k = e.widget.runtimeType.toString();
+          rebuildsByType[k] = (rebuildsByType[k] ?? 0) + 1;
+        }
+      };
+
+      await tester.pumpWidget(const app.App());
+      await settleIo(tester);
+
+      final js = JavaSide();
+      final startMs = DateTime.now().millisecondsSinceEpoch;
+      var fakeMs = 0; // the fake clock, as far as this loop moved it
+      var unread = false; // the trace file has lines the viewer's next poll will read
+
+      // Real file IO of the log viewer between two polls. Trace lines reach the file only here,
+      // so each change is read by one poll (a clock step of a minute fires 120 polls at once).
+      Future<void> io() async {
+        steady = false;
+        await settleIo(tester, unread ? 5 : 2); // a poll that found new bytes makes three file calls
+        unread = fp.flushTrace();
+      }
+
+      Future<void> frame(int ms) async {
+        await tester.pump(Duration(milliseconds: ms));
+        final before = fakeMs ~/ 500;
+        fakeMs += ms;
+        if (fakeMs ~/ 500 != before) {
+          await io();
+        }
+      }
+
+      Future<void> wait(int secs) async {
+        for (var i = 0; i < secs * 2; i++) {
+          await frame(500);
+        }
+        await tester.pump();
+      }
+
+      // ---- app start, first connect by the floating button ----
+      await wait(2);
+      expect(connectState.value, ConnectState.ReadyToConnect, reason: connectStatus.value);
+      await tester.tap(find.byType(FloatingActionButton));
+      await wait(2);
+      expect(fp.connectCalls, 1);
+      expect(connectState.value, ConnectState.Connecting);
+      fp.connecting = false;
+      fp.btConnected = true;
+      await wait(2);
+      expect(connectState.value, ConnectState.Connected);
+
+      // ---- what is on screen ----
+      final rowEl = <String, Element>{};
+      String row(String title) {
+        var e = rowEl[title];
+        if (e == null || !e.mounted) {
+          final r = find.ancestor(of: find.text(title), matching: find.byType(Row)).first;
+          e = find.descendant(of: r, matching: find.byType(Text)).evaluate().last;
+          rowEl[title] = e;
+        }
+        return (e.widget as Text).data ?? "";
+      }
+
+      Element? statusEl;
+      String statusLine() {
+        if (statusEl == null || !statusEl!.mounted) {
+          final col = find.ancestor(of: find.text('Live status'), matching: find.byType(Column)).first;
+          statusEl = find.descendant(of: col, matching: find.byType(Text)).evaluate().elementAt(1);
+        }
+        return (statusEl!.widget as Text).data ?? "";
+      }
+
+      void near(String what, String shown, double want, double tol, double t) {
+        final v = double.tryParse(shown);
+        if (v == null || (v - want).abs() > tol) {
+          bad.add("SCREEN", "t=$t $what shows '$shown', truth $want");
+        }
+      }
+
+      void same(String what, String shown, String want, double t) {
+        if (shown != want) {
+          bad.add("SCREEN", "t=$t $what shows '$shown', truth '$want'");
+        }
+      }
+
+      void checkScreen(double t, Truth r, int gnssMs) {
+        near("LAT", row("LAT"), r.lat, 5.1e-8, t);
+        near("LON", row("LON"), r.lon, 5.1e-8, t);
+        same("Time from GNSS", row("Time from GNSS"), tsToDateTimeStr(gnssMs), t);
+        same("RMC count", row("RMC count"), "${js.n}", t);
+        near("HDOP", row("HDOP"), r.hdop, 0.006, t);
+        near("MSL height", row("Orthometric (MSL) Height"), r.altMsl, 0.006, t);
+        near("Geoidal height", row("Geoidal Height"), r.geoid, 0.006, t);
+        final st = statusLine();
+        if (r.valid) {
+          same("Fix status", row("Fix status"), "Autonomous", t);
+          near("Final Mock Lat", row("Final Mock Lat (deg)"), r.lat, 5.1e-8, t);
+          near("Final Mock Lon", row("Final Mock Lon (deg)"), r.lon, 5.1e-8, t);
+          near("Final Mock Alt", row("Final Mock Alt (m)"), r.altMsl + r.geoid, 0.006, t);
+          near("Final Mock Accuracy", row("Final Mock Accuracy (m)"), r.hdop * simCep, 0.006, t);
+          near("Speed (km/h)", row("Speed (km/h)"), r.speedKn * 1.852, 0.006, t);
+          near("Speed (m/s)", row("Speed (m/s)"), r.speedKn * 0.514444, 0.006, t);
+          near("GNSS bearing", row("GNSS bearing (deg)"), r.course, 0.006, t);
+          same("N Sats used TOTAL", row("N Sats used TOTAL"), "${r.nSats}", t);
+          if (!st.startsWith(okEmoji)) {
+            bad.add("SCREEN", "t=$t status line with a fresh fix: '$st'");
+          }
+        } else {
+          same("Fix status", row("Fix status"), "Invalid", t);
+          if (!st.startsWith(errorEmoji) || !st.contains("no fix")) {
+            bad.add("SCREEN", "t=$t status line in a void RMC: '$st'");
+          }
+        }
+      }
+
+      // ---- the state the screen reads (every event) ----
+      void checkState(double t, Truth r, int gnssMs, Map<String, Object?> ev) {
+        if (paramMap['lat'] == null) {
+          bad.add("STATE", "t=$t no connected screen state");
+          return;
+        }
+        bool eq(String k, Object? want) => paramMap[k]?.value == want;
+        if (!eq('lat', r.lat) || !eq('lon', r.lon) || !eq('ANY_rmc_ts', gnssMs) || !eq('GN_RMC_count', js.n) || !eq('hdop', ev['hdop'])) {
+          bad.add("STATE", "t=$t lat ${paramMap['lat']?.value} truth ${r.lat}, rmc_ts ${paramMap['ANY_rmc_ts']?.value} truth $gnssMs");
+        }
+        if (r.valid && (!eq('mock_location_set_lat', r.lat) || !eq('n_sats', r.nSats) || !eq('speed_kmh', ev['speed_kmh']))) {
+          bad.add("STATE", "t=$t mock lat ${paramMap['mock_location_set_lat']?.value} truth ${r.lat}");
+        }
+        final st = mockLocationSetStatus.value;
+        if (r.valid != st.startsWith(okEmoji)) {
+          bad.add("STATE", "t=$t valid ${r.valid} but status '$st'");
+        }
+      }
+
+      // ---- scenarios ----
+      Future<void> tapNav(String label) async {
+        await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400)); // the indicator animation
+        fakeMs += 400;
+      }
+
+      Future<void> manualReconnect(double t) async {
+        await tester.tap(find.byTooltip("Disconnect/stop"));
+        await wait(2);
+        if (connectState.value != ConnectState.ReadyToConnect || find.text('Pre-connect checklist').evaluate().isEmpty) {
+          bad.add("FLOW", "t=$t after disconnect: ${connectState.value}");
+        }
+        await tester.tap(find.byType(FloatingActionButton));
+        await wait(2);
+        if (connectState.value != ConnectState.Connecting) {
+          bad.add("FLOW", "t=$t after the connect tap: ${connectState.value} ${connectStatus.value}");
+        }
+        fp.connecting = false;
+        fp.btConnected = true;
+        js.reset(); // the service resets the parser on connect
+        await wait(2);
+        if (connectState.value != ConnectState.Connected) {
+          bad.add("FLOW", "t=$t after reconnect: ${connectState.value}");
+        }
+        final st = statusLine();
+        if (st.startsWith(okEmoji)) {
+          bad.add("STALE", "t=$t new session, no fix yet, the screen says '$st'");
+        }
+      }
+
+      // the receiver was off for 5 s; the service reconnects by itself (no Dart connect())
+      Future<void> autoReconnect(double t) async {
+        fp.btConnected = false;
+        fp.connecting = true;
+        await wait(5);
+        if (connectState.value != ConnectState.Connecting) {
+          bad.add("FLOW", "t=$t link lost: ${connectState.value}");
+        }
+        fp.connecting = false;
+        fp.btConnected = true;
+        js.reset();
+        await wait(2);
+        if (connectState.value != ConnectState.Connected) {
+          bad.add("FLOW", "t=$t after auto reconnect: ${connectState.value}");
+        }
+        final st = statusLine();
+        if (st.startsWith(okEmoji)) {
+          bad.add("STALE", "t=$t 7 s without a fix (link lost, reconnected), the screen says '$st'");
+        }
+      }
+
+      var pausedCalls = 0, pausedSecs = 0, pausedViewerRebuilds = 0;
+      Future<void> pause(double t, int secs) async {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        fp.bound = false;
+        final calls = fp.methodCalls - (fp.calls["dlog"] ?? 0);
+        final vb = rebuildsByType["LogViewerXtermPage"] ?? 0;
+        if (fast) {
+          // timers only: no trace line is written while paused, so the polls cannot overlap
+          for (var i = 0; i < secs ~/ 60; i++) {
+            steady = true;
+            await tester.pump(const Duration(seconds: 60));
+            fakeMs += 60000;
+            await io();
+          }
+        } else {
+          for (var i = 0; i < secs * 2; i++) {
+            steady = true;
+            await frame(500);
+          }
+        }
+        steady = false;
+        pausedCalls += fp.methodCalls - (fp.calls["dlog"] ?? 0) - calls;
+        pausedViewerRebuilds += (rebuildsByType["LogViewerXtermPage"] ?? 0) - vb;
+        rebuildsByType["LogViewerXtermPage"] = vb; // not part of the per-event figures
+        pausedSecs += secs;
+        fp.bound = true;
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        if (connectState.value != ConnectState.Connected) {
+          bad.add("FLOW", "t=$t after resume: ${connectState.value}");
+        }
+      }
+
+      var traceLines = 0;
+      final viewerLines = Stat();
+      Future<void> tabTour(double t, int burst) async {
+        await tapNav('Map');
+        await tapNav('Settings');
+        await tapNav('Messages');
+        // the service logs while the tab is open
+        final b = StringBuffer();
+        for (var i = 0; i < burst; i++) {
+          b.writeln("2026-12-04 10:00:00.000:D:btgnss: service line ${traceLines++}");
+        }
+        final mark = "LONGRUN MARK ${t.toStringAsFixed(1)}";
+        b.writeln(mark);
+        traceLines++;
+        fp.trace(b.toString());
+        await io(); // to the file
+        await frame(500); // one poll reads it
+        await settleIo(tester, 6);
+        final term = tester.widget<TerminalView>(find.byType(TerminalView)).terminal;
+        if (!term.buffer.getText().contains(mark)) {
+          bad.add("LOGVIEW", "t=$t the Messages tab does not show the newest trace line");
+        }
+        viewerLines.add(term.buffer.lines.length);
+        if (term.buffer.lines.length > viewerMaxLines + 500) {
+          bad.add("GROWTH", "t=$t terminal holds ${term.buffer.lines.length} lines");
+        }
+        await tapNav('Connect');
+        if (find.text('Live status').evaluate().isEmpty) {
+          bad.add("FLOW", "t=$t back on the Connect tab: no live status");
+        }
+      }
+
+      // ---- the run ----
+      const hTicks = 3600 * hz;
+      final paramMapLen = Stat(), elements = Stat(), timerCount = Stat(), rss = Stat(), msgCache = Stat();
+      var events = 0, eventDlogs = 0, framesSteady = 0, rebuildSteady = 0, rebuildMaxPerFrame = 0;
+      var ntripChecked = false;
+      final sw = Stopwatch();
+      var cpuFirstUs = 0.0, cpuLastUs = 0.0;
+      var cpuN = 0;
+      final cpuWindow = ((ticks - 60 * hz) ~/ 10).clamp(1, 2000000);
+      final wall = Stopwatch()..start();
+      String lastEventDlog = "";
+      var heapStart = <String, (int, int)>{};
+      var heapMid = <String, (int, int)>{};
+      var heapMidTick = 0;
+
+      for (var tick = 0; tick < ticks; tick++) {
+        final t = tick / hz;
+        // scripted: also once each in the short run
+        if (tick % (24 * hTicks) == 1 * hTicks || (!fast && tick == 120 * hz)) {
+          await manualReconnect(t);
+          tick += 6 * hz;
+          continue;
+        }
+        if (receiverOff(t) && receiverOff(t - 0.1) == false || (!fast && tick == 240 * hz)) {
+          await autoReconnect(t);
+          tick += 7 * hz;
+          continue;
+        }
+        if (tick % (12 * hTicks) == 2 * hTicks || (!fast && tick == 300 * hz)) {
+          final secs = fast ? 600 : 60;
+          await pause(t, secs);
+          tick += secs * hz;
+          continue;
+        }
+        if (tick % (24 * hTicks) == 3 * hTicks || (!fast && tick == 400 * hz)) {
+          await tabTour(t, fast ? 2000 : 12000);
+          tick += 3 * hz;
+          continue;
+        }
+        if (tick == 30 * hz) {
+          fp.ntripConnected = true;
+        }
+        if (fp.ntripConnected) {
+          fp.ntripCount = tick ~/ hz;
+        }
+
+        final r = truthAt(t);
+        final gnssMs = startMs + tick * 100;
+        final ev = js.event(t, gnssMs, DateTime.now().millisecondsSinceEpoch);
+        final dl = fp.dlogCount;
+        sw.start();
+        fp.send(ev);
+        await null;
+        await null;
+        await null;
+        await null;
+        sw.stop();
+        events++;
+        if (fp.dlogCount != dl) {
+          eventDlogs += fp.dlogCount - dl;
+          lastEventDlog = fp.dlogTail.last.split("\n").first;
+        }
+        checkState(t, r, gnssMs, ev);
+        if (tick < 60 * hz) {
+          sw.reset(); // warm-up
+        } else if (++cpuN == cpuWindow) {
+          final us = sw.elapsedMicroseconds / cpuN;
+          if (cpuFirstUs == 0) {
+            cpuFirstUs = us;
+          }
+          cpuLastUs = us;
+          cpuN = 0;
+          sw.reset();
+        }
+
+        final minute = tick % (60 * hz) == 0;
+        if (!fast || tick < 60 * hz || !r.valid || unread || fp.tracePending) {
+          final before = rebuildTotal;
+          steady = true;
+          await frame(100);
+          steady = false;
+          framesSteady++;
+          rebuildSteady += rebuildTotal - before;
+          if (rebuildTotal - before > rebuildMaxPerFrame && tick > 10) {
+            rebuildMaxPerFrame = rebuildTotal - before;
+          }
+          checkScreen(t, r, gnssMs);
+        } else if (minute) {
+          await tester.pump(const Duration(seconds: 60));
+          fakeMs += 60000;
+          await io();
+          checkScreen(t, r, gnssMs);
+        }
+        if (tick == 90 * hz) {
+          heapStart = heapByClass();
+        }
+        if (heapMidTick == 0 && tick >= ticks ~/ 2 && minute) {
+          heapMid = heapByClass();
+          heapMidTick = tick;
+        }
+        if (minute && tick >= 60 * hz) {
+          paramMapLen.add(paramMap.length);
+          msgCache.add(MESSAGE_LIST_CACHE.length + MESSAGE_NAMES_CACHE.length);
+          elements.add(elementsWithoutMap(tester)); // its tile grid follows the position
+          timerCount.add(liveTimers());
+          rss.add(rssMb());
+          if (fp.engineListens - fp.engineCancels != 1 || fp.settingsListens - fp.settingsCancels != 1) {
+            bad.add("GROWTH", "t=$t subscriptions engine ${fp.engineListens}-${fp.engineCancels} settings ${fp.settingsListens}-${fp.settingsCancels}");
+          }
+        }
+        if (!ntripChecked && tick >= 40 * hz) {
+          ntripChecked = true;
+          if (find.text('NTRIP Connected').evaluate().isEmpty) {
+            bad.add("NTRIP", "t=$t NTRIP is connected for 10 s, the card says 'NTRIP Not Connected'");
+          }
+          final shown = int.tryParse(row("N NTRIP packets received:")) ?? -1;
+          if ((shown - fp.ntripCount).abs() > 3) {
+            bad.add("NTRIP", "t=$t packets shown $shown, service ${fp.ntripCount}");
+          }
+        }
+        if (fast && tick % (24 * hTicks) == 0 && tick > 0) {
+          debugPrint("LONGRUN day ${tick ~/ (24 * hTicks)}: ${wall.elapsed.inSeconds} s wall, rss ${rssMb()} MB, violations ${bad.count}");
+        }
+      }
+      debugOnRebuildDirtyWidget = null;
+      final heapEnd = heapByClass();
+
+      // ---- the end: buffers, then everything must stop with the tree ----
+      final lens = listFieldLengths("_LogViewerXtermPageState");
+      for (final e in lens.entries) {
+        if (e.value > viewerMaxLines) {
+          bad.add("GROWTH", "log viewer ${e.key} holds ${e.value} lines ($traceLines service lines written)");
+        }
+      }
+      final timersRunning = liveTimers();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      final timersLeft = liveTimers();
+      if (timersLeft != 0) {
+        bad.add("GROWTH", "$timersLeft timers still active after the tree is gone");
+      }
+      if (fp.engineListens != fp.engineCancels || fp.settingsListens != fp.settingsCancels) {
+        bad.add("GROWTH", "subscriptions left: engine ${fp.engineListens}-${fp.engineCancels} settings ${fp.settingsListens}-${fp.settingsCancels}");
+      }
+      if (eventDlogs > 0) {
+        bad.add("LOG", "$eventDlogs trace lines written by event handling ($events events); the last: $lastEventDlog");
+      }
+      for (final s in [paramMapLen, timerCount, msgCache]) {
+        if (s.max > s.first) {
+          bad.add("GROWTH", "a size grew: paramMap $paramMapLen | timers $timerCount | message caches $msgCache");
+          break;
+        }
+      }
+      // the map's tile grid moves with the position: a few elements more or less
+      if (elements.last > elements.first + 20 || elements.max > elements.first * 1.1) {
+        bad.add("GROWTH", "widget tree grew: elements $elements");
+      }
+      if (rss.last - rss.first > 300) {
+        bad.add("GROWTH", "RSS grew: $rss MB");
+      }
+      if (cpuLastUs > 2.5 * cpuFirstUs + 20) {
+        bad.add("CPU", "state path ${cpuFirstUs.toStringAsFixed(1)} us/event at the start, ${cpuLastUs.toStringAsFixed(1)} at the end");
+      }
+      final perFrame = framesSteady == 0 ? 0.0 : rebuildSteady / framesSteady;
+      // one event = one frame: only the rows whose value changed may rebuild, never a screen
+      for (final w in const ["App", "MaterialApp", "HomeScreen", "Scaffold", "ConnectScreen", "ConnectScreenConnected", "MapScreen", "SettingsScreen", "LogViewerXtermPage"]) {
+        final n = rebuildsByType[w] ?? 0;
+        if (n > framesSteady / 100 + 5) {
+          bad.add("REBUILD", "$w rebuilt $n times in $framesSteady event frames");
+        }
+      }
+      if (pausedSecs > 0 && pausedViewerRebuilds > 5) {
+        bad.add("REBUILD", "paused for $pausedSecs s: the hidden log viewer was rebuilt $pausedViewerRebuilds times");
+      }
+      final top = rebuildsByType.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+      debugPrint("LONGRUN simulated ${(seconds / 3600).toStringAsFixed(2)} h at $hz Hz: $events events, $framesSteady event frames, wall ${wall.elapsed.inSeconds} s");
+      debugPrint("LONGRUN state path ${cpuFirstUs.toStringAsFixed(1)} us/event first window, ${cpuLastUs.toStringAsFixed(1)} last (send + codec + handler)");
+      debugPrint("LONGRUN component rebuilds per event frame: avg ${perFrame.toStringAsFixed(1)}, max $rebuildMaxPerFrame; top: ${top.take(12).map((e) => '${e.key} ${(e.value / (framesSteady == 0 ? 1 : framesSteady)).toStringAsFixed(2)}').join(', ')}");
+      debugPrint("LONGRUN sizes: paramMap $paramMapLen | elements $elements | timers $timerCount (running at the end $timersRunning, after dispose $timersLeft) | message caches $msgCache | rss MB $rss");
+      debugPrint("LONGRUN log viewer: $traceLines service lines + ${fp.dlogCount} dlog lines written, terminal lines $viewerLines, buffers $lens");
+      debugPrint("LONGRUN paused $pausedSecs s: ${pausedSecs == 0 ? 0 : (pausedCalls * 60 / pausedSecs).toStringAsFixed(0)} platform calls/min, ${pausedSecs == 0 ? 0 : (pausedViewerRebuilds * 60 / pausedSecs).toStringAsFixed(0)} log viewer rebuilds/min");
+      debugPrint("LONGRUN Dart heap since t=90 s: ${heapGrowth(heapStart, heapEnd)}");
+      debugPrint("LONGRUN Dart heap, second half (since t=${heapMidTick ~/ hz} s): ${heapGrowth(heapMid, heapEnd)}");
+      debugPrint("LONGRUN platform calls: ${fp.calls}");
+      debugPrint("LONGRUN dlog lines by start: ${fp.dlogKinds}");
+      debugPrint("LONGRUN violations: ${bad.count.isEmpty ? 'none' : '\n$bad'}");
+      expect(bad.count, isEmpty, reason: bad.toString());
+    }, zoneSpecification: spec);
+  }, timeout: Timeout.none);
+}

@@ -1,0 +1,484 @@
+// Test support: the Android side of the app as fakes (method channel, event channels,
+// wake lock, shared preferences) and the long-run receiver (truth = sine waves of time,
+// as android/app/src/test/.../longrun_sim.java).
+// ignore_for_file: depend_on_referenced_packages -- transitive packages, faked for tests only
+import 'dart:developer';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:bluetooth_gnss/main.dart' as app;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pref/pref.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vm_service/vm_service.dart' show HeapSnapshotGraph;
+import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:wakelock_plus_platform_interface/wakelock_plus_platform_interface.dart';
+
+const engineChannel = MethodChannel("com.clearevo.bluetooth_gnss/engine");
+const engineEvents = EventChannel("com.clearevo.bluetooth_gnss/engine_events");
+const settingsEvents = EventChannel("com.clearevo.bluetooth_gnss/settings_events");
+
+const _pathProvider = MethodChannel("plugins.flutter.io/path_provider");
+
+class FakeWake extends WakelockPlusPlatformInterface {
+  bool on = false;
+  int calls = 0;
+  @override
+  Future<void> toggle({required bool enable}) async {
+    calls++;
+    on = enable;
+  }
+
+  @override
+  Future<bool> get enabled async {
+    calls++;
+    return on;
+  }
+}
+
+/// MainActivity + the service, as far as Dart can see them.
+/// install() inside the test body: flutter_test binds the stream handlers to the calling zone.
+class FakePlatform {
+  bool btConnected = false;
+  bool connecting = false;
+  bool ntripConnected = false;
+  int ntripCount = 0;
+  Map<String, String> bdMap = {"00:11:22:33:44:55": "SIM GNSS"};
+  final Map<String, int> calls = {};
+  int dlogCount = 0;
+  final Map<String, int> dlogKinds = {}; // by the first 28 characters
+  final List<String> dlogTail = []; // last few only
+  final List<String> toasts = [];
+  File? traceFile; // dlog lines go here, as Java's Log does
+  int traceWrites = 0;
+  bool bound = true; // MainActivity.onStop() unbinds: no events to a stopped activity
+  final Directory cacheDir = Directory.systemTemp.createTempSync("btgnss_cache");
+  int engineListens = 0, engineCancels = 0, settingsListens = 0, settingsCancels = 0;
+  MockStreamHandlerEventSink? engineSink, settingsSink;
+  final FakeWake wake = FakeWake();
+  int connectCalls = 0, disconnectCalls = 0;
+  Map<Object?, Object?>? lastConnectArgs;
+
+  int get methodCalls => calls.values.fold(0, (a, b) => a + b);
+
+  void install() {
+    final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    m.setMockMethodCallHandler(engineChannel, _onCall);
+    m.setMockStreamHandler(
+        engineEvents,
+        MockStreamHandler.inline(onListen: (args, sink) {
+          engineListens++;
+          engineSink = sink;
+        }, onCancel: (args) {
+          engineCancels++;
+          engineSink = null;
+        }));
+    m.setMockStreamHandler(
+        settingsEvents,
+        MockStreamHandler.inline(onListen: (args, sink) {
+          settingsListens++;
+          settingsSink = sink;
+        }, onCancel: (args) {
+          settingsCancels++;
+          settingsSink = null;
+        }));
+    wakelockPlusPlatformInstance = wake;
+    // flutter_map's tile cache asks path_provider
+    m.setMockMethodCallHandler(_pathProvider, (call) async => cacheDir.path);
+  }
+
+  void uninstall() {
+    final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    m.setMockMethodCallHandler(engineChannel, null);
+    m.setMockStreamHandler(engineEvents, null);
+    m.setMockStreamHandler(settingsEvents, null);
+    m.setMockMethodCallHandler(_pathProvider, null);
+    if (cacheDir.existsSync()) {
+      cacheDir.deleteSync(recursive: true);
+    }
+  }
+
+  Future<Object?> _onCall(MethodCall call) async {
+    calls[call.method] = (calls[call.method] ?? 0) + 1;
+    switch (call.method) {
+      case "dlog":
+        dlogCount++;
+        final msg = (call.arguments as Map<Object?, Object?>)["msg"] as String;
+        final kind = msg.length > 28 ? msg.substring(0, 28) : msg;
+        if (dlogKinds.length < 200 || dlogKinds.containsKey(kind)) {
+          dlogKinds[kind] = (dlogKinds[kind] ?? 0) + 1;
+        }
+        dlogTail.add(msg);
+        if (dlogTail.length > 20) {
+          dlogTail.removeAt(0);
+        }
+        trace("D:btgnss_ui: ${msg.trim()}\n");
+        return 0;
+      case "toast":
+        toasts.add((call.arguments as Map<Object?, Object?>)["msg"] as String);
+        if (toasts.length > 50) {
+          toasts.removeAt(0);
+        }
+        return 0;
+      case "is_bt_connected":
+        return btConnected;
+      case "is_ntrip_connected":
+        return ntripConnected;
+      case "get_ntrip_cb_count":
+        return ntripCount;
+      case "is_conn_thread_alive":
+        return connecting;
+      case "check_permissions_not_granted":
+        return <String>[];
+      case "is_bluetooth_on":
+      case "is_location_enabled":
+      case "is_coarse_location_enabled":
+      case "is_mock_location_enabled":
+        return true;
+      case "get_bd_map":
+        return bdMap;
+      case "get_log_dir":
+        return traceFile?.parent.path ?? "";
+      case "connect":
+        connectCalls++;
+        lastConnectArgs = call.arguments as Map<Object?, Object?>;
+        connecting = true;
+        return true;
+      case "disconnect":
+        disconnectCalls++;
+        btConnected = false;
+        connecting = false;
+        return 0;
+      case "clear_trace_file":
+        traceFile?.writeAsStringSync("", flush: true);
+        return true;
+      case "setLiveArgs":
+        return 0;
+    }
+    return null;
+  }
+
+  /// what Log.append_logfile() does. With [deferTrace] the lines reach the file at
+  /// flushTrace(): a widget test moves the clock in steps, and real file IO only runs between
+  /// the steps, so the test decides when the file changes (never under several pending polls).
+  bool deferTrace = false;
+  final StringBuffer _pendingTrace = StringBuffer();
+
+  void trace(String lines) {
+    traceWrites++;
+    if (deferTrace) {
+      _pendingTrace.write(lines);
+    } else {
+      traceFile?.writeAsStringSync(lines, mode: FileMode.append, flush: true);
+    }
+  }
+
+  bool get tracePending => _pendingTrace.isNotEmpty;
+
+  /// true when lines were written
+  bool flushTrace() {
+    if (_pendingTrace.isEmpty) {
+      return false;
+    }
+    traceFile?.writeAsStringSync(_pendingTrace.toString(), mode: FileMode.append, flush: true);
+    _pendingTrace.clear();
+    return true;
+  }
+
+  /// One engine event, through the platform codec as EventSink.success() from Java
+  /// (nothing is sent while Dart is not listening, as MainActivity does).
+  void send(Map<String, Object?> ev) {
+    if (engineSink != null && bound) {
+      _toDart(engineEvents.name, ev);
+    }
+  }
+
+  void sendSettings(Map<String, Object?> ev) {
+    if (settingsSink != null) {
+      _toDart(settingsEvents.name, ev);
+    }
+  }
+
+  static void _toDart(String channel, Object? ev) {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(channel, const StandardMethodCodec().encodeSuccessEnvelope(ev), null);
+  }
+}
+
+bool _prefDone = false;
+
+/// main()'s prefService, over the shared_preferences test fake.
+Future<void> initPrefs([Map<String, Object> values = const {}]) async {
+  SharedPreferences.setMockInitialValues({
+    for (final e in values.entries) "pref_${e.key}": e.value,
+  });
+  if (!_prefDone) {
+    app.prefService = await PrefServiceShared.init(prefix: "pref_");
+    _prefDone = true;
+  }
+  for (final e in values.entries) {
+    await app.prefService.set(e.key, e.value);
+  }
+}
+
+// ---- the long-run receiver (longrun_sim.java) ----
+
+const double simDay = 86400, simMonth = 30 * simDay, _tau = 2 * pi;
+
+class Truth {
+  double lat = 0, lon = 0, altMsl = 0, geoid = 0, hdop = 0, pdop = 0, vdop = 0, speedKn = 0, course = 0;
+  int nSats = 0;
+  bool valid = true;
+}
+
+double _q(double v, double unit) => (v / unit).round() * unit;
+
+final Float32List _f32buf = Float32List(1);
+
+/// what an f32 of the parser becomes in a JSON double
+double f32(double v) {
+  _f32buf[0] = v;
+  return _f32buf[0];
+}
+
+double _qDeg(double d) {
+  final a = d.abs();
+  final deg = a.truncate();
+  final min = ((a - deg) * 60 * 1e6).round() / 1e6;
+  final v = deg + min / 60;
+  return d < 0 ? -v : v;
+}
+
+Truth truthAt(double t) {
+  final r = Truth();
+  final lat = 10 * sin(_tau * t / simMonth) + 0.01 * sin(_tau * t / 600);
+  var lon = 180 + 0.5 * sin(_tau * t / simDay) + 0.01 * cos(_tau * t / 600);
+  if (lon > 180) {
+    lon -= 360;
+  }
+  r.lat = _qDeg(lat);
+  r.lon = _qDeg(lon);
+  r.altMsl = _q(30 + 80 * sin(_tau * t / 7200), 0.001);
+  r.geoid = _q(20 + 10 * sin(_tau * t / simDay), 0.001);
+  final s = sin(_tau * t / 300);
+  r.hdop = _q(0.6 + 2.0 * s * s, 0.01);
+  r.vdop = _q(r.hdop + 0.3, 0.01);
+  r.pdop = _q(r.hdop + 0.6, 0.01);
+  r.nSats = 8 + (4 * sin(_tau * t / 900)).round();
+  r.speedKn = _q(20 + 15 * sin(_tau * t / 1800), 0.001);
+  r.course = _q((t * 0.7) % 360, 0.01);
+  r.valid = (t % (6 * 3600)) >= 30; // a 30 s tunnel every 6 h: void RMC
+  return r;
+}
+
+/// every 8 h the receiver is off for 5 s
+bool receiverOff(double t) {
+  final m = t % (8 * 3600);
+  return m >= 4 * 3600 && m < 4 * 3600 + 5;
+}
+
+const double simCep = 4.0;
+
+/// The service side of one RMC: the Rust parser state (put_param: key, ANY_key, key_ts,
+/// key_count) plus what setMock() adds for a usable fix. Types as StandardMessageCodec
+/// delivers them (Integer/Long -> int, Double/Float -> double).
+class JavaSide {
+  int n = 0; // RMC count since connect (the parser is reset on connect)
+  // a void RMC ("V") that still carries the position, as longrun_sim.java's receiver sends
+  // (the parser then keeps lat/lon in its state); false: empty fields, lat/lon null
+  bool voidCarriesPosition = true;
+
+  void reset() {
+    n = 0;
+  }
+
+  void _put(Map<String, Object?> m, String talker, String p, Object? v, int now) {
+    final key = talker.isEmpty ? p : "${talker}_$p";
+    m[key] = v;
+    m["ANY_$p"] = v;
+    m["${key}_ts"] = now;
+    m["${key}_count"] = n;
+  }
+
+  /// simT: seconds since the start; gnssMs: receiver time; nowMs: the phone's clock
+  Map<String, Object?> event(double simT, int gnssMs, int nowMs) {
+    final r = truthAt(simT);
+    n++;
+    final m = <String, Object?>{};
+    m["GN_GGA_count"] = n;
+    m["GN_GSA_count"] = n;
+    m["GN_RMC_count"] = n;
+    m["GN_VTG_count"] = n;
+    for (final tk in const ["GP", "GL", "GA", "GB"]) {
+      m["${tk}_GSV_count"] = 3 * (n ~/ 10 + 1);
+      _put(m, tk, "n_sats_in_view", 12, nowMs);
+    }
+    _put(m, "GN", "fix_quality", r.valid ? "GPS" : "Invalid", nowMs);
+    _put(m, "GN", "n_sats_used", r.nSats, nowMs);
+    _put(m, "GN", "rmc_ts", gnssMs, nowMs);
+    _put(m, "", "fix_type", "RMC", nowMs);
+    _put(m, "", "status", r.valid ? "Autonomous" : "Invalid", nowMs);
+    final double? lat = r.valid || voidCarriesPosition ? r.lat : null;
+    final double? lon = r.valid || voidCarriesPosition ? r.lon : null;
+    _put(m, "", "lat", lat, nowMs);
+    _put(m, "", "lon", lon, nowMs);
+    _put(m, "", "alt", f32(r.altMsl), nowMs);
+    _put(m, "", "geoidal_height", f32(r.geoid), nowMs);
+    _put(m, "", "n_sats_used", r.nSats, nowMs);
+    _put(m, "", "ellipsoidal_height", f32(r.altMsl + r.geoid), nowMs);
+    _put(m, "", "vdop", f32(r.vdop), nowMs);
+    _put(m, "", "hdop", f32(r.hdop), nowMs);
+    _put(m, "", "pdop", f32(r.pdop), nowMs);
+    _put(m, "", "speed_over_ground", f32(r.speedKn), nowMs);
+    _put(m, "", "true_course", f32(r.course), nowMs);
+    if (r.valid) {
+      _setMock(m, r, gnssMs, nowMs); // fix_from_params() is null for a void RMC
+    }
+    return m;
+  }
+
+
+  // bluetooth_gnss_service.setMock(): offsets 0, system time, test providers registered
+  void _setMock(Map<String, Object?> m, Truth r, int gnssMs, int nowMs) {
+    final alt = f32(r.altMsl + r.geoid);
+    final speedMs = f32(f32(r.speedKn) * 0.514444); // (float) speed_m_s
+    final hdop = f32(r.hdop), course = f32(r.course);
+    m["mock_location_system_ts"] = nowMs;
+    m["mock_location_gnss_ts"] = gnssMs;
+    m["mock_location_timestamp_use_system_time"] = true;
+    m["mock_location_base_ts"] = nowMs;
+    m["mock_timestamp_offset_secs"] = 0.0;
+    m["mock_location_set_ts"] = nowMs;
+    m["mock_location_base_lat"] = r.lat;
+    m["mock_location_base_lon"] = r.lon;
+    m["mock_location_base_alt"] = alt;
+    m["mock_lat_offset_meters"] = 0.0;
+    m["mock_lon_offset_meters"] = 0.0;
+    m["mock_alt_offset_meters"] = 0.0;
+    m["mock_location_set_lat"] = r.lat;
+    m["mock_location_set_lon"] = r.lon;
+    m["mock_location_set_accuracy"] = f32(hdop * simCep);
+    m["mock_location_set_vaccuracy"] = f32(f32(r.vdop) * simCep);
+    m["mock_location_set_alt"] = alt;
+    m["mock_location_gnss_bearing"] = course;
+    m["mock_location_set_bearing"] = speedMs > 0.5 ? course : null;
+    m["intent_pos_broadcast_ts"] = nowMs;
+    m["hdop"] = hdop;
+    m["location_from_talker"] = "";
+    m["lat"] = r.lat;
+    m["lon"] = r.lon;
+    m["alt"] = alt;
+    m["alt_type"] = "ellipsoidal";
+    m["bearing_degrees"] = course;
+    m["speed_m_s"] = speedMs;
+    m["speed_kmh"] = speedMs * 3.6;
+    m["speed_mph"] = speedMs * 2.23694;
+    m["n_sats"] = r.nSats;
+    m["accuracy"] = f32(hdop * simCep);
+    m["logfile_folder"] = "/storage/emulated/0/Android/data/com.clearevo.bluetooth_gnss/files";
+    m["logfile_trace"] = "app_trace.txt";
+    m["logfile_trace_n_bytes"] = 123456 + n;
+  }
+}
+
+/// The text of the value beside a row title on the connected screen.
+String rowValue(WidgetTester tester, String title) {
+  final row = find.ancestor(of: find.text(title), matching: find.byType(Row)).first;
+  final texts = tester.widgetList<Text>(find.descendant(of: row, matching: find.byType(Text))).toList();
+  return texts.last.data ?? "";
+}
+
+/// Lengths of the growable-list fields of the one live instance of [className], read from a
+/// heap snapshot (private State fields cannot be reached from a test otherwise).
+Map<String, int> listFieldLengths(String className) {
+  final dir = Directory.systemTemp.createTempSync("btgnss_heap");
+  try {
+    final f = "${dir.path}/heap.bin";
+    NativeRuntime.writeHeapSnapshotToFile(f);
+    final g = HeapSnapshotGraph.fromChunks([ByteData.sublistView(File(f).readAsBytesSync())]);
+    final ret = <String, int>{};
+    for (final o in g.objects) {
+      final c = g.classes[o.classId];
+      if (c.name != className) {
+        continue;
+      }
+      for (final fld in c.fields) {
+        final t = g.objects[o.references[fld.index]];
+        if (g.classes[t.classId].name == "_GrowableList") {
+          final len = g.objects[t.references[1]].data;
+          if (len is int) {
+            ret[fld.name] = max(ret[fld.name] ?? 0, len);
+          }
+        }
+      }
+    }
+    return ret;
+  } finally {
+    dir.deleteSync(recursive: true);
+  }
+}
+
+/// Shallow bytes and instance count per class (classes of 64 KB and more).
+Map<String, (int, int)> heapByClass() {
+  final dir = Directory.systemTemp.createTempSync("btgnss_heap");
+  try {
+    final f = "${dir.path}/heap.bin";
+    NativeRuntime.writeHeapSnapshotToFile(f);
+    final g = HeapSnapshotGraph.fromChunks([ByteData.sublistView(File(f).readAsBytesSync())]);
+    final bytes = <int, int>{}, n = <int, int>{};
+    for (final o in g.objects) {
+      bytes[o.classId] = (bytes[o.classId] ?? 0) + o.shallowSize;
+      n[o.classId] = (n[o.classId] ?? 0) + 1;
+    }
+    final ret = <String, (int, int)>{};
+    for (final e in bytes.entries) {
+      if (e.value >= 65536) {
+        final c = g.classes[e.key];
+        final name = "${c.name}@${c.libraryName}";
+        final old = ret[name] ?? (0, 0);
+        ret[name] = (old.$1 + e.value, old.$2 + n[e.key]!);
+      }
+    }
+    return ret;
+  } finally {
+    dir.deleteSync(recursive: true);
+  }
+}
+
+/// The classes that grew most between two heapByClass() results, as text.
+String heapGrowth(Map<String, (int, int)> a, Map<String, (int, int)> b, [int top = 8]) {
+  final d = <String, int>{
+    for (final e in b.entries) e.key: e.value.$1 - (a[e.key]?.$1 ?? 0),
+  };
+  final keys = d.keys.toList()..sort((x, y) => d[y]!.compareTo(d[x]!));
+  final total = b.values.fold(0, (s, v) => s + v.$1) - a.values.fold(0, (s, v) => s + v.$1);
+  return "total ${(total / 1048576).toStringAsFixed(1)} MB; " +
+      keys.take(top).map((k) => "$k +${(d[k]! / 1024).round()} KB (${b[k]!.$2 - (a[k]?.$2 ?? 0)} objects)").join(", ");
+}
+
+/// Lets real file IO finish inside a widget test (fake clock): no simulated time passes.
+Future<void> settleIo(WidgetTester tester, [int rounds = 12]) async {
+  for (var i = 0; i < rounds; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 4)));
+    await tester.pump();
+  }
+}
+
+/// Component rebuilds by widget type while [body] runs.
+Future<Map<String, int>> countRebuilds(Future<void> Function() body) async {
+  final counts = <String, int>{};
+  final old = debugOnRebuildDirtyWidget;
+  debugOnRebuildDirtyWidget = (Element e, bool builtOnce) {
+    final k = e.widget.runtimeType.toString();
+    counts[k] = (counts[k] ?? 0) + 1;
+  };
+  try {
+    await body();
+  } finally {
+    debugOnRebuildDirtyWidget = old;
+  }
+  return counts;
+}

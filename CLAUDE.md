@@ -192,6 +192,17 @@ The app runs for days to months (car tablets, field GIS, 10 Hz receivers). Same 
 - **No new `#![allow(warnings)]`;** new Rust code is clippy-clean.
 - **A check that refuses valid input names the sources it was verified against**; a refusal that can repeat must re-admit (taken on the second agreeing sentence), never block for good.
 
+### Dart / Flutter (Dec 2026 Dart review; new and changed code)
+- Nothing is logged per event: the engine-event handler writes no dlog line in a steady state; a repeating failure is one line per change plus a count.
+- No `as` cast on event data: a key the service may omit (a void RMC has lat/lon but no `mock_*`) is tested with `is`; unknown stays unknown on screen.
+- A widget never reads `notifier.value` in build: it listens (`ValueListenableBuilder` / `reactiveText`), so the screen cannot keep an old value.
+- A status that depends on age is re-evaluated by the clock (the 2 s `checkConnectState` tick ages "Location sent" from `mock_location_system_ts`, never `set_ts`, which carries the user's offset) and reset when the link leaves Connected.
+- Periodic work is single-flight: `checkConnectState` returns at once while one runs; the log viewer re-arms a one-shot Timer after each poll. Never `Timer.periodic` around an async body.
+- No timer that only calls setState: rebuild the smallest widget from what changed (the Copy button listens to the TerminalController).
+- Every list or buffer has a stated cap (log viewer `_allLines` 10000, trimmed once per poll); a field only appended to is a leak.
+- Parsing outside data (NTRIP sourcetable rows) checks the field count it reads; a short row is skipped, never thrown.
+- Tests install channel fakes inside the test body (`test/support/fake_platform.dart`) and send events through the real channel handler. `flutter test` runs `test/longrun_test.dart` (10 simulated minutes at 10 Hz through the real App: every shown value against the sine truth, sizes, timers, rebuilds) before every release; `flutter test test/longrun_test.dart --dart-define=LONGRUN_DAYS=30` (~65 min) between review rounds. Read its output with `grep LONGRUN` (flutter_map tile requests print HTTP 400 noise).
+
 ### Release discipline
 - Before every release: `cargo test` (rust/), Java unit tests (`./gradlew :app:testBtgnssDebugUnitTest` in `android/`; AGP 9 has no release unit-test task; the NTRIP test needs internet or `~/test_ntrip_conn_mgr.properties`), `python3 -m unittest test_next_version` in `tool/`, `flutter test`, `flutter analyze --fatal-warnings`, then the release build via `./build.sh`. A release build nobody has run on a phone is not released.
 - Signing: `../key.properties` only; never print, commit or move keys or passwords.

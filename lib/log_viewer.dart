@@ -35,8 +35,8 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
 
   File? _file;
   RandomAccessFile? _raf;
-  Timer? _timer;
-  Timer? _selectionTimer;
+  Timer? _timer; // one-shot, re-armed after each poll: polls never overlap
+  bool _disposed = false;
 
   int _pos = 0;
 
@@ -44,17 +44,19 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
   bool _filterOnly = false;
   bool _follow = true;
 
-  final List<String> _allLines = [];
-  List<String> _visibleLines = [];
+  final List<String> _allLines = []; // at most maxLines
 
   static const int maxLines = 10000;
 
   void addLine(String line) {
-    if (_allLines.length >= maxLines) {
-      _allLines.removeAt(0); // remove oldest
-    }
     _allLines.add(line);
-    setState(() {});
+  }
+
+  // once per poll, not per line: removeAt(0) per line moved 10000 entries each time
+  void _trimLines() {
+    if (_allLines.length > maxLines) {
+      _allLines.removeRange(0, _allLines.length - maxLines);
+    }
   }
 
 
@@ -67,12 +69,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
     terminalController = TerminalController();
 
     _file = File(widget.filePath);
-    _initFile();
-
-    // Poll selection every 300ms to update Copy button state
-    _selectionTimer = Timer.periodic(const Duration(milliseconds: 300), (_) {
-      if (mounted) setState(() {});
-    });
+    unawaited(_initFile());
   }
 
   Future<void> _initFile() async {
@@ -80,12 +77,31 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
       await _file!.create(recursive: true);
     }
 
-    _raf = await _file!.open();
+    final raf = await _file!.open();
+    if (_disposed) {
+      await raf.close();
+      return;
+    }
+    _raf = raf;
 
     final len = await _file!.length();
     _pos = len;
+    _arm();
+  }
 
-    _timer = Timer.periodic(widget.pollInterval, (_) => _pollAppend());
+  void _arm() {
+    if (!_disposed) {
+      _timer = Timer(widget.pollInterval, () => unawaited(_poll()));
+    }
+  }
+
+  Future<void> _poll() async {
+    try {
+      await _pollAppend();
+    } catch (e) {
+      // the trace file can be restarted or cleared under us: the next poll reads again
+    }
+    _arm();
   }
 
   Future<void> _pollAppend() async {
@@ -97,6 +113,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
     await _raf!.setPosition(_pos);
     final bytes = await _raf!.read(readLen);
     _pos = len;
+    if (_disposed) return;
 
     final chunk = utf8.decode(bytes, allowMalformed: true);
     final lines = chunk.split('\n');
@@ -108,12 +125,12 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
       addLine(line);
 
       if (_lineMatches(line)) {
-        _visibleLines.add(line);
         if (_follow) {
           terminal.write(_highlight(line) + '\n');
         }
       }
     }
+    _trimLines();
   }
 
   bool _lineMatches(String line) {
@@ -149,12 +166,12 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
   }
 
   void _rebuildVisible() {
-    terminal.write('\x1B[2J\x1B[H'); // clear
-    _visibleLines = [];
+    // the scrollback too: ESC[2J alone left every old line above the new view
+    terminal.buffer.clear();
+    terminal.setCursor(0, 0);
 
     for (var line in _allLines) {
       if (_lineMatches(line)) {
-        _visibleLines.add(line);
         terminal.write(_highlight(line) + '\n');
       }
     }
@@ -162,9 +179,9 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
 
   @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
-    _selectionTimer?.cancel();
-    _raf?.close();
+    unawaited(_raf?.close());
     super.dispose();
   }
 
@@ -194,8 +211,6 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
 
   @override
   Widget build(BuildContext context) {
-    final hasSelection = terminalController.selection != null;
-
     return Column(
       children: [
         // ---------- CONTROL BAR ----------
@@ -252,11 +267,17 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
               ),
 
               // COPY selection
-              IconButton(
-                icon: Icon(Icons.copy,
-                    color: hasSelection ? Colors.blueAccent : Colors.grey),
-                onPressed: hasSelection ? _copySelection : null,
-                tooltip: "Copy selection",
+              ListenableBuilder(
+                listenable: terminalController,
+                builder: (context, _) {
+                  final hasSelection = terminalController.selection != null;
+                  return IconButton(
+                    icon: Icon(Icons.copy,
+                        color: hasSelection ? Colors.blueAccent : Colors.grey),
+                    onPressed: hasSelection ? _copySelection : null,
+                    tooltip: "Copy selection",
+                  );
+                },
               ),
 
               /*// SHARE selection
@@ -279,7 +300,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
                 onPressed: () async {
                   bool ret = await clearTraceFile();
                   await toast("Clear trace file ${ret?'success':'failed'}");
-                  if (ret) {
+                  if (ret && mounted) {
                     _pos = 0;
                     _allLines.clear();
                     _follow = true;

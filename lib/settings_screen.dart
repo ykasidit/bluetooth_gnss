@@ -100,7 +100,7 @@ class SettingsScreenState extends State<SettingsScreen> {
             for (String val in mountPointStrList) {
               List<String> parts = val.split(";");
               //ref https://software.rtcm-ntrip.org/wiki/STR
-              if (parts.length > 4) {
+              if (parts.length > 9) { // lat, lon are fields 9 and 10; a short row is skipped
                 mountPointMapList.add({
                   "mountpoint": parts[0],
                   "identifier": parts[1],

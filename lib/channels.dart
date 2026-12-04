@@ -36,6 +36,7 @@ List<String> MESSAGE_NAMES_CACHE = [];
 List<Message> MESSAGE_LIST_CACHE = [];
 const maxMsgListSize = 100;
 /// "Location sent" line for one engine event; null leaves the line as it is.
+/// The age is from the send time (mock_location_system_ts): set_ts carries the user's offset.
 String? mockStatusFor(Map<String, dynamic> ev, int nowMs, String spinner) {
   if (ev["status"] == "Invalid") {
     // the receiver reports no fix (void RMC): the service sends nothing
@@ -48,13 +49,48 @@ String? mockStatusFor(Map<String, dynamic> ev, int nowMs, String spinner) {
   if (ts == 0) {
     return "$errorEmoji NO valid location sent to other apps $spinner";
   }
-  final secsAgo = (nowMs - ts) / 1000.0;
+  final sys = ev["mock_location_system_ts"];
+  final sentMs = sys is int ? sys : ts;
+  final secsAgo = (nowMs - sentMs) / 1000.0;
   var state = "Location sent ${secsAgo.toStringAsFixed(3)} seconds ago";
   final ok = secsAgo < 3.0;
   if (!ok) {
     state += " (expired)";
   }
   return "${ok ? okEmoji : errorEmoji} $state $spinner";
+}
+
+/// The mock keys of the last event, so a clock tick can age the line when events stop.
+Map<String, dynamic> _lastMockEv = {};
+
+/// Re-evaluates the "Location sent" line by the clock (called every 2 s).
+void mockStatusTick(int nowMs) {
+  if (_lastMockEv.isEmpty) {
+    return;
+  }
+  final status = mockStatusFor(_lastMockEv, nowMs,
+      flashFrames[location_status_update_spinner_count % flashFrames.length]);
+  if (status != null) {
+    mockLocationSetStatus.value = status;
+  }
+}
+
+void mockStatusReset() {
+  if (_lastMockEv.isEmpty && mockLocationSetStatus.value == waitingDev) {
+    return;
+  }
+  _lastMockEv = {};
+  mockLocationSetStatus.value = waitingDev;
+}
+
+/// A map position only from doubles: a void RMC keeps lat/lon but has no mock_* keys.
+LatLng? latLngOf(Map<String, dynamic> ev, String latKey, String lonKey) {
+  final lat = ev[latKey];
+  final lon = ev[lonKey];
+  if (lat is double && lon is double) {
+    return LatLng(lat, lon);
+  }
+  return null;
 }
 
 StreamSubscription<dynamic> initEventChannels() {
@@ -84,25 +120,19 @@ StreamSubscription<dynamic> initEventChannels() {
           flashFrames[location_status_update_spinner_count % flashFrames.length]);
       if (status != null) {
         mockLocationSetStatus.value = status;
+        _lastMockEv = {
+          "status": channel_paramMap["status"],
+          "mock_location_set_ts": channel_paramMap["mock_location_set_ts"],
+          "mock_location_system_ts": channel_paramMap["mock_location_system_ts"],
+        };
       }
-      final mockTs = channel_paramMap["mock_location_set_ts"];
-      if (mockTs is int) {
-        mockLocationSetTs.value = mockTs;
+      final pos = latLngOf(channel_paramMap, "lat", "lon");
+      if (pos != null) {
+        mapExternalDevPos.value = pos;
       }
-      if (channel_paramMap["lat"] != null &&
-          channel_paramMap["lat"] is double) {
-        try {
-          var pos = LatLng(channel_paramMap["lat"] as double,
-              channel_paramMap["lon"] as double);
-          mapExternalDevPos.value = pos;
-
-          var pos_ori = LatLng(
-              channel_paramMap["mock_location_base_lat"] as double,
-              channel_paramMap["mock_location_base_lon"] as double);
-          mapExternalDevPosOri.value = pos_ori;
-        } catch (e, t) {
-          dlog("set mapExternalDevPos failed: $e: $t");
-        }
+      final posOri = latLngOf(channel_paramMap, "mock_location_base_lat", "mock_location_base_lon");
+      if (posOri != null) {
+        mapExternalDevPosOri.value = posOri;
       }
       for (MapEntry<String, dynamic> entry in channel_paramMap.entries) {
         String k = entry.key;
