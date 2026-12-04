@@ -220,39 +220,48 @@ fn fix_fields_ok(sentence_id: &str, line: &str) -> bool {
     }
 }
 
-/// Per sentence (talker + id): the last accepted field shape, and a new shape seen in a row.
-/// Receivers print each field with fixed decimals, so a splice that keeps the checksum and the
-/// format (dropping "99" from "0347.990003") still changes the shape: refused once. A real
-/// change (receiver reconfigured) is taken on its second sentence.
-/// Free-width numbers (altitude, speed, course) cannot be shape-locked; a splice in their
-/// integer digits ("1100.5" -> "10.5") is a jump instead: refused once, taken when the next
-/// sentence agrees with it. A splice in their decimals moves the value by less than one unit.
+/// Per RMC/GGA key (talker + id): the last accepted shape of the locked fields, a new shape seen
+/// once, and the tracks of the free-width numbers. Receivers print time/lat/lon with fixed
+/// decimals, so a splice that keeps the checksum and the format (dropping "99" from
+/// "0347.990003") still changes the shape: refused once. A real change (receiver reconfigured)
+/// is taken on its second sentence.
 pub struct Shapes {
     last: HashMap<String, Vec<Option<(u8, u8)>>>,
     pending: HashMap<String, Vec<Option<(u8, u8)>>>,
-    vals: HashMap<String, Vec<f64>>,
-    pending_vals: HashMap<String, Vec<f64>>,
+    tracks: HashMap<String, Vec<Track>>,
 }
 
 impl Shapes {
     pub fn new() -> Self {
-        Shapes { last: HashMap::new(), pending: HashMap::new(), vals: HashMap::new(), pending_vals: HashMap::new() }
+        Shapes { last: HashMap::new(), pending: HashMap::new(), tracks: HashMap::new() }
     }
 
     pub fn clear(&mut self) {
         self.last.clear();
         self.pending.clear();
-        self.vals.clear();
-        self.pending_vals.clear();
+        self.tracks.clear();
     }
 }
 
-/// A splice of a course can still land within this of the last one (355.5 -> 3.5 is 8 degrees):
-/// that much error on one epoch's heading is the residual risk.
+/// A course splice can still land within this of the expected course (355.5 -> 3.5 is 8
+/// degrees): that much error on one epoch's heading is a residual risk.
 pub const COURSE_STEP_MAX: f64 = 45.0;
 
-/// (field, largest step between consecutive sentences, is a course in degrees)
-fn continuous_fields(id: &str) -> &'static [(usize, f64, bool)] {
+/// Free-width numbers (altitude, speed, course) cannot be shape-locked. A splice in their
+/// integer digits ("1100.5" -> "10.5", "011.5" -> "0.5") is a lone jump: the value must be near
+/// the last accepted one, or the trend of the last two seen (a fast turn or descent is followed
+/// after one value), or the last one seen (a real step), and keep its integer digit count within
+/// one. A value that fails is blanked (unknown for this epoch); the fix is never withheld for it.
+#[derive(Clone, Copy)]
+struct Track {
+    accepted: f64,
+    seen: f64,
+    prev_seen: f64,
+    digits: u8,
+}
+
+/// (field, largest distance from an expected value, is a course in degrees)
+fn tracked_fields(id: &str) -> &'static [(usize, f64, bool)] {
     match id {
         "RMC" => &[(7, 20.0, false), (8, COURSE_STEP_MAX, true)],
         "GGA" => &[(9, 20.0, false)],
@@ -260,50 +269,65 @@ fn continuous_fields(id: &str) -> &'static [(usize, f64, bool)] {
     }
 }
 
-fn step(a: f64, b: f64, course: bool) -> f64 {
-    let d = (a - b).abs();
-    if course { d.min(360.0 - d) } else { d }
+fn wrap_signed(d: f64) -> f64 {
+    let d = d.rem_euclid(360.0);
+    if d > 180.0 { d - 360.0 } else { d }
 }
 
-fn values_fit(id: &str, old: &[f64], new: &[f64]) -> bool {
-    let speed_kn = if id == "RMC" { new.first().copied().unwrap_or(f64::NAN) } else { f64::NAN };
-    continuous_fields(id).iter().enumerate().all(|(j, &(_, max, course))| {
-        let (o, n) = (old[j], new[j]);
-        if o.is_nan() || n.is_nan() {
-            return true; // empty now or before (no fix, tunnel)
-        }
-        if course && !(speed_kn > 5.0) {
-            return true; // course is noise at standstill
-        }
-        step(o, n, course) <= max
-    })
+fn near(a: f64, b: f64, max: f64, course: bool) -> bool {
+    !a.is_nan() && !b.is_nan() && if course { wrap_signed(a - b).abs() <= max } else { (a - b).abs() <= max }
 }
 
-fn values_ok(shapes: &mut Shapes, key: &str, id: &str, f: &[&str]) -> bool {
-    let fields = continuous_fields(id);
+fn int_digits(f: &str) -> u8 {
+    let f = f.strip_prefix('-').unwrap_or(f);
+    f.split('.').next().unwrap_or("").len().min(255) as u8
+}
+
+/// Fields of this sentence to blank; updates the tracks.
+fn suspect_fields(shapes: &mut Shapes, key: &str, id: &str, f: &[&str]) -> Vec<usize> {
+    let fields = tracked_fields(id);
+    let mut out = Vec::new();
     if fields.is_empty() {
-        return true;
+        return out;
     }
-    let new: Vec<f64> = fields.iter().map(|&(i, _, _)| f.get(i).and_then(|v| v.parse::<f64>().ok()).unwrap_or(f64::NAN)).collect();
-    let keep = |shapes: &mut Shapes, new: Vec<f64>| {
-        // an empty field keeps the last known value for the next comparison
-        let merged = match shapes.vals.get(key) {
-            Some(old) => new.iter().zip(old).map(|(n, o)| if n.is_nan() { *o } else { *n }).collect(),
-            None => new,
-        };
-        shapes.vals.insert(key.to_string(), merged);
-        shapes.pending_vals.remove(key);
-    };
-    let ok = match shapes.vals.get(key) {
-        None => true,
-        Some(old) => values_fit(id, old, &new),
-    };
-    if ok || matches!(shapes.pending_vals.get(key), Some(p) if values_fit(id, p, &new)) {
-        keep(shapes, new);
-        return true;
+    let speed_kn = if id == "RMC" { f.get(7).and_then(|v| v.parse::<f64>().ok()).unwrap_or(f64::NAN) } else { f64::NAN };
+    let none = Track { accepted: f64::NAN, seen: f64::NAN, prev_seen: f64::NAN, digits: 0 };
+    let tracks = shapes.tracks.entry(key.to_string()).or_insert_with(|| vec![none; fields.len()]);
+    for (j, &(i, max, course)) in fields.iter().enumerate() {
+        let raw = f.get(i).copied().unwrap_or("");
+        let v = raw.parse::<f64>().unwrap_or(f64::NAN);
+        if v.is_nan() {
+            continue; // empty (no fix, tunnel): the track stays
+        }
+        let t = &mut tracks[j];
+        let trend = if course { t.seen + wrap_signed(t.seen - t.prev_seen) } else { t.seen + (t.seen - t.prev_seen) };
+        let first = t.accepted.is_nan();
+        let standstill = course && !(speed_kn > 5.0); // course is noise at standstill
+        let digits_ok = course || first || int_digits(raw).abs_diff(t.digits) <= 1;
+        let ok = first || standstill
+            || (digits_ok && (near(v, t.accepted, max, course) || near(v, trend, max, course) || near(v, t.seen, max, course) && t.seen != t.accepted));
+        t.prev_seen = if t.seen.is_nan() { v } else { t.seen };
+        t.seen = v;
+        if ok {
+            t.accepted = v;
+            if !course {
+                t.digits = int_digits(raw);
+            }
+        } else {
+            out.push(i);
+        }
     }
-    shapes.pending_vals.insert(key.to_string(), new);
-    false
+    out
+}
+
+/// The line with the given fields emptied and its checksum recomputed.
+fn blank_fields(line: &str, idx: &[usize]) -> String {
+    let body = line.strip_prefix('$').unwrap_or(line);
+    let body = body.rsplit_once('*').map_or(body, |(b, _)| b);
+    let f: Vec<&str> = body.split(',').enumerate().map(|(i, v)| if idx.contains(&i) { "" } else { v }).collect();
+    let b = f.join(",");
+    let c = b.bytes().fold(0u8, |a, x| a ^ x);
+    format!("${b}*{c:02X}")
 }
 
 /// (integer digits, decimals) per field; None for an empty field
@@ -400,17 +424,20 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
     if !fix_fields_ok(sentence_id, nmea_str) {
         return Err(anyhow!("{sentence_id} field format refused"));
     }
+    let mut blanked = String::new();
     if matches!(sentence_id, "RMC" | "GGA") {
         let key = &nmea_str[1..6.min(nmea_str.len())];
         let body = nmea_str.rsplit_once('*').map_or(nmea_str, |(b, _)| b);
         let fields: Vec<&str> = body.split(',').collect();
-        // both checks run so that each keeps its own last / pending state
-        let shape = shape_ok(shapes, key, sentence_id, nmea_str);
-        let vals = values_ok(shapes, key, sentence_id, &fields);
-        if !shape || !vals {
-            return Err(anyhow!("{sentence_id} field shape or value jump refused"));
+        if !shape_ok(shapes, key, sentence_id, nmea_str) {
+            return Err(anyhow!("{sentence_id} field shape changed"));
+        }
+        let suspect = suspect_fields(shapes, key, sentence_id, &fields);
+        if !suspect.is_empty() {
+            blanked = blank_fields(nmea_str, &suspect);
         }
     }
+    let nmea_str: &str = if blanked.is_empty() { nmea_str } else { &blanked };
     if sentence_id == "GSV" && !gsv_pages_ok(nmea_str) {
         return Err(anyhow!("GSV page number out of range"));
     }

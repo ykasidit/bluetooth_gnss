@@ -79,7 +79,9 @@ fn splices_never_change_the_fix(base: &[&str], victim: &str, suffix: &str) {
 				// HDOP) may only move by less than one unit (a splice in their decimals)
 				let line = String::from_utf8_lossy(&v);
 				for (i, (a, w)) in after.iter().zip(&want).enumerate() {
-					if i == 3 {
+					if matches!(i, 3 | 4 | 5 | 6) && a == "null" {
+						// blanked as suspect: unknown for this epoch is not wrong
+					} else if i == 3 {
 						let (x, y) = (a.parse::<f64>().unwrap_or(f64::NAN), w.parse::<f64>().unwrap_or(f64::NAN));
 						let d = (x - y).abs().min(360.0 - (x - y).abs());
 						assert!(d <= crate::nmea_parser::COURSE_STEP_MAX, "spliced line moved the course by {d}: {}", line.trim());
@@ -159,7 +161,43 @@ fn real_altitude_jump_taken_on_second_sentence() {
 	let alt = |s: &State| s.params.get("alt").map(|v| v.to_string()).unwrap_or_default();
 	count(&mut s, (gga("011231.00", "100.000") + &rmc("011231.00")).as_bytes());
 	count(&mut s, (gga("011232.00", "250.000") + &rmc("011232.00")).as_bytes());
-	assert_eq!(alt(&s), "100.0");
+	assert_eq!(alt(&s), "null", "a lone jump is unknown for its epoch");
 	count(&mut s, (gga("011233.00", "251.000") + &rmc("011233.00")).as_bytes());
 	assert_eq!(alt(&s), "251.0");
+}
+
+// a fast real change is followed after one unknown value (trend), not blanked for its duration
+#[test]
+fn fast_turn_and_descent_followed() {
+	let t = |i: usize| format!("10{:02}{:02}.00", i / 60, i % 60);
+	let mut s = State::new();
+	let mut course = 10.0f64;
+	let mut unknown = 0;
+	for i in 0..20 {
+		if (4..16).contains(&i) {
+			course = (course + 50.0) % 360.0;
+		}
+		count(&mut s, ck(&format!("GPRMC,{},A,1345.{:04},N,10030.5678,E,8.0,{course:.1},031226,,,A", t(i), 1000 + i * 3)).as_bytes());
+		let c = s.params.get("true_course").and_then(|v| v.as_f64());
+		match c {
+			None => unknown += 1,
+			Some(c) => assert!((c - course).abs() < 1e-3, "epoch {i}: course {c} truth {course}"),
+		}
+	}
+	assert!(unknown <= 1, "course unknown for {unknown} epochs of a steady 50 deg/s turn");
+	let mut s = State::new();
+	let mut alt = 3000.0f64;
+	let mut unknown = 0;
+	for i in 0..20 {
+		if (3..18).contains(&i) {
+			alt -= 25.0;
+		}
+		count(&mut s, (ck(&format!("GPGGA,{},1345.1234,N,10030.5678,E,1,08,0.9,{alt:.1},M,-30.1,M,,", t(i)))
+			+ &ck(&format!("GPRMC,{},A,1345.1234,N,10030.5678,E,1.0,10.0,031226,,,A", t(i)))).as_bytes());
+		match s.params.get("alt").and_then(|v| v.as_f64()) {
+			None => unknown += 1,
+			Some(a) => assert!((a - alt).abs() < 1e-3, "epoch {i}: alt {a} truth {alt}"),
+		}
+	}
+	assert!(unknown <= 1, "altitude unknown for {unknown} epochs of a steady 25 m/s descent");
 }
