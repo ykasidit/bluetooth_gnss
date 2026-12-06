@@ -185,8 +185,11 @@ void main() {
         var e = rowEl[title];
         if (e == null || !e.mounted) {
           final ro = find.ancestor(of: find.text(title), matching: find.byType(Readout)).evaluate();
+          final big = find.ancestor(of: find.text(title), matching: find.byType(BigReadout)).evaluate();
           if (ro.isNotEmpty) {
             e = ro.first;
+          } else if (big.isNotEmpty) {
+            e = big.first;
           } else {
             final r = find.ancestor(of: find.text(title), matching: find.byType(Row)).first;
             e = find.descendant(of: r, matching: find.byType(Text)).evaluate().last;
@@ -197,6 +200,9 @@ void main() {
         if (w is Readout) {
           // the hemisphere is the unit: signed again for the comparison
           return w.unit == "S" || w.unit == "W" ? "-${w.value}" : w.value;
+        }
+        if (w is BigReadout) {
+          return w.value;
         }
         return (w as Text).data ?? "";
       }

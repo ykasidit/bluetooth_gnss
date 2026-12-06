@@ -191,6 +191,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         log(TAG, "onStartCommand");
         Log.logObserver = this;
         closing = false;
+        m_link_lost = false;
         // a refusal belongs to the start it happened in; the activity keeps this instance
         // bound, so the next start must try startForeground again (else the FGS timeout crashes)
         m_fgs_refused = false;
@@ -272,6 +273,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     void connect(HashMap<String, Object> connectArgs) {
         closing = false;
+        m_link_lost = false;
         {
             m_start_connect_args = connectArgs;
             if (m_bdaddr == null) {
@@ -448,6 +450,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     int connect(HashMap<String, Object> connectArgs, String bdaddr, boolean secure, Context context) {
         closing = false;
+        m_link_lost = false;
         int ret = -1;
         m_start_connect_args = connectArgs;
 
@@ -596,6 +599,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
 
     boolean closing = false;
+    // the link dropped on the receiver's side: close() then runs for it, not for the person,
+    // so the connect thread's catch must still store why the session ended (UX3-1)
+    volatile boolean m_link_lost = false;
     //return true if was connected
     public boolean close() {
         closing = true;
@@ -729,6 +735,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 }
         );
         deactivate_mock_location();
+        m_link_lost = true;
         close();
     }
 
@@ -938,8 +945,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             throw new Exception("Disconnected from device");
                         Thread.sleep(1000);
                     }
-                } catch (final Exception e) {
-                    final boolean by_user = closing; // read now: the next start resets it
+                } catch (final Exception caught) {
+                    // read now: the next start resets them
+                    final boolean lost = m_link_lost;
+                    final boolean by_user = closing && !lost;
+                    // close() for a lost link interrupts this thread: that is the loss, not a stop
+                    final Exception e = lost && caught instanceof InterruptedException ? new Exception("link lost", caught) : caught;
                     link_wake(false); // also when connect() failed after reporting connected
                     m_handler.post(
                             new Runnable() {
@@ -1513,6 +1524,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return (Float.isNaN(a) || a <= 0) ? DEFAULT_MOCK_ACCURACY : a; // HDOP 0 = unknown, not perfect
     }
 
+    // East offset in true metres -> degrees of longitude at that latitude (a degree of longitude
+    // is cos(lat) x 111.32 km; the map's long press measures the same way). Near a pole, none.
+    static double offset_lon_deg(double lon_m, double lat) {
+        final double c = Math.cos(Math.toRadians(lat));
+        if (Double.isNaN(c) || c < 1e-6)
+            return 0;
+        return lon_m * latlonMetersToDegMultiplier / c;
+    }
+
     static boolean mock_speed_valid(double s) {
         return !Double.isNaN(s) && s >= 0;
     }
@@ -1688,8 +1708,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         out_object.put("mock_lat_offset_meters", mock_lat_offset_meters);
         out_object.put("mock_lon_offset_meters", mock_lon_offset_meters);
         out_object.put("mock_alt_offset_meters", mock_alt_offset_meters);
+        longitude += offset_lon_deg(mock_lon_offset_meters, latitude); // at the receiver's latitude
         latitude += mock_lat_offset_meters*latlonMetersToDegMultiplier;
-        longitude += mock_lon_offset_meters*latlonMetersToDegMultiplier;
         altitude += mock_alt_offset_meters;
         out_object.put("mock_location_set_lat", latitude);
         out_object.put("mock_location_set_lon", longitude);

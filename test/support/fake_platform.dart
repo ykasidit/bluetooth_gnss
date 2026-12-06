@@ -379,7 +379,7 @@ class JavaSide {
       m["${tk}_GSV_count"] = 3 * (n ~/ 10 + 1);
       _put(m, tk, "n_sats_in_view", 12, nowMs);
     }
-    _put(m, "GN", "fix_quality", r.valid ? "GPS" : "Invalid", nowMs);
+    _put(m, "GN", "fix_quality", r.valid ? "Gps" : "Invalid", nowMs);
     _put(m, "GN", "n_sats_used", r.nSats, nowMs);
     _put(m, "GN", "rmc_ts", gnssMs, nowMs);
     _put(m, "", "fix_type", "RMC", nowMs);
@@ -475,6 +475,10 @@ String rowValue(WidgetTester tester, String title) {
     final r = tester.widget<Readout>(ro.first);
     if (r.unit == "S" || r.unit == "W") return "-${r.value}";
     return r.value;
+  }
+  final big = find.ancestor(of: find.text(title), matching: find.byType(BigReadout));
+  if (big.evaluate().isNotEmpty) {
+    return tester.widget<BigReadout>(big.first).value;
   }
   final row = find.ancestor(of: find.text(title), matching: find.byType(Row)).first;
   final texts = tester.widgetList<Text>(find.descendant(of: row, matching: find.byType(Text))).toList();

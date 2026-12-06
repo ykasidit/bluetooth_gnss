@@ -87,7 +87,7 @@ const _navySys = SystemColors({
 });
 const _lightSys = SystemColors({
   "GP": Color(0xFF0277BD),
-  "GL": Color(0xFFD84315),
+  "GL": Color(0xFFBF360C), // deep orange 900: white text on it 4.5:1+
   "GA": Color(0xFF2E7D32),
   "GB": Color(0xFFC2185B),
   "GQ": Color(0xFF8D6E00),

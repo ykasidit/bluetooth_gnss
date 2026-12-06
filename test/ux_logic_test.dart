@@ -120,7 +120,16 @@ void main() {
     test('fix quality words', () {
       expect(fixQualityText(4), "RTK fixed");
       expect(fixQualityText("5"), "RTK float");
-      expect(fixQualityText(1), "GPS");
+      expect(fixQualityText(1), "Autonomous");
+      // the Rust parser sends nmea's FixType names
+      expect(fixQualityText("Gps"), "Autonomous");
+      expect(fixQualityText("DGps"), "DGNSS");
+      expect(fixQualityText("Rtk"), "RTK fixed");
+      expect(fixQualityText("FloatRtk"), "RTK float");
+      expect(fixQualityText("Estimated"), "Dead reckoning");
+      expect(fixQualityText("Invalid"), "No fix");
+      expect(fixQualityText("Other"), "Other");
+      expect(fixQualityText(-1), "-");
       expect(fixQualityText(99), "-");
       expect(fixQualityText(null), "-");
       expect(fixQualityText("GPS fix (SPS)"), "GPS fix (SPS)");

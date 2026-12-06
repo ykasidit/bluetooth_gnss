@@ -78,6 +78,7 @@ Map<String, dynamic> _lastMockEv = {};
 
 /// Re-evaluates the "Location sent" line by the clock (called every 2 s).
 void mockStatusTick(int nowMs) {
+  satsTick(nowMs);
   if (_lastMockEv.isEmpty) {
     return;
   }
@@ -90,7 +91,21 @@ void mockStatusTick(int nowMs) {
 
 /// Satellites in view from the receiver's GSV (about once per second), and when they came.
 final ValueNotifier<List<Sat>> satsInView = ValueNotifier(const []);
-DateTime? satsAt;
+int satsAtMs = 0; // phone clock at the last list; 0 = none this session
+
+/// Seconds after the last satellite list before the bars and sky plot are called old.
+const satsStaleSecs = 10;
+
+/// True once the list is older than [satsStaleSecs] (the receiver stopped sending GSV while
+/// the link stays up); the 2 s state tick drives it.
+final ValueNotifier<bool> satsStale = ValueNotifier(false);
+
+void satsTick(int nowMs) {
+  final st = satsAtMs > 0 && nowMs - satsAtMs > satsStaleSecs * 1000;
+  if (satsStale.value != st) {
+    satsStale.value = st;
+  }
+}
 
 /// Positions the receiver sends per system (GN = its combined one), this epoch.
 final ValueNotifier<Map<String, LatLng>> posBySys = ValueNotifier(const {});
@@ -99,7 +114,8 @@ final ValueNotifier<Map<String, LatLng>> posBySys = ValueNotifier(const {});
 /// (a map long press measures offsets from the marker).
 void mockStatusReset() {
   satsInView.value = const [];
-  satsAt = null;
+  satsAtMs = 0;
+  satsStale.value = false;
   posBySys.value = const {};
   mapExternalDevPos.value = null;
   mapExternalDevPosOri.value = null;
@@ -156,7 +172,8 @@ StreamSubscription<dynamic> initEventChannels() {
       final sats = parseSats(channel_paramMap["sats"]);
       if (sats != null) {
         satsInView.value = sats;
-        satsAt = DateTime.now();
+        satsAtMs = DateTime.now().millisecondsSinceEpoch;
+        satsStale.value = false;
       }
       final bySys = parsePosBySys(channel_paramMap["pos_by_sys"]);
       if (bySys != null) {

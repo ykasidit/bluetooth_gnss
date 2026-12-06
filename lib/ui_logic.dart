@@ -149,7 +149,7 @@ String sendStateTitle(SendState s) {
   }
 }
 
-String sendStateDetail(SendState s, double ageSecs) {
+String sendStateDetail(SendState s, double ageSecs, {String source = "bt"}) {
   switch (s) {
     case SendState.sending:
       return ageSecs < 1.5 ? "Last position sent just now" : "Last position sent ${ageSecs.toStringAsFixed(0)} s ago";
@@ -160,7 +160,9 @@ String sendStateDetail(SendState s, double ageSecs) {
     case SendState.notSent:
       return "Android did not take the position yet. Check that Bluetooth GNSS is the mock location app.";
     case SendState.waiting:
-      return "If this stays, the receiver may not send NMEA data over Bluetooth.";
+      return source == "usb"
+          ? "If this stays, the receiver may not be sending NMEA data. Check the baud rate (Change > USB)."
+          : "If this stays, the receiver may not be sending NMEA data.";
     case SendState.noRmc:
       return "Position data (GGA) arrives, but Android needs the RMC sentence. Turn on RMC output in the receiver's settings if it has one.";
   }
@@ -211,29 +213,19 @@ String numText(Object? v, int digits, String unit) {
 
 /// NMEA GGA fix quality as words.
 String fixQualityText(Object? q) {
+  // GGA quality as a number, or the Rust parser's nmea FixType name (Debug: "Gps", "FloatRtk", ...);
+  // words as NMEA 0183 4.x and u-blox tools use them
   final v = q is int ? q : (q is String ? int.tryParse(q) : null);
-  switch (v) {
-    case 0:
-      return "No fix";
-    case 1:
-      return "GPS";
-    case 2:
-      return "DGPS";
-    case 3:
-      return "PPS";
-    case 4:
-      return "RTK fixed";
-    case 5:
-      return "RTK float";
-    case 6:
-      return "Estimated";
-    case 7:
-      return "Manual";
-    case 8:
-      return "Simulation";
+  const byNum = ["No fix", "Autonomous", "DGNSS", "PPS", "RTK fixed", "RTK float", "Dead reckoning", "Manual", "Simulation"];
+  if (v != null) {
+    return v >= 0 && v < byNum.length ? byNum[v] : "-";
   }
   if (q is String && q.isNotEmpty) {
-    return q;
+    const byName = {
+      "invalid": 0, "gps": 1, "dgps": 2, "pps": 3, "rtk": 4, "floatrtk": 5, "estimated": 6, "manual": 7, "simulation": 8,
+    };
+    final i = byName[q.toLowerCase()];
+    return i == null ? q : byNum[i];
   }
   return "-";
 }
@@ -337,4 +329,29 @@ Map<String, Object?> sourceArgs(String source, Map<String, Object?> p) {
       return {"source": "tcp", "tcp_host": s("tcp_host"), "tcp_port": s("tcp_port")};
   }
   return {"source": "bt"};
+}
+
+/// The attached USB device that is the saved receiver: same name, else same vendor and product
+/// (Android renames it on a replug), else the only device attached. Null when none fits.
+Map<String, Object?>? findUsbDevice(List<Map<String, Object?>> devs, Map<String, Object?> p) {
+  String s(Object? v) => (v ?? "").toString().trim();
+  int? id(Object? v) {
+    final t = s(v).toLowerCase();
+    return t.startsWith("0x") ? int.tryParse(t.substring(2), radix: 16) : (num.tryParse(t)?.toInt());
+  }
+
+  for (final d in devs) {
+    if (s(d["name"]).isNotEmpty && s(d["name"]) == s(p["usb_device_name"])) {
+      return d;
+    }
+  }
+  final vid = id(p["usb_vendor_id"]), pid = id(p["usb_product_id"]);
+  if (vid != null && pid != null) {
+    for (final d in devs) {
+      if (id(d["vendor_id"]) == vid && id(d["product_id"]) == pid) {
+        return d;
+      }
+    }
+  }
+  return devs.length == 1 ? devs.first : null;
 }

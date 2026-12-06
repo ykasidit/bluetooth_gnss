@@ -55,7 +55,13 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
             for (final id in sourceIds)
               ButtonSegment(
                 value: id,
-                label: Text(betaSources.contains(id) ? "${sourceLabels[id]} (beta)" : sourceLabels[id]!),
+                label: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(sourceLabels[id]!, maxLines: 1),
+                  if (betaSources.contains(id)) ...[
+                    const SizedBox(width: 4),
+                    Text("BETA", maxLines: 1, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.tertiary)),
+                  ],
+                ]),
               ),
           ],
           selected: {_source},

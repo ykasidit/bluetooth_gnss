@@ -65,6 +65,16 @@ public class test_mock_robustness {
         assertTrue(bluetooth_gnss_service.mock_speed_valid(0));
     }
 
+    // UX3-9: the east offset is true metres at the receiver's latitude
+    @Test
+    public void lon_offset_in_true_metres() {
+        assertEquals(100 / 111_320.0, bluetooth_gnss_service.offset_lon_deg(100, 0), 1e-12);
+        assertEquals(2 * 100 / 111_320.0, bluetooth_gnss_service.offset_lon_deg(100, 60), 1e-9);
+        assertEquals(2 * -100 / 111_320.0, bluetooth_gnss_service.offset_lon_deg(-100, -60), 1e-9);
+        assertEquals(0, bluetooth_gnss_service.offset_lon_deg(100, 90), 0);
+        assertEquals(0, bluetooth_gnss_service.offset_lon_deg(100, Double.NaN), 0);
+    }
+
     // Google Maps heading (owner, Dec 2026): a bearing goes to Android only while moving
     @Test
     public void mock_bearing_only_when_moving() {

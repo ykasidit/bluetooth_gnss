@@ -103,7 +103,7 @@ class MockWarning extends StatelessWidget {
       subtitle: Text("Why?", style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
       children: [
         Text(
-          "• While Bluetooth GNSS is the mock location app, most apps get location only when it is connected to the external Bluetooth GPS.\n"
+          "• While Bluetooth GNSS is the mock location app, most apps get location only while it is connected to your receiver.\n"
           "• When disconnected, the internal GPS won't work for most apps.\n"
           "• To restore normal GPS, open Developer options > Select mock location app > None.",
           style: t.bodyMedium,
@@ -238,7 +238,7 @@ class PermissionExplainer extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Text(
-        "• Nearby devices: to talk to your Bluetooth receiver.\n"
+        "• Nearby devices: to talk to a Bluetooth receiver.\n"
         "• Location: Android requires it for an app that provides location to other apps. This app does not read your phone's own position.\n"
         "• Notifications (optional): to show the connection status.",
         style: t.bodyMedium,

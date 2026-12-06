@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import 'package:bluetooth_gnss/app_theme.dart';
+import 'package:bluetooth_gnss/channels.dart';
 import 'package:bluetooth_gnss/home.dart';
 import 'package:bluetooth_gnss/main.dart' as app;
 // ignore: deprecated_member_use -- as lib/: pref and flutter_map still take package:flutter/material types
@@ -116,6 +117,21 @@ void main() {
       expect(find.descendant(of: find.byType(Drawer), matching: find.text(t)), findsWidgets, reason: t);
     }
     await tester.pumpWidget(const SizedBox());
+  });
+
+  test('satellite list goes old after satsStaleSecs without GSV, fresh again on the next list', () {
+    mockStatusReset();
+    satsTick(1000);
+    expect(satsStale.value, isFalse, reason: "no list yet is not 'old'");
+    satsAtMs = 1000;
+    satsTick(1000 + satsStaleSecs * 1000);
+    expect(satsStale.value, isFalse);
+    satsTick(1001 + satsStaleSecs * 1000);
+    expect(satsStale.value, isTrue);
+    mockStatusTick(1001 + satsStaleSecs * 1000); // the 2 s state tick drives it even without a mock event
+    expect(satsStale.value, isTrue);
+    mockStatusReset();
+    expect(satsStale.value, isFalse);
   });
 
   testWidgets('a wide screen keeps the menu open beside the page', (tester) async {

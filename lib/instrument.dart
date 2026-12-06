@@ -49,16 +49,21 @@ class Readout extends StatelessWidget {
   Widget build(BuildContext context) {
     final it = instrumentText(context);
     final dis = Theme.of(context).disabledColor;
+    // value at its own width (up to 60 %), right-aligned against one unit column; the label
+    // gets the rest, so decimal points of same-precision values line up
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-        Expanded(child: Text(label, style: it.label)),
-        Flexible(
-          flex: 2,
-          child: Text(value, textAlign: TextAlign.end, style: dim ? it.value.copyWith(color: dis) : it.value, softWrap: true),
-        ),
-        SizedBox(width: 44, child: Padding(padding: const EdgeInsets.only(left: 6), child: Text(unit, style: it.unit))),
-      ]),
+      child: LayoutBuilder(
+        builder: (context, c) => Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+          Expanded(child: Text(label, style: it.label)),
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: c.maxWidth * 0.6),
+            child: Text(value, textAlign: TextAlign.end, style: dim ? it.value.copyWith(color: dis) : it.value, softWrap: true),
+          ),
+          SizedBox(width: 44, child: Padding(padding: const EdgeInsets.only(left: 6), child: Text(unit, style: it.unit))),
+        ]),
+      ),
     );
   }
 }
@@ -141,12 +146,14 @@ class SignalBars extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     const barW = 22.0, gap = 4.0, h = 140.0;
     return SizedBox(
-      height: h + 36,
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      height: h + 44,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 8), // room for the "60" label above the top line
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(
           width: 26,
           height: h,
-          child: Stack(children: [
+          child: Stack(clipBehavior: Clip.none, children: [
             for (final v in const [0, 20, 40, 60])
               Positioned(
                 top: h - h * v / cn0Max - 7,
@@ -192,6 +199,7 @@ class SignalBars extends StatelessWidget {
           ),
         ),
       ]),
+      ),
     );
   }
 }

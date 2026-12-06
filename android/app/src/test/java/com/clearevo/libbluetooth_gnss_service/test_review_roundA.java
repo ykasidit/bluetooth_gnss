@@ -70,7 +70,7 @@ public class test_review_roundA {
     public void connect_thread_failure_releases_wake_lock() throws Exception {
         String s = src("src/main/java/com/clearevo/libbluetooth_gnss_service/bluetooth_gnss_service.java");
         int a = s.indexOf("public void start_connecting_thread");
-        int c = s.indexOf("} catch (final Exception e) {", a);
+        int c = s.indexOf("} catch (final Exception caught) {", a);
         int end = s.indexOf("m_connect_thread.start();", a);
         assertTrue(a > 0 && c > a && end > c);
         assertTrue("connect thread failure keeps the wake lock", s.substring(c, end).contains("link_wake(false)"));

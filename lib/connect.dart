@@ -202,13 +202,24 @@ Future<void> connect() async {
   }
 
   final source = sourceOf(prefService.get('source'));
-  final srcArgs = sourceArgs(source, sourcePrefs(prefService));
   String bdaddr = prefService.get("target_bdaddr") as String? ?? "";
   if (source == "bt" && bdaddr.isEmpty) {
     throw "No receiver chosen";
   }
   if (source != "bt" && streamName(source, sourcePrefs(prefService)).isEmpty) {
     throw "No receiver chosen";
+  }
+  if (source == "usb") {
+    // Android forgets the permission on a replug and the service cannot ask: ask here
+    final d = findUsbDevice(await listUsbDevices(), sourcePrefs(prefService));
+    if (d == null) {
+      throw "The USB receiver is not plugged in.";
+    }
+    final name = (d["name"] ?? "").toString();
+    if (d["has_permission"] != true && !await requestUsbPermission(name)) {
+      throw "Android did not allow access to the USB receiver.";
+    }
+    await prefService.set('usb_device_name', name);
   }
   // the receiver chosen now, not at the last idle tick (also sets isQstarz)
   connectSelectedDevice.value = await getSelectedBdSummary(prefService);
@@ -228,7 +239,7 @@ Future<void> connect() async {
     dlog("main.dart connect() start connect start");
     final bool ret = (await methodChannel.invokeMethod('connect', {
           "bdaddr": bdaddr,
-          ...srcArgs,
+          ...sourceArgs(source, sourcePrefs(prefService)),
           'secure': prefService.get('secure') ?? true,
           "device_cep": prefService.get('device_cep') ?? "5.0",
           'reconnect': prefService.get('reconnect') ??

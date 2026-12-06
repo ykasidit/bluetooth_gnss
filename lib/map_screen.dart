@@ -2,6 +2,7 @@
 // cone only when moving), the usual controls (zoom, follow, north up, layers), a scale bar and
 // the OpenStreetMap attribution; a long press moves the position sent to other apps for a test.
 // The full map is a page of its own, so it does no work while it is closed.
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:bluetooth_gnss/main.dart';
@@ -297,7 +298,8 @@ class MapScreenState extends State<MapScreen> {
         return;
       }
       final latM = (latlng.latitude - ori.latitude) * latlonDegtoMetersMultiplier;
-      final lonM = (latlng.longitude - ori.longitude) * latlonDegtoMetersMultiplier;
+      // true metres east at the receiver's latitude, as the service applies it (offset_lon_deg)
+      final lonM = (latlng.longitude - ori.longitude) * latlonDegtoMetersMultiplier * math.cos(ori.latitude * math.pi / 180);
       final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -397,19 +399,42 @@ class MapScreenState extends State<MapScreen> {
             osmAttribution(),
           ],
         ),
-        const Positioned(top: 0, left: 0, right: 64, child: OffsetBanner()),
+        // banner and hint in one column at the top: never over each other, the scale bar or the credit
         Positioned(
-          top: 12,
-          right: 12,
-          child: Column(children: [
-            fab("Map layers", Icons.layers_outlined, _layers),
-            if (rotation % 360 != 0)
-              fab("North up", Icons.navigation, () {
-                mapController.rotate(0);
-                setState(() => rotation = 0);
-              }),
+          top: 0,
+          left: 0,
+          right: 64,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const OffsetBanner(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 0, 0),
+              child: ValueListenableBuilder<bool>(
+                valueListenable: isBtConnected,
+                builder: (context, connected, _) => Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(color: cs.surface.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
+                  child: Text(
+                    connected ? "Long press the map to move the position for a test" : "Not connected",
+                    style: Theme.of(context).textTheme.bodySmall,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ),
           ]),
         ),
+        Positioned(top: 12, right: 12, child: fab("Map layers", Icons.layers_outlined, _layers)),
+        // left side, as map apps put their compass: never under the zoom column on a short screen
+        if (rotation % 360 != 0)
+          Positioned(
+            bottom: 72,
+            left: 12,
+            child: fab("North up", Icons.navigation, () {
+              mapController.rotate(0);
+              setState(() => rotation = 0);
+            }),
+          ),
         Positioned(
           bottom: 72,
           right: 12,
@@ -421,22 +446,6 @@ class MapScreenState extends State<MapScreen> {
               _onPos();
             }, on: follow),
           ]),
-        ),
-        Positioned(
-          bottom: 8,
-          left: 8,
-          right: 120,
-          child: ValueListenableBuilder<bool>(
-            valueListenable: isBtConnected,
-            builder: (context, connected, _) => Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(color: cs.surface.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
-              child: Text(
-                connected ? "Long press the map to move the position for a test" : "Not connected",
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-          ),
         ),
       ],
     );

@@ -76,7 +76,7 @@ class SendStatusBlock extends StatelessWidget {
                 Expanded(child: Text(sendStateTitle(s), style: t.headlineSmall?.copyWith(color: c))),
               ]),
               const SizedBox(height: 6),
-              Text(sendStateDetail(s, age), style: t.bodyLarge),
+              Text(sendStateDetail(s, age, source: sourceOf(PrefService.of(context).get('source'))), style: t.bodyLarge),
               const SizedBox(height: 6),
               ValueListenableBuilder<String>(
                 valueListenable: sessionReceiverName,
@@ -131,7 +131,7 @@ class GlanceGrid extends StatelessWidget {
       return ReadoutGrid(children: [
         BigReadout("Fix", fixQualityText(v["ANY_fix_quality"]), dim: !live),
         BigReadout("Accuracy", fixed(v["mock_location_set_accuracy"], 1), unit: "m", dim: !live),
-        BigReadout("Satellites", v["n_sats"] is int ? "${v["n_sats"]}" : fixed(v["n_sats"], 0), dim: !live),
+        BigReadout("Satellites used", v["n_sats"] is int ? "${v["n_sats"]}" : fixed(v["n_sats"], 0), dim: !live),
         BigReadout("Speed", sp is num && sp.isFinite ? (sp * speedV).toStringAsFixed(1) : "-", unit: speedU, dim: !live),
         BigReadout("Altitude (sea level)", fixed(v["ANY_alt"], 1), unit: "m", dim: !live),
         BigReadout("HDOP", fixed(v["hdop"], 2), dim: !live),
@@ -214,8 +214,19 @@ class PositionSection extends StatelessWidget {
   }
 }
 
-/// Seconds after the last satellite list before the bars are called old.
-const satsStaleSecs = 10;
+/// An old satellite list: dimmed under a "Last known" line, as Position does.
+Widget _staleWrap(BuildContext context, bool stale, Widget child) {
+  if (!stale) {
+    return child;
+  }
+  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Text("Last known: no satellite data for over $satsStaleSecs s", style: instrumentText(context).label),
+    ),
+    Opacity(opacity: 0.45, child: child),
+  ]);
+}
 
 class SignalsSection extends StatelessWidget {
   const SignalsSection({super.key});
@@ -223,21 +234,27 @@ class SignalsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return SectionCard(
       key: sectionKeys["signals"],
-      title: "Signal levels (C/N0 dB-Hz)",
-      child: ValueListenableBuilder<List<Sat>>(
-        valueListenable: satsInView,
-        builder: (context, sats, _) {
+      title: "Signal levels",
+      trailing: Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: Text("C/N0, dB-Hz", style: instrumentText(context).unit),
+      ),
+      child: ListenableBuilder(
+        listenable: Listenable.merge([satsInView, satsStale]),
+        builder: (context, _) {
+          final sats = satsInView.value;
           if (sats.isEmpty) {
             return Text(
                 "Waiting for satellite data. The receiver must send GSV sentences; some send them only once it has a fix.",
                 style: instrumentText(context).label);
           }
-          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          return _staleWrap(context, satsStale.value, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SatSummaryRow(sats),
             const SizedBox(height: 8),
             SignalBars(sats),
-            Text("Filled: used in the fix. Outline: tracked, not used.", style: instrumentText(context).unit),
-          ]);
+            Text("Under each bar: satellite number, then C/N0. Filled: used in the fix. Outline: tracked, not used.",
+                style: instrumentText(context).unit),
+          ]));
         },
       ),
     );
@@ -251,13 +268,14 @@ class SkySection extends StatelessWidget {
     return SectionCard(
       key: sectionKeys["sky"],
       title: "Sky view",
-      child: ValueListenableBuilder<List<Sat>>(
-        valueListenable: satsInView,
-        builder: (context, sats, _) {
+      child: ListenableBuilder(
+        listenable: Listenable.merge([satsInView, satsStale]),
+        builder: (context, _) {
+          final sats = satsInView.value;
           if (sats.every((s) => skyXY(s) == null)) {
             return Text("No satellite positions yet (elevation and azimuth come from GSV).", style: instrumentText(context).label);
           }
-          return SkyPlot(sats);
+          return _staleWrap(context, satsStale.value, SkyPlot(sats));
         },
       ),
     );

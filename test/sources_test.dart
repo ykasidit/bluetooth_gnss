@@ -28,6 +28,16 @@ void main() {
       expect(tcpError("x", "65536"), isNotNull);
       expect(tcpError("x", "port"), isNotNull);
     });
+    test('findUsbDevice: same name, else same vendor/product after a replug, else the only one', () {
+      final a = {"name": "/dev/bus/usb/001/004", "vendor_id": 5446, "product_id": 425};
+      final b = {"name": "/dev/bus/usb/001/009", "vendor_id": 4292, "product_id": 60000};
+      expect(findUsbDevice([a, b], {"usb_device_name": "/dev/bus/usb/001/009"}), b);
+      expect(findUsbDevice([a, b], {"usb_device_name": "/dev/bus/usb/001/002", "usb_vendor_id": "0x1546", "usb_product_id": "425"}), a);
+      expect(findUsbDevice([a, b], {"usb_device_name": "/x", "usb_vendor_id": "1", "usb_product_id": "2"}), isNull);
+      expect(findUsbDevice([b], {"usb_device_name": "/x"}), b);
+      expect(findUsbDevice([], {"usb_device_name": "/x"}), isNull);
+      expect(findUsbDevice([{"name": null, "vendor_id": "junk"}, a], {"usb_vendor_id": "junk", "usb_product_id": ""}), isNull);
+    });
     test('sourceOf: unknown or missing is Bluetooth', () {
       expect(sourceOf(null), "bt");
       expect(sourceOf("serial"), "bt");
@@ -92,7 +102,7 @@ void main() {
     expect(connectState.value, ConnectState.PendingRequirements);
     await tester.tap(find.text("Use USB or network"));
     await tester.pumpAndSettle();
-    await tester.tap(find.text("Network (beta)"));
+    await tester.tap(find.text("Network"));
     await tester.pumpAndSettle();
     expect(find.textContaining("Beta: new in this version"), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, "Address"), "192.168.4.1:10110");
@@ -128,7 +138,7 @@ void main() {
     await tick(tester);
     await tester.tap(find.text("Choose"));
     await tester.pumpAndSettle();
-    await tester.tap(find.text("USB (beta)"));
+    await tester.tap(find.text("USB"));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pumpAndSettle();
@@ -163,13 +173,42 @@ void main() {
     await tick(tester);
     await tester.tap(find.text("Choose"));
     await tester.pumpAndSettle();
-    await tester.tap(find.text("USB (beta)"));
+    await tester.tap(find.text("USB"));
     await tester.pumpAndSettle();
     expect(find.textContaining("not a standard CDC device"), findsOneWidget);
     await tester.tap(find.text("USB device"));
     await tester.pumpAndSettle();
     expect(find.text("Android did not allow access to this device."), findsOneWidget);
     expect(app.prefService.get<String>("source"), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('USB: unplugged or refused at Connect: the service is not started, the status says why', (tester) async {
+    await start({"source": "usb", "usb_device_name": "/dev/bus/usb/001/004", "usb_vendor_id": "5446", "usb_product_id": "425",
+      "usb_product_name": "u-blox GNSS receiver"});
+    tall(tester);
+    fp.usbDevices = [];
+    await tester.pumpWidget(inApp(const ConnectScreen()));
+    await tick(tester);
+    await tester.tap(find.textContaining("Connect to u-blox GNSS receiver"));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(fp.connectCalls, 0);
+    expect(connectStatus.value, contains("not plugged in"));
+    fp.usbDevices = [
+      {"name": "/dev/bus/usb/001/007", "vendor_id": 5446, "product_id": 425, "has_permission": false, "cdc": true},
+    ];
+    fp.usbAllow = false;
+    await tick(tester);
+    await tester.tap(find.textContaining("Connect to u-blox GNSS receiver"));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(fp.connectCalls, 0);
+    expect(connectStatus.value, contains("did not allow"));
+    fp.usbAllow = true;
+    await tick(tester);
+    await tester.tap(find.textContaining("Connect to u-blox GNSS receiver"));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(fp.connectCalls, 1);
+    expect(fp.lastConnectArgs?["usb_device_name"], "/dev/bus/usb/001/007", reason: "the replugged device's new name");
     await tester.pumpWidget(const SizedBox());
   });
 
