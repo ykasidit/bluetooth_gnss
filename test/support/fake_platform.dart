@@ -351,6 +351,8 @@ class JavaSide {
   // a void RMC ("V") that still carries the position, as longrun_sim.java's receiver sends
   // (the parser then keeps lat/lon in its state); false: empty fields, lat/lon null
   bool voidCarriesPosition = true;
+  // the parser's satellite list and positions by system, once per GSV cycle (every 10th event)
+  bool sendSats = false;
 
   void reset() {
     n = 0;
@@ -395,6 +397,26 @@ class JavaSide {
     _put(m, "", "pdop", f32(r.pdop), nowMs);
     _put(m, "", "speed_over_ground", f32(r.speedKn), nowMs);
     _put(m, "", "true_course", f32(r.course), nowMs);
+    if (sendSats && n % 10 == 1) {
+      m["sats"] = [
+        for (final (i, tk) in const ["GP", "GL", "GA", "GB"].indexed)
+          for (var k = 0; k < 6; k++)
+            {
+              "sys": tk,
+              "prn": (const [3, 68, 11, 21])[i] + k * 2,
+              "el": ((k * 17 + i * 11 + simT / 60) % 85).roundToDouble(),
+              "az": ((k * 61 + i * 37 + simT / 30) % 360).roundToDouble(),
+              "cn0": 22.0 + ((k * 7 + i * 5) % 26),
+              "used": k < 4,
+            }
+      ];
+      m["pos_by_sys"] = {
+        "GN": [r.lat, r.lon],
+        "GP": [r.lat + 0.000012, r.lon - 0.000009],
+        "GL": [r.lat - 0.000020, r.lon + 0.000015],
+        "GA": [r.lat + 0.000004, r.lon + 0.000006],
+      };
+    }
     if (r.valid) {
       _setMock(m, r, gnssMs, nowMs); // fix_from_params() is null for a void RMC
     }

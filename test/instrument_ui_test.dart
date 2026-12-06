@@ -2,6 +2,8 @@
 // fixed-width readouts, no emoji anywhere, one scrolling screen with a menu that jumps to sections.
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+
 import 'package:bluetooth_gnss/app_theme.dart';
 import 'package:bluetooth_gnss/home.dart';
 import 'package:bluetooth_gnss/main.dart' as app;
@@ -54,16 +56,35 @@ void main() {
       expect(it.value.fontFeatures, contains(const FontFeature.tabularFigures()),
           reason: "$f: readouts must not jitter at 10 Hz");
     }
-    expect(themeFor("navy", "b612").extension<InstrumentText>()!.value.fontFamily, "B612 Mono");
-    expect(themeFor("navy", "plex").extension<InstrumentText>()!.value.fontFamily, "IBM Plex Mono");
+    expect(themeFor("navy", "b612").extension<InstrumentText>()!.value.fontFamily, "B612");
+    expect(themeFor("navy", "plex").extension<InstrumentText>()!.value.fontFamily, "IBM Plex Sans");
   });
 
   test('the bundled fonts and their licences ship with the app', () {
     final pub = File('pubspec.yaml').readAsStringSync();
-    for (final f in ["B612-Regular.ttf", "B612Mono-Regular.ttf", "IBMPlexSans-Regular.ttf", "IBMPlexMono-Regular.ttf",
+    for (final f in ["B612-Regular.ttf", "IBMPlexSans-Regular.ttf",
         "B612-OFL.txt", "IBMPlex-OFL.txt"]) {
       expect(File('assets/fonts/$f').existsSync(), isTrue, reason: f);
       expect(pub.contains('assets/fonts/$f'), isTrue, reason: "$f in pubspec.yaml");
+    }
+  });
+
+  testWidgets('values do not jitter: every digit is as wide as "0", "." and ":" are narrow', (tester) async {
+    for (final (family, file) in const [("B612", "B612-Regular.ttf"), ("IBM Plex Sans", "IBMPlexSans-Regular.ttf")]) {
+      final fl = FontLoader(family)..addFont(Future.value(ByteData.sublistView(File("assets/fonts/$file").readAsBytesSync())));
+      await tester.runAsync(fl.load);
+      double w(String s) {
+        final tp = TextPainter(text: TextSpan(text: s, style: TextStyle(fontFamily: family, fontSize: 20)),
+            textDirection: TextDirection.ltr)..layout();
+        return tp.width;
+      }
+
+      final zero = w("0000000000");
+      for (var d = 1; d <= 9; d++) {
+        expect(w("$d" * 10), closeTo(zero, 0.01), reason: "$family digit $d");
+      }
+      expect(w(".") < zero / 10 * 0.8, isTrue, reason: "$family '.' is narrow");
+      expect(w(":") < zero / 10 * 0.8, isTrue, reason: "$family ':' is narrow");
     }
   });
 

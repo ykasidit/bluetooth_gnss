@@ -23,11 +23,9 @@ String? fontFamilyFor(String? id) => switch (id) {
     };
 
 /// Family for live numbers: a monospaced cut, or null with tabular figures (Roboto).
-String? valueFamilyFor(String? id) => switch (id) {
-      "plex" => "IBM Plex Mono",
-      "roboto" => null,
-      _ => "B612 Mono",
-    };
+// The same family as the labels: all three have equal-width digits (B612 1300 units, Plex 600,
+// Roboto 1150) and narrow "." and ":"; a mono cut gave "0. 0113098" and "15: 31: 06".
+String? valueFamilyFor(String? id) => fontFamilyFor(id);
 
 /// Styles of a readout: the label, the live value (fixed-width digits) and its unit.
 class InstrumentText extends ThemeExtension<InstrumentText> {

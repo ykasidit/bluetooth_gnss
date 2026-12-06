@@ -1,7 +1,7 @@
 // Screenshots and video frames of the real screens over the fake Java side, for review.
 // Off unless SCREENS_OUT is given:
 //   flutter test test/screens/screens_test.dart --dart-define=SCREENS_OUT=/abs/dir
-// Fonts: Roboto and Material Icons from the Flutter SDK cache (no CJK font: Japanese shows boxes).
+// Fonts: the app's B612 / IBM Plex from assets/fonts, Roboto and Material Icons from the Flutter SDK cache (no CJK font: Japanese shows boxes).
 @Tags(['screens'])
 library;
 
@@ -32,6 +32,17 @@ Future<void> loadFonts(WidgetTester tester) async {
     ("MaterialIcons", "MaterialIcons-Regular.otf"),
   ]) {
     final fl = FontLoader(family)..addFont(Future.value(ByteData.sublistView(File("$dir/$file").readAsBytesSync())));
+    await tester.runAsync(fl.load);
+  }
+  // the app's own fonts (Settings > Look > Font)
+  for (final (family, file) in const [
+    ("B612", "B612-Regular.ttf"),
+    ("B612", "B612-Bold.ttf"),
+    ("IBM Plex Sans", "IBMPlexSans-Regular.ttf"),
+    ("IBM Plex Sans", "IBMPlexSans-Medium.ttf"),
+    ("IBM Plex Sans", "IBMPlexSans-Bold.ttf"),
+  ]) {
+    final fl = FontLoader(family)..addFont(Future.value(ByteData.sublistView(File("assets/fonts/$file").readAsBytesSync())));
     await tester.runAsync(fl.load);
   }
 }
@@ -145,7 +156,7 @@ void main() {
     fp.btConnected = true;
     await wait(3);
     await shot("connected_waiting_for_data");
-    final js = JavaSide();
+    final js = JavaSide()..sendSats = true;
     final t0 = DateTime.now().millisecondsSinceEpoch;
     for (var i = 0; i < 4; i++) {
       final now = DateTime.now().millisecondsSinceEpoch;

@@ -365,6 +365,8 @@ class MapScreenState extends State<MapScreen> {
             tooltip: tip,
             backgroundColor: on ? cs.primaryContainer : cs.surfaceContainerHighest,
             foregroundColor: on ? cs.onPrimaryContainer : cs.onSurface,
+            elevation: 2, // a light shadow, as map apps' own buttons
+            highlightElevation: 4,
             onPressed: onTap,
             child: Icon(icon),
           ),
