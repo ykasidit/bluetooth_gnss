@@ -220,14 +220,14 @@ void main() {
     await tester.pageBack();
     await wait(1);
 
-    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    app.themeId.value = "light"; // Settings > Look > Light
     await wait(1);
     for (var i = 0; i < 3; i++) {
       fp.send(js.event(120.0 + i, t0 + 20000 + i * 1000, DateTime.now().millisecondsSinceEpoch));
       await tester.pump(const Duration(milliseconds: 250));
     }
-    await shot("dark_connected");
-    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    await shot("light_connected");
+    app.themeId.value = "navy";
     await wait(1);
 
     // the guide for other makers

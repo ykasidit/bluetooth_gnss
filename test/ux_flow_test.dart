@@ -9,6 +9,7 @@ import 'package:bluetooth_gnss/mock_guide.dart';
 import 'package:bluetooth_gnss/settings_screen.dart';
 // ignore: deprecated_member_use -- as lib/: pref and flutter_map still take package:flutter/material types
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pref/pref.dart';
 
@@ -296,6 +297,31 @@ void main() {
     expect(app.prefService.get('app_theme'), "light");
     expect(Theme.of(tester.element(find.text("Look"))).colorScheme.brightness, Brightness.light);
     app.themeId.value = "navy";
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('mock guide: a video link opens outside the app', (tester) async {
+    await start();
+    tall(tester);
+    fp.devOptions = false;
+    fp.mockApp = false;
+    fp.deviceInfo = {"manufacturer": "samsung", "brand": "samsung", "model": "SM-S921B", "release": "16", "sdk": 36};
+    final opened = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/url_launcher'), (call) async {
+      final a = call.arguments as Map<Object?, Object?>;
+      if (call.method == 'launch') {
+        opened.add(a['url'] as String);
+      }
+      return true;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/url_launcher'), null));
+    await tester.pumpWidget(inApp(const MockGuideScreen()));
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining("Samsung UK"), findsOneWidget);
+    await tester.tap(find.textContaining("Samsung UK"));
+    await tester.pump();
+    expect(opened, ["https://www.youtube.com/watch?v=7817x7VsK1Y"]);
     await tester.pumpWidget(const SizedBox());
   });
 }

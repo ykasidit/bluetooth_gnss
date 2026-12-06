@@ -58,8 +58,14 @@ class OemGuide {
     this.shots = const [],
   });
 
-  List<GuideLink> linksFor(int step) => [for (final l in links) if (l.step == step || l.step == 0) l];
-  List<GuideShot> shotsFor(int step) => [for (final x in shots) if (x.step == step) x];
+  List<GuideLink> linksFor(int step) => [
+        for (final l in links)
+          if (l.step == step || l.step == 0) l
+      ];
+  List<GuideShot> shotsFor(int step) => [
+        for (final x in shots)
+          if (x.step == step) x
+      ];
 
   String get unlockText => _pathText(unlock);
   String get devoptsText => _pathText(devopts);
@@ -79,8 +85,7 @@ String mockWhere(int sdk) {
   return "Scroll down Developer options to \"$mockLabel\".";
 }
 
-String _pathText(List<Tap> p) =>
-    p.map((t) => t.taps > 1 ? "tap ${t.label} ${t.taps} times" : t.label).join(" > ");
+String _pathText(List<Tap> p) => p.map((t) => t.taps > 1 ? "tap ${t.label} ${t.taps} times" : t.label).join(" > ");
 
 /// Android as Google documents it; the fallback for any phone not listed.
 const genericGuide = OemGuide(
@@ -90,6 +95,15 @@ const genericGuide = OemGuide(
   devopts: [Tap("Settings"), Tap("System"), Tap("Developer options")],
   alsoTry: ["On a tablet the page is called About tablet."],
   notes: ["If you cannot find these rows, use the search box at the top of Settings and type \"Build number\", then \"mock location\"."],
+  links: [
+    GuideLink(LinkKind.guide, "Turn on Developer options", "Android",
+        "https://www.android.com/intl/en_uk/articles/enable-android-developer-settings/"),
+    GuideLink(LinkKind.guide, "Configure on-device developer options (also lists Select mock location app)", "Android Developers",
+        "https://developer.android.com/studio/debug/dev-options",
+        step: 0),
+    GuideLink(LinkKind.video, "Android 16: How to Enable Developer Options", "YouTube: HardReset.Info",
+        "https://www.youtube.com/watch?v=1gqLqvnYUYI"),
+  ],
   sources: [
     "https://developer.android.com/studio/debug/dev-options",
     "https://android.googlesource.com/platform/packages/apps/Settings/+/refs/heads/main/res/xml/development_settings.xml",
@@ -109,6 +123,14 @@ const List<OemGuide> oemGuides = [
       "Tap slowly, about once a second: some Galaxy phones ignore fast taps.",
       "So that the connection is not stopped in the background: Settings > Battery > Background usage limits > Never auto sleeping apps > add Bluetooth GNSS.",
     ],
+    links: [
+      GuideLink(LinkKind.guide, "Turn on the Developer options menu on your Galaxy phone", "Samsung",
+          "https://www.samsung.com/us/support/answer/ANS10003430/"),
+      GuideLink(LinkKind.video, "How to turn on Developer Options menu on your Galaxy Smartphone", "YouTube: Samsung UK",
+          "https://www.youtube.com/watch?v=7817x7VsK1Y"),
+      GuideLink(LinkKind.video, "How to Enable Developer Options on Samsung Galaxy Phone", "YouTube: Gauging Gadgets",
+          "https://www.youtube.com/watch?v=Wp3BkAoaKBs"),
+    ],
     sources: [
       "https://www.samsung.com/us/support/answer/ANS10003430/",
       "https://www.samsung.com/ca/support/mobile-devices/galaxy-phone-developer-options/",
@@ -120,6 +142,15 @@ const List<OemGuide> oemGuides = [
     unlock: [Tap("Settings"), Tap("About phone"), Tap("Build number", 7)],
     devopts: [Tap("Settings"), Tap("System"), Tap("Developer options")],
     alsoTry: ["On a Pixel Tablet the page is called About tablet."],
+    links: [
+      GuideLink(LinkKind.guide, "Configure on-device developer options (also lists Select mock location app)", "Android Developers",
+          "https://developer.android.com/studio/debug/dev-options",
+          step: 0),
+      GuideLink(LinkKind.video, "GOOGLE Pixel 10a - How to Enable Developer Options", "YouTube: HardReset.Info",
+          "https://www.youtube.com/watch?v=wsDVNk-U_jo"),
+      GuideLink(LinkKind.video, "Android 16: How to Enable Developer Options", "YouTube: HardReset.Info",
+          "https://www.youtube.com/watch?v=1gqLqvnYUYI"),
+    ],
     sources: [
       "https://developer.android.com/studio/debug/dev-options",
       "https://android.googlesource.com/platform/packages/apps/Settings/+/refs/heads/main/res/xml/development_settings.xml",
@@ -135,6 +166,17 @@ const List<OemGuide> oemGuides = [
       "Keep tapping until the message says Developer options are on: some models need up to 10 taps.",
     ],
     notes: ["Optimising the phone with the Security app can hide Developer options again; then repeat step 1."],
+    links: [
+      GuideLink(LinkKind.guide, "How to enable/disable the developer options", "Xiaomi",
+          "https://www.mi.com/global/support/faq/details/KA-168765"),
+      GuideLink(LinkKind.guide, "How to turn on Developer options on the Xiaomi 14T Pro", "Xiaomi",
+          "https://www.mi.com/global/support/faq/details/KA-503358/",
+          step: 0),
+      GuideLink(LinkKind.video, "Xiaomi 14T: How to enable and disable the Developer Options at HyperOS 2.0", "YouTube: phonesandmore",
+          "https://www.youtube.com/watch?v=2cmfAQZ1IJM"),
+      GuideLink(LinkKind.video, "REDMI Note 15 Pro+ 5G - How to Enable Developer Options", "YouTube: HardReset.Info",
+          "https://www.youtube.com/watch?v=T1CviU1riRg"),
+    ],
     sources: [
       "https://www.mi.com/global/support/faq/details/KA-168765",
       "https://www.mi.com/global/support/faq/details/KA-503358/",
@@ -147,6 +189,10 @@ const List<OemGuide> oemGuides = [
     devopts: [Tap("Settings"), Tap("Additional settings"), Tap("Developer options")],
     alsoTry: ["If MIUI version is not on About phone, open Detailed info and specs first."],
     notes: ["Optimising the phone with the Security app can hide Developer options again; then repeat step 1."],
+    links: [
+      GuideLink(LinkKind.guide, "How to enable/disable the developer options", "Xiaomi",
+          "https://www.mi.com/global/support/faq/details/KA-168765"),
+    ],
     sources: ["https://www.mi.com/global/support/faq/details/KA-168765"],
   ),
   OemGuide(
@@ -158,6 +204,16 @@ const List<OemGuide> oemGuides = [
       "ColorOS 13 and older, realme UI 6 and older: the row to tap is Build number, on the same Version page.",
       "ColorOS 13-14: Developer options is under Settings > Additional Settings. ColorOS 12: Settings > System settings.",
       "OnePlus: Settings > About device > Version > Build number, then Settings > System & updates > Developer options (not confirmed by OnePlus).",
+    ],
+    links: [
+      GuideLink(LinkKind.guide, "How to Enable USB Debugging on OPPO Phone (Developer options steps)", "OPPO",
+          "https://support.oppo.com/en/self-service/#/articleDetail/?aid=neu9332",
+          step: 0),
+      GuideLink(LinkKind.guide, "How to check your phone version number", "realme", "https://www.realme.com/in/support/kw/doc/2060712"),
+      GuideLink(LinkKind.video, "OPPO Reno 15 - How to Enable Developer Options", "YouTube: HardReset.Info",
+          "https://www.youtube.com/watch?v=GV_WwAFCnpE"),
+      GuideLink(LinkKind.video, "OnePlus 15 - How to Enable Developer Options", "YouTube: HardReset.Info",
+          "https://www.youtube.com/watch?v=OWqmKeeuL9w"),
     ],
     sources: [
       "https://support.oppo.com/en/self-service/#/articleDetail/?aid=neu9332",
@@ -175,6 +231,14 @@ const List<OemGuide> oemGuides = [
       "Some versions list Developer options under Settings > System management.",
     ],
     fromMaker: false, // vivo's 2024 manual gives step 1; Developer options' place is not on vivo's pages
+    links: [
+      GuideLink(LinkKind.guide, "vivo user manual (PDF): Developer options", "vivo",
+          "https://asia-exstatic-vivofs.vivo.com/PSee2l50xoirPK7y/1709715366998/f9532f1c8e2f58c1c7f9b8a7cfeba7bc.pdf"),
+      GuideLink(LinkKind.video, "How to Enable Developer Options on vivo X300 FE", "YouTube: HardReset.Info",
+          "https://www.youtube.com/watch?v=e7MMzc6Noc8"),
+      GuideLink(LinkKind.video, "VIVO Y31 - How to Enable Developer Options", "YouTube: HardReset.Info",
+          "https://www.youtube.com/watch?v=35m4q9aBsoU"),
+    ],
     sources: [
       "https://asia-exstatic-vivofs.vivo.com/PSee2l50xoirPK7y/1709715366998/f9532f1c8e2f58c1c7f9b8a7cfeba7bc.pdf",
     ],
@@ -215,6 +279,12 @@ const List<OemGuide> oemGuides = [
     notes: [
       "Fire tablets have no Build number row: the row to tap is Serial Number.",
       "Amazon's pages do not name the mock location row. On Fire OS it may be worded differently; look for \"mock location\" in Developer Options.",
+    ],
+    links: [
+      GuideLink(LinkKind.guide, "Connect to Fire Tablet through ADB (Developer Options steps)", "Amazon",
+          "https://developer.amazon.com/docs/fire-tablets/connecting-adb-to-device.html"),
+      GuideLink(LinkKind.video, "How to Enable USB Debugging on your Amazon Tablet", "YouTube: HardReset.Info",
+          "https://www.youtube.com/watch?v=xpyKu92bBCE"),
     ],
     sources: ["https://developer.amazon.com/docs/fire-tablets/connecting-adb-to-device.html"],
   ),
@@ -269,7 +339,9 @@ const List<OemGuide> oemGuides = [
     devopts: [Tap("Settings"), Tap("System"), Tap("Developer options")],
     alsoTry: ["On some newer tablets Build number is inside About tablet > Software information."],
     fromMaker: false,
-    sources: ["https://support.lenovo.com/us/en/solutions/ht504377-how-to-enable-the-hidden-developer-options-and-usb-debugging-lenovo-tab4-10-plus-lenovo-tb-x704v"],
+    sources: [
+      "https://support.lenovo.com/us/en/solutions/ht504377-how-to-enable-the-hidden-developer-options-and-usb-debugging-lenovo-tab4-10-plus-lenovo-tb-x704v"
+    ],
   ),
   OemGuide(
     id: "kyocera",
@@ -336,7 +408,12 @@ class DeviceFacts {
       model: s(m["model"]),
       release: s(m["release"]),
       sdk: m["sdk"] is int ? m["sdk"] as int : 0,
-      props: p is Map ? {for (final e in p.entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : const {},
+      props: p is Map
+          ? {
+              for (final e in p.entries)
+                if (e.key is String && e.value is String) e.key as String: e.value as String
+            }
+          : const {},
     );
   }
 
@@ -377,7 +454,10 @@ String detectFamilyId(DeviceFacts f) {
     // HyperOS has its own property; MIUI phones only the MIUI one
     return has("ro.miui.ui.version.name") && !has("ro.mi.os.version.name") ? "xiaomi_miui" : "xiaomi";
   }
-  if (any(["oppo", "realme", "oneplus"]) || has("ro.build.version.oplusrom") || has("ro.build.version.opporom") || has("ro.build.version.realmeui")) {
+  if (any(["oppo", "realme", "oneplus"]) ||
+      has("ro.build.version.oplusrom") ||
+      has("ro.build.version.opporom") ||
+      has("ro.build.version.realmeui")) {
     return "oppo";
   }
   if (any(["iqoo"])) {

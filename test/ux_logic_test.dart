@@ -231,6 +231,43 @@ void main() {
     });
   });
 
+  group('guide links', () {
+    test('the five largest brands, Fire tablets and the generic guide each link a maker or Android guide and a video', () {
+      for (final id in ["samsung", "xiaomi", "oppo", "vivo", "google", "amazon", "generic"]) {
+        final g = guideById(id);
+        expect(g.links.where((l) => l.kind == LinkKind.guide), isNotEmpty, reason: id);
+        expect(g.links.where((l) => l.kind == LinkKind.video), isNotEmpty, reason: id);
+      }
+    });
+    test('every link is https; videos are YouTube watch pages; guides are on the maker\'s or Android\'s own site', () {
+      const makers = {
+        "www.samsung.com", "www.mi.com", "support.oppo.com", "www.realme.com", "asia-exstatic-vivofs.vivo.com",
+        "developer.android.com", "www.android.com", "developer.amazon.com",
+      };
+      for (final g in [...oemGuides, genericGuide]) {
+        for (final l in g.links) {
+          final u = Uri.parse(l.url);
+          expect(u.scheme, "https", reason: l.url);
+          if (l.kind == LinkKind.video) {
+            expect(u.host, "www.youtube.com", reason: l.url);
+            expect(u.path, "/watch");
+            expect(u.queryParameters["v"], matches(RegExp(r"^[A-Za-z0-9_-]{11}$")), reason: l.url);
+            expect(l.by, startsWith("YouTube: "));
+          } else {
+            expect(makers, contains(u.host), reason: l.url);
+          }
+          expect(l.step, inInclusiveRange(0, 2));
+          expect(l.title.trim(), isNotEmpty);
+        }
+      }
+    });
+    test('links for a step include the ones for both steps', () {
+      final g = guideById("google");
+      expect(g.linksFor(2).map((l) => l.url), contains("https://developer.android.com/studio/debug/dev-options"));
+      expect(g.linksFor(1).length, g.links.length);
+    });
+  });
+
   group('NTRIP switch migration', () {
     Future<Map<String, Object?>> run(Map<String, Object> before) async {
       await initPrefs(before);
