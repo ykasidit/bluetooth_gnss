@@ -77,7 +77,7 @@ const mockLabel = "Select mock location app";
 /// Where the mock app row is, from AOSP development_settings.xml per release. Skins may differ.
 String mockWhere(int sdk) {
   if (sdk >= 31) {
-    return "On Android 12 and later Google lists \"$mockLabel\" in the Location section of Developer options; scroll down to it.";
+    return "On Android 12 and later Google lists \"$mockLabel\" in the Location section of Developer options; scroll down to it. Google's Android Developers page still shows it under Debugging, so look there too.";
   }
   if (sdk >= 29) {
     return "On Android 10 and 11 Google lists \"$mockLabel\" in the Debugging section of Developer options; scroll down to it.";
@@ -96,7 +96,7 @@ const genericGuide = OemGuide(
   alsoTry: ["On a tablet the page is called About tablet."],
   notes: ["If you cannot find these rows, use the search box at the top of Settings and type \"Build number\", then \"mock location\"."],
   links: [
-    GuideLink(LinkKind.guide, "Turn on Developer options", "Android",
+    GuideLink(LinkKind.guide, "How to Enable Developer Mode Settings on Your Device", "Android",
         "https://www.android.com/intl/en_uk/articles/enable-android-developer-settings/"),
     GuideLink(LinkKind.guide, "Configure on-device developer options (also lists Select mock location app)", "Android Developers",
         "https://developer.android.com/studio/debug/dev-options",
@@ -230,7 +230,7 @@ const List<OemGuide> oemGuides = [
       "Older versions: Settings > About phone > Build number.",
       "Some versions list Developer options under Settings > System management.",
     ],
-    fromMaker: false, // vivo's 2024 manual gives step 1; Developer options' place is not on vivo's pages
+    // vivo's 2024 manual gives both paths: Software information > Build number, then Settings > System
     links: [
       GuideLink(LinkKind.guide, "vivo user manual (PDF): Developer options", "vivo",
           "https://asia-exstatic-vivofs.vivo.com/PSee2l50xoirPK7y/1709715366998/f9532f1c8e2f58c1c7f9b8a7cfeba7bc.pdf"),

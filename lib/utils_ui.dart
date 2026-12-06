@@ -1,56 +1,12 @@
 
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
-import 'package:pref/pref.dart';
 
 import 'channels.dart';
 import 'connect.dart';
 
 const double defaultChecklistIconSize = 35;
 const double defaultConnectStateIconSize = 60;
-
-const iconNotConnected = Icon(
-  Icons.bluetooth_disabled,
-  color: Colors.red,
-  size: defaultConnectStateIconSize,
-);
-const iconBluetoothSettings = Icon(
-  Icons.settings_bluetooth,
-  color: Colors.white,
-);
-const iconConnect = Icon(
-  Icons.bluetooth_connected,
-  color: Colors.white,
-);
-const iconConnecting = Icon(
-  Icons.bluetooth_connected,
-  color: Colors.white,
-);
-const iconConnected = Icon(
-  Icons.bluetooth_connected,
-  color: Colors.blue,
-  size: defaultConnectStateIconSize,
-);
-const iconLoading = Icon(
-  Icons.access_time,
-  color: Colors.grey,
-  size: defaultConnectStateIconSize,
-);
-const iconOk = Icon(
-  Icons.check_circle,
-  color: Colors.lightBlueAccent,
-  size: defaultChecklistIconSize,
-);
-const iconWarning = Icon(
-  Icons.warning,
-  color: Colors.lightBlueAccent,
-  size: defaultChecklistIconSize,
-);
-const iconFail = Icon(
-  Icons.cancel,
-  color: Colors.blueGrey,
-  size: defaultChecklistIconSize,
-);
 
 Future<void> toast(String msg) async {
   try {
@@ -168,53 +124,6 @@ Widget reactiveText(
   );
 }
 
-/// Builds a reactive [Icon] widget from a [ValueNotifier<IconData>].
-Widget reactiveIcon(
-  ValueNotifier<IconData> value, {
-  double? size,
-  Color? color,
-}) {
-  return ValueListenableBuilder<IconData>(
-    valueListenable: value,
-    builder: (_, val, __) => Icon(val, size: size, color: color),
-  );
-}
-
-Widget reactiveIconMapCard(ValueNotifier<Map<String, Icon>> value) {
-  return ValueListenableBuilder<Map<String, Icon>>(
-    valueListenable: value,
-    builder: (BuildContext context, Map<String, Icon> _checkStateMapIcon,
-        Widget? child) {
-      dlog("reactiveIconMapCard build");
-      List<Widget> checklist = [];
-      for (String key in _checkStateMapIcon.keys) {
-        Row row = Row(mainAxisAlignment: MainAxisAlignment.start, children: [
-          _checkStateMapIcon[key]!,
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                key,
-                style: Theme.of(context).textTheme.bodySmall,
-                softWrap: true,
-                overflow: TextOverflow.fade,
-              ),
-            ),
-        ]);
-        checklist.add(row);
-      }
-
-      return Card(
-          child: Container(
-        padding: const EdgeInsets.all(10.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.start,
-          children: checklist,
-        ),
-      ));
-    },
-  );
-}
-
 /// Builds a reactive [Visibility] widget from a [ValueNotifier<bool>].
 Widget reactiveVisibility(
   ValueNotifier<bool> value, {
@@ -223,23 +132,6 @@ Widget reactiveVisibility(
   return ValueListenableBuilder<bool>(
     valueListenable: value,
     builder: (_, visible, __) => Visibility(visible: visible, child: child),
-  );
-}
-
-Widget reactivePrefDropDown(String pref_key, String title,
-    ValueNotifier<Map<String, String>> bdaddr_to_name_map) {
-  return ValueListenableBuilder<Map<String, String>>(
-    valueListenable: bdaddr_to_name_map,
-    builder: (BuildContext context, Map<String, String> bdaddr_to_name_map,
-        Widget? child) {
-      dlog("reactivePrefDropDown build");
-      List<DropdownMenuItem<String>> devlist = List.empty(growable: true);
-      for (MapEntry<String, String> entry in bdaddr_to_name_map.entries) {
-        devlist
-            .add(DropdownMenuItem(value: entry.key, child: Text(entry.value)));
-      }
-      return PrefDropdown(title: Text(title), items: devlist, pref: pref_key);
-    },
   );
 }
 

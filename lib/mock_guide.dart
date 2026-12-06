@@ -81,11 +81,27 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
     _timer = Timer(const Duration(seconds: 2), () => unawaited(_poll()));
   }
 
-  Future<void> _search() async {
-    final ok = await launchUrl(Uri.parse(searchUrl(_facts)), mode: LaunchMode.externalApplication);
-    if (!ok) {
-      dlog("mock guide: could not open the browser");
+  Future<void> _search() => _launch(searchUrl(_facts), "search");
+
+  /// Opens [url] in another app; when no app takes it the person is told and given the address.
+  Future<void> _launch(String url, String what) async {
+    bool ok;
+    try {
+      ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    } catch (e) {
+      ok = false;
     }
+    dlog("mock guide: open $what ${ok ? "ok" : "failed"}"); // no URL in the trace
+    if (ok || !mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..removeCurrentSnackBar() // the newest tap's address, not a queued one
+      ..showSnackBar(SnackBar(
+        duration: const Duration(seconds: 20),
+        showCloseIcon: true,
+        content: SelectableText("No app on this phone opened the link. Open it on another device: $url"),
+      ));
   }
 
   @override
@@ -140,7 +156,8 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
           Card(
             color: _mockOn ? statusColors(context).okContainer : cs.surfaceContainerHighest,
             child: ListTile(
-              leading: Icon(_mockOn ? Icons.check_circle : Icons.hourglass_empty, color: _mockOn ? statusColors(context).onOkContainer : cs.onSurface),
+              leading: Icon(_mockOn ? Icons.check_circle : Icons.hourglass_empty,
+                  color: _mockOn ? statusColors(context).onOkContainer : cs.onSurface),
               title: Text(
                 _mockOn ? "Done. Go back and connect." : "Waiting for you to choose Bluetooth GNSS...",
                 style: TextStyle(color: _mockOn ? statusColors(context).onOkContainer : cs.onSurface),
@@ -150,8 +167,7 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
           ),
           for (final n in [..._guide.alsoTry, ..._guide.notes])
             Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text("• $n", style: t.bodyMedium)),
-          if (_guide.ja.isNotEmpty)
-            Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text(_guide.ja, style: t.bodyMedium)),
+          if (_guide.ja.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text(_guide.ja, style: t.bodyMedium)),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
             child: Text(
@@ -164,7 +180,9 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
           OutlinedButton.icon(
             icon: const Icon(Icons.search),
             onPressed: _search,
-            label: Text(_facts.displayName.isEmpty ? "Steps look different? Search the web" : "Steps look different? Search the web for ${_facts.displayName}"),
+            label: Text(_facts.displayName.isEmpty
+                ? "Steps look different? Search the web"
+                : "Steps look different? Search the web for ${_facts.displayName}"),
           ),
           const SizedBox(height: 4),
           Text("Opens your browser with a search for this phone's model.", style: t.bodySmall),
@@ -187,12 +205,15 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Icon(done ? Icons.check_circle : Icons.circle_outlined, color: done ? statusColors(context).ok : Theme.of(context).colorScheme.outline),
+            Icon(done ? Icons.check_circle : Icons.circle_outlined,
+                color: done ? statusColors(context).ok : Theme.of(context).colorScheme.outline),
             const SizedBox(width: 8),
             Expanded(child: Text("$n. $title", style: t.titleMedium)),
           ]),
           const SizedBox(height: 6),
-          if (done) Text(doneText, style: t.bodyMedium) else ...[
+          if (done)
+            Text(doneText, style: t.bodyMedium)
+          else ...[
             Text(body, style: t.bodyLarge),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 4, children: buttons),
@@ -227,7 +248,7 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
               icon: Icon(l.kind == LinkKind.video ? Icons.smart_display_outlined : Icons.menu_book_outlined),
               style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft, minimumSize: const Size.fromHeight(44)),
               onPressed: () => unawaited(_open(l)),
-              label: Text("${l.kind == LinkKind.video ? "Video" : "Guide"}: ${l.title} (${l.by})", maxLines: 3),
+              label: Text("${l.kind == LinkKind.video ? "Video" : "Guide"}: ${l.title} (${l.by})"),
             ),
           ),
         Text("Opens outside the app.", style: t.bodySmall),
@@ -235,10 +256,7 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
     ];
   }
 
-  Future<void> _open(GuideLink l) async {
-    final ok = await launchUrl(Uri.parse(l.url), mode: LaunchMode.externalApplication);
-    dlog("mock guide: open ${l.kind.name} ${ok ? "ok" : "failed"}"); // no URL needed in the trace
-  }
+  Future<void> _open(GuideLink l) => _launch(l.url, l.kind.name);
 
   Future<void> _chooseOther() async {
     final id = await showModalBottomSheet<String>(
