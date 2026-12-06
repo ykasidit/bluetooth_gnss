@@ -1517,6 +1517,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return !Double.isNaN(s) && s >= 0;
     }
 
+    // Bearing only when moving: a standing receiver's course is noise and Google Maps turned its
+    // arrow by it (the phone's compass azimuth was tried below this speed and dropped). NaN = none.
+    static final float MOCK_BEARING_MIN_SPEED = 1.5f; // m/s, as lib/gnss_view.dart headingMinSpeedMs
+    static double mock_bearing_for(double course, float speed_m_s) {
+        if (Double.isNaN(course) || Double.isInfinite(course) || Float.isNaN(speed_m_s) || speed_m_s <= MOCK_BEARING_MIN_SPEED)
+            return Double.NaN;
+        return course;
+    }
+
     // Guards the test-provider set, the Play services client and their add/set/remove calls
     // against close() on another thread. Taken alone; inside only binder calls and posts to
     // the main thread (Task listeners run later on the main thread and do not take it).
@@ -1717,13 +1726,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     newLocation.setVerticalAccuracyMeters(vaccuracy);
                 }
 
-                if (!Double.isNaN(bearing_degrees) && (!Float.isNaN(speed_m_s) && speed_m_s > 1.5)) {
-                    mock_bearing = bearing_degrees;
-                } else {
-                    /* arrow heading seems to work on gmaps if i disable: if (!Float.isNaN(speed_m_s) && speed_m_s <= 1.5) {
-                        mock_bearing = sensor_azimuth;
-                    }*/
-                }
+                mock_bearing = mock_bearing_for(bearing_degrees, speed_m_s);
                 if (!Double.isNaN(mock_bearing)) {
                     newLocation.setBearing((float) mock_bearing);
                     out_object.put("mock_location_set_bearing", mock_bearing);

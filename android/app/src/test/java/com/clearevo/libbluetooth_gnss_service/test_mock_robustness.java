@@ -65,6 +65,17 @@ public class test_mock_robustness {
         assertTrue(bluetooth_gnss_service.mock_speed_valid(0));
     }
 
+    // Google Maps heading (owner, Dec 2026): a bearing goes to Android only while moving
+    @Test
+    public void mock_bearing_only_when_moving() {
+        assertEquals(87.5, bluetooth_gnss_service.mock_bearing_for(87.5, 2.0f), 0);
+        assertTrue(Double.isNaN(bluetooth_gnss_service.mock_bearing_for(87.5, 1.5f)));
+        assertTrue(Double.isNaN(bluetooth_gnss_service.mock_bearing_for(87.5, 0.3f)));
+        assertTrue(Double.isNaN(bluetooth_gnss_service.mock_bearing_for(87.5, Float.NaN)));
+        assertTrue(Double.isNaN(bluetooth_gnss_service.mock_bearing_for(Double.NaN, 20f)));
+        assertTrue(Double.isNaN(bluetooth_gnss_service.mock_bearing_for(Double.POSITIVE_INFINITY, 20f)));
+    }
+
     // A5 lock: activate / deactivate from several threads (as reader thread vs close())
     // finish and never deadlock; the house rule asks for this liveness test with any lock
     @Test
