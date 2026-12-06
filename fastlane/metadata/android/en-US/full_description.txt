@@ -4,4 +4,6 @@ You must first get an external Bluetooth GNSS/GPS device like the EcoDroidGPS (w
 
 This app supports showing ’Accuracy’ estimates from the U-Blox ’PUBX’ accuracy messages, instead of the commonly used ’HDOP x CEP’ method. This PUBX accuracy reading exactly matches as is the same source of the ’Accuracy’ as shown in U-Center PC tool when connected directly to the M8030 (EcoDroidGPS) or ZED-F9P (EcoDroidGPS + ArduSimple) devices via USB.
 
-How to test if your target app uses the mock location from this app or not: during a connection, create a file named ’bt_gnss_test_debug_mock_location_1_1_mode_flag’ in internal storage (adb command: <code>touch /sdcard/bt_gnss_test_debug_mock_location_1_1_mode_flag</code>) and see if your target app now shows lat as 1.0 and lon as 1.0 or not, remove/delete the file to resume using real lat lon from connected bluetooth device.
+Setup: Android takes positions from another app only when you choose it as the "mock location app" in Developer options. The app's Setup screen shows the steps for your phone's maker, with buttons that open the right settings pages.
+
+How to check that your map app follows: connect, open the Map tab and long-press a far-away point. After you confirm, the location sent to other apps moves by that distance; if your map app moves too, it uses Bluetooth GNSS. Tap "Remove offset" afterwards.

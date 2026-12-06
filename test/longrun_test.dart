@@ -17,7 +17,9 @@ import 'dart:io';
 import 'package:bluetooth_gnss/channels.dart';
 import 'package:bluetooth_gnss/connect.dart';
 import 'package:bluetooth_gnss/const.dart';
+import 'package:bluetooth_gnss/connect_screen_connected.dart';
 import 'package:bluetooth_gnss/main.dart' as app;
+import 'package:bluetooth_gnss/ui_logic.dart';
 import 'package:bluetooth_gnss/utils_ui.dart';
 // ignore: deprecated_member_use -- as lib/: pref and flutter_map still take package:flutter/material types
 import 'package:flutter/material.dart';
@@ -163,10 +165,10 @@ void main() {
         await tester.pump();
       }
 
-      // ---- app start, first connect by the floating button ----
+      // ---- app start, first connect by the Connect button ----
       await wait(2);
       expect(connectState.value, ConnectState.ReadyToConnect, reason: connectStatus.value);
-      await tester.tap(find.byType(FloatingActionButton));
+      await tester.tap(find.textContaining('Connect to '));
       await wait(2);
       expect(fp.connectCalls, 1);
       expect(connectState.value, ConnectState.Connecting);
@@ -174,6 +176,7 @@ void main() {
       fp.btConnected = true;
       await wait(2);
       expect(connectState.value, ConnectState.Connected);
+      await expandAll(tester); // the detail rows are folded at each connect
 
       // ---- what is on screen ----
       final rowEl = <String, Element>{};
@@ -187,14 +190,16 @@ void main() {
         return (e.widget as Text).data ?? "";
       }
 
-      Element? statusEl;
+      // the big title of the status block: one of the sendStateTitle() sentences
       String statusLine() {
-        if (statusEl == null || !statusEl!.mounted) {
-          final col = find.ancestor(of: find.text('Live status'), matching: find.byType(Column)).first;
-          statusEl = find.descendant(of: col, matching: find.byType(Text)).evaluate().elementAt(1);
+        final block = find.byType(SendStatusBlock);
+        for (final e in find.descendant(of: block, matching: find.byType(Text)).evaluate()) {
+          final d = (e.widget as Text).data ?? "";
+          if (SendState.values.any((v) => sendStateTitle(v) == d)) return d;
         }
-        return (statusEl!.widget as Text).data ?? "";
+        return "";
       }
+      final sendingTitle = sendStateTitle(SendState.sending), noFixTitle = sendStateTitle(SendState.noFix);
 
       void near(String what, String shown, double want, double tol, double t) {
         final v = double.tryParse(shown);
@@ -210,8 +215,8 @@ void main() {
       }
 
       void checkScreen(double t, Truth r, int gnssMs) {
-        near("LAT", row("LAT"), r.lat, 5.1e-8, t);
-        near("LON", row("LON"), r.lon, 5.1e-8, t);
+        near("Latitude", row("Latitude"), r.lat, 5.1e-8, t);
+        near("Longitude", row("Longitude"), r.lon, 5.1e-8, t);
         same("Time from GNSS", row("Time from GNSS"), tsToDateTimeStr(gnssMs), t);
         same("RMC count", row("RMC count"), "${js.n}", t);
         near("HDOP", row("HDOP"), r.hdop, 0.006, t);
@@ -220,20 +225,20 @@ void main() {
         final st = statusLine();
         if (r.valid) {
           same("Fix status", row("Fix status"), "Autonomous", t);
-          near("Final Mock Lat", row("Final Mock Lat (deg)"), r.lat, 5.1e-8, t);
-          near("Final Mock Lon", row("Final Mock Lon (deg)"), r.lon, 5.1e-8, t);
-          near("Final Mock Alt", row("Final Mock Alt (m)"), r.altMsl + r.geoid, 0.006, t);
-          near("Final Mock Accuracy", row("Final Mock Accuracy (m)"), r.hdop * simCep, 0.006, t);
+          near("Final Mock Lat", row("Sent: lat (deg)"), r.lat, 5.1e-8, t);
+          near("Final Mock Lon", row("Sent: lon (deg)"), r.lon, 5.1e-8, t);
+          near("Final Mock Alt", row("Sent: alt (m)"), r.altMsl + r.geoid, 0.006, t);
+          near("Final Mock Accuracy", row("Sent: accuracy (m)"), r.hdop * simCep, 0.006, t);
           near("Speed (km/h)", row("Speed (km/h)"), r.speedKn * 1.852, 0.006, t);
           near("Speed (m/s)", row("Speed (m/s)"), r.speedKn * 0.514444, 0.006, t);
           near("GNSS bearing", row("GNSS bearing (deg)"), r.course, 0.006, t);
-          same("N Sats used TOTAL", row("N Sats used TOTAL"), "${r.nSats}", t);
-          if (!st.startsWith(okEmoji)) {
+          same("Satellites used", row("Satellites used"), "${r.nSats}", t);
+          if (st != sendingTitle) {
             bad.add("SCREEN", "t=$t status line with a fresh fix: '$st'");
           }
         } else {
           same("Fix status", row("Fix status"), "Invalid", t);
-          if (!st.startsWith(errorEmoji) || !st.contains("no fix")) {
+          if (st != noFixTitle) {
             bad.add("SCREEN", "t=$t status line in a void RMC: '$st'");
           }
         }
@@ -256,6 +261,10 @@ void main() {
         if (r.valid != st.startsWith(okEmoji)) {
           bad.add("STATE", "t=$t valid ${r.valid} but status '$st'");
         }
+        final ss = sendStateNotifier.value.$1;
+        if (r.valid != (ss == SendState.sending)) {
+          bad.add("STATE", "t=$t valid ${r.valid} but send state $ss");
+        }
       }
 
       // ---- scenarios ----
@@ -267,12 +276,12 @@ void main() {
       }
 
       Future<void> manualReconnect(double t) async {
-        await tester.tap(find.byTooltip("Disconnect/stop"));
+        await tester.tap(find.byTooltip("Disconnect"));
         await wait(2);
-        if (connectState.value != ConnectState.ReadyToConnect || find.text('Pre-connect checklist').evaluate().isEmpty) {
+        if (connectState.value != ConnectState.ReadyToConnect || find.text('Setup').evaluate().isEmpty) {
           bad.add("FLOW", "t=$t after disconnect: ${connectState.value}");
         }
-        await tester.tap(find.byType(FloatingActionButton));
+        await tester.tap(find.textContaining('Connect to '));
         await wait(2);
         if (connectState.value != ConnectState.Connecting) {
           bad.add("FLOW", "t=$t after the connect tap: ${connectState.value} ${connectStatus.value}");
@@ -284,8 +293,9 @@ void main() {
         if (connectState.value != ConnectState.Connected) {
           bad.add("FLOW", "t=$t after reconnect: ${connectState.value}");
         }
+        await expandAll(tester);
         final st = statusLine();
-        if (st.startsWith(okEmoji)) {
+        if (st == sendingTitle) {
           bad.add("STALE", "t=$t new session, no fix yet, the screen says '$st'");
         }
       }
@@ -305,8 +315,9 @@ void main() {
         if (connectState.value != ConnectState.Connected) {
           bad.add("FLOW", "t=$t after auto reconnect: ${connectState.value}");
         }
+        await expandAll(tester);
         final st = statusLine();
-        if (st.startsWith(okEmoji)) {
+        if (st == sendingTitle) {
           bad.add("STALE", "t=$t 7 s without a fix (link lost, reconnected), the screen says '$st'");
         }
       }
@@ -353,7 +364,7 @@ void main() {
       Future<void> tabTour(double t, int burst) async {
         await tapNav('Map');
         await tapNav('Settings');
-        await tapNav('Messages');
+        await tapNav('Log');
         // the service logs while the tab is open
         final b = StringBuffer();
         for (var i = 0; i < burst; i++) {
@@ -368,14 +379,14 @@ void main() {
         await settleIo(tester, 6);
         final term = tester.widget<TerminalView>(find.byType(TerminalView)).terminal;
         if (!term.buffer.getText().contains(mark)) {
-          bad.add("LOGVIEW", "t=$t the Messages tab does not show the newest trace line");
+          bad.add("LOGVIEW", "t=$t the Log tab does not show the newest trace line");
         }
         viewerLines.add(term.buffer.lines.length);
         if (term.buffer.lines.length > viewerMaxLines + 500) {
           bad.add("GROWTH", "t=$t terminal holds ${term.buffer.lines.length} lines");
         }
         await tapNav('Connect');
-        if (find.text('Live status').evaluate().isEmpty) {
+        if (find.byType(SendStatusBlock).evaluate().isEmpty) {
           bad.add("FLOW", "t=$t back on the Connect tab: no live status");
         }
       }
@@ -496,7 +507,7 @@ void main() {
           if (find.text('NTRIP Connected').evaluate().isEmpty) {
             bad.add("NTRIP", "t=$t NTRIP is connected for 10 s, the card says 'NTRIP Not Connected'");
           }
-          final shown = int.tryParse(row("N NTRIP packets received:")) ?? -1;
+          final shown = int.tryParse(row("Correction packets received")) ?? -1;
           if ((shown - fp.ntripCount).abs() > 3) {
             bad.add("NTRIP", "t=$t packets shown $shown, service ${fp.ntripCount}");
           }

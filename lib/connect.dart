@@ -1,14 +1,14 @@
 
 import 'package:bluetooth_gnss/main.dart';
 import 'package:bluetooth_gnss/utils.dart';
-import 'package:bluetooth_gnss/utils_ui.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:pref/pref.dart';
 
 import 'channels.dart';
 import 'const.dart';
-import 'home.dart';
+import 'ui_logic.dart';
 
 enum ConnectState {
   Loading,
@@ -29,8 +29,39 @@ ValueNotifier<bool> isBtConnThreadConnecting = ValueNotifier(false);
 ValueNotifier<String> mockLocationSetStatus = ValueNotifier(waitingDev);
 ValueNotifier<bool> isNtripConnected = ValueNotifier(false);
 ValueNotifier<int> ntripPacketsCount = ValueNotifier(0);
-final ValueNotifier<Map<String, Icon>> checkStateMapIcon = ValueNotifier({});
 final ValueNotifier<Map<String, String>> bdMapNotifier = ValueNotifier({});
+
+enum CheckId { permissions, bluetooth, receiver, mock }
+
+enum CheckMark { done, todo, notYet }
+
+class CheckRow {
+  final CheckId id;
+  final CheckMark mark;
+  final String title;
+  final String detail;
+  const CheckRow(this.id, this.mark, this.title, [this.detail = ""]);
+  @override
+  bool operator ==(Object other) =>
+      other is CheckRow && other.id == id && other.mark == mark && other.title == title && other.detail == detail;
+  @override
+  int get hashCode => Object.hash(id, mark, title, detail);
+}
+
+/// The four setup steps, numbered, in order; rows after the first open one are "not yet".
+final ValueNotifier<List<CheckRow>> checklist = ValueNotifier(const []);
+
+/// Missing required permissions and whether Android stopped showing its dialog.
+final ValueNotifier<(List<String>, bool)> permissionsMissing = ValueNotifier((const [], false));
+
+/// The paired devices as the picker shows them.
+final ValueNotifier<List<PairedDevice>> pairedDevices = ValueNotifier(const []);
+
+/// Why the last session ended ("" = nothing to say) and when (ms since epoch).
+final ValueNotifier<(String, int)> lastEnd = ValueNotifier(("", 0));
+
+/// Receiver name only, no address: for buttons and titles.
+final ValueNotifier<String> selectedReceiverName = ValueNotifier("");
 
 void paramMapSubscribe(String param) {
   if (!paramMap.containsKey(param)) {
@@ -61,29 +92,40 @@ String getLatLonCsv() {
 
 bool _tapBusy = false;
 
-/// One tap at a time: a double tap before the state changes must not connect twice.
-Future<void> onFloatingButtonTap() async {
+/// The Connect button: one tap at a time (a double tap must not connect twice).
+/// [pick] opens the receiver list when none is chosen; it returns the chosen address or null.
+Future<void> onConnectTap(Future<String?> Function() pick) async {
   if (_tapBusy) {
     return;
   }
   _tapBusy = true;
   try {
-    await _onFloatingButtonTap();
+    await _onConnectTap(pick);
   } finally {
     _tapBusy = false;
   }
 }
 
-Future<void> _onFloatingButtonTap() async {
-  ConnectState state = connectState.value;
-  switch (state) {
+Future<void> _onConnectTap(Future<String?> Function() pick) async {
+  switch (connectState.value) {
     case ConnectState.Loading:
+      return;
     case ConnectState.PendingRequirements:
-      await toast("Not Ready: ${connectStatus.value}");
+      final receiverOpen = checklist.value.any((r) => r.id == CheckId.receiver && r.mark == CheckMark.todo);
+      if (!receiverOpen) {
+        return; // the open row has its own button
+      }
+      final addr = await pick();
+      if (addr == null) {
+        return;
+      }
+      await checkConnectState();
+      if (connectState.value == ConnectState.ReadyToConnect) {
+        await connect();
+      }
     case ConnectState.ReadyToConnect:
       await connect();
     case ConnectState.Connecting:
-      await toast("Connecting, Please wait...");
     case ConnectState.Connected:
       await disconnect();
   }
@@ -127,7 +169,7 @@ Future<void> connect() async {
   if (gapMode) {
     bool coarseLocationEnabled = await isCoarseLocationEnabled();
     if (coarseLocationEnabled == false) {
-      throw "Coarse Locaiton permission required for BLE GAP mode...";
+      throw "Location permission required for BLE GAP mode";
     }
   }
 
@@ -149,13 +191,19 @@ Future<void> connect() async {
 
   String bdaddr = prefService.get("target_bdaddr") as String? ?? "";
   if (bdaddr.isEmpty) {
-    throw "No bluetooth device selected in settings";
+    throw "No receiver chosen";
   }
   // the receiver chosen now, not at the last idle tick (also sets isQstarz)
   connectSelectedDevice.value = await getSelectedBdSummary(prefService);
   dlog("main.dart connect() start1");
   paramMap.clear();
   mockStatusReset(); // not the last session's "sent"
+  lastEnd.value = ("", 0);
+  try {
+    await methodChannel.invokeMethod('clear_last_end');
+  } catch (e) {
+    dlog("clear_last_end failed: $e");
+  }
 
   String status = "unknown";
   try {
@@ -189,13 +237,13 @@ Future<void> connect() async {
         false;
     dlog("main.dart connect() start connect done");
     if (ret) {
-      status = "Connecting - please wait ...";
+      status = "Connecting...";
     } else {
-      status = "Failed to connect...";
+      status = "Could not start the connection";
     }
     dlog("main.dart connect() start2");
   } catch (e, t) {
-    status = "Failed to start connection: '${e}'";
+    status = "Could not start the connection: $e";
     dlog(status + "$t");
   }
 
@@ -220,11 +268,11 @@ Future<String> getSelectedBdSummary(BasePrefService prefService) async {
     isQstarz.value = false;
   }
   if (bdaddr.isEmpty) {
-    ret += "No device selected";
+    ret += "No receiver chosen";
   } else {
-    ret += bdname;
-    ret += " ($bdaddr)";
+    ret += bdname.isEmpty ? "Receiver ${shortAddr(bdaddr)} (not paired)" : bdname;
   }
+  selectedReceiverName.value = bdaddr.isEmpty ? "" : (bdname.isEmpty ? "" : bdname);
   //dlog("get_selected_bd_summary ret $ret");
   return ret;
 }
@@ -246,22 +294,25 @@ Future<void> checkConnectState() async {
 
 Future<void> _checkConnectStateOnce() async {
   mockStatusTick(DateTime.now().millisecondsSinceEpoch);
-  Map<String, Icon> new_icon_map = {};
-  ConnectState state = await _checkUpdateSelectedDev(new_icon_map);
+  final rows = <CheckRow>[];
+  ConnectState state = await _checkUpdateSelectedDev(rows);
   if (state.index <= ConnectState.ReadyToConnect.index) {
-    notifyIfMapChanged(checkStateMapIcon, new_icon_map);
-  }
-  switch (state) {
-    case ConnectState.Loading:
-      floatingButtonIcon.value = Icons.access_time_rounded;
-    case ConnectState.PendingRequirements:
-      floatingButtonIcon.value = Icons.error_rounded;
-    case ConnectState.ReadyToConnect:
-      floatingButtonIcon.value = Icons.bluetooth_connected_rounded;
-    case ConnectState.Connecting:
-      floatingButtonIcon.value = Icons.access_time_rounded;
-    case ConnectState.Connected:
-      floatingButtonIcon.value = Icons.bluetooth_disabled_rounded;
+    // the rows not reached yet, so the list always shows all four steps
+    const all = [
+      (CheckId.permissions, "Permissions"),
+      (CheckId.bluetooth, "Bluetooth on"),
+      (CheckId.receiver, "Receiver"),
+      (CheckId.mock, "Mock location app"),
+    ];
+    for (final (id, title) in all) {
+      if (!rows.any((r) => r.id == id)) {
+        rows.add(CheckRow(id, CheckMark.notYet, title));
+      }
+    }
+    if (!listEquals(checklist.value, rows)) {
+      checklist.value = rows;
+    }
+    await _pollLastEnd();
   }
   if (state != ConnectState.Connected) {
     mockStatusReset(); // link lost: no "sent" line from the last link
@@ -269,10 +320,68 @@ Future<void> _checkConnectStateOnce() async {
   connectState.value = state;
 }
 
+Future<void> _pollLastEnd() async {
+  try {
+    final m = await methodChannel.invokeMethod<Map<dynamic, dynamic>>('get_last_end');
+    final r = m?["reason"];
+    final ts = m?["ts"];
+    final v = (r is String ? r : "", ts is int ? ts : 0);
+    if (v != lastEnd.value) {
+      lastEnd.value = v;
+    }
+  } catch (e) {
+    // older fakes and a missing service have nothing to say
+  }
+}
+
+Future<(List<String>, bool)> _permissionsState() async {
+  try {
+    final m = await methodChannel.invokeMethod<Map<dynamic, dynamic>>('permissions_state');
+    if (m != null) {
+      final missing = m["missing"];
+      return (missing is List ? missing.whereType<String>().toList() : <String>[], m["blocked"] == true);
+    }
+  } catch (e) {
+    dlog("permissions_state failed: $e");
+  }
+  return (await checkPermissions(), false);
+}
+
+/// Ask for the required permissions: only after the person tapped Allow.
+Future<void> requestPermissions() async {
+  try {
+    await methodChannel.invokeMethod('request_permissions');
+  } catch (e) {
+    dlog("request_permissions failed: $e");
+  }
+}
+
+Future<List<PairedDevice>> getPairedDevices() async {
+  try {
+    final l = await methodChannel.invokeMethod<List<dynamic>>('get_bd_list');
+    if (l != null) {
+      return l.map(PairedDevice.fromMap).whereType<PairedDevice>().toList();
+    }
+  } catch (e) {
+    dlog("get_bd_list failed: $e");
+  }
+  final m = await getBdMap(); // the older call: names only
+  return m.entries.map((e) => PairedDevice(e.key, e.value)).toList();
+}
+
+Future<bool> openSystem(String method) async {
+  try {
+    return (await methodChannel.invokeMethod<bool>(method)) ?? false;
+  } catch (e) {
+    dlog("$method failed: $e");
+    return false;
+  }
+}
+
 bool granted_perm = false;
 int location_status_update_spinner_count = 0;
 
-Future<ConnectState> _checkUpdateSelectedDev(Map<String, Icon> icon_map) async {
+Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
   try {
     isBtConnected.value =
         (await methodChannel.invokeMethod('is_bt_connected')) as bool? ?? false;
@@ -296,7 +405,7 @@ Future<ConnectState> _checkUpdateSelectedDev(Map<String, Icon> icon_map) async {
       return ConnectState.Connected;
     }
   } catch (e) {
-    await toast("WARNING: check _is_bt_connected failed: $e");
+    dlog("WARNING: check is_bt_connected failed: $e");
     isBtConnected.value = false;
   }
 
@@ -304,129 +413,78 @@ Future<ConnectState> _checkUpdateSelectedDev(Map<String, Icon> icon_map) async {
     isBtConnThreadConnecting.value =
         await methodChannel.invokeMethod('is_conn_thread_alive') as bool? ??
             false;
-    /*dlog(
-        "_is_bt_conn_thread_alive_likely_connecting: ${isBtConnThreadConnecting.value}");*/
     if (isBtConnThreadConnecting.value) {
       connectStatus.value = "Connecting...";
       return ConnectState.Connecting;
     }
   } catch (e) {
-    await toast("WARNING: check _is_connecting failed: $e");
+    dlog("WARNING: check is_conn_thread_alive failed: $e");
     isBtConnThreadConnecting.value = false;
   }
 
   ConnectState ret = ConnectState.PendingRequirements;
 
   if (granted_perm == false) {
-    List<String> notGrantedPermissions = await checkPermissions();
-    if (notGrantedPermissions.isNotEmpty) {
-      String msg =
-          "Please allow required app permissions... Re-install app if declined earlier and not seeing permission request pop-up: $notGrantedPermissions";
-      icon_map["App permissions"] = iconFail;
-      connectStatus.value = msg;
+    final (missing, blocked) = await _permissionsState();
+    final labels = permissionLabels(missing);
+    final v = (labels, blocked);
+    if (!listEquals(permissionsMissing.value.$1, labels) || permissionsMissing.value.$2 != blocked) {
+      permissionsMissing.value = v;
+    }
+    if (missing.isNotEmpty) {
+      rows.add(CheckRow(CheckId.permissions, CheckMark.todo, "Permissions", "Needed: ${labels.join(", ")}"));
+      connectStatus.value = blocked
+          ? "Android no longer shows the permission request. Open the app settings and allow ${labels.join(" and ")}."
+          : "Allow ${labels.join(" and ")} to continue.";
       return ret;
     }
     granted_perm = true;
   }
-
-  icon_map["App permissions"] = iconOk;
+  rows.add(const CheckRow(CheckId.permissions, CheckMark.done, "Permissions"));
 
   if (!(await isBluetoothOn())) {
-    String msg = "Please turn ON Bluetooth...";
-    icon_map["Bluetooth is OFF"] = iconFail;
-    connectStatus.value = msg;
+    rows.add(const CheckRow(CheckId.bluetooth, CheckMark.todo, "Bluetooth is off"));
+    connectStatus.value = "Turn on Bluetooth to continue.";
     return ret;
   }
+  rows.add(const CheckRow(CheckId.bluetooth, CheckMark.done, "Bluetooth on"));
 
-  icon_map["Bluetooth powered ON"] = iconOk;
-  //dlog('check_and_update_selected_device5');
-
-  Map<String, String> bdMap = await getBdMap();
+  final paired = await getPairedDevices();
+  if (!listEquals(pairedDevices.value.map((d) => "${d.addr}|${d.name}|${d.spp}").toList(),
+      paired.map((d) => "${d.addr}|${d.name}|${d.spp}").toList())) {
+    pairedDevices.value = paired;
+  }
+  final bdMap = {for (final d in paired) d.addr: d.name};
   notifyIfMapChanged(bdMapNotifier, bdMap);
-  bdMapNotifier.value;
-  //dlog('check_and_update_selected_device6 got bdMap: $bdMap');
   String selected_dev_sum = await getSelectedBdSummary(prefService);
 
   bool gapMode = prefService.get('ble_gap_scan_mode') ?? false;
   if (gapMode) {
-    //bt ble gap broadcast mode
-    icon_map["EcoDroidGPS-Broadcast device mode"] = iconOk;
+    rows.add(const CheckRow(CheckId.receiver, CheckMark.done, "Receiver: EcoDroidGPS broadcast mode"));
   } else {
-    //bt connect mode
-    if (bdMap.isEmpty) {
-      String msg =
-          "Please pair your Bluetooth GPS/GNSS Receiver in phone Settings > Bluetooth first.\n\n";
-      icon_map["No paired Bluetooth devices"] = iconFail;
-      connectStatus.value = msg;
-      connectSelectedDevice.value = "No paired Bluetooth devices found...";
-      return ret;
-    }
-    //dlog('check_and_update_selected_device7');
-    icon_map["Found paired Bluetooth devices"] = iconOk;
-
-    //dlog('check_and_update_selected_device8');
-
-    //dlog('check_and_update_selected_device9');
-
-
-
-    if (getSelectedBdaddr(prefService).isEmpty ||
-        (await getSelectedBdname(prefService)).isEmpty) {
-      String msg =
-          "Please select your Bluetooth GPS/GNSS Receiver in the Settings tab";
-      /*Fluttertoast.showToast(
-            msg: msg
-        );*/
-
-      icon_map["No device selected\n(select in settings tab)"] = iconFail;
+    final addr = getSelectedBdaddr(prefService);
+    final name = bdMap[addr] ?? "";
+    if (addr.isEmpty || name.isEmpty) {
+      rows.add(CheckRow(CheckId.receiver, CheckMark.todo, "Receiver",
+          paired.isEmpty
+              ? "Nothing is paired yet. Pair your receiver in Android's Bluetooth settings."
+              : (addr.isEmpty ? "Choose your GPS receiver" : "The chosen receiver is no longer paired. Choose again.")));
       connectSelectedDevice.value = selected_dev_sum;
-      connectStatus.value = msg;
+      connectStatus.value = paired.isEmpty ? "Pair your receiver to continue." : "Choose your receiver.";
       return ret;
     }
-    icon_map["Target device selected:\n${connectSelectedDevice.value}"] =
-        iconOk;
-  }
-  /* doesnt work in current targetsdk on some phones as in req emails, pixel 9?
-  bool checkLocation = prefService.get('check_settings_location') ?? true;
-  if (checkLocation) {
-    if (!(await isLocationEnabled())) {
-      String msg =
-          "Location needs to be on and set to 'High Accuracy Mode' - Please go to phone Settings > Location to change this...";
-      icon_map["Location must be ON and 'High Accuracy'"] = iconFail;
-      connectStatus.value = msg;
-      return ret;
-    }
-    //dlog('check_and_update_selected_device13');
-    icon_map["Location is on and 'High Accuracy'"] = iconOk;
-  }*/
-
-  if (!(await isCoarseLocationEnabled())) {
-    String msg =
-        "Please go to phone Settings > Developer Options > Under 'Debugging', set 'Mock Location app' to 'Bluetooth GNSS'...";
-    icon_map["'Mock Location app' not 'Bluetooth GNSS'\n"] = iconFail;
-    connectStatus.value = msg;
-    return ret;
+    rows.add(CheckRow(CheckId.receiver, CheckMark.done, "Receiver: $name"));
   }
 
   if (!(await isMockLocationEnabled())) {
-    String msg =
-        "Please go to phone Settings > Developer Options > Under 'Debugging', set 'Mock Location app' to 'Bluetooth GNSS'...";
-    icon_map["'Mock Location app' not 'Bluetooth GNSS'\n"] = iconFail;
-    connectStatus.value = msg;
+    rows.add(const CheckRow(CheckId.mock, CheckMark.todo, "Mock location app",
+        "Android must be told to accept positions from Bluetooth GNSS (once per phone)."));
+    connectStatus.value = "Set Bluetooth GNSS as the mock location app.";
     return ret;
   }
 
-  //ok - ready to connect
-  icon_map["'Mock Location app' is 'Bluetooth GNSS'"] = iconOk;
-  icon_map[
-"""
-⚠️ Mock Location Active
-• While enabled, most apps get location only when this app is connected to the external Bluetooth GPS.
-• When disconnected, the internal GPS won’t work for most apps.
-• To restore normal GPS, open Developer Settings → Select mock location app → None.
-"""
-  ] = iconWarning;
-  connectStatus.value = "Please press the floating button to connect...";
+  rows.add(const CheckRow(CheckId.mock, CheckMark.done, "Mock location app: Bluetooth GNSS"));
+  connectStatus.value = "Ready to connect";
   connectSelectedDevice.value = selected_dev_sum;
 
   return ConnectState.ReadyToConnect;

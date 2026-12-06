@@ -10,6 +10,18 @@ import 'package:latlong2/latlong.dart';
 import 'package:pref/pref.dart';
 
 import 'const.dart';
+import 'ui_logic.dart';
+
+/// What other apps get now, for the big status block.
+final ValueNotifier<(SendState, double)> sendStateNotifier = ValueNotifier((SendState.waiting, 0));
+
+void _setSend((SendState, double) v) {
+  // the age moves every event; repaint only when the shown second or the state changes
+  final o = sendStateNotifier.value;
+  if (o.$1 != v.$1 || o.$2.round() != v.$2.round()) {
+    sendStateNotifier.value = v;
+  }
+}
 
 const methodChannel = MethodChannel("com.clearevo.bluetooth_gnss/engine");
 const _eventChannel = EventChannel("com.clearevo.bluetooth_gnss/engine_events");
@@ -73,6 +85,7 @@ void mockStatusTick(int nowMs) {
   if (status != null) {
     mockLocationSetStatus.value = status;
   }
+  _setSend(sendState(_lastMockEv, nowMs));
 }
 
 /// Session over or starting: no "sent" line and no receiver marker from the last link
@@ -85,6 +98,7 @@ void mockStatusReset() {
   }
   _lastMockEv = {};
   mockLocationSetStatus.value = waitingDev;
+  _setSend((SendState.waiting, 0));
 }
 
 /// A map position only from doubles: a void RMC keeps lat/lon but has no mock_* keys.
@@ -129,6 +143,7 @@ StreamSubscription<dynamic> initEventChannels() {
           "mock_location_set_ts": channel_paramMap["mock_location_set_ts"],
           "mock_location_system_ts": channel_paramMap["mock_location_system_ts"],
         };
+        _setSend(sendState(_lastMockEv, DateTime.now().millisecondsSinceEpoch));
       }
       final pos = latLngOf(channel_paramMap, "lat", "lon");
       if (pos != null) {

@@ -13,17 +13,16 @@ late final PrefServiceShared prefService;
 String log_dir = "";
 
 
-Future<void> main() async {
-  WidgetsFlutterBinding
-      .ensureInitialized(); //https://stackoverflow.com/questions/57689492/flutter-unhandled-exception-servicesbinding-defaultbinarymessenger-was-accesse
-  prefService = await PrefServiceShared.init(prefix: "pref_");
-  await prefService.setDefaultValues({
+/// The settings' values before the person changes them.
+const Map<String, Object> appDefaults = {
     'reconnect': false,
     'secure': true,
     'device_cep': "5.0",
     'check_settings_location': false,
     'log_bt_rx': false,
     'disable_ntrip': false,
+    'auto_offer_done': false,
+    'speed_unit': "auto",
     'ble_gap_scan_mode': false,
     bleUartModeKey: false,
     bleQstarzModeKey: false,
@@ -36,8 +35,14 @@ Future<void> main() async {
     "mock_lat_offset_meters": "0.0",
     "mock_lon_offset_meters": "0.0",
     "mock_alt_offset_meters": "0.0",
+};
 
-  });
+Future<void> main() async {
+  WidgetsFlutterBinding
+      .ensureInitialized(); //https://stackoverflow.com/questions/57689492/flutter-unhandled-exception-servicesbinding-defaultbinarymessenger-was-accesse
+  prefService = await PrefServiceShared.init(prefix: "pref_");
+  await prefService.setDefaultValues(appDefaults);
+  await migrateNtripSwitch(prefService);
   log_dir = await getLogDir();
   dlog("log_dir: $log_dir");
   runApp(App());
@@ -51,10 +56,24 @@ class App extends StatelessWidget {
         service: prefService,
         child: MaterialApp(
           title: 'Bluetooth GNSS',
-          theme: ThemeData.light(
-            useMaterial3: true,
-          ),
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.teal, brightness: Brightness.light),
+          darkTheme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.teal, brightness: Brightness.dark),
+          themeMode: ThemeMode.system,
           home: const HomeScreen(),
         ));
   }
+}
+
+/// "Use RTK corrections" replaced the negative "Disable NTRIP": on only for those who had a stream set
+/// and corrections not disabled. The service still reads disable_ntrip.
+Future<void> migrateNtripSwitch(BasePrefService p) async {
+  if (p.get('use_ntrip') != null) {
+    return;
+  }
+  final disabled = p.get('disable_ntrip') as bool? ?? false;
+  final mount = (p.get('ntrip_mountpoint') ?? "").toString();
+  final use = !disabled && mount.isNotEmpty;
+  await p.set('use_ntrip', use);
+  await p.set('disable_ntrip', !use);
 }

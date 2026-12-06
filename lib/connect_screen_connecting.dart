@@ -2,57 +2,40 @@ import 'package:bluetooth_gnss/connect.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 
-import 'channels.dart';
-import 'utils_ui.dart';
-
-class ConnectScreenConnecting extends StatefulWidget {
+class ConnectScreenConnecting extends StatelessWidget {
   const ConnectScreenConnecting({super.key});
-  @override
-  ConnectScreenConnectingState createState() => ConnectScreenConnectingState();
-}
-
-class ConnectScreenConnectingState extends State<ConnectScreenConnecting> {
-  @override
-  void initState() {
-    super.initState();
-  }
 
   @override
   Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
     return SingleChildScrollView(
-        child: Padding(
-      padding: const EdgeInsets.all(5.0),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: connectingRows(context),
+      child: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          children: [
+            const SizedBox(height: 24),
+            const SizedBox(width: 56, height: 56, child: CircularProgressIndicator(strokeWidth: 5)),
+            const SizedBox(height: 24),
+            ValueListenableBuilder<String>(
+              valueListenable: selectedReceiverName,
+              builder: (context, name, _) => Text(
+                name.isEmpty ? "Connecting to your receiver..." : "Connecting to $name...",
+                style: t.headlineSmall,
+                textAlign: TextAlign.center,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text("Make sure the receiver is switched on and near this device.", style: t.bodyLarge, textAlign: TextAlign.center),
+            const SizedBox(height: 24),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.close),
+              label: const Text("Cancel"),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(200, 48)),
+              onPressed: () => disconnect(),
+            ),
+          ],
+        ),
       ),
-    ));
+    );
   }
-}
-
-List<Widget> connectingRows(BuildContext context) {
-  dlog("connectingRows build start");
-  return <Widget>[
-    const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-      iconLoading,
-    ]),
-    const Padding(
-      padding: EdgeInsets.all(15.0),
-    ),
-    Text(
-      connectStatus.value,
-      style: Theme.of(context).textTheme.headlineSmall,
-    ),
-    const Padding(
-      padding: EdgeInsets.all(10.0),
-    ),
-    Text(
-      'Selected device:',
-      style: Theme.of(context).textTheme.bodyMedium,
-    ),
-    reactiveText(connectSelectedDevice),
-    const Padding(
-      padding: EdgeInsets.all(10.0),
-    ),
-  ];
 }

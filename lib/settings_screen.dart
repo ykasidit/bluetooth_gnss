@@ -10,7 +10,9 @@ import 'package:pref/pref.dart';
 
 import 'channels.dart';
 import 'connect.dart';
+import 'banners.dart';
 import 'main.dart';
+import 'receiver_picker.dart';
 
 const _settingsEventChannel =
     EventChannel("com.clearevo.bluetooth_gnss/settings_events");
@@ -29,6 +31,14 @@ class SettingsScreenState extends State<SettingsScreen> {
   Stream<dynamic>? event_stream;
   StreamSubscription<dynamic>? event_stream_sub;
   ValueNotifier<DateTime> setMountpointTs = ValueNotifier(DateTime.now());
+  final ValueNotifier<String> testResult = ValueNotifier("");
+  bool _testOnly = false;
+
+  void _setTestResult(String s) {
+    if (mounted) {
+      testResult.value = s;
+    }
+  }
   @override
   void dispose() {
     dlog("settings event stream cancel");
@@ -62,10 +72,13 @@ class SettingsScreenState extends State<SettingsScreen> {
             //get list from native engine
             List<dynamic> oriMpl =
                 eventMap["callback_payload"] as List<dynamic>? ?? [];
-            dlog("got mpl: $oriMpl");
+            final err = eventMap["callback_error"];
+            final testOnly = _testOnly;
+            _testOnly = false;
+            dlog("got mpl: ${oriMpl.length} rows");
             if (oriMpl.isEmpty) {
-              await toast(
-                  "Failed to list mount-points list from server specified...");
+              final why = err is String && err.isNotEmpty ? err : "the caster sent no stream list";
+              _setTestResult("Could not get the stream list: $why");
               return;
             }
 
@@ -89,7 +102,10 @@ class SettingsScreenState extends State<SettingsScreen> {
             dlog("mount_point_str_list: $mountPointStrList");
 
             int nmpl = mountPointStrList.length;
-            await toast("Found $nmpl mountpoints...");
+            _setTestResult(nmpl == 0 ? "The caster answered but lists no streams" : "OK, the caster lists $nmpl streams");
+            if (testOnly) {
+              return;
+            }
             bool sortByNearest =
                 prefService.get('list_nearest_streams_first') ?? false;
             dlog('sort_by_nearest: $sortByNearest');
@@ -171,7 +187,7 @@ class SettingsScreenState extends State<SettingsScreen> {
                   barrierDismissible: true,
                   builder: (BuildContext context) {
                     return SimpleDialog(
-                      title: const Text('Select stream:'),
+                      title: const Text('Choose a stream:'),
                       children: mountPointMapList.map((valmap) {
                         String dispText =
                             "${valmap["mountpoint"]}: ${valmap["identifier"]} @ ${valmap["lat"]}, ${valmap["lon"]}";
@@ -226,327 +242,239 @@ class SettingsScreenState extends State<SettingsScreen> {
           value: bdaddr.toString(), child: Text(bdMap[bdaddr.toString()].toString())));
     }*/
 
-    return PrefService(
-        service: prefService,
-        child: MaterialApp(
-          title: 'Settings',
-          home: ModalProgressHUD(
-            inAsyncCall: loading,
-            child: PrefPage(children: [
-              const PrefTitle(title: Text('Target device:')),
-              reactivePrefDropDown(
-                  'target_bdaddr',
-                  "Select a Bluetooth device\n(Pair in Phone Settings > Device connection > Pair new device)",
-                  bdMapNotifier),
-              PrefText(
-                key: ValueKey('device_cep'),
-                pref: 'device_cep',
-                decoration: InputDecoration(
-                  labelText: 'Device CEP (m) (see device spec sheet)',
-                  hintText: "Example: 5",
-                ),
-                hintText: "Example: 5",
-                validator: validateDoublePositive,
-                keyboardType: TextInputType.numberWithOptions(
-                    decimal: true, signed: false),
-              ),
-              const PrefTitle(title: Text('Bluetooth Connection settings')),
-              const PrefCheckbox(
-                  title: Text("Secure RFCOMM connection"), pref: 'secure'),
-              const PrefCheckbox(
-                  title: Text("Auto-reconnect - when disconnected"),
-                  pref: 'reconnect'),
-              const PrefCheckbox(
-                  title: Text("Autostart - connect on phone boot"),
-                  pref: 'autostart'),
-              /*const PrefCheckbox(
-                      title: Text(
-                          "Check for Settings > 'Location' ON and 'High Accuracy'"),
-                      pref: 'check_settings_location'),*/
-              ValueListenableBuilder<DateTime>(
-                  valueListenable: setLiveArgsTs,
-                  builder:
-                      (BuildContext context, DateTime setTs, Widget? child) {
-                    return PrefText(
-                      key: ValueKey(
-                          'mock_timestamp_offset_secs_${setTs.millisecondsSinceEpoch}'),
-                      pref: 'mock_timestamp_offset_secs',
-                      decoration: InputDecoration(
-                        labelText: 'Live location timestamp offset (secs)',
-                        suffixIcon: IconButton(
-                            icon: Icon(Icons.clear),
-                            onPressed: () async {
-                              await prefService.set(
-                                  'mock_timestamp_offset_secs', '0.0');
-                              await setLiveArgs(); // if needed to reflect change
-                            }),
-                      ),
-                      hintText: "Example: -1.5",
-                      validator: validateDouble,
-                      keyboardType: TextInputType.numberWithOptions(
-                          decimal: true, signed: true),
-                      onChange: (s) async => await setLiveArgs(),
-                    );
-                  }),
-              ValueListenableBuilder<DateTime>(
-                  valueListenable: setLiveArgsTs,
-                  builder:
-                      (BuildContext context, DateTime setTs, Widget? child) {
-                    return PrefText(
-                      key: ValueKey(
-                          'mock_lat_offset_meters_${setTs.millisecondsSinceEpoch}'),
-                      pref: 'mock_lat_offset_meters',
-                      decoration: InputDecoration(
-                        labelText: 'Live latitude offset (meters)',
-                        suffixIcon: IconButton(
-                            icon: const Icon(Icons.clear),
-                            onPressed: () async {
-                              await prefService.set(
-                                  'mock_lat_offset_meters', '0.0');
-                              await setLiveArgs(); // if needed to reflect change
-                            }),
-                      ),
-                      hintText: "Example: -2.5",
-                      validator: validateDouble,
-                      keyboardType: TextInputType.numberWithOptions(
-                          decimal: true, signed: true),
-                      onChange: (s) async => await setLiveArgs(),
-                    );
-                  }),
-              ValueListenableBuilder<DateTime>(
-                  valueListenable: setLiveArgsTs,
-                  builder:
-                      (BuildContext context, DateTime setTs, Widget? child) {
-                    return PrefText(
-                      key: ValueKey(
-                          'mock_lon_offset_meters_${setTs.millisecondsSinceEpoch}'),
-                      pref: 'mock_lon_offset_meters',
-                      decoration: InputDecoration(
-                        labelText: 'Live longitude offset (meters)',
-                        suffixIcon: IconButton(
-                            icon: const Icon(Icons.clear),
-                            onPressed: () async {
-                              await prefService.set(
-                                  'mock_lon_offset_meters', '0.0');
-                              await setLiveArgs(); // if needed to reflect change
-                            }),
-                      ),
-                      hintText: "Example: 3.5",
-                      validator: validateDouble,
-                      keyboardType: TextInputType.numberWithOptions(
-                          decimal: true, signed: true),
-                      onChange: (s) async => await setLiveArgs(),
-                    );
-                  }),
-              ValueListenableBuilder<DateTime>(
-                  valueListenable: setLiveArgsTs,
-                  builder:
-                      (BuildContext context, DateTime setTs, Widget? child) {
-                    return PrefText(
-                      key: ValueKey(
-                          'mock_alt_offset_meters_${setTs.millisecondsSinceEpoch}'),
-                      pref: 'mock_alt_offset_meters',
-                      decoration: InputDecoration(
-                        labelText: 'Live altitude offset (meters)',
-                        suffixIcon: IconButton(
-                            icon: const Icon(Icons.clear),
-                            onPressed: () async {
-                              await prefService.set(
-                                  'mock_alt_offset_meters', '0.0');
-                              await setLiveArgs(); // if needed to reflect change
-                            }),
-                      ),
-                      hintText: "Example: -10.5",
-                      validator: validateDouble,
-                      keyboardType: TextInputType.numberWithOptions(
-                          decimal: true, signed: true),
-                      onChange: (s) async => await setLiveArgs(),
-                    );
-                  }),
-              //mock_location_timestamp_offset_millis
-              PrefCheckbox(
-                title: Text("""Enable location CSV and received payload logging"""),
-                subtitle: Text(
-                    """Saving to ${display_dir(log_dir)}"""
-                ),
-                pref: 'log_bt_rx',
-                /*onChange: (bool? val) async {
-                    prefService.set('log_bt_rx',
-                        false); //set to false first and await event from java callback to set to true if all perm/folder set pass
-                    prefService.set("log_bt_rx_log_uri", "");
-                    setState(() {
-                      log_bt_rx_log_uri = "";
-                    });
-                    bool enable = val!;
-                    if (enable) {
-                      bool writeEnabled = false;
-                      try {
-                        writeEnabled = (await methodChannel
-                                .invokeMethod('is_write_enabled')) as bool? ??
-                            false;
-                      } catch (e) {
-                        await toast("WARNING: check _is_connecting failed: $e");
-                      }
-                      if (writeEnabled == false) {
-                        await toast(
-                            "Write external storage permission required for data loggging...");
-                      }
-                      try {
-                        await methodChannel.invokeMethod('set_log_uri');
-                      } catch (e) {
-                        await toast("WARNING: set_log_uri failed: $e");
-                      }
-                    }
-                  }*/
-              ),
-              PrefTitle(
-                  title: Text('RTK/NTRIP Server settings'),
-                  subtitle: Text(
-                    "Set these if your Bluetooth GNSS device supports RTK,\n(Like Ardusimple U-Blox F9, etc)",
-                    style: Theme.of(context).textTheme.bodySmall,
-                  )),
-              const PrefCheckbox(
-                  title: Text("Disable NTRIP"), pref: 'disable_ntrip'),
-              PrefText(
-                  label: 'Host',
-                  pref: 'ntrip_host',
-                  validator: (str) {
-                    str = str.toString();
-                    if (str == "") {
-                      return "Invalid Host domain/IP";
-                    }
-                    return null;
-                  }),
-              PrefText(
-                  label: 'Port',
-                  pref: 'ntrip_port',
-                  validator: (str) {
-                    str = str.toString();
-                    int? port = intParse(str);
-                    if (port == null || !(port >= 0 && port <= 65535)) {
-                      return "Invalid port";
-                    }
-                    return null;
-                  }),
-              ValueListenableBuilder<DateTime>(
-                  valueListenable: setMountpointTs,
-                  builder:
-                      (BuildContext context, DateTime setTs, Widget? child) {
-                    dlog("rebld pref live setTs:  $setTs");
-                    return PrefText(
-                        key: ValueKey(
-                            'mountpoint_${setTs.millisecondsSinceEpoch}'),
-                        label: "Stream (mount-point)",
-                        pref: 'ntrip_mountpoint',
-                        validator: (str) {
-                          if (str == null) {
-                            return "Invalid mount-point";
-                          }
-                          return null;
-                        });
-                  }),
-              PrefText(
-                  label: 'User',
-                  pref: 'ntrip_user',
-                  validator: (str) {
-                    return null;
-                  }),
-              PrefText(
-                  label: 'Password',
-                  pref: 'ntrip_pass',
-                  obscureText: true,
-                  validator: (str) {
-                    return null;
-                  }),
-              Padding(
-                padding: const EdgeInsets.all(5.0),
-                child: ElevatedButton(
-                  child: const Text(
-                    'List streams from above server',
-                  ),
-                  onPressed: () async {
-                    String host = prefService.get('ntrip_host') ?? "";
-                    String port = prefService.get('ntrip_port') ?? "";
-                    String user = prefService.get('ntrip_user') ?? "";
-                    String pass = prefService.get('ntrip_pass') ?? "";
-                    if (host.isEmpty || port.isEmpty) {
-                      await toast(
-                          "Please specify the ntrip_host and ntrip_port first...");
-                      return;
-                    }
-
-                    int retCode = -1;
-
-                    try {
-                      setState(() {
-                        loading = true;
-                      });
-                      //make sure dialog shows first otherwise if no internet the .dismoiss wont work if immediate fail and progress dialog would block forever
-                      Future.delayed(const Duration(seconds: 0), () async {
-                        try {
-                          retCode = (await methodChannel
-                                  .invokeMethod("get_mountpoint_list", {
-                                'ntrip_host': host,
-                                'ntrip_port': port,
-                                'ntrip_user': user,
-                                'ntrip_pass': pass,
-                              })) as int? ??
-                              -1;
-                          dlog(
-                              "get_mountpoint_list req waiting callback ret: $retCode");
-                        } catch (e) {
-                          setState(() {
-                            loading = false;
-                          });
-                          await toast("List mount-points failed invoke: $e");
-                        }
-                      });
-                    } catch (e) {
-                      dlog(
-                          "WARNING: Choose mount-point failed exception: $e");
-                      try {
-                        setState(() {
-                          loading = false;
-                        });
-                        await toast("List mount-points failed start: $e");
-                      } catch (e) {
-                        dlog("list mount point failed {e}");
-                      }
-                    }
-                  },
-                ),
-              ),
-              const PrefCheckbox(
-                  title: Text("Sort by nearest to Ref position"),
-                  pref: 'list_nearest_streams_first'),
-
-              ValueListenableBuilder<DateTime>(
-                  valueListenable: setLiveArgsTs,
-                  builder:
-                      (BuildContext context, DateTime setTs, Widget? child) {
-                    dlog("rebld pref live setTs:  $setTs");
-                    return PrefText(
-                        key: ValueKey(
-                            'ref_lat_lon_${setTs.millisecondsSinceEpoch}'),
-                        label: "Ref position lat, lon for sorting",
-                        pref: 'ref_lat_lon',
-                        hintText: "Example: 6.691289,101.674621",
-                        validator: (String? t) {
-                          if (t != null && t.contains(",")) {
-                            List<String> parts = t.split(",");
-                            if (parts.length == 2) {
-                              if (double.tryParse(parts[0]) != null &&
-                                  double.tryParse(parts[1]) != null) {
-                                return null;
-                              }
-                            }
-                          }
-                          return "Please enter a valid location: latitude, longitude";
-                        });
-                  }),
-            ]),
+    return ModalProgressHUD(
+      inAsyncCall: loading,
+      child: PrefPage(children: [
+        const PrefTitle(title: Text('Receiver')),
+        ValueListenableBuilder<String>(
+          valueListenable: connectSelectedDevice,
+          builder: (context, sum, _) => ListTile(
+            title: const Text("Receiver"),
+            subtitle: Text(getSelectedBdaddr(prefService).isEmpty ? "None chosen" : sum),
+            trailing: TextButton(onPressed: () => pickReceiver(context), child: const Text("Change")),
+            onTap: () => pickReceiver(context),
           ),
-        ));
+        ),
+        const PrefSwitch(title: Text("Reconnect if the link drops"), subtitle: Text("Tries again every 15 seconds"), pref: 'reconnect'),
+        const PrefSwitch(
+            title: Text("Connect when the device starts"),
+            subtitle: Text("On Android 14 and later you may need to open the app once after a restart."),
+            pref: 'autostart'),
+        PrefDropdown<String>(
+          title: const Text("Speed unit"),
+          pref: 'speed_unit',
+          items: const [
+            DropdownMenuItem(value: "auto", child: Text("Automatic")),
+            DropdownMenuItem(value: "kmh", child: Text("km/h")),
+            DropdownMenuItem(value: "mph", child: Text("mph")),
+            DropdownMenuItem(value: "knots", child: Text("knots")),
+          ],
+        ),
+        const PrefTitle(title: Text('Accuracy shown to apps')),
+        PrefText(
+          key: const ValueKey('device_cep'),
+          pref: 'device_cep',
+          decoration: const InputDecoration(
+            labelText: 'Receiver accuracy, CEP (m)',
+            helperText: "From the receiver's spec sheet. Used with HDOP when the receiver does not report its accuracy (u-blox PUBX does).",
+            helperMaxLines: 3,
+            hintText: "Example: 5",
+          ),
+          hintText: "Example: 5",
+          validator: validateDoublePositive,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: false),
+        ),
+        PrefTitle(
+            title: const Text('Corrections (RTK / NTRIP)'),
+            subtitle: Text(
+              "Only for receivers that accept RTK corrections, such as u-blox F9P based ones.",
+              style: Theme.of(context).textTheme.bodySmall,
+            )),
+        PrefSwitch(
+          title: const Text("Use RTK corrections (NTRIP)"),
+          pref: 'use_ntrip',
+          onChange: (bool? v) async {
+            await prefService.set('disable_ntrip', !(v ?? false)); // what the service reads
+            if (mounted) {
+              setState(() {});
+            }
+          },
+        ),
+        if (prefService.get('use_ntrip') as bool? ?? false) ...ntripFields(context),
+        PrefTitle(title: const Text('Advanced')),
+        ExpansionTile(
+          title: const Text("Advanced settings"),
+          children: [
+            const PrefCheckbox(
+                title: Text("Secure Bluetooth connection"),
+                subtitle: Text("Turn off only if an old receiver will not connect"),
+                pref: 'secure'),
+            PrefCheckbox(
+              title: const Text("Save a log of positions and receiver data"),
+              subtitle: Text("Saving to ${display_dir(log_dir)}"),
+              pref: 'log_bt_rx',
+            ),
+            const ListTile(
+              title: Text("Test offsets"),
+              subtitle: Text("Move the position sent to other apps, for testing only. A banner shows while any is set."),
+            ),
+            for (final (key, label, hint) in const [
+              ('mock_timestamp_offset_secs', 'Time offset (seconds)', "Example: -1.5"),
+              ('mock_lat_offset_meters', 'Latitude offset (meters)', "Example: -2.5"),
+              ('mock_lon_offset_meters', 'Longitude offset (meters)', "Example: 3.5"),
+              ('mock_alt_offset_meters', 'Altitude offset (meters)', "Example: -10.5"),
+            ])
+              ValueListenableBuilder<DateTime>(
+                  valueListenable: setLiveArgsTs,
+                  builder: (BuildContext context, DateTime setTs, Widget? child) {
+                    return PrefText(
+                      key: ValueKey('${key}_${setTs.millisecondsSinceEpoch}'),
+                      pref: key,
+                      decoration: InputDecoration(
+                        labelText: label,
+                        suffixIcon: IconButton(
+                            tooltip: "Clear",
+                            icon: const Icon(Icons.clear),
+                            onPressed: () async {
+                              await prefService.set(key, '0.0');
+                              await setLiveArgs();
+                            }),
+                      ),
+                      hintText: hint,
+                      validator: validateDouble,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                      onChange: (s) async => await setLiveArgs(),
+                    );
+                  }),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton(onPressed: removeOffsets, child: const Text("Reset all position offsets")),
+              ),
+            ),
+          ],
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _listStreams({required bool testOnly}) async {
+    String host = prefService.get('ntrip_host') ?? "";
+    String port = prefService.get('ntrip_port') ?? "";
+    String user = prefService.get('ntrip_user') ?? "";
+    String pass = prefService.get('ntrip_pass') ?? "";
+    if (host.isEmpty || port.isEmpty) {
+      _setTestResult("Enter the caster host and port first");
+      return;
+    }
+    _testOnly = testOnly;
+    testResult.value = "Asking the caster...";
+    setState(() {
+      loading = !testOnly;
+    });
+    try {
+      final retCode = (await methodChannel.invokeMethod("get_mountpoint_list", {
+            'ntrip_host': host,
+            'ntrip_port': port,
+            'ntrip_user': user,
+            'ntrip_pass': pass,
+          })) as int? ??
+          -1;
+      dlog("get_mountpoint_list req waiting callback ret: $retCode");
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          loading = false;
+        });
+      }
+      _setTestResult("Could not ask the caster: $e");
+    }
+  }
+
+  List<Widget> ntripFields(BuildContext context) {
+    return [
+      PrefText(
+          label: 'Caster host',
+          pref: 'ntrip_host',
+          validator: (str) {
+            str = str.toString();
+            if (str == "") {
+              return "Invalid Host domain/IP";
+            }
+            return null;
+          }),
+      PrefText(
+          label: 'Port',
+          pref: 'ntrip_port',
+          validator: (str) {
+            str = str.toString();
+            int? port = intParse(str);
+            if (port == null || !(port >= 0 && port <= 65535)) {
+              return "Invalid port";
+            }
+            return null;
+          }),
+      PrefText(label: 'User', pref: 'ntrip_user', validator: (str) => null),
+      PrefText(label: 'Password', pref: 'ntrip_pass', obscureText: true, validator: (str) => null),
+      ValueListenableBuilder<DateTime>(
+          valueListenable: setMountpointTs,
+          builder: (BuildContext context, DateTime setTs, Widget? child) {
+            return PrefText(
+                key: ValueKey('mountpoint_${setTs.millisecondsSinceEpoch}'),
+                label: "Stream (mount point)",
+                pref: 'ntrip_mountpoint',
+                validator: (str) {
+                  if (str == null) {
+                    return "Invalid mount point";
+                  }
+                  return null;
+                });
+          }),
+      Padding(
+        padding: const EdgeInsets.all(5.0),
+        child: Wrap(spacing: 8, children: [
+          ElevatedButton(
+            child: const Text('Choose stream...'),
+            onPressed: () => _listStreams(testOnly: false),
+          ),
+          OutlinedButton(
+            child: const Text('Test'),
+            onPressed: () => _listStreams(testOnly: true),
+          ),
+        ]),
+      ),
+      ValueListenableBuilder<String>(
+        valueListenable: testResult,
+        builder: (context, s, _) => s.isEmpty
+            ? const SizedBox.shrink()
+            : Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: Text(s)),
+      ),
+      const PrefCheckbox(
+          title: Text("Nearest streams first"),
+          subtitle: Text("Uses the receiver's position from this session, or the reference below"),
+          pref: 'list_nearest_streams_first'),
+      ValueListenableBuilder<DateTime>(
+          valueListenable: setLiveArgsTs,
+          builder: (BuildContext context, DateTime setTs, Widget? child) {
+            return PrefText(
+                key: ValueKey('ref_lat_lon_${setTs.millisecondsSinceEpoch}'),
+                label: "Reference position (lat, lon)",
+                pref: 'ref_lat_lon',
+                hintText: "Example: 6.691289,101.674621",
+                validator: (String? t) {
+                  if (t != null && t.contains(",")) {
+                    List<String> parts = t.split(",");
+                    if (parts.length == 2) {
+                      if (double.tryParse(parts[0]) != null && double.tryParse(parts[1]) != null) {
+                        return null;
+                      }
+                    }
+                  }
+                  return "Please enter a valid location: latitude, longitude";
+                });
+          }),
+    ];
   }
 }
 

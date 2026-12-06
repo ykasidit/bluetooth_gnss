@@ -1,85 +1,269 @@
-
 import 'package:bluetooth_gnss/connect.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 
+import 'banners.dart';
 import 'channels.dart';
-import 'utils_ui.dart';
+import 'mock_guide.dart';
+import 'receiver_picker.dart';
+import 'ui_logic.dart';
 
-class ConnectScreenIdle extends StatefulWidget {
+class ConnectScreenIdle extends StatelessWidget {
   const ConnectScreenIdle({super.key});
-  @override
-  ConnectScreenIdleState createState() => ConnectScreenIdleState();
-}
-
-class ConnectScreenIdleState extends State<ConnectScreenIdle> {
-  @override
-  void initState() {
-    super.initState();
-  }
 
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
         child: Padding(
-      padding: const EdgeInsets.all(15.0),
+      padding: const EdgeInsets.all(12.0),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: idleRows(context),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const LastEndBanner(),
+          const OffsetBanner(),
+          const ConnectCard(),
+          const SizedBox(height: 8),
+          const ChecklistCard(),
+          ValueListenableBuilder<String>(
+            valueListenable: selectedReceiverName,
+            builder: (context, name, _) => isGarminGlo(name) ? const GarminGloTips() : const SizedBox.shrink(),
+          ),
+        ],
       ),
     ));
   }
 }
 
-List<Widget> idleRows(BuildContext context) {
-  dlog("idleRows build start");
-  List<Widget> rows = <Widget>[
-    Text(
-      'Pre-connect checklist',
-      style: Theme.of(context)
-          .textTheme
-          .titleSmall!
-          .copyWith(fontFamily: 'GoogleSans', color: Colors.blueGrey),
-      //style: Theme.of(context).textTheme.headline,
-    ),
-    const Padding(
-      padding: EdgeInsets.all(10.0),
-    ),
-  ];
+/// The status in words and the one button that moves the person on.
+class ConnectCard extends StatelessWidget {
+  const ConnectCard({super.key});
 
-  rows.add(reactiveIconMapCard(checkStateMapIcon));
-
-  List<Widget> bottomWidgets = [
-    const Padding(
-      padding: EdgeInsets.all(15.0),
-    ),
-    Card(
-        child: Column(
-      children: <Widget>[
-        const Padding(
-          padding: EdgeInsets.all(15.0),
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: ListenableBuilder(
+          listenable: Listenable.merge([connectState, checklist, selectedReceiverName, connectStatus]),
+          builder: (context, _) {
+            final state = connectState.value;
+            final name = selectedReceiverName.value;
+            final receiverOpen = checklist.value.any((r) => r.id == CheckId.receiver && r.mark == CheckMark.todo);
+            String? label;
+            if (state == ConnectState.ReadyToConnect) {
+              label = name.isEmpty ? "Connect" : "Connect to $name";
+            } else if (state == ConnectState.PendingRequirements && receiverOpen) {
+              label = "Choose receiver and connect";
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(connectStatus.value, style: t.titleMedium),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  icon: const Icon(Icons.bluetooth_connected),
+                  label: Text(label ?? "Connect"),
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                  onPressed: label == null
+                      ? null
+                      : () async {
+                          try {
+                            await onConnectTap(() => pickReceiver(context));
+                          } catch (e) {
+                            dlog("connect tap: $e");
+                            connectStatus.value = "$e";
+                          }
+                        },
+                ),
+                if (state == ConnectState.ReadyToConnect) ...[
+                  const SizedBox(height: 12),
+                  const MockWarning(),
+                ],
+              ],
+            );
+          },
         ),
+      ),
+    );
+  }
+}
+
+class MockWarning extends StatelessWidget {
+  const MockWarning({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      leading: Icon(Icons.info_outline, color: Theme.of(context).colorScheme.tertiary),
+      title: Text("Other apps get a position only while this app is connected.", style: t.bodyMedium),
+      subtitle: Text("Why?", style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
+      children: [
         Text(
-          'Next step',
-          style: Theme.of(context).textTheme.titleSmall!.copyWith(
-                fontFamily: 'GoogleSans',
-                color: Colors.blueGrey,
-              ),
+          "• While Bluetooth GNSS is the mock location app, most apps get location only when it is connected to the external Bluetooth GPS.\n"
+          "• When disconnected, the internal GPS won't work for most apps.\n"
+          "• To restore normal GPS, open Developer options > Select mock location app > None.",
+          style: t.bodyMedium,
         ),
-        const Padding(
-          padding: EdgeInsets.all(10.0),
-        ),
-        Container(
-          padding: const EdgeInsets.all(10.0),
-          child: reactiveText(
-            connectStatus,
-            style: Theme.of(context).textTheme.headlineSmall,
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => openSystem('open_phone_developer_settings'),
+            child: const Text("Open Developer options"),
           ),
         ),
       ],
-    ))
-  ];
-  rows.addAll(bottomWidgets);
-  dlog("notConnectedRows build done");
-  return rows;
+    );
+  }
+}
+
+/// The four setup steps with a mark, a word, and the action for the open one.
+class ChecklistCard extends StatelessWidget {
+  const ChecklistCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<List<CheckRow>>(
+      valueListenable: checklist,
+      builder: (context, rows, _) {
+        if (rows.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        final t = Theme.of(context).textTheme;
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text("Setup", style: t.titleMedium),
+                const SizedBox(height: 4),
+                for (var i = 0; i < rows.length; i++) _row(context, i + 1, rows[i]),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _row(BuildContext context, int n, CheckRow r) {
+    final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final (IconData icon, Color color, String word) = switch (r.mark) {
+      CheckMark.done => (Icons.check_circle, Colors.green.shade600, "done"),
+      CheckMark.todo => (Icons.error, cs.error, "to do"),
+      CheckMark.notYet => (Icons.radio_button_unchecked, cs.outline, "next"),
+    };
+    final actions = r.mark == CheckMark.todo ? _actions(context, r) : _doneActions(context, r);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(label: word, child: Icon(icon, color: color, size: 28)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text("$n. ${r.title}", style: t.bodyLarge),
+                if (r.detail.isNotEmpty) Text(r.detail, style: t.bodyMedium),
+                if (r.id == CheckId.permissions && r.mark == CheckMark.todo) const PermissionExplainer(),
+                if (actions.isNotEmpty) Wrap(spacing: 8, children: actions),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _actions(BuildContext context, CheckRow r) {
+    switch (r.id) {
+      case CheckId.permissions:
+        final blocked = permissionsMissing.value.$2;
+        return [
+          if (!blocked)
+            FilledButton(onPressed: () => requestPermissions(), child: const Text("Allow")),
+          OutlinedButton(onPressed: () => openSystem('open_app_settings'), child: const Text("Open app settings")),
+        ];
+      case CheckId.bluetooth:
+        return [
+          FilledButton(
+              onPressed: () async {
+                if (!await openSystem('request_enable_bluetooth')) {
+                  await openSystem('open_phone_blueooth_settings');
+                }
+              },
+              child: const Text("Turn on")),
+        ];
+      case CheckId.receiver:
+        final none = pairedDevices.value.isEmpty;
+        return [
+          if (!none) FilledButton(onPressed: () => pickReceiver(context), child: const Text("Choose")),
+          if (none)
+            FilledButton(onPressed: () => openSystem('open_phone_blueooth_settings'), child: const Text("Pair a receiver"))
+          else
+            OutlinedButton(onPressed: () => openSystem('open_phone_blueooth_settings'), child: const Text("Pair a receiver")),
+        ];
+      case CheckId.mock:
+        return [
+          FilledButton(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MockGuideScreen())),
+              child: const Text("Show me how")),
+        ];
+    }
+  }
+
+  List<Widget> _doneActions(BuildContext context, CheckRow r) {
+    if (r.mark == CheckMark.done && r.id == CheckId.receiver && !r.title.contains("broadcast")) {
+      return [TextButton(onPressed: () => pickReceiver(context), child: const Text("Change"))];
+    }
+    return const [];
+  }
+}
+
+/// Why each permission, before Android's own dialog.
+class PermissionExplainer extends StatelessWidget {
+  const PermissionExplainer({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Text(
+        "• Nearby devices: to talk to your Bluetooth receiver.\n"
+        "• Location: Android requires it for an app that provides location to other apps. This app does not read your phone's own position.\n"
+        "• Notifications (optional): to show the connection status.",
+        style: t.bodyMedium,
+      ),
+    );
+  }
+}
+
+/// From Garmin's GLO 2 manual: the lights and the automatic power-off.
+class GarminGloTips extends StatelessWidget {
+  const GarminGloTips({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text("Garmin GLO tips", style: t.titleMedium),
+          const SizedBox(height: 6),
+          Text(
+            "• Blue light flashing slowly: waiting for this device. Solid blue: connected.\n"
+            "• Green light flashing: searching for satellites. Solid green: position fix.\n"
+            "• The GLO switches itself off after several minutes without a connection. Switch it on just before you tap Connect.\n"
+            "(From Garmin's GLO 2 manual.)",
+            style: t.bodyMedium,
+          ),
+        ]),
+      ),
+    );
+  }
 }

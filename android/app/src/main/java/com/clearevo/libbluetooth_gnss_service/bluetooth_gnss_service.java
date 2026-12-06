@@ -83,6 +83,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     Thread m_ntrip_connecting_thread = null;
     Handler m_handler = new Handler();
     String m_bdaddr = "";
+    volatile String m_dev_name = ""; // shown to the user instead of the address
     boolean m_auto_reconnect = false;
     boolean m_secure_rfcomm = true;
     Class m_target_activity_class;
@@ -235,7 +236,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         // started with startForegroundService(): Android kills the app if no path calls startForeground
         if (!m_is_foreground && !m_fgs_refused) {
             try {
-                String[] t = start_text(start_problem, m_bdaddr);
+                String[] t = start_text(start_problem, dev_label());
                 start_foreground(t[0], t[1], "");
             } catch (Throwable tr) {
                 log(TAG, "start_foreground failed: " + tr);
@@ -259,7 +260,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             } else {
                 log(TAG, "onStartCommand got bdaddr");
                 // foreground first: if Android refuses, do not open the receiver link at all
-                start_foreground("Connecting...", "target device: " + m_bdaddr, "");
+                start_foreground("Connecting...", dev_label(), "");
                 if (m_fgs_refused)
                     return;
                 if (need_reopen_logs(m_log_bt_rx_log_uri, m_log_bt_rx_fos))
@@ -267,7 +268,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 int start_ret = connect(connectArgs, m_bdaddr, m_secure_rfcomm, getApplicationContext());
                 if (start_ret != 0) {
                     start_problem = "Connect failed";
-                    updateNotification("Not connected", "Connect failed - target device: " + m_bdaddr, "");
+                    updateNotification("Not connected", "Could not connect to " + dev_label(), "");
                 }
                 m_all_ntrip_params_specified = true;
                 try {
@@ -360,7 +361,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             m_handler.post(new Runnable() {
                 @Override
                 public void run() {
-                    toast("Auto-Reconnect: Stopped");
+                    log(TAG, "Auto-Reconnect: Stopped");
                 }
             });
         }
@@ -389,7 +390,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                                 m_handler.post(new Runnable() {
                                     @Override
                                     public void run() {
-                                        toast("Auto-Reconnect: Trying to connect...");
+                                        log(TAG, "Auto-Reconnect: Trying to connect...");
                                         connect(connectArgs);
                                     }
                                 });
@@ -428,10 +429,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
 
             if (is_trying_bt_connect()) {
-                toast("connection already starting - please wait...");
+                log(TAG, "connection already starting");
                 return 1;
             } else if (g_rfcomm_mgr != null && g_rfcomm_mgr.is_bt_connected()) {
-                toast("already connected");
+                log(TAG, "already connected");
                 return 2;
             } else {
 
@@ -447,10 +448,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     throw new Exception("invalid state - device name is null");
                 }
                 log(TAG, "using dev name:" + name);
+                m_dev_name = name.equals(bdaddr) ? "" : name;
                 m_ble_qstarz_mode = name.startsWith("QSTARZ");
                 log(TAG, "m_ble_qstarz_mode:" + m_ble_qstarz_mode);
 
-                toast("connecting to: " + bdaddr);
+                log(TAG, "connecting to: " + bdaddr);
                 if (g_rfcomm_mgr != null) {
                     g_rfcomm_mgr.close();
                 }
@@ -475,7 +477,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         } catch (Exception e) {
             String emsg = getStackTraceString(e);
             log(TAG, "connect() exception: " + emsg);
-            toast("Connect failed: " + emsg);
+            toast("Could not connect to " + dev_label());
         }
 
         return ret;
@@ -653,8 +655,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 new Runnable() {
                     @Override
                     public void run() {
-                        toast("Connected...");
-                        updateNotification("Connected...", "Target device: "+m_bdaddr, "");
+                        updateNotification("Connected", dev_label(), "");
                     }
                 }
         );
@@ -686,8 +687,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 new Runnable() {
                     @Override
                     public void run() {
-                        toast("Disconnected...");
-                        updateNotification("Disconnected...", "Target device: "+m_bdaddr, "");
+                        updateNotification("Disconnected", dev_label(), "");
                     }
                 }
         );
@@ -906,12 +906,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             new Runnable() {
                                 @Override
                                 public void run() {
-                                    String emsg = (connected.get()?"Disconnected":"Connected failed")+": "+e;
-                                    if (e instanceof InterruptedException) {
-                                        updateNotification("Disconnected", "Target device: "+m_bdaddr, "");
+                                    String reason = end_reason(connected.get(), rfcomm_conn_mgr.is_bluetooth_on(), dev_label(), e);
+                                    if (reason == null) {
+                                        updateNotification("Disconnected", dev_label(), "");
                                     } else {
-                                        toast(emsg);
-                                        updateNotification(connected.get() ? "Disconnected" : "Connect failed", "Target device: " + m_bdaddr + " - " + e.getMessage(), "");
+                                        set_last_end(reason);
+                                        updateNotification(connected.get() ? "Disconnected" : "Could not connect", reason, "");
                                     }
                                 }
                             }
@@ -1041,8 +1041,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 new Runnable() {
                     @Override
                     public void run() {
-                        toast("Data stream connected...");
-                        updateNotification("Connected...", "Target device: "+m_bdaddr, "");
+                        updateNotification("Connected", dev_label(), "");
                     }
                 }
         );
@@ -1055,8 +1054,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 new Runnable() {
                     @Override
                     public void run() {
-                        toast("Data stream disconnected...");
-                        updateNotification("Disconnected...", "Target device: "+m_bdaddr, "");
+                        updateNotification("Disconnected", dev_label(), "");
                     }
                 }
         );
@@ -1164,6 +1162,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true);
+        if (is_bt_connected() || is_trying_bt_connect()) {
+            Intent stop = new Intent(this.getApplicationContext(), m_target_activity_class);
+            stop.setAction("bluetooth.DISCONNECT"); // the same path Tasker uses
+            PendingIntent stopPi = PendingIntent.getActivity(this.getApplicationContext(), 1, stop, FLAG_IMMUTABLE);
+            builder.addAction(0, "Disconnect", stopPi);
+        }
 
         notification = builder.build();
 
@@ -1344,9 +1348,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
 
     // notification title/text for the end of onStartCommand
-    static String[] start_text(String problem, String bdaddr) {
+    static String[] start_text(String problem, String bdaddr) { // bdaddr: the label shown
         if (problem == null)
-            return new String[] {"Connecting...", "target device: " + bdaddr};
+            return new String[] {"Connecting...", bdaddr};
         return new String[] {"Not connected", problem + " - open Bluetooth GNSS to connect"};
     }
 
@@ -1862,8 +1866,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             @Override
                             public void run() {
                                 log(TAG, "deactivate_mock_location toast");
-                                toast("Stopped Mock location provider...");
-                                updateNotification("Bluetooth GNSS - Not active...", "Deactivated", "");
+                                updateNotification("Not sending location", dev_label(), "");
                             }
                         }
                 );
@@ -1989,8 +1992,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             @Override
                             public void run() {
                                 log(TAG, "activate_mock_location 1");
-                                toast("Started Mock location provider...");
-                                updateNotification("Bluetooth GNSS - Active...", "Connected to: "+get_connected_device_alias(), "");
+                                updateNotification("Sending location to your apps", "From " + dev_label(), "");
                             }
                         }
                 );
@@ -2005,8 +2007,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             new Runnable() {
                                 @Override
                                 public void run() {
-                                    toast("Started Mock location provider...");
-                                    updateNotification("Bluetooth GNSS - Active...", "Connected to: "+get_connected_device_alias(), "");
+                                    updateNotification("Sending location to your apps", "From " + dev_label(), "");
                                 }
                             }
                     );
@@ -2026,7 +2027,36 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     public String get_connected_device_alias()
     {
-        return ""+m_bdaddr;
+        return dev_label();
+    }
+
+    String dev_label() {
+        return label_for(m_dev_name, m_bdaddr);
+    }
+
+    static String label_for(String name, String bdaddr) {
+        if (name != null && !name.trim().isEmpty())
+            return name.trim();
+        return "your receiver"; // never the address on screen
+    }
+
+    // Why the last session ended, in plain words; null when the user stopped it.
+    static String end_reason(boolean was_connected, boolean bt_on, String label, Throwable e) {
+        if (e instanceof InterruptedException)
+            return null;
+        if (!bt_on)
+            return "Bluetooth was turned off";
+        if (was_connected)
+            return "Lost the connection to " + label + ". Is it still switched on and in range?";
+        return "Could not reach " + label + ". Is it switched on and near this device?";
+    }
+
+    public static volatile String g_last_end_reason = "";
+    public static volatile long g_last_end_ts = 0;
+
+    static void set_last_end(String reason) {
+        g_last_end_reason = reason == null ? "" : reason;
+        g_last_end_ts = System.currentTimeMillis(); // shown as a clock time
     }
 
     // Binder given to clients
@@ -2239,6 +2269,6 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (curInstance == this)
             curInstance = null; // MainActivity reads state from it while unbound
         stop_auto_reconnect_thread();
-        toast("Stopped Bluetooth GNSS Service...");
+        log(TAG, "Stopped Bluetooth GNSS Service");
     }
 }

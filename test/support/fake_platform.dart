@@ -9,7 +9,8 @@ import 'dart:typed_data';
 
 import 'package:bluetooth_gnss/main.dart' as app;
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+// ignore: deprecated_member_use -- as lib/: pref and flutter_map still take package:flutter/material types
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pref/pref.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -47,6 +48,15 @@ class FakePlatform {
   bool ntripConnected = false;
   int ntripCount = 0;
   Map<String, String> bdMap = {"00:11:22:33:44:55": "SIM GNSS"};
+  Map<String, int> bdClass = {}; // BluetoothClass major per address; default uncategorized
+  Map<String, bool> bdSpp = {};
+  List<String> permissionsMissing = [];
+  bool permissionsAsked = false, permissionsBlocked = false;
+  bool bluetoothOn = true, mockApp = true, devOptions = true;
+  String lastEndReason = "";
+  int lastEndTs = 0;
+  Map<String, Object?> deviceInfo = {"manufacturer": "Google", "brand": "google", "model": "Pixel 8", "release": "16", "sdk": 36, "props": <String, String>{}};
+  final List<String> opened = [];
   final Map<String, int> calls = {};
   int dlogCount = 0;
   final Map<String, int> dlogKinds = {}; // by the first 28 characters
@@ -133,11 +143,40 @@ class FakePlatform {
       case "is_conn_thread_alive":
         return connecting;
       case "check_permissions_not_granted":
-        return <String>[];
+        return permissionsMissing;
+      case "permissions_state":
+        return {"missing": permissionsMissing, "asked": permissionsAsked, "blocked": permissionsBlocked};
+      case "request_permissions":
+        permissionsAsked = true;
+        return true;
+      case "get_bd_list":
+        return [
+          for (final e in bdMap.entries)
+            {"addr": e.key, "name": e.value, "major_class": bdClass[e.key] ?? 0x1F00, "spp": bdSpp[e.key] ?? true, "type": 1}
+        ];
+      case "get_last_end":
+        return {"reason": lastEndReason, "ts": lastEndTs};
+      case "clear_last_end":
+        lastEndReason = "";
+        lastEndTs = 0;
+        return true;
+      case "device_info":
+        return deviceInfo;
+      case "dev_options_enabled":
+        return devOptions;
+      case "open_app_settings":
+      case "request_enable_bluetooth":
+      case "open_device_info_settings":
+      case "open_phone_developer_settings":
+      case "open_phone_blueooth_settings":
+        opened.add(call.method);
+        return true;
       case "is_bluetooth_on":
+        return bluetoothOn;
+      case "is_mock_location_enabled":
+        return mockApp;
       case "is_location_enabled":
       case "is_coarse_location_enabled":
-      case "is_mock_location_enabled":
         return true;
       case "get_bd_map":
         return bdMap;
@@ -509,4 +548,25 @@ Future<Map<String, int>> countRebuilds(Future<void> Function() body) async {
     debugOnRebuildDirtyWidget = old;
   }
   return counts;
+}
+
+/// Opens every ExpansionTile on screen once (the connected screen keeps its details folded).
+/// The view is made tall first so the lazily built list holds every card and row.
+Future<void> expandAll(WidgetTester tester) async {
+  final w = tester.view.physicalSize.width;
+  tester.view.physicalSize = Size(w, 16000);
+  await tester.pump();
+  final done = <Widget>{};
+  for (var round = 0; round < 4; round++) {
+    var opened = 0;
+    for (final e in find.byType(ExpansionTile).evaluate().toList()) {
+      final tile = e.widget as ExpansionTile;
+      if (!done.add(tile.title)) continue;
+      final head = find.descendant(of: find.byWidget(tile), matching: find.byType(ListTile)).first;
+      await tester.tap(head, warnIfMissed: false);
+      opened++;
+    }
+    await tester.pump(const Duration(milliseconds: 400));
+    if (opened == 0) break;
+  }
 }

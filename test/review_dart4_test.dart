@@ -73,7 +73,8 @@ void main() {
       fp.send(ev);
       await tester.pump(const Duration(milliseconds: 100));
     }
-    final lat = rowValue(tester, "LAT");
+    await expandAll(tester);
+    final lat = rowValue(tester, "Latitude");
     final gga = rowValue(tester, "GGA count"), rmc = rowValue(tester, "RMC count");
     unawaited(sub.cancel());
     await tester.pumpWidget(const SizedBox());

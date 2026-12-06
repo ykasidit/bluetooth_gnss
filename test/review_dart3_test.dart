@@ -102,11 +102,12 @@ void main() {
       "lon": 101.37057211,
     });
     await tester.pump(const Duration(milliseconds: 100));
+    await expandAll(tester);
     final shown = {
       for (final t in const ["Fix status", "Fix quality", "HDOP", "N Satellites in view", "Battery (%)", "Float speed (km/h)"])
         t: rowValue(tester, t),
     };
-    final lat = rowValue(tester, "LAT");
+    final lat = rowValue(tester, "Latitude");
     unawaited(sub.cancel());
     await tester.pumpWidget(const SizedBox());
     expect(lat, "6.4163902", reason: "the event reached the screen");
@@ -127,6 +128,7 @@ void main() {
     bigSurface(tester);
     final trace = File("${tmpDir().path}/app_trace.txt")..writeAsStringSync("");
     fp.traceFile = trace;
+    await app.prefService.set('use_ntrip', true);
     await tester.pumpWidget(inApp(const SettingsScreen()));
     await tester.pump();
     fp.sendSettings({
@@ -138,7 +140,7 @@ void main() {
     });
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
-    final dialog = find.text('Select stream:').evaluate().isNotEmpty;
+    final dialog = find.text('Choose a stream:').evaluate().isNotEmpty;
     await tester.pumpWidget(const SizedBox());
     expect(dialog, isTrue, reason: "the stream list was offered");
     final leaks = trace.readAsLinesSync().where((l) => l.contains("35.68") || l.contains("139.76")).toList();

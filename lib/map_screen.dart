@@ -1,5 +1,4 @@
 import 'package:bluetooth_gnss/main.dart';
-import 'package:bluetooth_gnss/utils_ui.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -7,7 +6,9 @@ import 'package:latlong2/latlong.dart';
 
 import 'channels.dart';
 import 'connect.dart';
+import 'banners.dart';
 import 'const.dart';
+import 'ui_logic.dart';
 
 final ValueNotifier<LatLng?> mapInternalDevPos = ValueNotifier(null);
 final ValueNotifier<LatLng?> mapExternalDevPos = ValueNotifier(null);
@@ -57,11 +58,29 @@ class MapScreenState extends State<MapScreen> {
             double lon_offset_m =
                 (tappedPosition!.longitude - lastOriPos.longitude) *
                     latlonDegtoMetersMultiplier;
+            if (!mounted) {
+              return;
+            }
+            final ok = await showDialog<bool>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text("Move the position for testing?"),
+                content: Text(
+                    "Every app will get a position ${offsetText(lat_offset_m, lon_offset_m)} of the receiver, until you remove the offset. "
+                    "Use this only to check that your map app follows."),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Cancel")),
+                  FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text("Move it")),
+                ],
+              ),
+            );
+            if (ok != true || !isBtConnected.value) {
+              return;
+            }
             await prefService.set("mock_lat_offset_meters", lat_offset_m.toString());
             await prefService.set("mock_lon_offset_meters", lon_offset_m.toString());
             await setLiveArgs();
-            await toast(
-                "Offset: Lat: ${lat_offset_m.toStringAsFixed(2)}m Lon: ${lon_offset_m.toStringAsFixed(2)}m");
+            dlog("map: test offset set"); // no position in the trace
           }
         } catch (e, tr) {
           dlog("set new lat/lon offset exception: $e $tr");
@@ -141,7 +160,8 @@ class MapScreenState extends State<MapScreen> {
           ],
         ),
 
-        // 🧭 Top-right: Controls
+        const Positioned(top: 0, left: 0, right: 72, child: OffsetBanner()),
+        // Top-right: controls
         Positioned(
           top: 16,
           right: 16,
@@ -181,7 +201,7 @@ class MapScreenState extends State<MapScreen> {
             color: Colors.white70,
             child: const Text(
               '© OpenStreetMap contributors',
-              style: TextStyle(fontSize: 10),
+              style: TextStyle(fontSize: 11, color: Colors.black87),
             ),
           ),
         ),
@@ -193,7 +213,7 @@ class MapScreenState extends State<MapScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             color: Colors.white70,
-            child: Column(
+            child: DefaultTextStyle.merge(style: const TextStyle(color: Colors.black87), child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ValueListenableBuilder<bool>(
@@ -201,20 +221,20 @@ class MapScreenState extends State<MapScreen> {
                   builder: (context, connected, _) {
                     if (connected) {
                       return const Text(
-                        '📍 Connected - long tap to update offsets in settings',
-                        style: TextStyle(fontSize: 11),
+                        'Connected - long tap to move the position for a test',
+                        style: TextStyle(fontSize: 13),
                       );
                     } else {
                       lastMovedPos = null;
                       return const Text(
                         'Not connected',
-                        style: TextStyle(fontSize: 11),
+                        style: TextStyle(fontSize: 13),
                       );
                     }
                   },
                 ),
               ],
-            ),
+            )),
           ),
         ),
       ],

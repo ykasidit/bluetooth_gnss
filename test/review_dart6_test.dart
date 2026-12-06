@@ -88,12 +88,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
     expect(connectState.value, ConnectState.Connected);
-    final saysLongTap = find.textContaining('long tap to update offsets').evaluate().isNotEmpty;
+    final saysLongTap = find.textContaining('long tap to move the position').evaluate().isNotEmpty;
     final staleMarker = mapExternalDevPosOri.value;
 
     await tester.longPressAt(const Offset(300, 300));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 500));
+    // the user confirms the dialog, if one is offered: the guard must hold even then
+    final move = find.widgetWithText(FilledButton, 'Move it');
+    if (move.evaluate().isNotEmpty) {
+      await tester.tap(move);
+      await tester.pump(const Duration(milliseconds: 500));
+    }
     final lat = app.prefService.get<String>('mock_lat_offset_meters');
     final lon = app.prefService.get<String>('mock_lon_offset_meters');
     final live = fp.calls["setLiveArgs"] ?? 0;

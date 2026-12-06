@@ -72,7 +72,7 @@ void main() {
     expect(connectState.value, ConnectState.ReadyToConnect, reason: connectStatus.value);
     expect(connectSelectedDevice.value, contains("Garmin GLO 2"));
     await app.prefService.set("target_bdaddr", devB); // Settings tab: the dropdown
-    await onFloatingButtonTap(); // Connect tab: the button, before the next tick
+    await onConnectTap(() async => null); // Connect tab: the button, before the next tick
     expect(fp.lastConnectArgs!["bdaddr"], devB);
     await checkConnectState();
     expect(connectState.value, ConnectState.Connecting);
@@ -85,6 +85,7 @@ void main() {
       await checkConnectState(); // the session goes on
     }
     await tester.pump();
+    await expandAll(tester);
     final shown = connectSelectedDevice.value;
     final qstarzRows = find.text("G-sensor X").evaluate().isNotEmpty;
     await tester.pumpWidget(const SizedBox());
@@ -140,8 +141,9 @@ void main() {
     ev["mock_location_set_alt"] = double.nan;
     fp.send(ev);
     await tester.pump(const Duration(milliseconds: 100));
+    await expandAll(tester);
     final shown = {
-      for (final t in const ['Speed (km/h)', 'Speed (mph)', 'Speed (m/s)', 'HDOP', 'Final Mock Alt (m)']) t: rowValue(tester, t),
+      for (final t in const ['Speed (km/h)', 'Speed (mph)', 'Speed (m/s)', 'HDOP', 'Sent: alt (m)']) t: rowValue(tester, t),
     };
     await tester.pumpWidget(const SizedBox());
     await sub.cancel().timeout(const Duration(milliseconds: 1), onTimeout: () {});

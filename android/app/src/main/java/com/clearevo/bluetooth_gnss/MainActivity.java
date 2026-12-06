@@ -137,6 +137,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     new Thread() {
                                         public void run() {
                                             ArrayList<String> ret = new ArrayList<String>(); //init with empty list in case get fails
+                                            String err = "";
                                             try {
                                                 ret = get_mountpoint_list(host, Integer.parseInt(port), user, pass);
                                                 if (ret == null) {
@@ -144,10 +145,11 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                                 }
                                                 Log.d(TAG, "get_mountpoint_list ret: " + ret);
                                             } catch (Exception e) {
-                                                Log.d(TAG, "on_updated_nmea_params sink update exception: " + Log.getStackTraceString(e));
-                                                toast("Get mountpoint_list fialed: " + e);
+                                                Log.d(TAG, "get_mountpoint_list exception: " + Log.getStackTraceString(e));
+                                                err = Util.short_error(e);
                                             }
                                             ConcurrentHashMap<String, Object> cbmap = new ConcurrentHashMap<String, Object>();
+                                            cbmap.put("callback_error", err);
                                             cbmap.put("callback_src", "get_mountpoint_list");
                                             cbmap.put("callback_payload", ret);
                                             Message msg = m_handler.obtainMessage(MESSAGE_SETTINGS_MAP, cbmap);
@@ -189,8 +191,35 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     return_success_val = false;
                                 } else if (call.method.equals("get_bd_map")) {
                                     return_success_val = get_bd_map(m_handler, getApplicationContext(), this);
+                                } else if (call.method.equals("permissions_state")) {
+                                    return_success_val = permissions_state();
+                                } else if (call.method.equals("request_permissions")) {
+                                    check_permissions_not_granted(true);
+                                    return_success_val = true;
+                                } else if (call.method.equals("open_app_settings")) {
+                                    return_success_val = start_settings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+                                } else if (call.method.equals("request_enable_bluetooth")) {
+                                    return_success_val = start_settings(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
+                                } else if (call.method.equals("open_device_info_settings")) {
+                                    return_success_val = start_settings(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
+                                            || start_settings(new Intent(Settings.ACTION_SETTINGS));
+                                } else if (call.method.equals("dev_options_enabled")) {
+                                    return_success_val = Util.dev_options_enabled(getContentResolver());
+                                } else if (call.method.equals("device_info")) {
+                                    return_success_val = Util.device_info();
+                                } else if (call.method.equals("get_bd_list")) {
+                                    return_success_val = get_bd_list(getApplicationContext());
+                                } else if (call.method.equals("get_last_end")) {
+                                    HashMap<String, Object> m = new HashMap<>();
+                                    m.put("reason", bluetooth_gnss_service.g_last_end_reason);
+                                    m.put("ts", bluetooth_gnss_service.g_last_end_ts);
+                                    return_success_val = m;
+                                } else if (call.method.equals("clear_last_end")) {
+                                    bluetooth_gnss_service.g_last_end_reason = "";
+                                    bluetooth_gnss_service.g_last_end_ts = 0;
+                                    return_success_val = true;
                                 } else if (call.method.equals("check_permissions_not_granted")) {
-                                    List<String> ret = check_permissions_not_granted();
+                                    List<String> ret = check_permissions_not_granted(false);
                                     if (ret.isEmpty()) {
                                         //all permissions ok - subscribe location now
                                         if (!internalGNSSLocationSubscribed) {
@@ -638,7 +667,7 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
 
     public void stop_service_if_not_connected() {
         if (mBound && m_service != null && m_service.is_bt_connected()) {
-            toast("Bluetooth GNSS running in backgroud...");
+            Log.d(TAG, "Bluetooth GNSS running in background");
         } else {
             Intent intent = new Intent(getApplicationContext(), bluetooth_gnss_service.class);
             stopService(intent);
@@ -714,7 +743,38 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
 
     List<String> askedPermissions = new ArrayList<>();
 
-    public List<String> check_permissions_not_granted()
+    boolean m_asked_required = false;
+
+    // missing required permissions, and whether Android will no longer show its dialog for them
+    HashMap<String, Object> permissions_state() {
+        List<String> missing = check_permissions_not_granted(false);
+        boolean blocked = false;
+        if (m_asked_required) {
+            for (String p : missing) {
+                if (!ActivityCompat.shouldShowRequestPermissionRationale(this, p))
+                    blocked = true;
+            }
+        }
+        HashMap<String, Object> m = new HashMap<>();
+        m.put("missing", missing);
+        m.put("asked", m_asked_required);
+        m.put("blocked", blocked);
+        return m;
+    }
+
+    boolean start_settings(Intent intent) {
+        try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+            return true;
+        } catch (Exception e) {
+            Log.d(TAG, "start_settings " + intent.getAction() + " failed: " + e);
+        }
+        return false;
+    }
+
+    // ask: show the system dialog now (only after the user tapped Allow)
+    public List<String> check_permissions_not_granted(boolean ask_now)
     {
             //check/ask manifest permissions
             PackageInfo info = null;
@@ -734,6 +794,9 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
             boolean coarse = ContextCompat.checkSelfPermission(getApplicationContext(), Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
             // only what the service needs blocks Connect; optional ones are asked once per run
             List<String> required = Util.required_missing(notGrantedPermission, coarse);
+            if (!ask_now)
+                return required;
+            m_asked_required = m_asked_required || !required.isEmpty();
             List<String> ask = new ArrayList<>(required);
             for (String p : notGrantedPermission) {
                 if (!required.contains(p) && !askedPermissions.contains(p)) {
@@ -809,6 +872,48 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
     }
 
 
+
+    // paired devices with what helps sort receivers first; the address is never shown in full
+    @SuppressLint("MissingPermission")
+    public static ArrayList<HashMap<String, Object>> get_bd_list(Context context) {
+        ArrayList<HashMap<String, Object>> ret = new ArrayList<>();
+        try {
+            BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+            if (adapter == null || !adapter.isEnabled())
+                return ret;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    && ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
+                return ret;
+            for (BluetoothDevice d : adapter.getBondedDevices()) {
+                String addr = d.getAddress();
+                if (addr == null)
+                    continue;
+                HashMap<String, Object> m = new HashMap<>();
+                m.put("addr", addr);
+                m.put("name", d.getName() == null ? addr : d.getName());
+                int major = -1;
+                try {
+                    if (d.getBluetoothClass() != null)
+                        major = d.getBluetoothClass().getMajorDeviceClass();
+                } catch (Throwable tr) { /* unknown class sorts as other */ }
+                m.put("major_class", major);
+                boolean spp = false;
+                try {
+                    android.os.ParcelUuid[] u = d.getUuids(); // cached, may be null
+                    if (u != null)
+                        for (android.os.ParcelUuid x : u)
+                            if (x != null && "00001101-0000-1000-8000-00805f9b34fb".equalsIgnoreCase(x.toString()))
+                                spp = true;
+                } catch (Throwable tr) { /* sort only */ }
+                m.put("spp", spp);
+                m.put("type", d.getType());
+                ret.add(m);
+            }
+        } catch (Exception e) {
+            Log.d(TAG, "get_bd_list exception: " + Log.getStackTraceString(e));
+        }
+        return ret;
+    }
 
     @SuppressLint("MissingPermission")
     public static HashMap<String, String> get_bd_map(Handler handler, Context context, Activity activity) {

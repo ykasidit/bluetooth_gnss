@@ -21,13 +21,13 @@ Troubleshooting: navigation app does not follow the location
 
 The app's own Map tab draws the receiver's position directly, so it can look fine while other apps still use the device's own location. To check whether your navigation app really uses the location from Bluetooth GNSS:
 
-1. Keep Android's location setting **on**, and pick Bluetooth GNSS in Developer options > "Select mock location app".
+1. Keep Android's location setting **on**, and pick Bluetooth GNSS in Developer options > "Select mock location app". The app's Setup screen (and the menu > Mock location setup) shows the steps for your phone's maker, with buttons that open the settings pages.
 2. Connect to your receiver.
-3. Open the **Map** tab and long-press a point far away from you (another city). The app adds that distance as an offset to the location it gives Android, and shows the offset in a message.
+3. Open the **Map** tab and long-press a point far away from you (another city). The app asks first, then adds that distance as an offset to the location it gives Android. A banner says an offset is active.
 4. Open your navigation app. If it now shows you at the far-away point, it is using Bluetooth GNSS. If it stays at your real position, it is using another location source.
-5. Set "Live latitude offset (meters)" and "Live longitude offset (meters)" in the **Settings** tab back to 0 afterwards.
+5. Tap **Remove offset** on the banner afterwards.
 
-If the navigation app does not follow, please open an issue with your Android version, device, navigation app and the app trace from the Messages tab.
+If the navigation app does not follow, please open an issue with your Android version, device, navigation app and the app trace from the **Log** tab.
 
 Note: older store text mentioned a debug file named `bt_gnss_test_debug_mock_location_1_1_mode_flag`. Versions 3.x no longer read that file; use the offset test above.
 

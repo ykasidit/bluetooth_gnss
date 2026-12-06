@@ -22,6 +22,94 @@ import java.util.Map;
 
 public class Util {
 
+    // System properties that name the vendor skin; read once per guide screen, never logged.
+    static final String[] SKIN_PROPS = {
+            "ro.build.version.oneui", "ro.miui.ui.version.name", "ro.mi.os.version.name",
+            "ro.build.version.opporom", "ro.build.version.oplusrom", "ro.build.version.realmeui",
+            "ro.vivo.os.version", "ro.vivo.os.name", "ro.vivo.product.version", "ro.vivo.os.build.display.id",
+            "ro.build.version.emui", "ro.build.version.magic", "ro.build.version.name",
+            "ro.build.mktg.fireos", "ro.product.brand", "ro.build.characteristics",
+            "ro.build.version.hios", "ro.build.version.xos", "ro.com.zui.version"};
+
+    // "[key]: [value]" lines of getprop: only the keys asked for
+    static Map<String, String> parse_getprop(String out, String[] keys) {
+        HashMap<String, String> m = new HashMap<>();
+        if (out == null)
+            return m;
+        java.util.List<String> want = java.util.Arrays.asList(keys);
+        for (String line : out.split("\n")) {
+            int a = line.indexOf("]: [");
+            if (!line.startsWith("[") || a < 0 || !line.trim().endsWith("]"))
+                continue;
+            String k = line.substring(1, a);
+            String v = line.trim().substring(a + 4, line.trim().length() - 1);
+            if (want.contains(k) && !v.isEmpty())
+                m.put(k, v);
+        }
+        return m;
+    }
+
+    static String read_getprop() {
+        Process p = null;
+        try {
+            p = new ProcessBuilder("getprop").redirectErrorStream(true).start();
+            java.io.InputStream in = p.getInputStream();
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            long deadline = android.os.SystemClock.elapsedRealtime() + 1500;
+            int n;
+            while ((n = in.read(buf)) > 0 && bo.size() < 512 * 1024) {
+                bo.write(buf, 0, n);
+                if (android.os.SystemClock.elapsedRealtime() > deadline)
+                    break;
+            }
+            return bo.toString("UTF-8");
+        } catch (Throwable tr) {
+            log("Util", "getprop failed: " + tr);
+            return "";
+        } finally {
+            if (p != null)
+                p.destroy();
+        }
+    }
+
+    public static HashMap<String, Object> device_info() {
+        HashMap<String, Object> m = new HashMap<>();
+        m.put("manufacturer", Build.MANUFACTURER == null ? "" : Build.MANUFACTURER);
+        m.put("brand", Build.BRAND == null ? "" : Build.BRAND);
+        m.put("model", Build.MODEL == null ? "" : Build.MODEL);
+        m.put("release", Build.VERSION.RELEASE == null ? "" : Build.VERSION.RELEASE);
+        m.put("sdk", Build.VERSION.SDK_INT);
+        m.put("incremental", Build.VERSION.INCREMENTAL == null ? "" : Build.VERSION.INCREMENTAL);
+        m.put("display", Build.DISPLAY == null ? "" : Build.DISPLAY);
+        m.put("props", new HashMap<>(parse_getprop(read_getprop(), SKIN_PROPS)));
+        return m;
+    }
+
+    public static boolean dev_options_enabled(android.content.ContentResolver cr) {
+        try {
+            if (android.provider.Settings.Global.getInt(cr, android.provider.Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 0)
+                return true;
+        } catch (Throwable tr) { /* fall through */ }
+        try {
+            // older Fire OS / pre-4.2 builds kept it in Secure
+            return android.provider.Settings.Secure.getInt(cr, "development_settings_enabled", 0) != 0;
+        } catch (Throwable tr) {
+            return false;
+        }
+    }
+
+    // one line, no stack trace, for the screen
+    public static String short_error(Throwable e) {
+        if (e == null)
+            return "";
+        String m = e.getMessage();
+        if (m == null || m.trim().isEmpty())
+            m = e.getClass().getSimpleName();
+        m = m.trim().split("\n")[0];
+        return m.length() > 160 ? m.substring(0, 160) : m;
+    }
+
     // Permissions that must not block Connect: the location FGS does not need notifications
     // (Android 13+ "Don't allow"), approximate location is enough, storage only for logging.
     static final java.util.List<String> OPTIONAL_PERMISSIONS = java.util.Arrays.asList(

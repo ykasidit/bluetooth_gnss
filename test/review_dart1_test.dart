@@ -11,6 +11,7 @@ import 'package:bluetooth_gnss/home.dart';
 import 'package:bluetooth_gnss/log_viewer.dart';
 import 'package:bluetooth_gnss/main.dart' as app;
 import 'package:bluetooth_gnss/settings_screen.dart';
+import 'package:bluetooth_gnss/ui_logic.dart';
 // ignore: deprecated_member_use -- as lib/: pref and flutter_map still take package:flutter/material types
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -146,7 +147,8 @@ void main() {
     expect(connectState.value, ConnectState.Connected);
     expect(find.text("Loading selected device..."), findsNothing,
         reason: "the connected card shows 'Loading selected device...' for the whole session");
-    expect(find.textContaining("QSTARZ BL-1000GT"), findsOneWidget);
+    expect(find.textContaining("QSTARZ BL-1000GT"), findsWidgets);
+    await expandAll(tester);
     expect(find.text("G-sensor X"), findsOneWidget, reason: "a Qstarz receiver gets the NMEA rows");
   });
 
@@ -165,6 +167,7 @@ void main() {
     final now = DateTime.now().millisecondsSinceEpoch;
     fp.send(js.event(100, now, now));
     await tester.pump(const Duration(milliseconds: 100));
+    await expandAll(tester);
     String line() => tester.widget<Text>(find.textContaining("ocation sent")).data!;
     expect(line(), startsWith(okEmoji));
     // the receiver goes silent (the RFCOMM link is still up): 4 s of the real clock, 6 s of timers
@@ -257,6 +260,7 @@ void main() {
   testWidgets('D1-9 a short STR row in the sourcetable does not lose the whole stream list', (tester) async {
     await start();
     bigSurface(tester);
+    await app.prefService.set('use_ntrip', true);
     await tester.pumpWidget(inApp(const SettingsScreen()));
     await tester.pump();
     fp.sendSettings({
@@ -269,7 +273,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
     final ex = tester.takeException();
-    final dialog = find.text('Select stream:').evaluate().isNotEmpty;
+    final dialog = find.text('Choose a stream:').evaluate().isNotEmpty;
     await tester.pumpWidget(const SizedBox());
     expect(ex, isNull, reason: "the listener threw: $ex");
     expect(dialog, isTrue, reason: "no stream list was offered");
@@ -290,11 +294,12 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     mockLocationSetStatus.value = mockStatusFor({"status": "Invalid"}, 0, flashFrames[0])!;
+    sendStateNotifier.value = (SendState.noFix, 0);
     await tester.pumpWidget(PrefService(
         service: app.prefService,
         child: MaterialApp(theme: ThemeData.light(useMaterial3: true), home: const Scaffold(body: ConnectScreenConnected()))));
     final ex = tester.takeException();
-    final w = tester.getSize(find.textContaining("Receiver has no fix")).width;
+    final w = tester.getSize(find.textContaining("Receiver has no fix").first).width;
     expect(ex, isNull, reason: "status text is $w px wide on a 360 px screen: ${ex.toString().split('\n').first}");
   });
 }

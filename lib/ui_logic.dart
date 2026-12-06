@@ -1,0 +1,273 @@
+// Pure decisions for the screens: no widgets, no channels, no clock (inputs only), so
+// tests run them from plain values.
+
+/// The system permission names as a person reads them.
+String permissionLabel(String p) {
+  switch (p) {
+    case "android.permission.BLUETOOTH_CONNECT":
+    case "android.permission.BLUETOOTH_SCAN":
+    case "android.permission.BLUETOOTH":
+    case "android.permission.BLUETOOTH_ADMIN":
+      return "Nearby devices";
+    case "android.permission.ACCESS_FINE_LOCATION":
+    case "android.permission.ACCESS_COARSE_LOCATION":
+    case "android.permission.ACCESS_BACKGROUND_LOCATION":
+      return "Location";
+    case "android.permission.POST_NOTIFICATIONS":
+      return "Notifications";
+    case "android.permission.NEARBY_WIFI_DEVICES":
+      return "Nearby devices";
+  }
+  final i = p.lastIndexOf('.');
+  final s = i >= 0 ? p.substring(i + 1) : p;
+  return s.replaceAll('_', ' ').toLowerCase();
+}
+
+/// One label per kind, in a stable order.
+List<String> permissionLabels(List<String> perms) {
+  final out = <String>[];
+  for (final p in perms) {
+    final l = permissionLabel(p);
+    if (!out.contains(l)) {
+      out.add(l);
+    }
+  }
+  return out;
+}
+
+/// A paired device as get_bd_list reports it.
+class PairedDevice {
+  final String addr;
+  final String name;
+  final int majorClass; // BluetoothClass.Device.Major, -1 unknown
+  final bool spp; // advertises the Serial Port service (cached UUIDs, may be missing)
+  const PairedDevice(this.addr, this.name, {this.majorClass = -1, this.spp = false});
+
+  static PairedDevice? fromMap(Object? m) {
+    if (m is! Map) {
+      return null;
+    }
+    final addr = m["addr"];
+    if (addr is! String || addr.isEmpty) {
+      return null;
+    }
+    final name = m["name"];
+    final mc = m["major_class"];
+    final spp = m["spp"];
+    return PairedDevice(addr, name is String && name.isNotEmpty ? name : addr,
+        majorClass: mc is int ? mc : -1, spp: spp == true);
+  }
+}
+
+// BluetoothClass.Device.Major values that are never a GPS receiver
+const _majorPhone = 0x0200, _majorAudio = 0x0400, _majorComputer = 0x0100;
+const _majorPeripheral = 0x0500, _majorWearable = 0x0700, _majorToy = 0x0800, _majorHealth = 0x0900;
+
+const _receiverWords = [
+  "gps", "gnss", "glo", "bad elf", "badelf", "qstarz", "xgps", "holux", "ecodroid", "rtk",
+  "ublox", "u-blox", "ardusimple", "garmin", "dual", "emlid", "reach", "trimble", "geode",
+  "arrow", "sxblue", "f9p", "um980", "simplertk", "sparkfun", "nmea", "gns", "bt-q", "navilock",
+];
+
+/// Likely a GPS receiver: only used to sort, never to hide (the UUID cache can be empty).
+bool looksLikeReceiver(PairedDevice d) {
+  final n = d.name.toLowerCase();
+  for (final w in _receiverWords) {
+    if (n.contains(w)) {
+      return true;
+    }
+  }
+  return d.spp && !_neverReceiver(d.majorClass);
+}
+
+bool _neverReceiver(int major) =>
+    major == _majorPhone || major == _majorAudio || major == _majorComputer ||
+    major == _majorPeripheral || major == _majorWearable || major == _majorToy ||
+    major == _majorHealth;
+
+/// (likely receivers, other paired devices), each by name; [lastUsed] first in its group.
+(List<PairedDevice>, List<PairedDevice>) sortPaired(List<PairedDevice> all, String lastUsed) {
+  final a = <PairedDevice>[], b = <PairedDevice>[];
+  for (final d in all) {
+    (looksLikeReceiver(d) || d.addr == lastUsed ? a : b).add(d);
+  }
+  int cmp(PairedDevice x, PairedDevice y) {
+    if (x.addr == lastUsed) {
+      return -1;
+    }
+    if (y.addr == lastUsed) {
+      return 1;
+    }
+    return x.name.toLowerCase().compareTo(y.name.toLowerCase());
+  }
+  a.sort(cmp);
+  b.sort(cmp);
+  return (a, b);
+}
+
+/// The end of the address only: tells two receivers of one model apart.
+String shortAddr(String addr) => addr.length <= 5 ? addr : "...${addr.substring(addr.length - 5)}";
+
+enum SendState { waiting, sending, stale, noFix, notSent }
+
+/// What other apps get right now, from the last engine event and the clock.
+/// [lastEv]: status, mock_location_set_ts, mock_location_system_ts of the last event, or empty.
+(SendState, double) sendState(Map<String, dynamic> lastEv, int nowMs) {
+  if (lastEv.isEmpty) {
+    return (SendState.waiting, 0);
+  }
+  if (lastEv["status"] == "Invalid") {
+    return (SendState.noFix, 0);
+  }
+  final ts = lastEv["mock_location_set_ts"];
+  if (ts is! int) {
+    return (SendState.waiting, 0);
+  }
+  if (ts == 0) {
+    return (SendState.notSent, 0);
+  }
+  final sys = lastEv["mock_location_system_ts"];
+  final sent = sys is int ? sys : ts;
+  final age = (nowMs - sent) / 1000.0;
+  return (age < 3.0 ? SendState.sending : SendState.stale, age);
+}
+
+String sendStateTitle(SendState s) {
+  switch (s) {
+    case SendState.sending:
+      return "Sending location to your apps";
+    case SendState.noFix:
+      return "Receiver has no fix - nothing is sent";
+    case SendState.stale:
+      return "No new position from the receiver";
+    case SendState.notSent:
+      return "No valid position yet - nothing is sent";
+    case SendState.waiting:
+      return "Waiting for data from the receiver";
+  }
+}
+
+String sendStateDetail(SendState s, double ageSecs) {
+  switch (s) {
+    case SendState.sending:
+      return ageSecs < 1.5 ? "Last position sent just now" : "Last position sent ${ageSecs.toStringAsFixed(0)} s ago";
+    case SendState.stale:
+      return "Last position sent ${ageSecs.toStringAsFixed(0)} s ago";
+    case SendState.noFix:
+      return "Give the receiver a clear view of the sky. A cold start can take a few minutes.";
+    case SendState.notSent:
+      return "Android did not take the position yet. Check that Bluetooth GNSS is the mock location app.";
+    case SendState.waiting:
+      return "If this stays, the receiver may not send NMEA data over Bluetooth.";
+  }
+}
+
+enum SpeedUnit { kmh, mph, knots }
+
+/// Default unit by the phone's region: the few countries that sign roads in mph.
+SpeedUnit defaultSpeedUnit(String? countryCode) {
+  const mph = {"US", "GB", "LR", "MM", "PR", "VI", "GU", "AS", "MP", "BS", "BZ", "AG", "DM", "GD", "KN", "LC", "VC", "VG", "KY", "FK", "SH", "WS"};
+  return mph.contains((countryCode ?? "").toUpperCase()) ? SpeedUnit.mph : SpeedUnit.kmh;
+}
+
+SpeedUnit speedUnitOf(String? pref, String? countryCode) {
+  switch (pref) {
+    case "kmh":
+      return SpeedUnit.kmh;
+    case "mph":
+      return SpeedUnit.mph;
+    case "knots":
+      return SpeedUnit.knots;
+  }
+  return defaultSpeedUnit(countryCode);
+}
+
+/// [kmh] from the receiver; null or non-finite stays unknown.
+String speedText(Object? kmh, SpeedUnit u) {
+  if (kmh is! num || !kmh.isFinite) {
+    return "-";
+  }
+  switch (u) {
+    case SpeedUnit.kmh:
+      return "${kmh.toStringAsFixed(1)} km/h";
+    case SpeedUnit.mph:
+      return "${(kmh / 1.609344).toStringAsFixed(1)} mph";
+    case SpeedUnit.knots:
+      return "${(kmh / 1.852).toStringAsFixed(1)} kn";
+  }
+}
+
+/// A number from the receiver, or "-" when it did not send one.
+String numText(Object? v, int digits, String unit) {
+  if (v is! num || !v.isFinite) {
+    return "-";
+  }
+  return "${v.toStringAsFixed(digits)}${unit.isEmpty ? "" : " $unit"}";
+}
+
+/// NMEA GGA fix quality as words.
+String fixQualityText(Object? q) {
+  final v = q is int ? q : (q is String ? int.tryParse(q) : null);
+  switch (v) {
+    case 0:
+      return "No fix";
+    case 1:
+      return "GPS";
+    case 2:
+      return "DGPS";
+    case 3:
+      return "PPS";
+    case 4:
+      return "RTK fixed";
+    case 5:
+      return "RTK float";
+    case 6:
+      return "Estimated";
+    case 7:
+      return "Manual";
+    case 8:
+      return "Simulation";
+  }
+  if (q is String && q.isNotEmpty) {
+    return q;
+  }
+  return "-";
+}
+
+/// The corrections line on the connected screen.
+String ntripLine({required bool configured, required bool enabled, required bool connected, required int packets}) {
+  if (!enabled) {
+    return "Off";
+  }
+  if (!configured) {
+    return "Not set up";
+  }
+  if (connected) {
+    return packets > 0 ? "Connected, $packets packets received" : "Connected, waiting for data";
+  }
+  return "Not connected";
+}
+
+/// Test offsets that move the position every app receives; any non-zero one is shown as a banner.
+bool offsetsActive(Map<String, String?> prefs) {
+  for (final k in const ["mock_lat_offset_meters", "mock_lon_offset_meters", "mock_alt_offset_meters"]) {
+    final v = double.tryParse(prefs[k] ?? "0") ?? 0;
+    if (v != 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// "1.2 km north, 300 m east" for the long-press confirmation.
+String offsetText(double latM, double lonM) {
+  String one(double m, String pos, String neg) {
+    final a = m.abs();
+    final d = a >= 1000 ? "${(a / 1000).toStringAsFixed(1)} km" : "${a.toStringAsFixed(0)} m";
+    return "$d ${m >= 0 ? pos : neg}";
+  }
+  return "${one(latM, "north", "south")}, ${one(lonM, "east", "west")}";
+}
+
+/// Garmin's GLO manual tips apply when the chosen receiver is a GLO.
+bool isGarminGlo(String name) => name.toLowerCase().startsWith("garmin glo");
