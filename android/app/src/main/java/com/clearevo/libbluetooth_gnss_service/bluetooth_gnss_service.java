@@ -720,6 +720,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     public void on_rfcomm_connected()
     {
+        m_session_ns = System.nanoTime(); // the "no RMC" wait counts from link-up, not the connect attempt
         log(TAG, "on_rfcomm_connected()");
         link_wake(true);
         // an auto-reconnect is a new link: the reason of the earlier drop is old news

@@ -377,8 +377,9 @@ public class rfcomm_conn_mgr implements gnss_link {
                             } else {
                                 Log.d(TAG, "rfcomm_to_tcp m_conn_state_watcher ending with exception: " + Log.getStackTraceString(e));
                                 try {
-                                    // our own close() is not a lost link (as stream_conn and the BLE watcher)
-                                    if (m_rfcomm_to_tcp_callbacks != null && !closed)
+                                    // no "!closed" here: the try-with-resources has closed this manager before
+                                    // the catch runs; the service ignores the call during its own close()
+                                    if (m_rfcomm_to_tcp_callbacks != null)
                                         m_rfcomm_to_tcp_callbacks.on_rfcomm_disconnected();
                                 } catch (Exception ee) {
                                 }

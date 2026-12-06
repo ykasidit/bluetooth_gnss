@@ -49,7 +49,11 @@ public class test_review_ux5 {
         posted.add(r);
     }
 
-    static Handler recording_handler() throws Exception {
+    static Class<?> handler_class; // a class is defined once per JVM: later calls reuse it
+
+    static synchronized Handler recording_handler() throws Exception {
+        if (handler_class != null)
+            return (Handler) test_review_round1.alloc(handler_class);
         final String pkg = "com/clearevo/libbluetooth_gnss_service/";
         final ByteArrayOutputStream bo = new ByteArrayOutputStream();
         final DataOutputStream o = new DataOutputStream(bo);
@@ -83,8 +87,8 @@ public class test_review_ux5 {
         o.writeShort(0); o.writeShort(0);
         o.writeShort(0); // class attributes
         // by reflection: android.jar's Lookup (compile time) has no defineClass
-        final Class<?> c = (Class<?>) MethodHandles.Lookup.class.getMethod("defineClass", byte[].class).invoke(MethodHandles.lookup(), (Object) bo.toByteArray());
-        return (Handler) test_review_round1.alloc(c);
+        handler_class = (Class<?>) MethodHandles.Lookup.class.getMethod("defineClass", byte[].class).invoke(MethodHandles.lookup(), (Object) bo.toByteArray());
+        return (Handler) test_review_round1.alloc(handler_class);
     }
 
     // The classic-Bluetooth link as the service sees it, reduced to what matters here.

@@ -204,14 +204,17 @@ StreamSubscription<dynamic> initEventChannels() {
       }
       // the parser counts per talker (GP_GGA_count, GN_GGA_count, ...): the rows show the sum
       int gga = 0, rmc = 0;
+      var hasGga = false, hasRmc = false; // only counts the event carries (the GGA-only event has no RMC one)
       for (MapEntry<String, dynamic> entry in channel_paramMap.entries) {
         String k = entry.key;
         final v = entry.value;
         if (v is int) {
           if (k.endsWith("_GGA_count")) {
             gga += v;
+            hasGga = true;
           } else if (k.endsWith("_RMC_count")) {
             rmc += v;
+            hasRmc = true;
           }
         }
         if (!paramMap.containsKey(k)) {
@@ -220,8 +223,12 @@ StreamSubscription<dynamic> initEventChannels() {
           paramMap[k]!.value = v;
         }
       }
-      paramMap["ALL_GGA_count"]?.value = gga;
-      paramMap["ALL_RMC_count"]?.value = rmc;
+      if (hasGga) {
+        paramMap["ALL_GGA_count"]?.value = gga;
+      }
+      if (hasRmc) {
+        paramMap["ALL_RMC_count"]?.value = rmc;
+      }
       if (_lastMockEv.isEmpty && gga > 0 && rmc == 0) {
         _noRmcAtMs = DateTime.now().millisecondsSinceEpoch;
         _setSend((SendState.noRmc, 0)); // data arrives, but no RMC: nothing can be mocked
