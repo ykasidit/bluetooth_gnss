@@ -1012,9 +1012,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
     }
 
+    volatile int m_link_gen = 0; // bumped per connect thread, main thread only
+
     public void start_connecting_thread(final gnss_link mgr)
     {
         final String source = m_source;
+        // this link's generation: a thread that outlives its session (a name lookup close() cannot
+        // stop) and ends after a new link started reports nothing on that new session
+        final int gen = ++m_link_gen;
         m_connect_thread = new Thread() {
             public void run() {
                 final AtomicBoolean connected = new AtomicBoolean(false);
@@ -1032,6 +1037,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         Thread.sleep(1000);
                     }
                 } catch (final Exception caught) {
+                    if (gen != m_link_gen) {
+                        log(TAG, "start_connecting_thread " + hashCode() + " ended after a newer link started - not reported: " + caught);
+                        return;
+                    }
                     // read now: the next start resets them
                     final boolean lost = m_link_lost;
                     final boolean by_user = closing && !lost;

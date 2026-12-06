@@ -466,9 +466,11 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
         } else if ("bluetooth.DISCONNECT".equals(action)) {
             Log.d(TAG, "handleExternalIntent: disconnect");
             try {
-                if (m_service != null && mBound) {
-                    try { m_service.stop_auto_reconnect_thread(); } catch (Throwable tr) {}
-                    try { m_service.close(); } catch (Throwable tr) {}
+                // also while not bound yet (the app was in the background: onStart's bind lands later)
+                final bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+                if (s != null) {
+                    try { s.stop_auto_reconnect_thread(); } catch (Throwable tr) {}
+                    try { s.close(); } catch (Throwable tr) {}
                 }
                 Intent serviceIntent = new Intent(getApplicationContext(), bluetooth_gnss_service.class);
                 stopService(serviceIntent);
