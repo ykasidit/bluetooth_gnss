@@ -118,6 +118,7 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
             title: "Unlock Developer options",
             doneText: "Developer options are on.",
             body: "${_guide.unlockText}.\nAndroid may ask for your PIN. A message then says Developer options are on.",
+            extra: _extras(context, 1),
             buttons: [
               FilledButton(onPressed: () => openSystem('open_device_info_settings'), child: const Text("Open About phone")),
             ],
@@ -129,6 +130,7 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
             title: "Choose Bluetooth GNSS",
             doneText: "Bluetooth GNSS is the mock location app.",
             body: "${_guide.devoptsText} > $mockLabel > Bluetooth GNSS.\n${mockWhere(_facts.sdk)}",
+            extra: _extras(context, 2),
             buttons: [
               FilledButton(
                   onPressed: _devOn ? () => openSystem('open_phone_developer_settings') : null,
@@ -172,7 +174,13 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
   }
 
   Widget _step(BuildContext context,
-      {required int n, required bool done, required String title, required String doneText, required String body, required List<Widget> buttons}) {
+      {required int n,
+      required bool done,
+      required String title,
+      required String doneText,
+      required String body,
+      required List<Widget> buttons,
+      List<Widget> extra = const []}) {
     final t = Theme.of(context).textTheme;
     return Card(
       child: Padding(
@@ -188,10 +196,48 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
             Text(body, style: t.bodyLarge),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 4, children: buttons),
+            ...extra,
           ],
         ]),
       ),
     );
+  }
+
+  /// Real screenshots, then the maker's guide and videos, for one step.
+  List<Widget> _extras(BuildContext context, int step) {
+    final t = Theme.of(context).textTheme;
+    final shots = _guide.shotsFor(step);
+    final links = _guide.linksFor(step);
+    return [
+      for (final x in shots) ...[
+        const SizedBox(height: 10),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: Image.asset(x.asset, fit: BoxFit.fitWidth, semanticLabel: x.caption),
+        ),
+        Text(x.caption, style: t.bodySmall),
+        Text(x.credit, style: t.labelSmall),
+      ],
+      if (links.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        for (final l in links)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: OutlinedButton.icon(
+              icon: Icon(l.kind == LinkKind.video ? Icons.smart_display_outlined : Icons.menu_book_outlined),
+              style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft, minimumSize: const Size.fromHeight(44)),
+              onPressed: () => unawaited(_open(l)),
+              label: Text("${l.kind == LinkKind.video ? "Video" : "Guide"}: ${l.title} (${l.by})", maxLines: 3),
+            ),
+          ),
+        Text("Opens outside the app.", style: t.bodySmall),
+      ],
+    ];
+  }
+
+  Future<void> _open(GuideLink l) async {
+    final ok = await launchUrl(Uri.parse(l.url), mode: LaunchMode.externalApplication);
+    dlog("mock guide: open ${l.kind.name} ${ok ? "ok" : "failed"}"); // no URL needed in the trace
   }
 
   Future<void> _chooseOther() async {

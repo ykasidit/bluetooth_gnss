@@ -10,6 +10,28 @@ class Tap {
   const Tap(this.label, [this.taps = 1]);
 }
 
+enum LinkKind { guide, video }
+
+/// A page outside the app: the maker's own guide, or a video from the maker or a long-running
+/// help channel. [step] 1 = unlock Developer options, 2 = choose the mock location app, 0 = both.
+class GuideLink {
+  final LinkKind kind;
+  final String title;
+  final String by; // who published it, as shown: "Samsung", "YouTube: Samsung Care"
+  final String url;
+  final int step;
+  const GuideLink(this.kind, this.title, this.by, this.url, {this.step = 1});
+}
+
+/// A real screenshot bundled with the app, under a licence that allows it ([credit] is shown).
+class GuideShot {
+  final String asset;
+  final String caption;
+  final String credit;
+  final int step;
+  const GuideShot(this.asset, this.caption, this.credit, {this.step = 1});
+}
+
 class OemGuide {
   final String id;
   final String name;
@@ -20,6 +42,8 @@ class OemGuide {
   final List<String> notes;
   final bool fromMaker;
   final List<String> sources;
+  final List<GuideLink> links;
+  final List<GuideShot> shots;
   const OemGuide({
     required this.id,
     required this.name,
@@ -30,7 +54,12 @@ class OemGuide {
     this.notes = const [],
     this.fromMaker = true,
     this.sources = const [],
+    this.links = const [],
+    this.shots = const [],
   });
+
+  List<GuideLink> linksFor(int step) => [for (final l in links) if (l.step == step || l.step == 0) l];
+  List<GuideShot> shotsFor(int step) => [for (final x in shots) if (x.step == step) x];
 
   String get unlockText => _pathText(unlock);
   String get devoptsText => _pathText(devopts);
