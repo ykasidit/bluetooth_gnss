@@ -305,3 +305,30 @@ Future<bool> clearTraceFile() async {
   }
   return false;
 }
+
+/// Attached USB devices (USB serial source, beta): maps with name, vendor_id,
+/// product_id, product_name (may be null), has_permission, cdc. Empty on failure.
+Future<List<Map<String, dynamic>>> listUsbDevices() async {
+  try {
+    final ret = await methodChannel.invokeMethod<List<dynamic>>('list_usb_devices');
+    return [
+      for (final e in ret ?? <dynamic>[])
+        if (e is Map) Map<String, dynamic>.from(e)
+    ];
+  } catch (e) {
+    dlog("list_usb_devices exception: $e");
+  }
+  return [];
+}
+
+/// Shows Android's USB permission dialog for the device [name] (UsbDevice name);
+/// true once allowed, false when refused, not attached or unanswered in 60 s.
+Future<bool> requestUsbPermission(String name) async {
+  try {
+    final ret = await methodChannel.invokeMethod<bool>('request_usb_permission', {"name": name});
+    return ret ?? false;
+  } catch (e) {
+    dlog("request_usb_permission exception: $e");
+  }
+  return false;
+}

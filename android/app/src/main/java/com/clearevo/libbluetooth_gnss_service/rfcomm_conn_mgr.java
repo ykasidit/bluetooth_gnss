@@ -42,7 +42,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 
-public class rfcomm_conn_mgr implements Closeable {
+public class rfcomm_conn_mgr implements gnss_link {
 
     BluetoothSocket m_bluetooth_socket;
     InputStream m_sock_is;
@@ -402,6 +402,11 @@ public class rfcomm_conn_mgr implements Closeable {
         return m_conn_state_watcher != null && m_conn_state_watcher.isAlive();
     }
 
+
+    public boolean is_connected()
+    {
+        return is_bt_connected();
+    }
 
     public boolean is_bt_connected()
     {

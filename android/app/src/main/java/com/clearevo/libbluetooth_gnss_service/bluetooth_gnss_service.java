@@ -76,7 +76,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public static final UUID nus_chrc_tx_uuid = UUID.fromString("6E400003-B5A3-F393-E0A9-E50E24DCCA9E");
     static final String[] SATS_USED_KEYS = new String[]{"GP_n_sats_used", "GL_n_sats_used", "GA_n_sats_used", "GB_n_sats_used", "GQ_n_sats_used"};
 
-    rfcomm_conn_mgr g_rfcomm_mgr = null;
+    gnss_link g_rfcomm_mgr = null; // the receiver link, whatever its source
+    volatile String m_source = SOURCE_BT;
     ntrip_conn_mgr m_ntrip_conn_mgr = null;
 
     Thread m_connect_thread = null;
@@ -110,6 +111,17 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public static final String BT_ARG_MOCK_LON_OFFSET_METERS = "mock_lon_offset_meters";
     public static final String BT_ARG_MOCK_ALT_OFFSET_METERS = "mock_alt_offset_meters";
     public static final String BT_ARG_DEVICE_CEP = "device_cep";
+    // receiver source (BETA for usb and tcp); absent = "bt", the behaviour before it existed
+    public static final String BT_ARG_SOURCE = "source";
+    public static final String SOURCE_BT = "bt";
+    public static final String SOURCE_USB = "usb";
+    public static final String SOURCE_TCP = "tcp";
+    public static final String BT_ARG_USB_DEVICE_NAME = "usb_device_name";
+    public static final String BT_ARG_USB_VENDOR_ID = "usb_vendor_id";
+    public static final String BT_ARG_USB_PRODUCT_ID = "usb_product_id";
+    public static final String BT_ARG_USB_BAUD = "usb_baud";
+    public static final String BT_ARG_TCP_HOST = "tcp_host";
+    public static final String BT_ARG_TCP_PORT = "tcp_port";
 
     FusedLocationProviderClient fusedClient;
     public static final String[] BT_CONNECT_ARGS = {
@@ -119,6 +131,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             BT_ARG_AUTOSTART,
             BT_ARG_LOG_BT_RX_URI,
             BT_ARG_DEVICE_CEP,
+            BT_ARG_SOURCE,
+            BT_ARG_USB_DEVICE_NAME,
+            BT_ARG_USB_VENDOR_ID,
+            BT_ARG_USB_PRODUCT_ID,
+            BT_ARG_USB_BAUD,
+            BT_ARG_TCP_HOST,
+            BT_ARG_TCP_PORT,
     };
 
     public static final String[] BT_MOCK_ARGS = {
@@ -194,10 +213,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     throw new Exception("no args in intent");
                 log(TAG, "onStartCommand args: "+args_for_log(connectArgs));
                 {
+                    m_source = parse_source(connectArgs.get(BT_ARG_SOURCE));
                     m_bdaddr = normalize_bdaddr((String) connectArgs.get(BT_ARG_BDADDR)); // Android wants upper case
-                    if (m_bdaddr == null || m_bdaddr.isEmpty()) {
+                    if (SOURCE_BT.equals(m_source) && (m_bdaddr == null || m_bdaddr.isEmpty())) {
                         throw new Exception("invalid arg: "+BT_ARG_BDADDR+" val: "+m_bdaddr);
                     }
+                    if (!SOURCE_BT.equals(m_source))
+                        m_dev_name = stream_label(m_source, connectArgs); // also validates the args
                     m_secure_rfcomm = arg_bool(connectArgs, BT_ARG_SECURE, true);
                     m_auto_reconnect = arg_bool(connectArgs, BT_ARG_RECONNECT, false);
                     m_log_bt_rx_log_uri = (String) connectArgs.get(BT_ARG_LOG_BT_RX_URI);
@@ -328,10 +350,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     long last_ntrip_connect_retry = 0;
 
     public boolean is_bt_connected() {
-        if (g_rfcomm_mgr != null && g_rfcomm_mgr.is_bt_connected()) {
-            return true;
-        }
-        return false;
+        final gnss_link l = g_rfcomm_mgr;
+        return l != null && l.is_connected();
     }
 
     public boolean is_trying_bt_connect() {
@@ -437,9 +457,17 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             if (is_trying_bt_connect()) {
                 log(TAG, "connection already starting");
                 return 1;
-            } else if (g_rfcomm_mgr != null && g_rfcomm_mgr.is_bt_connected()) {
+            } else if (g_rfcomm_mgr != null && g_rfcomm_mgr.is_connected()) {
                 log(TAG, "already connected");
                 return 2;
+            } else if (!SOURCE_BT.equals(m_source)) {
+                log(TAG, "connecting to the " + m_source + " source (beta)");
+                if (g_rfcomm_mgr != null)
+                    g_rfcomm_mgr.close();
+                m_ble_mode = false;
+                m_ble_qstarz_mode = false;
+                g_rfcomm_mgr = stream_link(m_source, connectArgs, getApplicationContext());
+                start_connecting_thread(g_rfcomm_mgr);
             } else {
 
                 log(TAG, "using dev bdaddr:" + bdaddr);
@@ -580,7 +608,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
         if (g_rfcomm_mgr != null) {
             log(TAG, "close()3");
-            was_connected = g_rfcomm_mgr.is_bt_connected();
+            was_connected = g_rfcomm_mgr.is_connected();
             g_rfcomm_mgr.close();
             log(TAG, "close()4");
         }
@@ -891,8 +919,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
     }
 
-    public void start_connecting_thread(final rfcomm_conn_mgr mgr)
+    public void start_connecting_thread(final gnss_link mgr)
     {
+        final String source = m_source;
         m_connect_thread = new Thread() {
             public void run() {
                 final AtomicBoolean connected = new AtomicBoolean(false);
@@ -916,7 +945,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             new Runnable() {
                                 @Override
                                 public void run() {
-                                    String reason = end_reason(by_user, connected.get(), rfcomm_conn_mgr.is_bluetooth_on(), dev_label(), e);
+                                    String reason = end_reason_for(source, by_user, connected.get(), rfcomm_conn_mgr.is_bluetooth_on(), dev_label(), e);
                                     if (reason == null) {
                                         updateNotification("Disconnected", dev_label(), "");
                                     } else {
@@ -2062,6 +2091,65 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (was_connected)
             return "Lost the connection to " + label + ". Is it still switched on and in range?";
         return "Could not reach " + label + ". Is it switched on and near this device?";
+    }
+
+    // end_reason for any source; Bluetooth's texts unchanged
+    static String end_reason_for(String source, boolean by_user, boolean was_connected, boolean bt_on, String label, Throwable e) {
+        if (SOURCE_BT.equals(source))
+            return end_reason(by_user, was_connected, bt_on, label, e);
+        if (by_user || e instanceof InterruptedException)
+            return null;
+        final boolean usb = SOURCE_USB.equals(source);
+        if (usb && e instanceof SecurityException)
+            return "No USB permission for " + label + ". Allow USB access for it in Bluetooth GNSS.";
+        if (was_connected)
+            return "Lost the connection to " + label + (usb ? ". Is it still plugged in?" : ". Is it still on and on the same network?");
+        if (usb)
+            return "Could not reach " + label + ". Is it plugged in?";
+        return "Could not reach " + label + ". Check the host and port, and that this device is on the same network.";
+    }
+
+    // absent or empty = Bluetooth, as before the source existed
+    static String parse_source(Object v) {
+        if (v == null)
+            return SOURCE_BT;
+        final String s = v.toString().trim().toLowerCase(Locale.ROOT);
+        if (s.isEmpty() || s.equals(SOURCE_BT))
+            return SOURCE_BT;
+        if (s.equals(SOURCE_USB) || s.equals(SOURCE_TCP))
+            return s;
+        throw new IllegalArgumentException("unknown source: " + s);
+    }
+
+    // label of a USB/TCP source before it opens; throws on bad args (checked at start)
+    static String stream_label(String source, Map<String, Object> args) {
+        if (SOURCE_TCP.equals(source))
+            return tcp_conn.parse_host(args.get(BT_ARG_TCP_HOST)) + ":" + tcp_conn.parse_port(args.get(BT_ARG_TCP_PORT));
+        usb_serial_conn.parse_baud(args.get(BT_ARG_USB_BAUD));
+        usb_serial_conn.parse_usb_id(args.get(BT_ARG_USB_VENDOR_ID), BT_ARG_USB_VENDOR_ID);
+        usb_serial_conn.parse_usb_id(args.get(BT_ARG_USB_PRODUCT_ID), BT_ARG_USB_PRODUCT_ID);
+        return "USB receiver";
+    }
+
+    // a USB or TCP link feeding the same parser and callbacks as Bluetooth
+    gnss_link stream_link(String source, Map<String, Object> args, final Context ctx) {
+        if (SOURCE_TCP.equals(source)) {
+            final String host = tcp_conn.parse_host(args.get(BT_ARG_TCP_HOST));
+            final int port = tcp_conn.parse_port(args.get(BT_ARG_TCP_PORT));
+            return new stream_conn(SOURCE_TCP, on -> tcp_conn.open(host, port, tcp_conn.CONNECT_TIMEOUT_MS, tcp_conn.READ_TIMEOUT_MS, on), this, NativeParser::feed_bytes);
+        }
+        final Object name_arg = args.get(BT_ARG_USB_DEVICE_NAME);
+        final String name = name_arg == null ? null : name_arg.toString();
+        final int vid = usb_serial_conn.parse_usb_id(args.get(BT_ARG_USB_VENDOR_ID), BT_ARG_USB_VENDOR_ID);
+        final int pid = usb_serial_conn.parse_usb_id(args.get(BT_ARG_USB_PRODUCT_ID), BT_ARG_USB_PRODUCT_ID);
+        final int baud = usb_serial_conn.parse_baud(args.get(BT_ARG_USB_BAUD));
+        return new stream_conn(SOURCE_USB, on -> {
+            android.hardware.usb.UsbManager m = (android.hardware.usb.UsbManager) ctx.getSystemService(Context.USB_SERVICE);
+            android.hardware.usb.UsbDevice d = usb_serial_conn.find(m, name, vid, pid);
+            if (d != null)
+                m_dev_name = usb_serial_conn.label(d);
+            return usb_serial_conn.open(ctx, d, baud);
+        }, this, NativeParser::feed_bytes);
     }
 
     public static volatile String g_last_end_reason = "";

@@ -31,6 +31,7 @@ import com.clearevo.libbluetooth_gnss_service.Log;
 import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
 import com.clearevo.libbluetooth_gnss_service.ntrip_conn_mgr;
 import com.clearevo.libbluetooth_gnss_service.rfcomm_conn_mgr;
+import com.clearevo.libbluetooth_gnss_service.usb_serial_conn;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -208,6 +209,11 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     return_success_val = Util.dev_options_enabled(getContentResolver());
                                 } else if (call.method.equals("device_info")) {
                                     return_success_val = Util.device_info();
+                                } else if (call.method.equals("list_usb_devices")) {
+                                    return_success_val = usb_serial_conn.list_devices(getApplicationContext());
+                                } else if (call.method.equals("request_usb_permission")) {
+                                    request_usb_permission(call.argument("name"), result);
+                                    return; // answered when the user has chosen (or after 60 s)
                                 } else if (call.method.equals("get_bd_list")) {
                                     return_success_val = get_bd_list(getApplicationContext());
                                 } else if (call.method.equals("get_last_end")) {
@@ -682,6 +688,79 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
     public void onDestroy() {
         Log.d(TAG, "onDestroy()");
         super.onDestroy();
+    }
+
+    static final String ACTION_USB_PERMISSION = APPLICATION_ID + ".USB_PERMISSION";
+    static final long USB_PERMISSION_WAIT_MS = 60_000;
+
+    // USB source (beta): only an activity can ask; the service opens what was allowed here.
+    // Replies true/false to Dart once the system dialog is answered, false after 60 s.
+    void request_usb_permission(final String name, final MethodChannel.Result result) {
+        final Context ctx = getApplicationContext();
+        final android.hardware.usb.UsbManager m = (android.hardware.usb.UsbManager) ctx.getSystemService(Context.USB_SERVICE);
+        final android.hardware.usb.UsbDevice dev = (name == null || name.trim().isEmpty()) ? null : usb_serial_conn.find(m, name, -1, -1);
+        if (dev == null) {
+            log(TAG, "request_usb_permission: device not attached");
+            result.success(false);
+            return;
+        }
+        if (m.hasPermission(dev)) {
+            result.success(true);
+            return;
+        }
+        final java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicBoolean granted = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                if (!ACTION_USB_PERMISSION.equals(i.getAction()))
+                    return;
+                @SuppressWarnings("deprecation")
+                android.hardware.usb.UsbDevice d = i.getParcelableExtra(android.hardware.usb.UsbManager.EXTRA_DEVICE);
+                if (d != null && !dev.getDeviceName().equals(d.getDeviceName()))
+                    return;
+                granted.set(i.getBooleanExtra(android.hardware.usb.UsbManager.EXTRA_PERMISSION_GRANTED, false));
+                answered.countDown();
+            }
+        };
+        final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        try {
+            ContextCompat.registerReceiver(ctx, r, new android.content.IntentFilter(ACTION_USB_PERMISSION), ContextCompat.RECEIVER_NOT_EXPORTED);
+            // explicit (package set) and mutable: the system adds the device and the answer
+            Intent pi_intent = new Intent(ACTION_USB_PERMISSION).setPackage(ctx.getPackageName());
+            android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(ctx, 0, pi_intent,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? android.app.PendingIntent.FLAG_MUTABLE : 0));
+            m.requestPermission(dev, pi);
+        } catch (Throwable tr) {
+            log(TAG, "request_usb_permission failed: " + tr);
+            try {
+                ctx.unregisterReceiver(r);
+            } catch (Throwable tr2) {
+                // was not registered
+            }
+            result.success(false);
+            return;
+        }
+        log(TAG, "request_usb_permission: asked");
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                if (answered.await(USB_PERMISSION_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS))
+                    ok = granted.get() || m.hasPermission(dev);
+                else
+                    log(TAG, "request_usb_permission: no answer in 60 s");
+            } catch (InterruptedException e) {
+                // reply false
+            }
+            try {
+                ctx.unregisterReceiver(r);
+            } catch (Throwable tr) {
+                // already gone
+            }
+            final boolean answer = ok;
+            log(TAG, "request_usb_permission: granted=" + answer);
+            main.post(() -> result.success(answer));
+        }, "usb_permission").start();
     }
 
     @Override
