@@ -230,11 +230,26 @@ pub struct Shapes {
     pending: HashMap<String, Vec<Option<(u8, u8)>>>,
     tracks: HashMap<String, Vec<Track>>,
     track_time: HashMap<String, f64>,
+    sky: Sky,
+}
+
+/// Satellites and per-system positions for the UI, kept out of `params` (which is sent whole
+/// with every RMC): `sats` goes out once per completed GSV cycle, not at 10 Hz.
+#[derive(Default)]
+pub struct Sky {
+    /// system talker (GP, GL, ...) -> PRNs its latest GSA names as used in the fix
+    used: HashMap<&'static str, Vec<u32>>,
+    /// last GSV page of any system seen
+    gsv_cycle: u64,
+    sent_cycle: u64,
+    rmc_n: u64,
+    /// sentence talker (GN, GP, ...) -> own lat, lon and the RMC count when it was seen
+    pos: HashMap<String, (f64, f64, u64)>,
 }
 
 impl Shapes {
     pub fn new() -> Self {
-        Shapes { last: HashMap::new(), pending: HashMap::new(), tracks: HashMap::new(), track_time: HashMap::new() }
+        Shapes { last: HashMap::new(), pending: HashMap::new(), tracks: HashMap::new(), track_time: HashMap::new(), sky: Sky::default() }
     }
 
     pub fn clear(&mut self) {
@@ -242,7 +257,60 @@ impl Shapes {
         self.pending.clear();
         self.tracks.clear();
         self.track_time.clear();
+        self.sky = Sky::default();
     }
+}
+
+/// Bounds of the position maps: talkers are two letters, a handful exist.
+const SKY_MAX_TALKERS: usize = 16;
+
+/// One entry per satellite in view: system talker, PRN, elevation and azimuth (deg) and
+/// C/N0 (dB-Hz, the "SNR" field of GSV), each absent when the receiver left it empty.
+pub fn sats_json(sats: &[Satellite], used: &HashMap<&'static str, Vec<u32>>) -> Value {
+    let mut out = Vec::with_capacity(sats.len());
+    for s in sats {
+        let Some(sys) = get_talker_id_for_gt(&s.gnss_type()) else { continue };
+        let mut m = Map::new();
+        m.insert("sys".into(), Value::from(sys));
+        m.insert("prn".into(), Value::from(s.prn()));
+        let finite = |v: Option<f32>| v.filter(|x| x.is_finite()).map(|x| Value::from(x as f64));
+        if let Some(v) = finite(s.elevation()) {
+            m.insert("el".into(), v);
+        }
+        if let Some(v) = finite(s.azimuth()) {
+            m.insert("az".into(), v);
+        }
+        if let Some(v) = finite(s.snr()) {
+            m.insert("cn0".into(), v);
+        }
+        let is_used = used.get(sys).is_some_and(|u| u.contains(&s.prn()));
+        m.insert("used".into(), Value::from(is_used));
+        out.push(Value::Object(m));
+    }
+    Value::Array(out)
+}
+
+/// Remembers a sentence's own position (only a valid one) for its talker.
+fn sky_pos(sky: &mut Sky, talker: &str, lat: Option<f64>, lon: Option<f64>) {
+    let (Some(la), Some(lo)) = (lat, lon) else { return };
+    if !la.is_finite() || !lo.is_finite() || la.abs() > 90.0 || lo.abs() > 180.0 {
+        return;
+    }
+    if sky.pos.len() >= SKY_MAX_TALKERS && !sky.pos.contains_key(talker) {
+        return;
+    }
+    sky.pos.insert(talker.to_string(), (la, lo, sky.rmc_n));
+}
+
+/// Positions seen in this or the previous RMC epoch, by talker: {"GN": [lat, lon], ...}.
+pub fn pos_by_sys_json(sky: &Sky) -> Value {
+    let mut m = Map::new();
+    for (t, (la, lo, n)) in &sky.pos {
+        if sky.rmc_n.saturating_sub(*n) <= 1 {
+            m.insert(t.clone(), Value::from(vec![*la, *lo]));
+        }
+    }
+    Value::Object(m)
 }
 
 /// Largest deviation from the expected value: base + rate x seconds since the previous sentence
@@ -466,6 +534,10 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
     if sentence_id == "GSV" && !gsv_pages_ok(nmea_str) {
         return Err(anyhow!("GSV page number out of range"));
     }
+    let gsv_last_page = sentence_id == "GSV" && {
+        let mut f = nmea_str.split(',').skip(1);
+        matches!((f.next(), f.next()), (Some(t), Some(p)) if t == p)
+    };
     let fix_type = parser.parse(nmea_str).map_err(|e| anyhow!("{e}"))?;
     let pr = parse_str(nmea_str).map_err(|e| {anyhow!("{e}")})?;
 
@@ -480,6 +552,9 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
         ParseResult::DPT(_) => {}
         ParseResult::GBS(_) => {}
         ParseResult::GGA(gga) => {
+	    if gga.fix_type.is_some_and(|f| f.is_valid()) {
+		sky_pos(&mut shapes.sky, talker_id, gga.latitude, gga.longitude);
+	    }
 	    match gga.fix_type {
 		Some(ft) => {
 		    let ft_str = format!("{:?}", ft);
@@ -496,12 +571,17 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
 	    if let Some(talker) = get_gsa_talker_id_from_gsa_nmea(nmea_str, talker_id, &sids) {
 		//println!("Detected talker: {}", talker);
 		put_param(params, format!("{}", talker), "n_sats_used".to_string(), Value::from(sids.len()));
+		shapes.sky.used.insert(talker, sids.iter().copied().collect());
 	    } else {
 		//println!("No talker detected");
 	    }
 	}
         ParseResult::GST(_) => {}
-        ParseResult::GSV(_) => {}
+        ParseResult::GSV(_) => {
+	    if gsv_last_page {
+		shapes.sky.gsv_cycle += 1;
+	    }
+	}
         ParseResult::HDT(_) => {}
         ParseResult::MDA(_) => {}
         ParseResult::MTW(_) => {}
@@ -515,9 +595,14 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
             };
 	    
 	    put_param(params, talker_id.to_string(), "rmc_ts".to_string(), Value::from(rmc_ts));
+	    shapes.sky.rmc_n += 1;
+	    if !matches!(format!("{:?}", rmc.status_of_fix).as_str(), "Invalid") {
+		sky_pos(&mut shapes.sky, talker_id, rmc.lat, rmc.lon);
+	    }
 
 	    // nmea 0.7 satellites() panics past 58 satellites (fixed Vec + unwrap): keep the last count then
 	    let sat_groups = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| parser.satellites())).unwrap_or_default();
+	    let sat_groups_all: Vec<Satellite> = sat_groups.iter().cloned().collect();
 	    let mut type_to_sat_map: HashMap<GnssType, Vec<Satellite>> = HashMap::new();
 	    for sg in sat_groups {
 		type_to_sat_map.entry(sg.gnss_type()).or_default().push(sg.clone());
@@ -559,7 +644,17 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
             put_param(params, TALKER_NONE.to_string(), "speed_over_ground".to_string(), Value::from(parser.speed_over_ground));
             put_param(params, TALKER_NONE.to_string(), "true_course".to_string(), Value::from(parser.true_course));
 
-	    let psd = serde_json::to_value(&params)?;
+	    let mut psd = serde_json::to_value(&params)?;
+	    if let Value::Object(st) = &mut psd {
+		if shapes.sky.gsv_cycle != shapes.sky.sent_cycle {
+		    shapes.sky.sent_cycle = shapes.sky.gsv_cycle;
+		    st.insert("sats".to_string(), sats_json(&sat_groups_all, &shapes.sky.used));
+		}
+		let pos = pos_by_sys_json(&shapes.sky);
+		if pos.as_object().is_some_and(|m| !m.is_empty()) {
+		    st.insert("pos_by_sys".to_string(), pos);
+		}
+	    }
 	    ret.insert("state".to_string(), psd);
         }
         ParseResult::TTM(_) => {}
