@@ -163,7 +163,8 @@ void main() {
         f("realme"): "oppo",
         f("unknown", "", {"ro.build.version.oplusrom": "V15"}): "oppo",
         f("vivo"): "vivo",
-        f("vivo", "iQOO"): "vivo",
+        f("vivo", "iQOO"): "iqoo",
+        f("vivo", "vivo", {"ro.vivo.os.build.display.id": "Funtouch OS_14"}): "vivo",
         f("motorola"): "motorola",
         f("Amazon"): "amazon",
         f("", "", {}, "KFRASWI"): "amazon",
@@ -186,7 +187,7 @@ void main() {
     test('every detected id has its guide; ids are unique', () {
       final ids = oemGuides.map((g) => g.id).toList();
       expect(ids.toSet().length, ids.length);
-      for (final id in ["samsung", "google", "xiaomi", "xiaomi_miui", "oppo", "vivo", "motorola", "amazon", "sony", "sharp", "honor_huawei", "lenovo", "kyocera", "fcnt", "nothing", "transsion", "hmd", "generic"]) {
+      for (final id in ["samsung", "google", "xiaomi", "xiaomi_miui", "oppo", "vivo", "iqoo", "motorola", "amazon", "sony", "sharp", "honor_huawei", "lenovo", "kyocera", "fcnt", "nothing", "transsion", "hmd", "generic"]) {
         expect(guideById(id).id, id, reason: "no guide for $id");
       }
       expect(guideById("nope").id, "generic");

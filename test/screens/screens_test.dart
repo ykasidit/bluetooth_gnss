@@ -64,7 +64,7 @@ void main() {
     fp.permissionsMissing = ["android.permission.BLUETOOTH_CONNECT", "android.permission.ACCESS_FINE_LOCATION"];
     fp.mockApp = false;
     fp.devOptions = false;
-    fp.deviceInfo = {"manufacturer": "vivo", "brand": "vivo", "model": "V2250", "release": "14", "sdk": 34, "props": <String, String>{}};
+    fp.deviceInfo = {"manufacturer": "vivo", "brand": "iQOO", "model": "I2306", "release": "14", "sdk": 34, "props": <String, String>{}};
 
     var n = 0;
     Future<void> shot(String name) async {
@@ -117,10 +117,10 @@ void main() {
 
     await tap(find.text("Show me how"));
     await wait(1);
-    await shot("mock_guide_vivo");
+    await shot("mock_guide_iqoo");
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -900));
     await wait(1);
-    await shot("mock_guide_vivo_bottom");
+    await shot("mock_guide_iqoo_bottom");
     await tester.drag(find.byType(Scrollable).last, const Offset(0, 900));
     await wait(1);
 
@@ -144,10 +144,10 @@ void main() {
       await tap(find.widgetWithText(TextButton, "Close"));
     }
 
-    await film("unlock_vivo", unlock: true);
+    await film("unlock_iqoo", unlock: true);
     fp.devOptions = true;
     await wait(3);
-    await film("mock_vivo", unlock: false);
+    await film("mock_iqoo", unlock: false);
     fp.mockApp = true;
     await wait(3);
     await shot("mock_guide_done");

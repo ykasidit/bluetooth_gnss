@@ -137,14 +137,31 @@ const List<OemGuide> oemGuides = [
   ),
   OemGuide(
     id: "vivo",
-    name: "vivo / iQOO",
+    name: "vivo",
+    unlock: [Tap("Settings"), Tap("About phone"), Tap("Software information"), Tap("Build number", 7)],
+    devopts: [Tap("Settings"), Tap("System"), Tap("Developer options")],
+    alsoTry: [
+      "On some versions the row to tap is Software version, on the same page.",
+      "Older versions: Settings > About phone > Build number.",
+      "Some versions list Developer options under Settings > System management.",
+    ],
+    fromMaker: false, // vivo's 2024 manual gives step 1; Developer options' place is not on vivo's pages
+    sources: [
+      "https://asia-exstatic-vivofs.vivo.com/PSee2l50xoirPK7y/1709715366998/f9532f1c8e2f58c1c7f9b8a7cfeba7bc.pdf",
+    ],
+  ),
+  // iQOO phones are made by vivo (Build.MANUFACTURER "vivo", BRAND "iQOO"); the row name
+  // "Software version" is from the app author's own iQOO phone (Dec 2026).
+  OemGuide(
+    id: "iqoo",
+    name: "iQOO",
     unlock: [Tap("Settings"), Tap("About phone"), Tap("Software version", 7)],
     devopts: [Tap("Settings"), Tap("System"), Tap("Developer options")],
     alsoTry: [
       "On some models Software version is inside About phone > Software information.",
-      "vivo's 2024 manual names the row Build number (About phone > Software information > Build number).",
-      "Some versions list Developer options under Settings > System management.",
+      "Some versions name the row Build number, or list Developer options under Settings > System management.",
     ],
+    notes: ["The row name Software version was checked on the app author's own iQOO phone."],
     fromMaker: false,
     sources: [
       "https://asia-exstatic-vivofs.vivo.com/PSee2l50xoirPK7y/1709715366998/f9532f1c8e2f58c1c7f9b8a7cfeba7bc.pdf",
@@ -332,7 +349,10 @@ String detectFamilyId(DeviceFacts f) {
   if (any(["oppo", "realme", "oneplus"]) || has("ro.build.version.oplusrom") || has("ro.build.version.opporom") || has("ro.build.version.realmeui")) {
     return "oppo";
   }
-  if (any(["vivo", "iqoo"]) || has("ro.vivo.os.build.display.id")) {
+  if (any(["iqoo"])) {
+    return "iqoo"; // before vivo: iQOO phones report MANUFACTURER "vivo"
+  }
+  if (any(["vivo"]) || has("ro.vivo.os.build.display.id")) {
     return "vivo";
   }
   if (any(["motorola", "moto"])) {
