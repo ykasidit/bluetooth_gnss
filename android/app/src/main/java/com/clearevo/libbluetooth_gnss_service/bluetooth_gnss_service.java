@@ -194,6 +194,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         // on or off) is left as it is: no new args, counters or log files
         final boolean busy = link_busy();
         if (!busy) {
+            m_link_gen++; // with the flags below: an older connect thread no longer reads them as its own
             closing = false;
             m_link_lost = false;
             gga_only_reset();
@@ -286,6 +287,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public static final String log_uri_pref_key = "flutter.pref_log_uri";
 
     void connect(HashMap<String, Object> connectArgs) {
+        m_link_gen++; // as in onStartCommand: bumped where the flags are reset
         closing = false;
         m_link_lost = false;
         gga_only_reset();
@@ -1012,7 +1014,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
     }
 
-    volatile int m_link_gen = 0; // bumped per connect thread, main thread only
+    volatile int m_link_gen = 0; // bumped at each start / connect and per connect thread, main thread only
 
     public void start_connecting_thread(final gnss_link mgr)
     {
