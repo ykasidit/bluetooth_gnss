@@ -412,6 +412,8 @@ public class rfcomm_conn_mgr implements gnss_link {
 
     public boolean is_bt_connected()
     {
+        if (closed)
+            return false; // Android may still list the device as GATT-connected (another app, async disconnect)
         try {
             if (m_ble_mode) {
                 /*if (1==1)
@@ -623,6 +625,8 @@ public class rfcomm_conn_mgr implements gnss_link {
         if (!success) {
             log(TAG, "connect gatt timed-out");
             close_gatt();
+            // a session that never came up: "could not connect", not "lost the connection"
+            throw new Exception("the BLE receiver did not answer within " + CONNECT_BLE_TIMEOUT_SECS + " s");
         } else {
             log(TAG, "connect gatt completed");
         }

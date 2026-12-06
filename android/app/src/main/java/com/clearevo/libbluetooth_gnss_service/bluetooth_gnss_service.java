@@ -233,7 +233,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
                     if (m_log_bt_rx_log_uri != null) {
                         String log_uri = m_log_bt_rx_log_uri;
-                        if (!log_uri.isEmpty()) {
+                        if (!log_uri.isEmpty() && !link_busy()) { // the running session keeps its files
                             curInstance.prepare_log_output_streams();
                         }
                     }
@@ -285,6 +285,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 start_problem = "No Bluetooth device selected";
             } else {
                 log(TAG, "onStartCommand got bdaddr");
+                if (link_busy()) {
+                    // already connecting or connected: foreground again (startForegroundService
+                    // requires it) with the notification as it is, nothing else changes
+                    log(TAG, "onStartCommand: a session is already connecting or connected");
+                    final String t = m_notif_title, x = m_notif_text;
+                    start_foreground(t == null || t.isEmpty() ? "Connecting..." : t, x == null ? "" : x, "");
+                    return;
+                }
                 // foreground first: if Android refuses, do not open the receiver link at all
                 start_foreground("Connecting...", dev_label(), "");
                 if (m_fgs_refused)
@@ -361,6 +369,16 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public boolean is_trying_bt_connect() {
         return m_connect_thread != null && m_connect_thread.isAlive();
     }
+
+    // a session is connecting or connected: a second start (Tasker, the app) leaves it alone
+    boolean link_busy() {
+        final gnss_link m = g_rfcomm_mgr;
+        return is_trying_bt_connect() || (m != null && m.is_connected());
+    }
+
+    // the notification as last shown, so a second start can re-assert it unchanged
+    volatile String m_notif_title = "";
+    volatile String m_notif_text = "";
 
     // between two tries of the auto-reconnect loop (neither connected nor connecting)
     public boolean is_auto_reconnecting() {
@@ -1273,6 +1291,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
 
     void updateNotification(String title, String text, String ticker) {
+        m_notif_title = title == null ? "" : title;
+        m_notif_text = text == null ? "" : text;
 
         if (ticker == null || ticker.length() == 0) {
             ticker = new Date().toString();
