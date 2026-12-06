@@ -64,7 +64,7 @@ void main() {
     fp.permissionsMissing = ["android.permission.BLUETOOTH_CONNECT", "android.permission.ACCESS_FINE_LOCATION"];
     fp.mockApp = false;
     fp.devOptions = false;
-    fp.deviceInfo = {"manufacturer": "vivo", "brand": "iQOO", "model": "I2405", "release": "16", "sdk": 36, "props": <String, String>{}};
+    fp.deviceInfo = {"manufacturer": "samsung", "brand": "samsung", "model": "SM-S921B", "release": "16", "sdk": 36, "props": <String, String>{}};
 
     var n = 0;
     Future<void> shot(String name) async {
@@ -117,37 +117,16 @@ void main() {
 
     await tap(find.text("Show me how"));
     await wait(1);
-    await shot("mock_guide_iqoo");
+    await shot("mock_guide_samsung_s24");
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -900));
     await wait(1);
-    await shot("mock_guide_iqoo_bottom");
+    await shot("mock_guide_samsung_s24_bottom");
     await tester.drag(find.byType(Scrollable).last, const Offset(0, 900));
     await wait(1);
 
-    // the walkthrough: stills and video frames, 10 per second
-    Future<void> film(String name, {required bool unlock}) async {
-      await tap(unlock ? find.text("Show me").first : find.text("Show me").last);
-      final frames = Directory("$outDir/video_$name")..createSync(recursive: true);
-      for (var i = 0; i < 140; i++) {
-        final el = find.byKey(rootKey).evaluate().single;
-        await tester.runAsync(() async {
-          final img = await captureImage(el);
-          final bd = await img.toByteData(format: ui.ImageByteFormat.png);
-          File("${frames.path}/f${i.toString().padLeft(4, '0')}.png").writeAsBytesSync(bd!.buffer.asUint8List());
-          img.dispose();
-        });
-        if (i == 30 || i == 75) {
-          await shot("walkthrough_${name}_$i");
-        }
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-      await tap(find.widgetWithText(TextButton, "Close"));
-    }
-
-    await film("unlock_iqoo", unlock: true);
     fp.devOptions = true;
     await wait(3);
-    await film("mock_iqoo", unlock: false);
+    await shot("mock_guide_step2");
     fp.mockApp = true;
     await wait(3);
     await shot("mock_guide_done");

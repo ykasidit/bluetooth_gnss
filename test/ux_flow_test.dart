@@ -203,29 +203,6 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('mock guide: Show me plays the drawing and can be closed', (tester) async {
-    await start();
-    tall(tester);
-    fp.devOptions = false;
-    fp.mockApp = false;
-    await tester.pumpWidget(inApp(const MockGuideScreen()));
-    await tester.pump();
-    await tester.pump();
-    await tester.tap(find.text("Show me").first);
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.textContaining("Illustration"), findsOneWidget);
-    for (var i = 0; i < 40; i++) {
-      await tester.pump(const Duration(milliseconds: 250)); // through every frame
-    }
-    expect(tester.takeException(), isNull);
-    expect(find.widgetWithText(TextButton, "Close"), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, "Close"));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.textContaining("Illustration"), findsNothing);
-    await tester.pumpWidget(const SizedBox());
-  });
-
   testWidgets('last session end: the reason is shown, a new connect clears it', (tester) async {
     await start({"target_bdaddr": glo});
     tall(tester);

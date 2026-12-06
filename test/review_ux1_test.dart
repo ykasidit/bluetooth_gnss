@@ -13,7 +13,7 @@ import 'package:bluetooth_gnss/main.dart' as app;
 import 'package:bluetooth_gnss/map_screen.dart';
 import 'package:bluetooth_gnss/oem_guides.dart';
 import 'package:bluetooth_gnss/receiver_picker.dart';
-import 'package:bluetooth_gnss/walkthrough.dart';
+import 'package:bluetooth_gnss/mock_guide.dart';
 // ignore: deprecated_member_use -- as lib/: pref and flutter_map still take package:flutter/material types
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -250,27 +250,24 @@ void main() {
     expect(wrong, 0, reason: "the screen names a receiver the service is not connected to");
   });
 
-  // UX1-8 walkthrough.dart:98-141. The "Show me" dialog is a Column of fixed heights (about
-  // 520 px: title, 6 rows of 46, caption, buttons) inside a Dialog, without a scroll view. On
-  // a phone held sideways (or a small car head unit) it overflows: in release the bottom is
-  // cut off, and that is where Pause / Replay / Close are.
-  testWidgets('UX1-8 the "Show me" drawing fits a phone held sideways (640x360)', (tester) async {
+  // UX1-8 (the drawn walkthrough is gone, Dec 2026): the guide itself must work on a phone held
+  // sideways or a small car head unit (640x360): no layout error, the step buttons reachable.
+  testWidgets('UX1-8 the mock guide fits a phone held sideways (640x360)', (tester) async {
     await start();
     tester.view.physicalSize = const Size(640, 360);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(inApp(Builder(
-        builder: (context) =>
-            TextButton(onPressed: () => showWalkthrough(context, genericGuide, unlock: true), child: const Text("Show me")))));
-    await tester.tap(find.text("Show me"));
+    fp.devOptions = false;
+    fp.mockApp = false;
+    await tester.pumpWidget(inApp(const MockGuideScreen()));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     final err = tester.takeException();
-    final close = find.text("Close");
-    final closeBottom = close.evaluate().isEmpty ? double.infinity : tester.getBottomLeft(close).dy;
+    await tester.scrollUntilVisible(find.text("Open About phone"), 100, scrollable: find.byType(Scrollable).first);
+    final found = find.text("Open About phone").evaluate().length;
     await tester.pumpWidget(const SizedBox());
     expect(err, isNull, reason: "layout error on a 360 px high screen");
-    expect(closeBottom, lessThanOrEqualTo(360), reason: "Close is below the screen");
+    expect(found, 1);
   });
 
   // UX1-9 ui_logic.dart:117-124, :160 with help_screen.dart:36. A receiver that sends GGA

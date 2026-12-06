@@ -1,6 +1,6 @@
 // "Let Android use your receiver": unlock Developer options, then choose Bluetooth GNSS as
 // the mock location app, with the menu path for this phone's maker, buttons into the
-// settings pages, an animated illustration, and a web search when the phone is not known.
+// settings pages, the maker's guide and videos, and a web search when the phone is not known.
 import 'dart:async';
 
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
@@ -12,7 +12,6 @@ import 'package:url_launcher/url_launcher.dart';
 import 'channels.dart';
 import 'connect.dart';
 import 'oem_guides.dart';
-import 'walkthrough.dart';
 
 class MockGuideScreen extends StatefulWidget {
   const MockGuideScreen({super.key});
@@ -121,10 +120,6 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
             body: "${_guide.unlockText}.\nAndroid may ask for your PIN. A message then says Developer options are on.",
             buttons: [
               FilledButton(onPressed: () => openSystem('open_device_info_settings'), child: const Text("Open About phone")),
-              OutlinedButton.icon(
-                  icon: const Icon(Icons.play_circle_outline),
-                  onPressed: () => showWalkthrough(context, _guide, unlock: true),
-                  label: const Text("Show me")),
             ],
           ),
           _step(
@@ -138,10 +133,6 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
               FilledButton(
                   onPressed: _devOn ? () => openSystem('open_phone_developer_settings') : null,
                   child: const Text("Open Developer options")),
-              OutlinedButton.icon(
-                  icon: const Icon(Icons.play_circle_outline),
-                  onPressed: () => showWalkthrough(context, _guide, unlock: false),
-                  label: const Text("Show me")),
             ],
           ),
           Card(

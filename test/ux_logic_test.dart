@@ -2,7 +2,6 @@
 import 'package:bluetooth_gnss/main.dart' as app;
 import 'package:bluetooth_gnss/oem_guides.dart';
 import 'package:bluetooth_gnss/ui_logic.dart';
-import 'package:bluetooth_gnss/walkthrough.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_platform.dart';
@@ -229,24 +228,6 @@ void main() {
       expect(u.host, "www.google.com");
       expect(u.queryParameters["q"], contains("vivo V2250"));
       expect(u.queryParameters["q"], contains("mock location"));
-    });
-  });
-
-  group('walkthrough frames', () {
-    test('unlock: one frame per step, the tapped row last', () {
-      final fr = walkFrames(guideById("samsung"), unlock: true);
-      expect(fr.map((f) => f.target), ["Settings", "About phone", "Software information", "Build number"]);
-      expect(fr.first.screen, "Home screen");
-      expect(fr.last.taps, 7);
-      expect(fr.any((f) => f.picker), isFalse);
-      expect(frameCaption(fr.last), 'Tap "Build number" 7 times');
-      expect(frameCaption(fr.first), 'Open "Settings"');
-    });
-    test('mock: the path, the mock row, then the app picker', () {
-      final fr = walkFrames(guideById("amazon"), unlock: false);
-      expect(fr.map((f) => f.target), ["Settings", "Device Options", "Developer Options", mockLabel, "Bluetooth GNSS"]);
-      expect(fr.last.picker, isTrue);
-      expect(frameCaption(fr.last), "Choose Bluetooth GNSS");
     });
   });
 
