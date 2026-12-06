@@ -64,7 +64,7 @@ void main() {
     fp.permissionsMissing = ["android.permission.BLUETOOTH_CONNECT", "android.permission.ACCESS_FINE_LOCATION"];
     fp.mockApp = false;
     fp.devOptions = false;
-    fp.deviceInfo = {"manufacturer": "vivo", "brand": "iQOO", "model": "I2306", "release": "14", "sdk": 34, "props": <String, String>{}};
+    fp.deviceInfo = {"manufacturer": "vivo", "brand": "iQOO", "model": "I2405", "release": "16", "sdk": 36, "props": <String, String>{}};
 
     var n = 0;
     Future<void> shot(String name) async {

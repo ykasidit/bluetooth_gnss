@@ -150,18 +150,20 @@ const List<OemGuide> oemGuides = [
       "https://asia-exstatic-vivofs.vivo.com/PSee2l50xoirPK7y/1709715366998/f9532f1c8e2f58c1c7f9b8a7cfeba7bc.pdf",
     ],
   ),
-  // iQOO phones are made by vivo (Build.MANUFACTURER "vivo", BRAND "iQOO"); the row name
-  // "Software version" is from the app author's own iQOO phone (Dec 2026).
+  // iQOO phones are made by vivo (Build.MANUFACTURER "vivo", BRAND "iQOO"); step 1 is from
+  // screenshots of the owner's iQOO, Android 16, Dec 2026 (I2405).
   OemGuide(
     id: "iqoo",
     name: "iQOO",
-    unlock: [Tap("Settings"), Tap("About phone"), Tap("Software version", 7)],
-    devopts: [Tap("Settings"), Tap("System"), Tap("Developer options")],
+    unlock: [Tap("Settings"), Tap("About phone"), Tap("Version info"), Tap("Software version", 7)],
+    devopts: [Tap("Settings"), Tap("System management"), Tap("Developer options")],
     alsoTry: [
-      "On some models Software version is inside About phone > Software information.",
-      "Some versions name the row Build number, or list Developer options under Settings > System management.",
+      "About phone is the last item in Settings; Version info is near the bottom of About phone.",
+      "If Developer options is not under System management, type Developer options in Search settings at the top of Settings.",
     ],
-    notes: ["The row name Software version was checked on the app author's own iQOO phone."],
+    notes: [
+      "Step 1 was checked on the app author's own iQOO phone (Android 16): the phone says \"Developer options displayed\" after the seventh tap.",
+    ],
     fromMaker: false,
     sources: [
       "https://asia-exstatic-vivofs.vivo.com/PSee2l50xoirPK7y/1709715366998/f9532f1c8e2f58c1c7f9b8a7cfeba7bc.pdf",
