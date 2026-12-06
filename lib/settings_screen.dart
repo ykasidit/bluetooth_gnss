@@ -252,7 +252,7 @@ class SettingsScreenState extends State<SettingsScreen> {
           valueListenable: connectSelectedDevice,
           builder: (context, sum, _) => ListTile(
             title: const Text("Receiver"),
-            subtitle: Text(getSelectedBdaddr(prefService).isEmpty ? "None chosen" : sum),
+            subtitle: Text(receiverChosen(prefService) ? sum : "None chosen"),
             trailing: TextButton(onPressed: () => pickReceiver(context), child: const Text("Change")),
             onTap: () => pickReceiver(context),
           ),

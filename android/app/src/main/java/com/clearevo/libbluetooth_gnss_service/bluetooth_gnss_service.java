@@ -192,6 +192,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         Log.logObserver = this;
         closing = false;
         m_link_lost = false;
+        gga_only_reset();
         // a refusal belongs to the start it happened in; the activity keeps this instance
         // bound, so the next start must try startForeground again (else the FGS timeout crashes)
         m_fgs_refused = false;
@@ -274,6 +275,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     void connect(HashMap<String, Object> connectArgs) {
         closing = false;
         m_link_lost = false;
+        gga_only_reset();
         {
             m_start_connect_args = connectArgs;
             if (m_bdaddr == null) {
@@ -451,6 +453,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     int connect(HashMap<String, Object> connectArgs, String bdaddr, boolean secure, Context context) {
         closing = false;
         m_link_lost = false;
+        gga_only_reset();
         int ret = -1;
         m_start_connect_args = connectArgs;
 
@@ -602,6 +605,27 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // the link dropped on the receiver's side: close() then runs for it, not for the person,
     // so the connect thread's catch must still store why the session ended (UX3-1)
     volatile boolean m_link_lost = false;
+
+    // A receiver that sends GGA but no RMC is never mocked (RMC carries the fix status); the
+    // screen must still hear that NMEA arrives. Read thread only.
+    static final long GGA_ONLY_AFTER_NS = 3_000_000_000L; // no RMC for this long
+    static final long GGA_ONLY_EVERY_NS = 1_000_000_000L; // at most one such event a second
+    long m_gga_count = 0;
+    long m_last_rmc_ns = 0; // 0 = none this session
+    long m_last_gga_only_ns = 0;
+
+    void gga_only_reset() {
+        m_gga_count = 0;
+        m_last_rmc_ns = 0;
+        m_last_gga_only_ns = 0;
+    }
+
+    /** A GGA-only event is due: no RMC this session or for GGA_ONLY_AFTER_NS, and none sent for GGA_ONLY_EVERY_NS. */
+    static boolean gga_only_due(long last_rmc_ns, long last_sent_ns, long now_ns) {
+        if (last_rmc_ns != 0 && now_ns - last_rmc_ns < GGA_ONLY_AFTER_NS)
+            return false;
+        return last_sent_ns == 0 || now_ns - last_sent_ns >= GGA_ONLY_EVERY_NS;
+    }
     //return true if was connected
     public boolean close() {
         closing = true;
@@ -893,6 +917,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 if (nmea_name != null) {
                     JSONObject parsed_nmea = object;
                     if (nmea_name.startsWith("GGA")) {
+                        m_gga_count++;
+                        final long now_ns = System.nanoTime();
+                        if (gga_only_due(m_last_rmc_ns, m_last_gga_only_ns, now_ns)) {
+                            m_last_gga_only_ns = now_ns;
+                            final HashMap<String, Object> m = new HashMap<>();
+                            m.put(object.optString("talker", "GN") + "_GGA_count", m_gga_count);
+                            m.put("gga_only", true);
+                            onPositionUpdate(m);
+                        }
                         if (m_all_ntrip_params_specified) {
                             start_ntrip_conn_if_specified_but_not_connected();
                         }
@@ -911,6 +944,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             }
                         }
                     } else if (nmea_name.equals("RMC")) {
+                        m_last_rmc_ns = System.nanoTime();
                         //log(TAG, "got rmc: " + object);
                         JSONObject params_state = object.getJSONObject("state");
                         if (params_state == null) {
@@ -2299,6 +2333,17 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
         if (closing) {
             d(TAG, "onPositionUpdate ignore as already closing");
+            return;
+        }
+
+        if (Boolean.TRUE.equals(params_map.get("gga_only"))) {
+            // counts only: no position broadcast, nothing to mock
+            try {
+                if (mainActivity != null)
+                    mainActivity.onPositionUpdate(params_map);
+            } catch (Exception e) {
+                log(TAG, "gga-only event to activity exception: " + getStackTraceString(e));
+            }
             return;
         }
 

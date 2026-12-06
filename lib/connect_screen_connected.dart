@@ -105,11 +105,13 @@ Widget liveParams(List<String> keys, Widget Function(BuildContext, Map<String, d
   for (final k in keys) {
     paramMapSubscribe(k);
   }
+  // the notifiers listened to, held here: connect() clears paramMap while this builder lives
+  final ns = {for (final k in keys) k: paramMap[k]!};
   return ListenableBuilder(
-    listenable: Listenable.merge([sendStateNotifier, for (final k in keys) paramMap[k]!]),
+    listenable: Listenable.merge([sendStateNotifier, ...ns.values]),
     builder: (context, _) {
       final live = sendStateNotifier.value.$1 == SendState.sending;
-      return b(context, {for (final k in keys) k: paramMap[k]!.value}, live);
+      return b(context, {for (final e in ns.entries) e.key: e.value.value}, live);
     },
   );
 }
@@ -119,12 +121,14 @@ final Map<String, GlobalKey> sectionKeys = {
   for (final k in const ["status", "position", "signals", "sky", "map", "corrections"]) k: GlobalKey(debugLabel: k),
 };
 
+/// The phone's own region: the MaterialApp has no supportedLocales, so its locale is always en_US.
+String? deviceCountry() => WidgetsBinding.instance.platformDispatcher.locale.countryCode;
+
 class GlanceGrid extends StatelessWidget {
   const GlanceGrid({super.key});
   @override
   Widget build(BuildContext context) {
-    final unit = speedUnitOf(PrefService.of(context).get('speed_unit') as String?,
-        Localizations.maybeLocaleOf(context)?.countryCode ?? WidgetsBinding.instance.platformDispatcher.locale.countryCode);
+    final unit = speedUnitOf(PrefService.of(context).get('speed_unit') as String?, deviceCountry());
     final (speedV, speedU) = splitUnit(unit);
     return liveParams(["ANY_fix_quality", "mock_location_set_accuracy", "n_sats", "speed_kmh", "ANY_alt", "hdop"], (context, v, live) {
       final sp = v["speed_kmh"];
@@ -151,8 +155,7 @@ class PositionSection extends StatelessWidget {
   const PositionSection({super.key});
   @override
   Widget build(BuildContext context) {
-    final unit = speedUnitOf(PrefService.of(context).get('speed_unit') as String?,
-        Localizations.maybeLocaleOf(context)?.countryCode ?? WidgetsBinding.instance.platformDispatcher.locale.countryCode);
+    final unit = speedUnitOf(PrefService.of(context).get('speed_unit') as String?, deviceCountry());
     final (speedV, speedU) = splitUnit(unit);
     return SectionCard(
       key: sectionKeys["position"],
@@ -195,7 +198,8 @@ class PositionSection extends StatelessWidget {
         final sp = v["speed_kmh"];
         final hd = headingOf(v["mock_location_gnss_bearing"], v["speed_m_s"]);
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (!live) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text("Last known", style: instrumentText(context).label)),
+          // nothing known yet (no latitude in this session): no "Last known" over a column of "-"
+          if (!live && la != "-") Padding(padding: const EdgeInsets.only(bottom: 4), child: Text("Last known", style: instrumentText(context).label)),
           Readout("Latitude", la, unit: ns, dim: !live),
           Readout("Longitude", lo, unit: ew, dim: !live),
           Readout("Altitude (MSL)", fixed(v["ANY_alt"], 2), unit: "m", dim: !live),

@@ -32,7 +32,7 @@ import 'support/fake_platform.dart';
 int elementsWithoutMap(WidgetTester tester) {
   var n = 0;
   void walk(Element e) {
-    if (e.widget.runtimeType.toString() == "MapScreen") {
+    if (const {"MapScreen", "FlutterMap"}.contains(e.widget.runtimeType.toString())) {
       return;
     }
     n++;

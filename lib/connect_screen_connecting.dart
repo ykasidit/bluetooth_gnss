@@ -1,6 +1,9 @@
 import 'package:bluetooth_gnss/connect.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
+import 'package:pref/pref.dart';
+
+import 'ui_logic.dart';
 
 class ConnectScreenConnecting extends StatelessWidget {
   const ConnectScreenConnecting({super.key});
@@ -31,7 +34,7 @@ class ConnectScreenConnecting extends StatelessWidget {
                   : const SizedBox.shrink(),
             ),
             const SizedBox(height: 12),
-            Text("Make sure the receiver is switched on and near this device.", style: t.bodyLarge, textAlign: TextAlign.center),
+            Text(connectingAdvice(sourceOf(PrefService.of(context).get('source'))), style: t.bodyLarge, textAlign: TextAlign.center),
             const SizedBox(height: 24),
             OutlinedButton.icon(
               icon: const Icon(Icons.close),

@@ -71,6 +71,21 @@ List<(String, int, int)> satSummary(List<Sat> sats) {
 }
 
 /// {"GN": [lat, lon], ...} -> positions; bad entries skipped. Null when not a map.
+/// The per-system positions moved by the test offset the marker carries (sent minus base), so
+/// they keep their place around the marker; raw when the event has no mock fields.
+Map<String, LatLng> shiftPosBySys(Map<String, LatLng> by, Map<dynamic, dynamic> ev) {
+  final bl = ev["mock_location_base_lat"], bo = ev["mock_location_base_lon"];
+  final sl = ev["mock_location_set_lat"], so = ev["mock_location_set_lon"];
+  if (by.isEmpty || bl is! num || bo is! num || sl is! num || so is! num) {
+    return by;
+  }
+  final dl = sl - bl, dlo = so - bo;
+  if (!dl.isFinite || !dlo.isFinite || (dl == 0 && dlo == 0)) {
+    return by;
+  }
+  return by.map((k, p) => MapEntry(k, LatLng(p.latitude + dl, p.longitude + dlo)));
+}
+
 Map<String, LatLng>? parsePosBySys(Object? v) {
   if (v is! Map) {
     return null;

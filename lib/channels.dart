@@ -119,12 +119,13 @@ void mockStatusReset() {
   posBySys.value = const {};
   mapExternalDevPos.value = null;
   mapExternalDevPosOri.value = null;
+  // also when nothing was sent: a "no RMC" verdict must not open the next session
+  _setSend((SendState.waiting, 0));
   if (_lastMockEv.isEmpty && mockLocationSetStatus.value == waitingDev) {
     return;
   }
   _lastMockEv = {};
   mockLocationSetStatus.value = waitingDev;
-  _setSend((SendState.waiting, 0));
 }
 
 /// A map position only from doubles: a void RMC keeps lat/lon but has no mock_* keys.
@@ -175,8 +176,9 @@ StreamSubscription<dynamic> initEventChannels() {
         satsAtMs = DateTime.now().millisecondsSinceEpoch;
         satsStale.value = false;
       }
-      final bySys = parsePosBySys(channel_paramMap["pos_by_sys"]);
-      if (bySys != null) {
+      // the parser leaves the key out once the receiver stops sending them: clear, do not keep
+      final bySys = shiftPosBySys(parsePosBySys(channel_paramMap["pos_by_sys"]) ?? const {}, channel_paramMap);
+      if (bySys.isNotEmpty || posBySys.value.isNotEmpty) {
         posBySys.value = bySys;
       }
       final pos = latLngOf(channel_paramMap, "lat", "lon");

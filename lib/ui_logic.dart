@@ -313,6 +313,13 @@ String streamName(String source, Map<String, Object?> p) {
   return "";
 }
 
+/// The advice under "Connecting": what matters for this kind of link.
+String connectingAdvice(String source) => switch (source) {
+      "usb" => "Make sure the receiver is switched on and its USB cable is plugged in.",
+      "tcp" => "Make sure the receiver is switched on and this device is on its network.",
+      _ => "Make sure the receiver is switched on and near this device.",
+    };
+
 /// The source part of the connect args. Bluetooth sends only source "bt" (the rest as before).
 Map<String, Object?> sourceArgs(String source, Map<String, Object?> p) {
   String s(String k) => (p[k] ?? "").toString().trim();

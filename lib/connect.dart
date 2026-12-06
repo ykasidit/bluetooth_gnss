@@ -225,7 +225,11 @@ Future<void> connect() async {
   connectSelectedDevice.value = await getSelectedBdSummary(prefService);
   sessionReceiverName.value = selectedReceiverName.value;
   dlog("main.dart connect() start1");
-  paramMap.clear();
+  // values back to "none", notifiers kept: widgets that live across sessions (the map page)
+  // still listen to them
+  for (final n in paramMap.values) {
+    n.value = '';
+  }
   mockStatusReset(); // not the last session's "sent"
   lastEnd.value = ("", 0);
   try {
@@ -291,6 +295,12 @@ Map<String, Object?> sourcePrefs(BasePrefService p) => {
       for (final k in ["usb_device_name", "usb_vendor_id", "usb_product_id", "usb_product_name", "usb_baud", "tcp_host", "tcp_port"])
         k: p.get(k),
     };
+
+/// A receiver is chosen: a Bluetooth address, or a complete USB / network choice.
+bool receiverChosen(BasePrefService p) {
+  final source = sourceOf(p.get('source'));
+  return source == "bt" ? getSelectedBdaddr(p).isNotEmpty : streamName(source, sourcePrefs(p)).isNotEmpty;
+}
 
 Future<String> getSelectedBdSummary(BasePrefService prefService) async {
   final source = sourceOf(prefService.get('source'));

@@ -88,7 +88,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
     expect(connectState.value, ConnectState.Connected);
-    final saysLongTap = find.textContaining('Long press the map to move the position').evaluate().isNotEmpty;
+    // UX4-5: with a void fix the map says its marker is the last known one (the guard below is the point)
+    final saysLongTap = find.textContaining('Long press the map to move the position').evaluate().isNotEmpty ||
+        find.textContaining('Last known position').evaluate().isNotEmpty;
     final staleMarker = mapExternalDevPosOri.value;
 
     await tester.longPressAt(const Offset(300, 300));
@@ -105,7 +107,7 @@ void main() {
     final live = fp.calls["setLiveArgs"] ?? 0;
     unawaited(sub.cancel()); // completes at the next pump
     await tester.pumpWidget(const SizedBox());
-    expect(saysLongTap, isTrue, reason: "the map invites the long tap in the new session");
+    expect(saysLongTap, isTrue, reason: "the map says what its marker is in the new session");
     expect([lat, lon, live], ["0.0", "0.0", 0],
         reason: "this session has sent no position (marker still the last session's: $staleMarker), "
             "yet the long press saved offsets lat $lat m, lon $lon m and sent setLiveArgs $live "

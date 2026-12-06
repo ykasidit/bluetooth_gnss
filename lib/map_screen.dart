@@ -46,13 +46,15 @@ List<Widget> puckLayers(BuildContext context, {bool withAccuracy = true}) {
   for (final k in const ["mock_location_set_accuracy", "mock_location_gnss_bearing", "speed_m_s"]) {
     paramMapSubscribe(k);
   }
+  // the notifiers listened to, held here: connect() clears paramMap while these builders live
+  final accN = paramMap["mock_location_set_accuracy"]!, brgN = paramMap["mock_location_gnss_bearing"]!, spdN = paramMap["speed_m_s"]!;
   return [
     ListenableBuilder(
-      listenable: Listenable.merge([mapExternalDevPos, paramMap["mock_location_set_accuracy"]!, showAccuracy]),
+      listenable: Listenable.merge([mapExternalDevPos, accN, showAccuracy, sendStateNotifier]),
       builder: (context, _) {
         final p = mapExternalDevPos.value;
-        final acc = paramMap["mock_location_set_accuracy"]!.value;
-        if (p == null || !withAccuracy || !showAccuracy.value || acc is! num || !acc.isFinite || acc <= 0) {
+        final acc = accN.value;
+        if (p == null || !positionIsLive() || !withAccuracy || !showAccuracy.value || acc is! num || !acc.isFinite || acc <= 0) {
           return const SizedBox.shrink();
         }
         return CircleLayer(circles: [
@@ -68,13 +70,15 @@ List<Widget> puckLayers(BuildContext context, {bool withAccuracy = true}) {
       },
     ),
     ListenableBuilder(
-      listenable: Listenable.merge([mapExternalDevPos, paramMap["mock_location_gnss_bearing"]!, paramMap["speed_m_s"]!]),
+      listenable: Listenable.merge([mapExternalDevPos, brgN, spdN, sendStateNotifier]),
       builder: (context, _) {
         final p = mapExternalDevPos.value;
         if (p == null) {
           return const SizedBox.shrink();
         }
-        final hd = headingOf(paramMap["mock_location_gnss_bearing"]!.value, paramMap["speed_m_s"]!.value);
+        // an old position: grey dot, no course cone (the main screen dims it the same way)
+        final live = positionIsLive();
+        final hd = live ? headingOf(brgN.value, spdN.value) : null;
         return MarkerLayer(markers: [
           Marker(
             point: p,
@@ -82,14 +86,46 @@ List<Widget> puckLayers(BuildContext context, {bool withAccuracy = true}) {
             height: 48,
             rotate: false,
             child: Semantics(
-              label: hd == null ? "Receiver position" : "Receiver position, course ${hd.round()} degrees",
-              child: CustomPaint(painter: PuckPainter(cs.primary, Colors.white, hd)),
+              label: !live ? "Last known receiver position" : (hd == null ? "Receiver position" : "Receiver position, course ${hd.round()} degrees"),
+              child: CustomPaint(painter: PuckPainter(live ? cs.primary : Colors.grey.shade600, Colors.white, hd)),
             ),
           ),
         ]);
       },
     ),
   ];
+}
+
+/// The marker is old: the fix stopped, went void or is not taken by Android. "Waiting" (no event
+/// yet this session) is not old: the marker is cleared at each session start.
+bool positionIsLive() => !const {SendState.stale, SendState.noFix, SendState.notSent, SendState.noRmc}.contains(sendStateNotifier.value.$1);
+
+/// Where a system's name sits beside its square, so names of points metres apart do not cover
+/// each other: one side per system.
+const _labelSide = {
+  "GP": Alignment.centerRight, "GL": Alignment.centerLeft, "GA": Alignment.bottomCenter,
+  "GB": Alignment.topCenter, "GQ": Alignment.topRight, "GI": Alignment.bottomLeft,
+};
+
+/// The name box beside a 10 px square at the centre of a 140x56 marker, on side [a], at least
+/// 8 px clear of the square's centre lines it does not sit on.
+Widget _systemLabel(Alignment a, String name) {
+  final box = Container(
+    color: Colors.black54,
+    padding: const EdgeInsets.symmetric(horizontal: 3),
+    child: Text(name, style: const TextStyle(fontSize: 10, color: Colors.white)),
+  );
+  const half = 70.0, clear = 8.0, vHalf = 28.0, vClear = 12.0;
+  return Positioned(
+    left: a.x > 0 ? half + clear : 0,
+    right: a.x < 0 ? half + clear : 0,
+    top: a.y > 0 ? vHalf + vClear : 0,
+    bottom: a.y < 0 ? vHalf + vClear : 0,
+    child: Align(
+      alignment: Alignment(a.x == 0 ? 0 : -a.x, a.y == 0 ? 0 : -a.y),
+      child: box,
+    ),
+  );
 }
 
 /// A blue dot with a white ring and, when [headingDeg] is set, a cone pointing that way
@@ -140,18 +176,16 @@ Widget systemPositionsLayer(BuildContext context) {
         for (final e in per.entries)
           Marker(
             point: e.value,
-            width: 64,
-            height: 30,
+            width: 140,
+            height: 56,
             rotate: true,
             child: Semantics(
               label: "${systemNames[e.key] ?? e.key} position",
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Container(width: 10, height: 10, decoration: BoxDecoration(color: sc.of(e.key), border: Border.all(color: Colors.white, width: 1.5))),
-                Container(
-                  color: Colors.black54,
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: Text(systemNames[e.key] ?? e.key, style: const TextStyle(fontSize: 10, color: Colors.white)),
+              child: Stack(children: [
+                Center(
+                  child: Container(width: 10, height: 10, decoration: BoxDecoration(color: sc.of(e.key), border: Border.all(color: Colors.white, width: 1.5))),
                 ),
+                _systemLabel(_labelSide[e.key] ?? Alignment.bottomRight, systemNames[e.key] ?? e.key),
               ]),
             ),
           ),
@@ -408,13 +442,17 @@ class MapScreenState extends State<MapScreen> {
             const OffsetBanner(),
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 0, 0),
-              child: ValueListenableBuilder<bool>(
-                valueListenable: isBtConnected,
-                builder: (context, connected, _) => Container(
+              child: ListenableBuilder(
+                listenable: Listenable.merge([isBtConnected, sendStateNotifier, mapExternalDevPos]),
+                builder: (context, _) => Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(color: cs.surface.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
                   child: Text(
-                    connected ? "Long press the map to move the position for a test" : "Not connected",
+                    !isBtConnected.value
+                        ? "Not connected"
+                        : (mapExternalDevPos.value != null && !positionIsLive()
+                            ? "Last known position: no new fix is being sent"
+                            : "Long press the map to move the position for a test"),
                     style: Theme.of(context).textTheme.bodySmall,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
