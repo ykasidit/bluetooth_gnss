@@ -29,26 +29,57 @@ String uncaughtText(Object e, StackTrace? st) {
   return "DART UNCAUGHT: $e${stack.isEmpty ? '' : '\n$stack'}";
 }
 
+/// How often each error was seen (by its first line); at most [errorKindsMax] kinds.
+final Map<String, int> _errorSeen = {};
+const int errorKindsMax = 64;
+
+/// An error that repeats (every frame, every event) is written in full the first time, then as
+/// one short line at the 10th, 100th, 1000th... time: the trace keeps its earlier lines.
+String? errorLogText(String text) {
+  final first = text.split("\n").first;
+  final key = first.length > 200 ? first.substring(0, 200) : first;
+  if (!_errorSeen.containsKey(key) && _errorSeen.length >= errorKindsMax) {
+    _errorSeen.clear();
+  }
+  final n = (_errorSeen[key] ?? 0) + 1;
+  _errorSeen[key] = n;
+  if (n == 1) {
+    return text;
+  }
+  var p = 10;
+  while (p < n) {
+    p *= 10;
+  }
+  return p == n ? "$key (seen $n times)" : null;
+}
+
+void _logError(String text) {
+  final t = errorLogText(text);
+  if (t != null) {
+    dlog(t);
+  }
+}
+
 /// Framework errors (a build or layout that threw) and async errors nobody handled go to the
 /// trace; the framework's own handler still runs after.
 void installErrorLogging() {
   final framework = FlutterError.onError;
   FlutterError.onError = (d) {
-    dlog(flutterErrorText(d));
+    _logError(flutterErrorText(d));
     framework?.call(d);
   };
   final dispatcher = PlatformDispatcher.instance.onError;
   PlatformDispatcher.instance.onError = (e, st) {
-    dlog(uncaughtText(e, st));
+    _logError(uncaughtText(e, st));
     dispatcher?.call(e, st);
     return true; // logged: the app keeps running
   };
 }
 
-/// Settings logged only as set / empty: credentials, a position, a host on the person's network,
-/// the receiver's address, a file location.
+/// Settings logged only as set / empty: credentials, a position, a host on the person's network
+/// (a receiver or their own caster), a mountpoint name, the receiver's address, a file location.
 const Set<String> secretSettings = {
-  "ntrip_user", "ntrip_pass", "ref_lat_lon", "tcp_host", "target_bdaddr", "log_bt_rx_log_uri", "usb_device_name",
+  "ntrip_user", "ntrip_pass", "ntrip_host", "ntrip_mountpoint", "ref_lat_lon", "tcp_host", "target_bdaddr", "log_bt_rx_log_uri", "usb_device_name",
 };
 
 String settingLogText(String key, Object? value) {

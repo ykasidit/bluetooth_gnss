@@ -161,6 +161,11 @@ public final class app_trace {
         long next_hb_ns;
         final TreeMap<String, Long> counts = new TreeMap<>(); // parser counts since the last heartbeat
         long events_dropped = 0;
+        boolean link_was_up = false;
+        long now_ns = 0;             // the current tick, for diag_add
+        long junk_since_ns = 0;      // first junk with nothing parsed since (0 = none)
+        long junk_bytes = 0;
+        boolean junk_told = false;
 
         public watch(long now_ns) {
             next_diag_ns = now_ns + DIAG_EVERY_NS;
@@ -180,6 +185,7 @@ public final class app_trace {
     public static List<String> watch_step(watch w, long now_ns, long link_up_ns, long last_rx_ns,
                                           Supplier<String> diag, Supplier<String> facts) {
         final List<String> out = new ArrayList<>();
+        w.now_ns = now_ns;
         if (link_up_ns != 0) {
             final long since = Math.max(link_up_ns, last_rx_ns);
             if (w.stalled_since_ns == 0 && now_ns - since >= STALL_NS) {
@@ -192,9 +198,21 @@ public final class app_trace {
         } else {
             w.stalled_since_ns = 0;
         }
-        if (now_ns - w.next_diag_ns >= 0) {
+        final boolean ended = w.link_was_up && link_up_ns == 0;
+        w.link_was_up = link_up_ns != 0;
+        if (ended || now_ns - w.next_diag_ns >= 0) {
             w.next_diag_ns = now_ns + DIAG_EVERY_NS;
             out.addAll(diag_add(w, diag == null ? null : diag.get()));
+            out.addAll(junk_step(w, now_ns));
+        }
+        if (ended) {
+            // a session's numbers belong to it: written at its end, not with the next link's
+            out.add("link: ended | parser: " + counts_text(w));
+            w.counts.clear();
+            w.events_dropped = 0;
+            w.junk_since_ns = 0;
+            w.junk_bytes = 0;
+            w.junk_told = false;
         }
         if (now_ns - w.next_hb_ns >= 0) {
             w.next_hb_ns = now_ns + HB_EVERY_NS;
@@ -204,6 +222,21 @@ public final class app_trace {
         }
         return out;
     }
+
+    static final long JUNK_TELL_NS = 60_000_000_000L;
+
+    // bytes keep coming and nothing parses (wrong protocol, baud rate): said once per episode
+    static List<String> junk_step(watch w, long now_ns) {
+        final List<String> out = new ArrayList<>();
+        if (w.junk_since_ns != 0 && !w.junk_told && now_ns - w.junk_since_ns >= JUNK_TELL_NS) {
+            out.add("parser: " + w.junk_bytes + " junk bytes and nothing parsed for " + secs(now_ns - w.junk_since_ns)
+                    + " s (wrong receiver protocol or baud rate?)");
+            w.junk_told = true;
+        }
+        return out;
+    }
+
+    static final String[] OK_KINDS = {"nmea_ok", "ubx_ok", "qstarz_ok"};
 
     /** Folds one diag JSON into the totals; its events become lines now. Bad JSON is one line. */
     static List<String> diag_add(watch w, String json) {
@@ -217,6 +250,21 @@ public final class app_trace {
                 for (Iterator<String> it = c.keys(); it.hasNext(); ) {
                     String k = it.next();
                     w.counts.merge(k, c.optLong(k, 0), Long::sum);
+                }
+                long ok = 0;
+                for (String k : OK_KINDS)
+                    ok += c.optLong(k, 0);
+                final long junk = c.optLong("junk_bytes", 0);
+                if (ok > 0) {
+                    if (w.junk_told)
+                        out.add("parser: data parsed again");
+                    w.junk_since_ns = 0;
+                    w.junk_bytes = 0;
+                    w.junk_told = false;
+                } else if (junk > 0) {
+                    if (w.junk_since_ns == 0)
+                        w.junk_since_ns = w.now_ns;
+                    w.junk_bytes += junk;
                 }
             }
             JSONArray ev = o.optJSONArray("events");

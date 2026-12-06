@@ -59,7 +59,7 @@ class SettingsScreenState extends State<SettingsScreen> {
 
         if (eventMap.containsKey('callback_src')) {
           try {
-            dlog("settings got callback event: $eventMap");
+            dlog("settings got callback event: ${eventMap["callback_src"]}");
           } catch (e) {
             dlog('parse event_map exception: $e');
           }
@@ -101,7 +101,7 @@ class SettingsScreenState extends State<SettingsScreen> {
                 mountPointStrList.where((s) => s.contains(';')).toList();
 
             mountPointStrList.sort();
-            dlog("mount_point_str_list: $mountPointStrList");
+            dlog("mount_point_str_list: ${mountPointStrList.length} streams");
 
             int nmpl = mountPointStrList.length;
             _setTestResult(nmpl == 0 ? "The caster answered but lists no streams" : "OK, the caster lists $nmpl streams");
@@ -193,8 +193,6 @@ class SettingsScreenState extends State<SettingsScreen> {
                       children: mountPointMapList.map((valmap) {
                         String dispText =
                             "${valmap["mountpoint"]}: ${valmap["identifier"]} @ ${valmap["lat"]}, ${valmap["lon"]}";
-                        dlog(
-                            "disp_text sort_by_nearest $sortByNearest last_pos_valid $lastPosValid");
                         if (sortByNearest && lastPosValid) {
                           dispText += ": ${valmap["distance_km"]} km";
                         }
@@ -207,7 +205,7 @@ class SettingsScreenState extends State<SettingsScreen> {
                     );
                   });
             }
-            dlog("chosen_mountpoint: $chosenMountpoint");
+            dlog("chosen_mountpoint: ${chosenMountpoint == null ? 'none' : '(set)'}");
             if (chosenMountpoint != null) {
               await prefService.set('ntrip_mountpoint', chosenMountpoint);
               setMountpointTs.value = DateTime
@@ -216,7 +214,7 @@ class SettingsScreenState extends State<SettingsScreen> {
           } /*else if (eventMap["callback_src"] == "set_log_uri") {
             String log_uri = eventMap["callback_payload"] as String? ?? "";
             if (log_uri.isNotEmpty) {
-              dlog("set log_uri: $log_uri");
+              dlog("set log_uri: (set)");
               prefService.set('log_bt_rx', true);
               prefService.set('log_bt_rx_log_uri', log_uri);
             } else {

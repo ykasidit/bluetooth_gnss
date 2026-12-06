@@ -395,6 +395,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     volatile String m_notif_title = "";
     volatile String m_notif_text = "";
 
+    // what the run record calls a session: connecting, connected or waiting to reconnect
+    boolean session_live() {
+        return link_busy() || is_auto_reconnecting();
+    }
+
     // between two tries of the auto-reconnect loop (neither connected nor connecting)
     public boolean is_auto_reconnecting() {
         final Thread t = m_auto_reconnect_thread;
@@ -723,6 +728,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         try {if (m_connect_thread.isAlive()) m_connect_thread.interrupt();} catch (Exception e) {}
         m_connect_thread = null;
 
+        // a stop or a loss without auto-reconnect ends the session in the record too
+        if (!is_auto_reconnecting())
+            run_record(false);
         return was_connected;
     }
 
@@ -1279,7 +1287,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     log(TAG, line);
                 if (now - next_record >= 0) {
                     next_record = now + RECORD_EVERY_NS;
-                    run_record(link_busy());
+                    run_record(session_live());
                 }
                 last_err = null;
             } catch (Throwable tr) {
@@ -1567,8 +1575,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         java.util.TreeMap<String, Object> m = new java.util.TreeMap<>(args);
         if (m.containsKey(NTRIP_ARG_PASS))
             m.put(NTRIP_ARG_PASS, "***");
-        // users share the trace: no account, position, home network host or file path (Log.scrub shortens addresses)
-        for (String k : new String[]{NTRIP_ARG_USER, "ref_lat_lon", BT_ARG_TCP_HOST, BT_ARG_LOG_BT_RX_URI, "usb_device_name"}) {
+        // users share the trace: no account, position, caster or home network host, mountpoint or file path (Log.scrub shortens addresses)
+        for (String k : new String[]{NTRIP_ARG_USER, NTRIP_ARG_HOST, NTRIP_ARG_MOUNTPOINT, "ref_lat_lon", BT_ARG_TCP_HOST, BT_ARG_LOG_BT_RX_URI, "usb_device_name"}) {
             Object v = m.get(k);
             if (v != null)
                 m.put(k, v.toString().isEmpty() ? "(empty)" : "(set)");

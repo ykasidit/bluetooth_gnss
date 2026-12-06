@@ -86,7 +86,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _push(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page, settings: RouteSettings(name: page.runtimeType.toString())));
+  Future<void> _push(Widget page, [String? name]) => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => page, settings: RouteSettings(name: name ?? page.runtimeType.toString())));
 
   /// Menu entries: sections of the main screen (scroll to), then pages.
   static const _sections = [
@@ -108,9 +109,9 @@ class _HomeScreenState extends State<HomeScreen> {
       case "console":
         await _push(Scaffold(
             appBar: AppBar(title: const Text("Log")),
-            body: LogViewerXtermPage(filePath: path.join(log_dir, "app_trace.txt"))));
+            body: LogViewerXtermPage(filePath: path.join(log_dir, "app_trace.txt"))), "LogPage");
       case "settings":
-        await _push(Scaffold(appBar: AppBar(title: const Text("Settings")), body: const SettingsScreen()));
+        await _push(Scaffold(appBar: AppBar(title: const Text("Settings")), body: const SettingsScreen()), "SettingsPage");
       case "guide":
         await _push(const MockGuideScreen());
       case "help":

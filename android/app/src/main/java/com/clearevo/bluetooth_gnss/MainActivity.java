@@ -145,7 +145,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                                 if (ret == null) {
                                                     ret = new ArrayList<String>(); //init with empty list in case get fails - can't push null into concurrenthashmap
                                                 }
-                                                Log.d(TAG, "get_mountpoint_list ret: " + ret);
+                                                Log.d(TAG, "get_mountpoint_list: " + ret.size() + " streams");
                                             } catch (Exception e) {
                                                 Log.d(TAG, "get_mountpoint_list exception: " + Log.getStackTraceString(e));
                                                 err = Util.short_error(e);
@@ -503,7 +503,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                         cbmap.put("callback_payload", uri_str);
                         Message msg = m_handler.obtainMessage(MESSAGE_SETTINGS_MAP, cbmap);
                         msg.sendToTarget();
-                        String umsg = "Logging callback ok: save to: "+uri_str;
+                        String umsg = "Logging callback ok: a folder was chosen";
                         Log.d(TAG, umsg);
                     }
                 }
@@ -514,7 +514,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                 cbmap.put("callback_payload", "");
                 Message msg = m_handler.obtainMessage(MESSAGE_SETTINGS_MAP, cbmap);
                 msg.sendToTarget();
-                String umsg = "Logging callback not ok: save to: "+uri_str;
+                String umsg = "Logging callback not ok: no folder chosen";
                 Log.d(TAG, umsg);
             }
         }

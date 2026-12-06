@@ -103,7 +103,7 @@ public class ntrip_conn_mgr {
             //An example implementation can be studied from: https://github.com/OneStopTransport/api-ntrip-java-client/blob/master/NTRIPLib/src/com/ntrip/NTRIPService.java - I hereby give full credit and respect to its authors...
 
             //open client socket to target tcp server
-            Log.d(TAG, "start opening tcp socket to host: " + m_tcp_server_host + " port: " + m_tcp_server_port);
+            Log.d(TAG, "start opening tcp socket to the caster, port: " + m_tcp_server_port);
 
             InetSocketAddress sock_addr = new InetSocketAddress(m_tcp_server_host, m_tcp_server_port);
             if (m_tcp_server_port == 443) {
@@ -132,11 +132,11 @@ public class ntrip_conn_mgr {
             m_sock_os = m_tcp_server_sock.getOutputStream();
             m_cleanup_closables.add(m_sock_is);
             m_cleanup_closables.add(m_sock_os);
-            Log.d(TAG, "done opening tcp socket to host: " + m_tcp_server_host + " port: " + m_tcp_server_port +" m_mount_point: "+m_mount_point);
+            Log.d(TAG, "done opening tcp socket to the caster, port: " + m_tcp_server_port);
 
 
             String request_msg = gen_http_request_msg(m_mount_point, m_user, m_pass, m_tcp_server_host, m_tcp_server_port);
-            Log.d(TAG, "request_msg: "+request_msg.replaceAll("Authorization: Basic \\S+", "Authorization: Basic ***"));
+            Log.d(TAG, "request_msg: " + request_for_log(request_msg, m_tcp_server_host, m_mount_point));
             m_sock_os.write(request_msg.getBytes("ascii"));
 
             //read HTTP Response header
@@ -241,6 +241,16 @@ public class ntrip_conn_mgr {
         return Base64.encodeToString(src.getBytes("ascii"), Base64.NO_WRAP); // one header line, any length
     }
 
+
+    // the request as the trace may hold it: no credentials, caster host or mountpoint name
+    static String request_for_log(String req, String host, String mount) {
+        String s = req.replaceAll("Authorization: Basic \\S+", "Authorization: Basic ***");
+        if (host != null && !host.isEmpty())
+            s = s.replace(host, "(host)");
+        if (mount != null && !mount.isEmpty())
+            s = s.replace(mount, "(mountpoint)");
+        return s;
+    }
 
     public static String gen_http_request_msg(String get_path, String user, String pass, String host, int port) throws Exception
     {

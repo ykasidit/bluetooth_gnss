@@ -44,20 +44,34 @@ Future<String> appVersion() async {
   }
 }
 
-/// A new-issue link: the template, the log's start header and as many of its last lines as fit.
-String issueUrl(String version, List<String> lines, {int maxEncoded = issueBodyMax}) {
-  final header = <String>[];
-  for (var i = lines.length - 1; i >= 0 && header.isEmpty; i--) {
+/// The last process-start block in [lines] (version, device, Android, permissions), or none.
+List<String> startHeader(List<String> lines) {
+  for (var i = lines.length - 1; i >= 0; i--) {
     if (lines[i].contains("=== ") && lines[i].contains(" process start ")) {
-      header.addAll(lines.skip(i).take(8).takeWhile((l) => l.contains(":start: ")));
+      return lines.skip(i).take(8).takeWhile((l) => l.contains(":start: ")).toList();
     }
+  }
+  return const [];
+}
+
+/// Longest log line the issue carries; a longer one is cut, so it cannot push the rest out.
+const int issueLineMax = 300;
+
+String _issueLine(String l) => l.length <= issueLineMax ? l : "${l.substring(0, issueLineMax)}... (${l.length - issueLineMax} more chars)";
+
+/// A new-issue link: the template, the log's start header and as many of its last lines as fit.
+/// [header] is the file's own start header, for a long session whose lines no longer hold it.
+String issueUrl(String version, List<String> lines, {int maxEncoded = issueBodyMax, List<String> header = const []}) {
+  var head = startHeader(lines);
+  if (head.isEmpty) {
+    head = header;
   }
   String body(List<String> tail) => "**What happened?**\n\n(please describe: what you did, what you expected, what you saw)\n\n"
       "**App** $version\n\n<details><summary>Log: start header and last ${tail.length} lines</summary>\n\n```\n"
-      "${[...header, if (header.isNotEmpty) "...", ...tail].join("\n")}\n```\n</details>\n";
+      "${[...head.map(_issueLine), if (head.isNotEmpty) "...", ...tail].join("\n")}\n```\n</details>\n";
   final tail = <String>[];
   for (var i = lines.length - 1; i >= 0; i--) {
-    tail.insert(0, lines[i]);
+    tail.insert(0, _issueLine(lines[i]));
     if (Uri.encodeComponent(body(tail)).length > maxEncoded) {
       tail.removeAt(0);
       break;
@@ -98,6 +112,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
   bool _follow = true;
 
   final List<String> _allLines = []; // at most maxLines
+  List<String> _fileHeader = const []; // the file's own start header (read at open)
 
   static const int maxLines = 10000;
 
@@ -111,7 +126,6 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
       _allLines.removeRange(0, _allLines.length - maxLines);
     }
   }
-
 
   @override
   void initState() {
@@ -140,6 +154,12 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
     final len = await _file!.length();
     _pos = firstReadStart(len);
     _midLine = _pos > 0;
+    if (_pos > 0) {
+      // a long session: the start header is before the tail the page shows
+      await raf.setPosition(0);
+      final head = utf8.decode(await raf.read(8192), allowMalformed: true).split("\n");
+      _fileHeader = startHeader(head);
+    }
     await _poll();
   }
 
@@ -265,7 +285,8 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
         context: context,
         builder: (c) => AlertDialog(
               title: const Text("Delete the log?"),
-              content: const Text("The steps recorded so far are deleted from this phone. Send the log first if you want to report a problem."),
+              content:
+                  const Text("The steps recorded so far are deleted from this phone. Send the log first if you want to report a problem."),
               actions: [
                 TextButton(onPressed: () => Navigator.pop(c, false), child: const Text("Cancel")),
                 TextButton(onPressed: () => Navigator.pop(c, true), child: const Text("Delete")),
@@ -286,17 +307,16 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
   }
 
   Future<void> _report() async {
+    // the choices first, the note after: on a phone on its side the sheet scrolls
     final choice = await showModalBottomSheet<String>(
         context: context,
+        isScrollControlled: true,
         builder: (c) => SafeArea(
+                child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
+                  padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
                   child: Text("Report a problem", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-                ),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: Text(logPrivacyNote),
                 ),
                 ListTile(
                   leading: const Icon(Icons.bug_report_outlined),
@@ -310,17 +330,22 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
                   subtitle: const Text("By email or any other app on this phone. The whole file."),
                   onTap: () => Navigator.pop(c, "file"),
                 ),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Text(logPrivacyNote),
+                ),
               ]),
-            ));
+            )));
     if (!mounted || choice == null) {
       return;
     }
     dlog("log: report via $choice");
     final version = await appVersion();
     if (choice == "github") {
-      final url = issueUrl(version, _allLines);
+      final url = issueUrl(version, _allLines, header: _fileHeader);
       if (!await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication) && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Could not open the browser. Use Send the log file instead.")));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text("Could not open the browser. Use Send the log file instead.")));
       }
     } else {
       await Share.shareXFiles([XFile(widget.filePath, mimeType: "text/plain")],
@@ -331,109 +356,115 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
   @override
   Widget build(BuildContext context) {
     final small = Theme.of(context).textTheme.bodySmall;
-    return Column(
-      children: [
-        // ---------- WHAT THIS IS ----------
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-          child: Text(logPurpose, style: small),
-        ),
-        // ---------- ACTIONS ----------
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
-          child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            FilledButton.icon(onPressed: _report, icon: const Icon(Icons.send_outlined), label: const Text("Report")),
-            OutlinedButton.icon(onPressed: _mark, icon: const Icon(Icons.flag_outlined), label: const Text("Mark problem")),
-            IconButton(icon: const Icon(Icons.delete_outline), tooltip: "Delete the log", onPressed: _confirmClear),
-          ]),
-        ),
-        // ---------- SEARCH / VIEW ----------
-        Padding(
-          padding: const EdgeInsets.all(6),
-          child: Row(
-            children: [
+    // the controls scroll in at most half the height: a phone on its side with the keyboard
+    // open, or large text, never overflows and always keeps room for the log
+    return LayoutBuilder(
+        builder: (context, box) => Column(children: [
+              ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: box.maxHeight / 2),
+                  child: SingleChildScrollView(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    // ---------- WHAT THIS IS ----------
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                      child: Text(logPurpose, style: small),
+                    ),
+                    // ---------- ACTIONS ----------
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+                      child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                        FilledButton.icon(onPressed: _report, icon: const Icon(Icons.send_outlined), label: const Text("Report")),
+                        OutlinedButton.icon(onPressed: _mark, icon: const Icon(Icons.flag_outlined), label: const Text("Mark problem")),
+                        IconButton(icon: const Icon(Icons.delete_outline), tooltip: "Delete the log", onPressed: _confirmClear),
+                      ]),
+                    ),
+                    // ---------- SEARCH / VIEW ----------
+                    Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              decoration: const InputDecoration(
+                                labelText: "Search",
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                              onChanged: (v) {
+                                _search = v;
+                                _rebuildVisible();
+                                setState(() {});
+                              },
+                            ),
+                          ),
+                          IconButton(
+                            isSelected: _filterOnly,
+                            icon: const Icon(Icons.filter_alt_outlined),
+                            selectedIcon: const Icon(Icons.filter_alt),
+                            tooltip: _filterOnly ? "Showing matching lines only" : "Show matching lines only",
+                            onPressed: () {
+                              _filterOnly = !_filterOnly;
+                              _rebuildVisible();
+                              setState(() {});
+                            },
+                          ),
+                          IconButton(
+                            isSelected: _follow,
+                            icon: const Icon(Icons.pause_outlined),
+                            selectedIcon: const Icon(Icons.vertical_align_bottom),
+                            tooltip: _follow ? "Following new lines (tap to pause)" : "Paused (tap to follow new lines)",
+                            onPressed: () {
+                              final v = !_follow;
+                              setState(() => _follow = v);
+                              if (v) {
+                                _rebuildVisible(); // the lines that came while paused
+                                _scrollToBottom();
+                              }
+                            },
+                          ),
+                          ListenableBuilder(
+                            listenable: terminalController,
+                            builder: (context, _) {
+                              final hasSelection = terminalController.selection != null;
+                              return IconButton(
+                                icon: const Icon(Icons.copy),
+                                onPressed: hasSelection ? _copySelection : null,
+                                tooltip: "Copy selection",
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ]))),
+
+              // ---------- TERMINAL ----------
               Expanded(
-                child: TextField(
-                  decoration: const InputDecoration(
-                    labelText: "Search",
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (v) {
-                    _search = v;
-                    _rebuildVisible();
-                    setState(() {});
+                child: TerminalView(
+                  terminal,
+                  controller: terminalController,
+                  autofocus: false,
+                  backgroundOpacity: 1.0,
+                  textStyle: TerminalStyle.fromTextStyle(const TextStyle(fontSize: 10)),
+                  readOnly: true,
+                  scrollController: _scrollController,
+                  // Desktop right-click = copy/paste like official example
+                  onSecondaryTapDown: (details, cell) async {
+                    final selection = terminalController.selection;
+                    if (selection != null) {
+                      final text = terminal.buffer.getText(selection);
+                      terminalController.clearSelection();
+                      await Clipboard.setData(ClipboardData(text: text));
+                    } else {
+                      final data = await Clipboard.getData('text/plain');
+                      if (data?.text != null) {
+                        terminal.paste(data!.text!);
+                      }
+                    }
                   },
                 ),
               ),
-              IconButton(
-                isSelected: _filterOnly,
-                icon: const Icon(Icons.filter_alt_outlined),
-                selectedIcon: const Icon(Icons.filter_alt),
-                tooltip: _filterOnly ? "Showing matching lines only" : "Show matching lines only",
-                onPressed: () {
-                  _filterOnly = !_filterOnly;
-                  _rebuildVisible();
-                  setState(() {});
-                },
-              ),
-              IconButton(
-                isSelected: _follow,
-                icon: const Icon(Icons.pause_outlined),
-                selectedIcon: const Icon(Icons.vertical_align_bottom),
-                tooltip: _follow ? "Following new lines (tap to pause)" : "Paused (tap to follow new lines)",
-                onPressed: () {
-                  final v = !_follow;
-                  setState(() => _follow = v);
-                  if (v) {
-                    _rebuildVisible(); // the lines that came while paused
-                    _scrollToBottom();
-                  }
-                },
-              ),
-              ListenableBuilder(
-                listenable: terminalController,
-                builder: (context, _) {
-                  final hasSelection = terminalController.selection != null;
-                  return IconButton(
-                    icon: const Icon(Icons.copy),
-                    onPressed: hasSelection ? _copySelection : null,
-                    tooltip: "Copy selection",
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-
-        // ---------- TERMINAL ----------
-        Expanded(
-          child: TerminalView(
-            terminal,
-            controller: terminalController,
-            autofocus: false,
-            backgroundOpacity: 1.0,
-            textStyle: TerminalStyle.fromTextStyle(const TextStyle(fontSize: 10)),
-            readOnly: true,
-            scrollController: _scrollController,
-            // Desktop right-click = copy/paste like official example
-            onSecondaryTapDown: (details, cell) async {
-              final selection = terminalController.selection;
-              if (selection != null) {
-                final text = terminal.buffer.getText(selection);
-                terminalController.clearSelection();
-                await Clipboard.setData(ClipboardData(text: text));
-              } else {
-                final data = await Clipboard.getData('text/plain');
-                if (data?.text != null) {
-                  terminal.paste(data!.text!);
-                }
-              }
-            },
-          ),
-        ),
-      ],
-    );
+            ]));
   }
 
   void _scrollToBottom() {

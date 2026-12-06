@@ -233,6 +233,8 @@ pub struct Shapes {
     sky: Sky,
     /// sentences with a field blanked by the splice check, ever (diag reads the change)
     pub blanked: u64,
+    /// times nmea's satellites() panicked (more than 58 in view), ever
+    pub sat_panics: u64,
 }
 
 /// Satellites and per-system positions for the UI, kept out of `params` (which is sent whole
@@ -251,7 +253,7 @@ pub struct Sky {
 
 impl Shapes {
     pub fn new() -> Self {
-        Shapes { last: HashMap::new(), pending: HashMap::new(), tracks: HashMap::new(), track_time: HashMap::new(), sky: Sky::default(), blanked: 0 }
+        Shapes { last: HashMap::new(), pending: HashMap::new(), tracks: HashMap::new(), track_time: HashMap::new(), sky: Sky::default(), blanked: 0, sat_panics: 0 }
     }
 
     pub fn clear(&mut self) {
@@ -604,7 +606,13 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
 	    }
 
 	    // nmea 0.7 satellites() panics past 58 satellites (fixed Vec + unwrap): keep the last count then
-	    let sat_groups = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| parser.satellites())).unwrap_or_default();
+	    let sat_groups = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| parser.satellites())) {
+		Ok(v) => v,
+		Err(_) => {
+		    shapes.sat_panics += 1; // diag reads the change
+		    Default::default()
+		}
+	    };
 	    let sat_groups_all: Vec<Satellite> = sat_groups.iter().cloned().collect();
 	    let mut type_to_sat_map: HashMap<GnssType, Vec<Satellite>> = HashMap::new();
 	    for sg in sat_groups {

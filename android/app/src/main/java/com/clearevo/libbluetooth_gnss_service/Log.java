@@ -134,6 +134,14 @@ public class Log {
     static final java.util.regex.Pattern P_COORD = java.util.regex.Pattern.compile(
             "(?i)\\b(lat|lon|lng|latitude|longitude|alt|altitude)(\"?\\s*[=:]\\s*)-?\\d+(?:\\.\\d+)?");
 
+    // hosts on the person's network: IPv4 literals, resolver and connect messages, chosen files
+    static final java.util.regex.Pattern P_IPV4 = java.util.regex.Pattern.compile(
+            "(?<![\\w.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\w.])");
+    static final java.util.regex.Pattern P_RESOLVE = java.util.regex.Pattern.compile(
+            "(Unable to resolve host |UnknownHostException: (?!Unable to resolve host )|failed to connect to )\"?[^\\s\"/:]*\"?");
+    static final java.util.regex.Pattern P_URI = java.util.regex.Pattern.compile(
+            "\\b(content|file)://[^\\s\"']*");
+
     /** A log line without positions, NMEA sentence bodies or full Bluetooth addresses. */
     public static String scrub(String msg) {
         if (msg == null)
@@ -141,6 +149,9 @@ public class Log {
         String s = P_LOCATION.matcher(msg).replaceAll("Location[..]");
         s = P_NMEA.matcher(s).replaceAll("$1,..");
         s = P_COORD.matcher(s).replaceAll("$1$2..");
+        s = P_URI.matcher(s).replaceAll("$1://..");
+        s = P_RESOLVE.matcher(s).replaceAll("$1(host)");
+        s = P_IPV4.matcher(s).replaceAll("(ip)");
         return P_MAC.matcher(s).replaceAll("..:$1");
     }
 
@@ -181,11 +192,17 @@ public class Log {
     }
 
     static long m_trace_bytes = -1;
+    // this process's start header, written again when the file restarts at its cap: a report
+    // from a long session still names the version, device and Android
+    static final java.util.ArrayList<String> m_start_lines = new java.util.ArrayList<>();
+    static final int START_LINES_MAX = 16;
 
     public static synchronized void append_logfile(String tag, String msg)
     {
         if (m_log_operations_fos != null) {
             try {
+                if ("start".equals(tag) && m_start_lines.size() < START_LINES_MAX)
+                    m_start_lines.add(msg);
                 byte[] line = (msg+"\n").getBytes();
                 if (m_trace_bytes < 0)
                     m_trace_bytes = traceFile != null ? traceFile.length() : 0;
@@ -197,6 +214,11 @@ public class Log {
                     byte[] note = (format(new Date()) + ": trace file reached " + max_trace_bytes + " bytes, started again\n").getBytes();
                     m_log_operations_fos.write(note);
                     m_trace_bytes += note.length;
+                    for (String h : m_start_lines) {
+                        byte[] b = (h + "\n").getBytes();
+                        m_log_operations_fos.write(b);
+                        m_trace_bytes += b.length;
+                    }
                 }
                 m_log_operations_fos.write(line);
                 m_trace_bytes += line.length;

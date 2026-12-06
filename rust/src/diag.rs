@@ -32,11 +32,16 @@ pub fn diag_event(d: &mut Diag, text: &str) {
 
 /// One event the first time `kind` happens on sentence `id` this session, a count every time.
 pub fn diag_first(d: &mut Diag, kind: &'static str, id: &str) {
+	diag_once(d, kind, id, &format!("first {kind} on {id}"));
+}
+
+/// Counts `kind`; logs `text` only the first time `key` is seen this session.
+pub fn diag_once(d: &mut Diag, kind: &'static str, key: &str, text: &str) {
 	diag_count(d, kind, 1);
-	let key = format!("{kind} {id}");
-	// bounded: ids are 3 letters or a UBX class-id pair, kinds a fixed set
+	let key = format!("{kind} {key}");
+	// bounded: keys are a fixed set of kinds x known ids (unknown ids share one key)
 	if d.seen.len() < 256 && d.seen.insert(key) {
-		diag_event(d, &format!("first {kind} on {id}"));
+		diag_event(d, text);
 	}
 }
 
@@ -114,12 +119,28 @@ pub fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
 	}
 }
 
-/// Sentence id ("GGA") of a raw NMEA packet, "?" when it has none.
+/// Standard sentence ids and proprietary prefixes the trace names; anything else (a damaged id
+/// on a noisy link) is "other", so damage cannot use up the first-seen events.
+const KNOWN_IDS: &[&str] = &[
+	"GGA", "RMC", "GSA", "GSV", "VTG", "GLL", "ZDA", "GST", "GNS", "GBS", "TXT", "DTM", "HDT", "THS", "ROT", "GRS",
+];
+const KNOWN_PROPRIETARY: &[&str] = &["PUBX", "PMTK", "PQTM", "PSRF", "PGRM", "PAIR", "PSTM", "PTNL"];
+
+/// Sentence id of a raw NMEA packet: "GGA", a proprietary name ("PUBX", "PMTK001"), else "other".
 pub fn sentence_id(pkt: &[u8]) -> String {
+	let name: Vec<u8> = pkt.iter().skip(1).take_while(|&&b| b != b',' && b != b'*').take(9).copied().collect();
+	if name.first() == Some(&b'P') && name.len() <= 8 && name.iter().all(|b| b.is_ascii_alphanumeric()) {
+		let n = String::from_utf8_lossy(&name).into_owned();
+		if KNOWN_PROPRIETARY.iter().any(|p| n.starts_with(p)) {
+			return n;
+		}
+		return "other".to_string();
+	}
 	let id = pkt.get(3..6).unwrap_or(b"");
-	if id.len() == 3 && id.iter().all(|b| b.is_ascii_uppercase()) {
-		String::from_utf8_lossy(id).into_owned()
+	let id = String::from_utf8_lossy(id);
+	if KNOWN_IDS.contains(&id.as_ref()) {
+		id.into_owned()
 	} else {
-		"?".to_string()
+		"other".to_string()
 	}
 }

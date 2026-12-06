@@ -64,7 +64,12 @@ fn parse_queue_get_next_object(
         GnssPacket::Nmea(nmea_packet) => {
             let id = sentence_id(&nmea_packet);
             let blanked = shapes.blanked;
-            match parse_nmea_pkt(params_state, nmea_parser_state, shapes, nmea_packet) {
+            let sat_panics = shapes.sat_panics;
+            let res = parse_nmea_pkt(params_state, nmea_parser_state, shapes, nmea_packet);
+            if shapes.sat_panics != sat_panics {
+                diag_first(diag, "satellites_over_58", &id);
+            }
+            match res {
                 Ok(ret) => {
                     diag_count(diag, "nmea_ok", 1);
                     if shapes.blanked != blanked {

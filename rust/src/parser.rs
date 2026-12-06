@@ -36,6 +36,18 @@ fn feed_nmea_ubx_stream(ctx: &mut State, data: &[u8]) -> String {
 /// Accumulate Qstarz BLE chunks (3-4 per packet), assemble, and parse.
 /// Mirrors the Java pattern-matching logic from rfcomm_conn_mgr.onCharacteristicChanged.
 fn feed_qstarz_ble_chunk(ctx: &mut State, data: &[u8]) -> String {
+    let out = feed_qstarz_ble_chunk_inner(ctx, data);
+    crate::diag::diag_count(&mut ctx.diag, "qstarz_chunks", 1);
+    if out != "[]" {
+        crate::diag::diag_count(&mut ctx.diag, "qstarz_ok", 1);
+    } else if ctx.qstarz_buf.len() == 4 {
+        // four chunks held and still no packet: the pattern does not match this receiver's data
+        crate::diag::diag_first(&mut ctx.diag, "qstarz_no_packet", "BLE");
+    }
+    out
+}
+
+fn feed_qstarz_ble_chunk_inner(ctx: &mut State, data: &[u8]) -> String {
     let buf = &mut ctx.qstarz_buf;
     buf.push(data.to_vec());
 

@@ -114,16 +114,22 @@ public class test_review_round3 {
             Log.traceFile = f;
             Log.m_log_operations_fos = new FileOutputStream(f, true);
             Log.m_trace_bytes = -1;
+            Log.m_start_lines.clear();
+            Log.append_logfile("start", "x:I:start: === pkg 1 (1) process start (app) ===");
             for (int i = 0; i < 1000; i++)
                 Log.append_logfile("t", "a line of about fifty bytes in the trace file....");
             Log.m_log_operations_fos.close();
             assertTrue("trace grew to " + f.length(), f.length() <= 10_000 + 200);
             assertTrue("trace emptied entirely", f.length() > 0);
+            String text = new String(java.nio.file.Files.readAllBytes(f.toPath()));
+            assertTrue("the start header is written again after a restart: " + text.substring(0, 200),
+                    text.contains("started again\nx:I:start: === pkg 1 (1) process start"));
         } finally {
             Log.max_trace_bytes = old_cap;
             Log.traceFile = old_file;
             Log.m_log_operations_fos = old_fos;
             Log.m_trace_bytes = -1;
+            Log.m_start_lines.clear();
         }
     }
 
