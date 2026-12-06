@@ -173,6 +173,9 @@ StreamSubscription<dynamic> initEventChannels() {
       }
       paramMap["ALL_GGA_count"]?.value = gga;
       paramMap["ALL_RMC_count"]?.value = rmc;
+      if (_lastMockEv.isEmpty && gga > 0 && rmc == 0) {
+        _setSend((SendState.noRmc, 0)); // data arrives, but no RMC: nothing can be mocked
+      }
     }
   }, onError: (dynamic error) {
     dlog('Received error: ${error.message}');

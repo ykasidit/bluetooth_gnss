@@ -102,22 +102,30 @@ class _WalkthroughPlayerState extends State<WalkthroughPlayer> with SingleTicker
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(widget.title, style: t.titleLarge, textAlign: TextAlign.center),
-          const SizedBox(height: 4),
-          Text("Illustration - the screens on your phone may look different.", style: t.bodySmall, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
-          AnimatedBuilder(
-            animation: _c,
-            builder: (context, _) {
-              final (i, ms) = _at(_c.value);
-              final f = widget.frames[i];
-              return Column(children: [
-                _PhoneScreen(frame: f, ms: ms),
-                const SizedBox(height: 10),
-                Text("Step ${i + 1} of ${widget.frames.length}: ${frameCaption(f)}",
-                    style: t.titleMedium, textAlign: TextAlign.center),
-              ]);
-            },
+          // scrolls on a short screen (phone held sideways); the buttons below stay on screen
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(widget.title, style: t.titleLarge, textAlign: TextAlign.center),
+                const SizedBox(height: 4),
+                Text("Illustration - the screens on your phone may look different.",
+                    style: t.bodySmall, textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                AnimatedBuilder(
+                  animation: _c,
+                  builder: (context, _) {
+                    final (i, ms) = _at(_c.value);
+                    final f = widget.frames[i];
+                    return Column(children: [
+                      _PhoneScreen(frame: f, ms: ms),
+                      const SizedBox(height: 10),
+                      Text("Step ${i + 1} of ${widget.frames.length}: ${frameCaption(f)}",
+                          style: t.titleMedium, textAlign: TextAlign.center),
+                    ]);
+                  },
+                ),
+              ]),
+            ),
           ),
           const SizedBox(height: 8),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [

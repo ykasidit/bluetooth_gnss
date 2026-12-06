@@ -45,6 +45,9 @@ class FakeWake extends WakelockPlusPlatformInterface {
 class FakePlatform {
   bool btConnected = false;
   bool connecting = false;
+
+  /// The service's auto-reconnect loop is alive (between two tries).
+  bool autoReconnecting = false;
   bool ntripConnected = false;
   int ntripCount = 0;
   Map<String, String> bdMap = {"00:11:22:33:44:55": "SIM GNSS"};
@@ -142,6 +145,8 @@ class FakePlatform {
         return ntripCount;
       case "is_conn_thread_alive":
         return connecting;
+      case "is_auto_reconnecting":
+        return autoReconnecting;
       case "check_permissions_not_granted":
         return permissionsMissing;
       case "permissions_state":
@@ -191,6 +196,7 @@ class FakePlatform {
         disconnectCalls++;
         btConnected = false;
         connecting = false;
+        autoReconnecting = false;
         return 0;
       case "clear_trace_file":
         traceFile?.writeAsStringSync("", flush: true);

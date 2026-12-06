@@ -108,7 +108,7 @@ bool _neverReceiver(int major) =>
 /// The end of the address only: tells two receivers of one model apart.
 String shortAddr(String addr) => addr.length <= 5 ? addr : "...${addr.substring(addr.length - 5)}";
 
-enum SendState { waiting, sending, stale, noFix, notSent }
+enum SendState { waiting, sending, stale, noFix, notSent, noRmc }
 
 /// What other apps get right now, from the last engine event and the clock.
 /// [lastEv]: status, mock_location_set_ts, mock_location_system_ts of the last event, or empty.
@@ -144,6 +144,8 @@ String sendStateTitle(SendState s) {
       return "No valid position yet - nothing is sent";
     case SendState.waiting:
       return "Waiting for data from the receiver";
+    case SendState.noRmc:
+      return "The receiver sends no RMC sentence - nothing is sent";
   }
 }
 
@@ -159,6 +161,8 @@ String sendStateDetail(SendState s, double ageSecs) {
       return "Android did not take the position yet. Check that Bluetooth GNSS is the mock location app.";
     case SendState.waiting:
       return "If this stays, the receiver may not send NMEA data over Bluetooth.";
+    case SendState.noRmc:
+      return "Position data (GGA) arrives, but Android needs the RMC sentence. Turn on RMC output in the receiver's settings if it has one.";
   }
 }
 

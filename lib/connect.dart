@@ -40,12 +40,20 @@ class CheckRow {
   final CheckMark mark;
   final String title;
   final String detail;
-  const CheckRow(this.id, this.mark, this.title, [this.detail = ""]);
+
+  /// Permissions: Android no longer shows its dialog. Receiver: nothing is paired.
+  final bool blocked;
+  const CheckRow(this.id, this.mark, this.title, [this.detail = "", this.blocked = false]);
   @override
   bool operator ==(Object other) =>
-      other is CheckRow && other.id == id && other.mark == mark && other.title == title && other.detail == detail;
+      other is CheckRow &&
+      other.id == id &&
+      other.mark == mark &&
+      other.title == title &&
+      other.detail == detail &&
+      other.blocked == blocked;
   @override
-  int get hashCode => Object.hash(id, mark, title, detail);
+  int get hashCode => Object.hash(id, mark, title, detail, blocked);
 }
 
 /// The four setup steps, numbered, in order; rows after the first open one are "not yet".
@@ -62,6 +70,10 @@ final ValueNotifier<(String, int)> lastEnd = ValueNotifier(("", 0));
 
 /// Receiver name only, no address: for buttons and titles.
 final ValueNotifier<String> selectedReceiverName = ValueNotifier("");
+
+/// The receiver of the running session, fixed at connect: choosing another one in Settings
+/// applies at the next connect and must not rename the live link.
+final ValueNotifier<String> sessionReceiverName = ValueNotifier("");
 
 void paramMapSubscribe(String param) {
   if (!paramMap.containsKey(param)) {
@@ -119,7 +131,7 @@ Future<void> _onConnectTap(Future<String?> Function() pick) async {
       if (addr == null) {
         return;
       }
-      await checkConnectState();
+      await checkConnectStateFresh();
       if (connectState.value == ConnectState.ReadyToConnect) {
         await connect();
       }
@@ -195,6 +207,7 @@ Future<void> connect() async {
   }
   // the receiver chosen now, not at the last idle tick (also sets isQstarz)
   connectSelectedDevice.value = await getSelectedBdSummary(prefService);
+  sessionReceiverName.value = selectedReceiverName.value;
   dlog("main.dart connect() start1");
   paramMap.clear();
   mockStatusReset(); // not the last session's "sent"
@@ -277,19 +290,31 @@ Future<String> getSelectedBdSummary(BasePrefService prefService) async {
   return ret;
 }
 
-bool _checking = false;
+Future<void>? _checking;
 
 /// One check at a time: the 2 s timer must not start one while the last still waits on Java.
 Future<void> checkConnectState() async {
-  if (_checking) {
+  if (_checking != null) {
     return;
   }
-  _checking = true;
+  final f = _checkConnectStateOnce();
+  _checking = f;
   try {
-    await _checkConnectStateOnce();
+    await f;
   } finally {
-    _checking = false;
+    _checking = null;
   }
+}
+
+/// A check that starts after this call: waits for one in flight (it may have read the old
+/// state), then runs its own.
+Future<void> checkConnectStateFresh() async {
+  for (var i = 0; i < 3 && _checking != null; i++) {
+    try {
+      await _checking;
+    } catch (_) {}
+  }
+  await checkConnectState();
 }
 
 Future<void> _checkConnectStateOnce() async {
@@ -314,8 +339,19 @@ Future<void> _checkConnectStateOnce() async {
     }
     await _pollLastEnd();
   }
+  if (state.index <= ConnectState.ReadyToConnect.index && sessionReceiverName.value.isNotEmpty) {
+    sessionReceiverName.value = ""; // no session
+  }
   if (state != ConnectState.Connected) {
     mockStatusReset(); // link lost: no "sent" line from the last link
+  } else if (lastEnd.value.$1.isNotEmpty) {
+    // linked again (auto-reconnect): the earlier drop is old news
+    lastEnd.value = ("", 0);
+    try {
+      await methodChannel.invokeMethod('clear_last_end');
+    } catch (e) {
+      dlog("clear_last_end failed: $e");
+    }
   }
   connectState.value = state;
 }
@@ -402,6 +438,9 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
         // the app opened on a session the service already had: read the device once
         connectSelectedDevice.value = await getSelectedBdSummary(prefService);
       }
+      if (sessionReceiverName.value.isEmpty) {
+        sessionReceiverName.value = selectedReceiverName.value; // a session the service already had
+      }
       return ConnectState.Connected;
     }
   } catch (e) {
@@ -422,6 +461,16 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
     isBtConnThreadConnecting.value = false;
   }
 
+  try {
+    // auto-reconnect between two tries: still a session, so Disconnect stays on screen
+    if (await methodChannel.invokeMethod('is_auto_reconnecting') as bool? ?? false) {
+      connectStatus.value = "Link lost. Trying again every 15 seconds.";
+      return ConnectState.Connecting;
+    }
+  } catch (e) {
+    dlog("WARNING: check is_auto_reconnecting failed: $e");
+  }
+
   ConnectState ret = ConnectState.PendingRequirements;
 
   if (granted_perm == false) {
@@ -432,7 +481,7 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
       permissionsMissing.value = v;
     }
     if (missing.isNotEmpty) {
-      rows.add(CheckRow(CheckId.permissions, CheckMark.todo, "Permissions", "Needed: ${labels.join(", ")}"));
+      rows.add(CheckRow(CheckId.permissions, CheckMark.todo, "Permissions", "Needed: ${labels.join(", ")}", blocked));
       connectStatus.value = blocked
           ? "Android no longer shows the permission request. Open the app settings and allow ${labels.join(" and ")}."
           : "Allow ${labels.join(" and ")} to continue.";
@@ -468,7 +517,8 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
       rows.add(CheckRow(CheckId.receiver, CheckMark.todo, "Receiver",
           paired.isEmpty
               ? "Nothing is paired yet. Pair your receiver in Android's Bluetooth settings."
-              : (addr.isEmpty ? "Choose your GPS receiver" : "The chosen receiver is no longer paired. Choose again.")));
+              : (addr.isEmpty ? "Choose your GPS receiver" : "The chosen receiver is no longer paired. Choose again."),
+          paired.isEmpty));
       connectSelectedDevice.value = selected_dev_sum;
       connectStatus.value = paired.isEmpty ? "Pair your receiver to continue." : "Choose your receiver.";
       return ret;

@@ -338,6 +338,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return m_connect_thread != null && m_connect_thread.isAlive();
     }
 
+    // between two tries of the auto-reconnect loop (neither connected nor connecting)
+    public boolean is_auto_reconnecting() {
+        final Thread t = m_auto_reconnect_thread;
+        return m_auto_reconnect && t != null && t.isAlive();
+    }
+
     public boolean is_trying_ntrip_connect() {
         return m_ntrip_connecting_thread != null && m_ntrip_connecting_thread.isAlive();
     }
@@ -651,6 +657,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     {
         log(TAG, "on_rfcomm_connected()");
         link_wake(true);
+        // an auto-reconnect is a new link: the reason of the earlier drop is old news
+        g_last_end_reason = "";
+        g_last_end_ts = 0;
         m_handler.post(
                 new Runnable() {
                     @Override
@@ -901,12 +910,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         Thread.sleep(1000);
                     }
                 } catch (final Exception e) {
+                    final boolean by_user = closing; // read now: the next start resets it
                     link_wake(false); // also when connect() failed after reporting connected
                     m_handler.post(
                             new Runnable() {
                                 @Override
                                 public void run() {
-                                    String reason = end_reason(connected.get(), rfcomm_conn_mgr.is_bluetooth_on(), dev_label(), e);
+                                    String reason = end_reason(by_user, connected.get(), rfcomm_conn_mgr.is_bluetooth_on(), dev_label(), e);
                                     if (reason == null) {
                                         updateNotification("Disconnected", dev_label(), "");
                                     } else {
@@ -1162,7 +1172,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true);
-        if (is_bt_connected() || is_trying_bt_connect()) {
+        // a session lives (also while connecting or between auto-reconnect tries)
+        if (!closing || is_bt_connected() || is_trying_bt_connect() || is_auto_reconnecting()) {
             Intent stop = new Intent(this.getApplicationContext(), m_target_activity_class);
             stop.setAction("bluetooth.DISCONNECT"); // the same path Tasker uses
             PendingIntent stopPi = PendingIntent.getActivity(this.getApplicationContext(), 1, stop, FLAG_IMMUTABLE);
@@ -2041,8 +2052,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
 
     // Why the last session ended, in plain words; null when the user stopped it.
-    static String end_reason(boolean was_connected, boolean bt_on, String label, Throwable e) {
-        if (e instanceof InterruptedException)
+    // by_user: close() was called (it closes the socket before it interrupts the thread, so
+    // the thread sees an IOException, not an InterruptedException)
+    static String end_reason(boolean by_user, boolean was_connected, boolean bt_on, String label, Throwable e) {
+        if (by_user || e instanceof InterruptedException)
             return null;
         if (!bt_on)
             return "Bluetooth was turned off";

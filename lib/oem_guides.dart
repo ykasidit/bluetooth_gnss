@@ -164,7 +164,10 @@ const List<OemGuide> oemGuides = [
     unlock: [Tap("Settings"), Tap("Device Options"), Tap("About Fire Tablet"), Tap("Serial Number", 7)],
     devopts: [Tap("Settings"), Tap("Device Options"), Tap("Developer Options")],
     alsoTry: ["Check first whether Developer Options is already listed under Device Options."],
-    notes: ["Fire tablets have no Build number row: the row to tap is Serial Number."],
+    notes: [
+      "Fire tablets have no Build number row: the row to tap is Serial Number.",
+      "Amazon's pages do not name the mock location row. On Fire OS it may be worded differently; look for \"mock location\" in Developer Options.",
+    ],
     sources: ["https://developer.amazon.com/docs/fire-tablets/connecting-adb-to-device.html"],
   ),
   OemGuide(
@@ -174,6 +177,7 @@ const List<OemGuide> oemGuides = [
     devopts: [Tap("Settings"), Tap("System"), Tap("Developer options")],
     alsoTry: ["If About phone is not on the first Settings page, open Settings > System > About phone."],
     ja: _jaStock,
+    fromMaker: false, // Sony's guide shows where Build number is, not the 7 taps or Developer options
     sources: [
       "https://helpguide.sony.net/mobile/xperia-1m7/v1/en/print.pdf",
       "https://otasuke-robot.front.smt.docomo.ne.jp/android/option.html",

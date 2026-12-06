@@ -17,12 +17,18 @@ class ConnectScreenConnecting extends StatelessWidget {
             const SizedBox(width: 56, height: 56, child: CircularProgressIndicator(strokeWidth: 5)),
             const SizedBox(height: 24),
             ValueListenableBuilder<String>(
-              valueListenable: selectedReceiverName,
+              valueListenable: sessionReceiverName,
               builder: (context, name, _) => Text(
                 name.isEmpty ? "Connecting to your receiver..." : "Connecting to $name...",
                 style: t.headlineSmall,
                 textAlign: TextAlign.center,
               ),
+            ),
+            ValueListenableBuilder<String>(
+              valueListenable: connectStatus,
+              builder: (context, st, _) => st.startsWith("Link lost")
+                  ? Padding(padding: const EdgeInsets.only(top: 12), child: Text(st, style: t.bodyLarge, textAlign: TextAlign.center))
+                  : const SizedBox.shrink(),
             ),
             const SizedBox(height: 12),
             Text("Make sure the receiver is switched on and near this device.", style: t.bodyLarge, textAlign: TextAlign.center),

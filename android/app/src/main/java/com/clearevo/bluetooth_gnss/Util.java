@@ -118,6 +118,17 @@ public class Util {
             "android.permission.READ_EXTERNAL_STORAGE",
             "android.permission.ACCESS_MOCK_LOCATION");
 
+    // Android stops showing the permission dialog after the second refusal: the rationale flag
+    // goes true -> false on that refusal, and later requests are answered at once without a
+    // dialog. A first dialog dismissed without a choice (false -> false, slow) is not blocked.
+    static final long PERM_NO_DIALOG_MS = 300;
+
+    public static boolean perm_blocked(boolean denied, boolean rationale_before, boolean rationale_after, long answer_ms) {
+        if (!denied || rationale_after)
+            return false;
+        return rationale_before || answer_ms < PERM_NO_DIALOG_MS;
+    }
+
     public static java.util.List<String> required_missing(java.util.List<String> not_granted, boolean coarse_granted) {
         java.util.List<String> out = new java.util.ArrayList<>();
         for (String p : not_granted) {

@@ -35,6 +35,7 @@ Color _sendColor(BuildContext context, SendState s) {
     case SendState.stale:
     case SendState.noFix:
     case SendState.notSent:
+    case SendState.noRmc:
       return Colors.orange.shade800;
     case SendState.waiting:
       return Theme.of(context).colorScheme.outline;
@@ -75,7 +76,7 @@ class SendStatusBlock extends StatelessWidget {
               Text(sendStateDetail(s, age), style: t.bodyLarge),
               const SizedBox(height: 6),
               ValueListenableBuilder<String>(
-                valueListenable: selectedReceiverName,
+                valueListenable: sessionReceiverName,
                 builder: (context, name, _) => Text(name.isEmpty ? "Connected" : "Connected to $name", style: t.bodyMedium),
               ),
               const SizedBox(height: 10),

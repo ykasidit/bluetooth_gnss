@@ -183,7 +183,7 @@ class ChecklistCard extends StatelessWidget {
   List<Widget> _actions(BuildContext context, CheckRow r) {
     switch (r.id) {
       case CheckId.permissions:
-        final blocked = permissionsMissing.value.$2;
+        final blocked = r.blocked;
         return [
           if (!blocked)
             FilledButton(onPressed: () => requestPermissions(), child: const Text("Allow")),
@@ -200,7 +200,7 @@ class ChecklistCard extends StatelessWidget {
               child: const Text("Turn on")),
         ];
       case CheckId.receiver:
-        final none = pairedDevices.value.isEmpty;
+        final none = r.blocked;
         return [
           if (!none) FilledButton(onPressed: () => pickReceiver(context), child: const Text("Choose")),
           if (none)

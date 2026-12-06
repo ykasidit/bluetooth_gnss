@@ -16,6 +16,7 @@ import android.content.pm.PackageManager;
 import android.location.Location;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Message;
@@ -257,6 +258,9 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                 } else if (call.method.equals("is_conn_thread_alive")) {
                                     bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
                                     return_success_val = s != null && s.is_trying_bt_connect();
+                                } else if (call.method.equals("is_auto_reconnecting")) {
+                                    bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+                                    return_success_val = s != null && s.is_auto_reconnecting();
                                 } else if (call.method.equals("open_phone_settings")) {
                                     return_success_val = open_phone_settings();
                                 } else if (call.method.equals("open_phone_developer_settings")) {
@@ -744,17 +748,33 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
     List<String> askedPermissions = new ArrayList<>();
 
     boolean m_asked_required = false;
+    final HashMap<String, Boolean> m_rationale_before = new HashMap<>();
+    long m_perm_asked_at = 0;
+    // decided from the dialog's answer, not by the poll (the poll runs while the dialog is up)
+    boolean m_perm_blocked = false;
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != 1)
+            return;
+        final long answer_ms = SystemClock.elapsedRealtime() - m_perm_asked_at;
+        boolean blocked = false;
+        for (int i = 0; i < permissions.length && i < grantResults.length; i++) {
+            final boolean denied = grantResults[i] != PackageManager.PERMISSION_GRANTED;
+            final Boolean before = m_rationale_before.get(permissions[i]);
+            final boolean after = ActivityCompat.shouldShowRequestPermissionRationale(this, permissions[i]);
+            if (Util.perm_blocked(denied, before != null && before, after, answer_ms))
+                blocked = true;
+        }
+        m_perm_blocked = blocked;
+        Log.d(TAG, "permission answer after " + answer_ms + " ms, blocked: " + blocked);
+    }
 
     // missing required permissions, and whether Android will no longer show its dialog for them
     HashMap<String, Object> permissions_state() {
         List<String> missing = check_permissions_not_granted(false);
-        boolean blocked = false;
-        if (m_asked_required) {
-            for (String p : missing) {
-                if (!ActivityCompat.shouldShowRequestPermissionRationale(this, p))
-                    blocked = true;
-            }
-        }
+        final boolean blocked = m_perm_blocked && !missing.isEmpty();
         HashMap<String, Object> m = new HashMap<>();
         m.put("missing", missing);
         m.put("asked", m_asked_required);
@@ -811,6 +831,10 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
                 m_handler.post(new Runnable() {
                     @Override
                     public void run() {
+                        m_rationale_before.clear();
+                        for (String p : perm_array)
+                            m_rationale_before.put(p, ActivityCompat.shouldShowRequestPermissionRationale(MainActivity.this, p));
+                        m_perm_asked_at = SystemClock.elapsedRealtime();
                         ActivityCompat.requestPermissions(MainActivity.this, perm_array, 1);
                     }
                 });
