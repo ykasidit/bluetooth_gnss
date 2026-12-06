@@ -90,7 +90,8 @@ void main() {
     expect(connectState.value, ConnectState.Connected);
     // UX4-5: with a void fix the map says its marker is the last known one (the guard below is the point)
     final saysLongTap = find.textContaining('Long press the map to move the position').evaluate().isNotEmpty ||
-        find.textContaining('Last known position').evaluate().isNotEmpty;
+        find.textContaining('Last known position').evaluate().isNotEmpty ||
+        find.textContaining("Waiting for the receiver's position").evaluate().isNotEmpty;
     final staleMarker = mapExternalDevPosOri.value;
 
     await tester.longPressAt(const Offset(300, 300));

@@ -84,7 +84,7 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
         child: SingleChildScrollView(
           padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-            Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text("Choose your GPS receiver", style: t.titleLarge)),
+            Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text("Choose your receiver", style: t.titleLarge)),
             _sourceChoice(),
             const BetaNote(),
             if (_source == "usb") const UsbPicker() else const TcpPicker(),
@@ -112,7 +112,7 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: Text("Choose your GPS receiver", style: t.titleLarge),
+                  child: Text("Choose your receiver", style: t.titleLarge),
                 ),
                 _sourceChoice(),
                 if (all.isEmpty)

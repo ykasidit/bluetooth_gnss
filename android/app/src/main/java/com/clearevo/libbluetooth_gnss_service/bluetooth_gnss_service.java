@@ -613,16 +613,23 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     long m_gga_count = 0;
     long m_last_rmc_ns = 0; // 0 = none this session
     long m_last_gga_only_ns = 0;
+    long m_session_ns = System.nanoTime();
 
     void gga_only_reset() {
         m_gga_count = 0;
         m_last_rmc_ns = 0;
         m_last_gga_only_ns = 0;
+        m_session_ns = System.nanoTime();
     }
 
-    /** A GGA-only event is due: no RMC this session or for GGA_ONLY_AFTER_NS, and none sent for GGA_ONLY_EVERY_NS. */
-    static boolean gga_only_due(long last_rmc_ns, long last_sent_ns, long now_ns) {
-        if (last_rmc_ns != 0 && now_ns - last_rmc_ns < GGA_ONLY_AFTER_NS)
+    /**
+     * A GGA-only event is due: GGA_ONLY_AFTER_NS without RMC, counted from the last RMC or, before
+     * the first one, from the session start (GGA often comes before the RMC of its epoch), and
+     * none sent for GGA_ONLY_EVERY_NS.
+     */
+    static boolean gga_only_due(long last_rmc_ns, long session_ns, long last_sent_ns, long now_ns) {
+        final long since = last_rmc_ns != 0 ? last_rmc_ns : session_ns;
+        if (now_ns - since < GGA_ONLY_AFTER_NS)
             return false;
         return last_sent_ns == 0 || now_ns - last_sent_ns >= GGA_ONLY_EVERY_NS;
     }
@@ -748,6 +755,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     public void on_rfcomm_disconnected()
     {
+        if (closing) {
+            // our own close() ended the link (the person's Disconnect): not a lost link
+            log(TAG, "on_rfcomm_disconnected() during close(): ignored");
+            return;
+        }
         link_wake(false);
         log(TAG, "on_rfcomm_disconnected() m_auto_reconnect: "+m_auto_reconnect);
         m_handler.post(
@@ -919,7 +931,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     if (nmea_name.startsWith("GGA")) {
                         m_gga_count++;
                         final long now_ns = System.nanoTime();
-                        if (gga_only_due(m_last_rmc_ns, m_last_gga_only_ns, now_ns)) {
+                        if (gga_only_due(m_last_rmc_ns, m_session_ns, m_last_gga_only_ns, now_ns)) {
                             m_last_gga_only_ns = now_ns;
                             final HashMap<String, Object> m = new HashMap<>();
                             m.put(object.optString("talker", "GN") + "_GGA_count", m_gga_count);

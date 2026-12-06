@@ -28,13 +28,16 @@ void main() {
       expect(tcpError("x", "65536"), isNotNull);
       expect(tcpError("x", "port"), isNotNull);
     });
-    test('findUsbDevice: same name, else same vendor/product after a replug, else the only one', () {
+    test('findUsbDevice: same vendor/product (the name picks between two), else the name, else the only one when nothing is named', () {
       final a = {"name": "/dev/bus/usb/001/004", "vendor_id": 5446, "product_id": 425};
       final b = {"name": "/dev/bus/usb/001/009", "vendor_id": 4292, "product_id": 60000};
       expect(findUsbDevice([a, b], {"usb_device_name": "/dev/bus/usb/001/009"}), b);
       expect(findUsbDevice([a, b], {"usb_device_name": "/dev/bus/usb/001/002", "usb_vendor_id": "0x1546", "usb_product_id": "425"}), a);
       expect(findUsbDevice([a, b], {"usb_device_name": "/x", "usb_vendor_id": "1", "usb_product_id": "2"}), isNull);
-      expect(findUsbDevice([b], {"usb_device_name": "/x"}), b);
+      expect(findUsbDevice([b], {"usb_device_name": "/x"}), isNull); // a named receiver is not "whatever is attached"
+      expect(findUsbDevice([b], {}), b);
+      final a2 = {"name": "/dev/bus/usb/001/011", "vendor_id": 5446, "product_id": 425};
+      expect(findUsbDevice([a, a2], {"usb_device_name": "/dev/bus/usb/001/011", "usb_vendor_id": "5446", "usb_product_id": "425"}), a2);
       expect(findUsbDevice([], {"usb_device_name": "/x"}), isNull);
       expect(findUsbDevice([{"name": null, "vendor_id": "junk"}, a], {"usb_vendor_id": "junk", "usb_product_id": ""}), isNull);
     });

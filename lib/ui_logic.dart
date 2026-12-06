@@ -338,8 +338,9 @@ Map<String, Object?> sourceArgs(String source, Map<String, Object?> p) {
   return {"source": "bt"};
 }
 
-/// The attached USB device that is the saved receiver: same name, else same vendor and product
-/// (Android renames it on a replug), else the only device attached. Null when none fits.
+/// The attached USB device that is the saved receiver: same vendor and product (the bus name only
+/// picks between two of one model; Android renames on a replug and reuses freed names), else the
+/// same name when no ids were saved, else the only device when nothing was named. Null when none fits.
 Map<String, Object?>? findUsbDevice(List<Map<String, Object?>> devs, Map<String, Object?> p) {
   String s(Object? v) => (v ?? "").toString().trim();
   int? id(Object? v) {
@@ -347,18 +348,21 @@ Map<String, Object?>? findUsbDevice(List<Map<String, Object?>> devs, Map<String,
     return t.startsWith("0x") ? int.tryParse(t.substring(2), radix: 16) : (num.tryParse(t)?.toInt());
   }
 
-  for (final d in devs) {
-    if (s(d["name"]).isNotEmpty && s(d["name"]) == s(p["usb_device_name"])) {
-      return d;
-    }
-  }
+  final name = s(p["usb_device_name"]);
   final vid = id(p["usb_vendor_id"]), pid = id(p["usb_product_id"]);
   if (vid != null && pid != null) {
-    for (final d in devs) {
-      if (id(d["vendor_id"]) == vid && id(d["product_id"]) == pid) {
-        return d;
-      }
+    // the ids name the receiver; the bus name only picks between two of the same model (Android
+    // gives a freed bus name to the next device plugged in)
+    final same = devs.where((d) => id(d["vendor_id"]) == vid && id(d["product_id"]) == pid).toList();
+    if (same.isEmpty) {
+      return null;
     }
+    return same.firstWhere((d) => s(d["name"]) == name, orElse: () => same.first);
   }
+  if (name.isNotEmpty) {
+    final byName = devs.where((d) => s(d["name"]) == name);
+    return byName.isEmpty ? null : byName.first;
+  }
+  // nothing named at all: the only device attached (as the service's find_device)
   return devs.length == 1 ? devs.first : null;
 }

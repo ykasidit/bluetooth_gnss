@@ -450,9 +450,11 @@ class MapScreenState extends State<MapScreen> {
                   child: Text(
                     !isBtConnected.value
                         ? "Not connected"
-                        : (mapExternalDevPos.value != null && !positionIsLive()
-                            ? "Last known position: no new fix is being sent"
-                            : "Long press the map to move the position for a test"),
+                        : (mapExternalDevPos.value == null
+                            ? "Waiting for the receiver's position"
+                            : (!positionIsLive()
+                                ? "Last known position: no new fix is being sent"
+                                : "Long press the map to move the position for a test")),
                     style: Theme.of(context).textTheme.bodySmall,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

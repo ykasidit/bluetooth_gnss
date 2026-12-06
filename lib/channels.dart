@@ -73,6 +73,10 @@ String? mockStatusFor(Map<String, dynamic> ev, int nowMs) {
   return "${ok ? okMark : errorMark} - $state";
 }
 
+/// Phone clock of the last "GGA but no RMC" event, and how long that verdict holds without one.
+int _noRmcAtMs = 0;
+const noRmcStaleMs = 10000;
+
 /// The mock keys of the last event, so a clock tick can age the line when events stop.
 Map<String, dynamic> _lastMockEv = {};
 
@@ -80,6 +84,10 @@ Map<String, dynamic> _lastMockEv = {};
 void mockStatusTick(int nowMs) {
   satsTick(nowMs);
   if (_lastMockEv.isEmpty) {
+    // "GGA arrives, no RMC" holds only while GGA still arrives (the service repeats it each second)
+    if (sendStateNotifier.value.$1 == SendState.noRmc && nowMs - _noRmcAtMs > noRmcStaleMs) {
+      _setSend((SendState.waiting, 0));
+    }
     return;
   }
   final status = mockStatusFor(_lastMockEv, nowMs);
@@ -121,6 +129,11 @@ void mockStatusReset() {
   mapExternalDevPosOri.value = null;
   // also when nothing was sent: a "no RMC" verdict must not open the next session
   _setSend((SendState.waiting, 0));
+  // values back to "none", notifiers kept: widgets that live across sessions (the map page)
+  // still listen to them; also for sessions the service starts itself (auto-reconnect, Tasker)
+  for (final n in paramMap.values) {
+    n.value = '';
+  }
   if (_lastMockEv.isEmpty && mockLocationSetStatus.value == waitingDev) {
     return;
   }
@@ -210,6 +223,7 @@ StreamSubscription<dynamic> initEventChannels() {
       paramMap["ALL_GGA_count"]?.value = gga;
       paramMap["ALL_RMC_count"]?.value = rmc;
       if (_lastMockEv.isEmpty && gga > 0 && rmc == 0) {
+        _noRmcAtMs = DateTime.now().millisecondsSinceEpoch;
         _setSend((SendState.noRmc, 0)); // data arrives, but no RMC: nothing can be mocked
       }
     }

@@ -225,12 +225,7 @@ Future<void> connect() async {
   connectSelectedDevice.value = await getSelectedBdSummary(prefService);
   sessionReceiverName.value = selectedReceiverName.value;
   dlog("main.dart connect() start1");
-  // values back to "none", notifiers kept: widgets that live across sessions (the map page)
-  // still listen to them
-  for (final n in paramMap.values) {
-    n.value = '';
-  }
-  mockStatusReset(); // not the last session's "sent"
+  mockStatusReset(); // also puts every param value back to "none" // not the last session's "sent"
   lastEnd.value = ("", 0);
   try {
     await methodChannel.invokeMethod('clear_last_end');
@@ -576,7 +571,7 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
       rows.add(CheckRow(CheckId.receiver, CheckMark.todo, "Receiver",
           paired.isEmpty
               ? "Nothing is paired yet. Pair your receiver in Android's Bluetooth settings."
-              : (addr.isEmpty ? "Choose your GPS receiver" : "The chosen receiver is no longer paired. Choose again."),
+              : (addr.isEmpty ? "Choose your receiver" : "The chosen receiver is no longer paired. Choose again."),
           paired.isEmpty));
       connectSelectedDevice.value = selected_dev_sum;
       connectStatus.value = paired.isEmpty ? "Pair your receiver to continue." : "Choose your receiver.";
