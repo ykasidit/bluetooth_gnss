@@ -190,9 +190,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         // If we get killed, after returning from here, restart
         log(TAG, "onStartCommand");
         Log.logObserver = this;
-        closing = false;
-        m_link_lost = false;
-        gga_only_reset();
+        // a session already connecting or connected (Tasker CONNECT, a second tap, auto-reconnect
+        // on or off) is left as it is: no new args, counters or log files
+        final boolean busy = link_busy();
+        if (!busy) {
+            closing = false;
+            m_link_lost = false;
+            gga_only_reset();
+        }
         // a refusal belongs to the start it happened in; the activity keeps this instance
         // bound, so the next start must try startForeground again (else the FGS timeout crashes)
         m_fgs_refused = false;
@@ -208,7 +213,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
         curInstance = this;
 
-        if (intent != null) {
+        if (busy) {
+            log(TAG, "onStartCommand: a session is already connecting or connected - left as it is");
+            final String t = m_notif_title, x = m_notif_text;
+            try {
+                start_foreground(t == null || t.isEmpty() ? "Connecting..." : t, x == null ? "" : x, "");
+            } catch (Throwable tr) {
+                log(TAG, "start_foreground failed: " + tr);
+            }
+        } else if (intent != null) {
             try {
                 HashMap<String, Object> connectArgs = (HashMap<String, Object>) intent.getSerializableExtra("args");
                 if (connectArgs == null)
@@ -401,6 +414,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             log(TAG, "stop_auto_reconnect_thread1.0");
             try {
                 m_auto_reconnect_thread.interrupt();
+                // forgotten: a connect it already posted to the main thread sees it is no longer
+                // the current one and does nothing (the person's Disconnect wins)
+                m_auto_reconnect_thread = null;
                 log(TAG, "stop_auto_reconnect_thread1.1");
             } catch (Exception e) {
                 log(TAG, "interrrupt old m_auto_reconnect_thread failed exception: " + getStackTraceString(e));
@@ -435,9 +451,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             //connect() must be run from main service thread in case it needs to post
                             if (!is_bt_connected() && !is_trying_bt_connect()) {
                                 log(TAG, "auto-reconnect thread - has target dev and not connected - try reconnect...");
+                                final Thread me = this;
                                 m_handler.post(new Runnable() {
                                     @Override
                                     public void run() {
+                                        if (m_auto_reconnect_thread != me || !m_auto_reconnect) {
+                                            log(TAG, "Auto-Reconnect: stopped before its try ran - not connecting");
+                                            return;
+                                        }
                                         log(TAG, "Auto-Reconnect: Trying to connect...");
                                         connect(connectArgs);
                                     }

@@ -477,6 +477,11 @@ public class rfcomm_conn_mgr implements gnss_link {
     // BLE link usable: notifications on, connected reported, watcher running, and only
     // then release connect(), which checks the watcher right after waking
     void ble_link_ready(Runnable enable_notifications) {
+        if (closed) {
+            // a GATT answer after connect() gave up: no session, no wake lock
+            ble_connecting_latch.countDown();
+            return;
+        }
         enable_notifications.run();
         if (m_rfcomm_to_tcp_callbacks != null)
             m_rfcomm_to_tcp_callbacks.on_rfcomm_connected();
@@ -627,6 +632,11 @@ public class rfcomm_conn_mgr implements gnss_link {
             close_gatt();
             // a session that never came up: "could not connect", not "lost the connection"
             throw new Exception("the BLE receiver did not answer within " + CONNECT_BLE_TIMEOUT_SECS + " s");
+        } else if (!m_ble_ready) {
+            // the receiver refused, or has no usable UART service: never came up
+            log(TAG, "connect gatt ended without a usable link");
+            close_gatt();
+            throw new Exception("the BLE receiver did not open a data link");
         } else {
             log(TAG, "connect gatt completed");
         }
