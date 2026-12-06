@@ -3,6 +3,7 @@ use nmea::Nmea;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, VecDeque};
 
+use crate::diag::{diag_count, diag_first, error_kind, sentence_id, Diag};
 use crate::nmea_parser::{parse_nmea_pkt, Shapes};
 use crate::ubx_parser::parse_ubx_pkt;
 const EOF_ERROR: &str = "eof";
@@ -15,7 +16,7 @@ pub fn queue_and_parse(
     nmea_parser_state: &mut Nmea,
     read_buf: &[u8],
 ) -> Result<Vec<Value>> {
-    queue_and_parse_with(input_buffer, params_state, nmea_parser_state, &mut Shapes::new(), read_buf)
+    queue_and_parse_with(input_buffer, params_state, nmea_parser_state, &mut Shapes::new(), &mut Diag::default(), read_buf)
 }
 
 pub fn queue_and_parse_with(
@@ -23,13 +24,14 @@ pub fn queue_and_parse_with(
     params_state: &mut HashMap<String, Value>,
     nmea_parser_state: &mut Nmea,
     shapes: &mut Shapes,
+    diag: &mut Diag,
     read_buf: &[u8],
 ) -> Result<Vec<Value>> {
     input_buffer.extend(read_buf);
 
     let mut parsed_objects: Vec<Value> = vec![];
     loop {
-        let val = parse_queue_get_next_object(params_state, nmea_parser_state, shapes, input_buffer);
+        let val = parse_queue_get_next_object(params_state, nmea_parser_state, shapes, diag, input_buffer);
         match val {
             Ok(obj) => {
                 parsed_objects.push(Value::from(obj));
@@ -49,6 +51,7 @@ fn parse_queue_get_next_object(
     params_state: &mut HashMap<String, Value>,
     nmea_parser_state: &mut Nmea,
     shapes: &mut Shapes,
+    diag: &mut Diag,
     buf: &mut VecDeque<u8>,
 ) -> Result<Map<String, Value>> {
     if buf.is_empty() {
@@ -56,16 +59,37 @@ fn parse_queue_get_next_object(
     }
     //println!("parse_queue_get_next_object0");
     //get next valid nmea or ubx buffer
-    let gnss_pkt = next_gnss_packet(buf).ok_or(anyhow!(EOF_ERROR))?;
-    //println!("parse_queue_get_next_object1");
+    let gnss_pkt = next_gnss_packet_diag(buf, diag).ok_or(anyhow!(EOF_ERROR))?;
     match gnss_pkt {
         GnssPacket::Nmea(nmea_packet) => {
-            let ret = parse_nmea_pkt(params_state, nmea_parser_state, shapes, nmea_packet)?;
-            Ok(ret)
+            let id = sentence_id(&nmea_packet);
+            let blanked = shapes.blanked;
+            match parse_nmea_pkt(params_state, nmea_parser_state, shapes, nmea_packet) {
+                Ok(ret) => {
+                    diag_count(diag, "nmea_ok", 1);
+                    if shapes.blanked != blanked {
+                        diag_first(diag, "field_blanked", &id);
+                    }
+                    Ok(ret)
+                }
+                Err(e) => {
+                    diag_first(diag, error_kind(&e.to_string()), &id);
+                    Err(e)
+                }
+            }
         }
         GnssPacket::Ubx(ubx_packet) => {
-            let ret = parse_ubx_pkt(&ubx_packet)?;
-            Ok(ret)
+            let id = format!("{:02X}-{:02X}", ubx_packet[2], ubx_packet[3]);
+            match parse_ubx_pkt(&ubx_packet) {
+                Ok(ret) => {
+                    diag_count(diag, "ubx_ok", 1);
+                    Ok(ret)
+                }
+                Err(e) => {
+                    diag_first(diag, "ubx_unparsed", &id);
+                    Err(e)
+                }
+            }
         }
     }
 }
@@ -85,6 +109,11 @@ const MAX_NMEA_LINE: usize = 1024;
 const MAX_UBX_PAYLOAD: usize = 8192;
 
 pub fn next_gnss_packet(buf: &mut VecDeque<u8>) -> Option<GnssPacket> {
+    next_gnss_packet_diag(buf, &mut Diag::default())
+}
+
+/// As next_gnss_packet, counting the bytes it drops by why.
+pub fn next_gnss_packet_diag(buf: &mut VecDeque<u8>, diag: &mut Diag) -> Option<GnssPacket> {
     loop {
         // Make it contiguous for fast scanning.
         let slice = buf.make_contiguous();
@@ -113,6 +142,7 @@ pub fn next_gnss_packet(buf: &mut VecDeque<u8>) -> Option<GnssPacket> {
 
         // If we only found garbage so far, drop it and loop.
         if i > 0 {
+            diag_count(diag, "junk_bytes", i as u64);
             buf.drain(0..i);
             continue;
         }
@@ -135,6 +165,7 @@ pub fn next_gnss_packet(buf: &mut VecDeque<u8>) -> Option<GnssPacket> {
             let len = (slice[4] as usize) | ((slice[5] as usize) << 8);
             if len > MAX_UBX_PAYLOAD {
                 // Corrupt length: waiting for it would hold back everything after it.
+                diag_count(diag, "ubx_bad_length", 1);
                 buf.pop_front();
                 continue;
             }
@@ -159,6 +190,7 @@ pub fn next_gnss_packet(buf: &mut VecDeque<u8>) -> Option<GnssPacket> {
                 return Some(GnssPacket::Ubx(pkt));
             } else {
                 // Desync: drop the first byte and try again.
+                diag_count(diag, "ubx_bad_checksum", 1);
                 buf.pop_front();
                 continue;
             }
@@ -175,18 +207,21 @@ pub fn next_gnss_packet(buf: &mut VecDeque<u8>) -> Option<GnssPacket> {
             let Some(end_idx) = lf_idx else {
                 if slice.len() > MAX_NMEA_LINE {
                     // Stray '$' with no line end: drop it, rescan the bytes after it.
+                    diag_count(diag, "nmea_no_line_end", 1);
                     buf.pop_front();
                     continue;
                 }
                 return None; // no full line yet
             };
             if end_idx > MAX_NMEA_LINE {
+                diag_count(diag, "nmea_too_long", 1);
                 buf.pop_front();
                 continue;
             }
             // A '$'/'!' inside the line starts a newer sentence (the one before lost its end, or
             // the '$' was a byte of binary data): drop up to it, keep the intact sentence.
             if let Some(i) = slice[1..end_idx].iter().rposition(|&b| b == b'$' || b == b'!') {
+                diag_count(diag, "nmea_cut_short", 1);
                 buf.drain(0..i + 1);
                 continue;
             }

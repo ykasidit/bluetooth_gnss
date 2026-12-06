@@ -73,7 +73,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
 
     @Override
     public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
-        Log.initTraceFile(getApplicationContext());
+        com.clearevo.libbluetooth_gnss_service.trace_shell.start(getApplicationContext(), "app");
 
         GeneratedPluginRegistrant.registerWith(flutterEngine);
         BinaryMessenger messenger = flutterEngine.getDartExecutor().getBinaryMessenger();

@@ -1,0 +1,274 @@
+package com.clearevo.libbluetooth_gnss_service;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Supplier;
+
+/**
+ * What the trace log says about the app's life (Dec 2026, BatRay's log rules): the start report
+ * (how the previous run ended), the watch loop's lines (receiver stalls, the Rust parser's
+ * diagnostics, a heartbeat) and the crash text. Pure: the service and Log are the shell.
+ */
+public final class app_trace {
+    private app_trace() {
+    }
+
+    // ApplicationExitInfo.REASON_* (API 30), copied so this stays testable without Android
+    public static final int REASON_UNKNOWN = 0;
+    public static final int REASON_EXIT_SELF = 1;
+    public static final int REASON_SIGNALED = 2;
+    public static final int REASON_LOW_MEMORY = 3;
+    public static final int REASON_CRASH = 4;
+    public static final int REASON_CRASH_NATIVE = 5;
+    public static final int REASON_ANR = 6;
+    public static final int REASON_INITIALIZATION_FAILURE = 7;
+    public static final int REASON_PERMISSION_CHANGE = 8;
+    public static final int REASON_EXCESSIVE_RESOURCE_USAGE = 9;
+    public static final int REASON_USER_REQUESTED = 10;
+    public static final int REASON_USER_STOPPED = 11;
+    public static final int REASON_DEPENDENCY_DIED = 12;
+    public static final int REASON_OTHER = 13;
+    public static final int REASON_FREEZER = 14;
+    public static final int REASON_PACKAGE_STATE_CHANGE = 15;
+    public static final int REASON_PACKAGE_UPDATED = 16;
+
+    static final String[] REASON_NAMES = {
+            "unknown reason", "the app exited itself", "killed by a signal", "killed by Android for low memory",
+            "crashed (Java)", "crashed (native code)", "not responding (ANR)", "failed to start",
+            "a permission was changed", "killed for using too much CPU or battery", "stopped by the user (app info / swipe)",
+            "stopped by the user (force stop)", "a process it depends on died", "other reason", "frozen by Android",
+            "the app's package state changed", "the app was updated",
+    };
+
+    public static String reason_name(int reason) {
+        return reason >= 0 && reason < REASON_NAMES.length ? REASON_NAMES[reason] : "reason " + reason;
+    }
+
+    // ActivityManager.RunningAppProcessInfo.IMPORTANCE_*
+    public static String importance_name(int imp) {
+        if (imp <= 100)
+            return "foreground";
+        if (imp <= 125)
+            return "foreground service";
+        if (imp <= 200)
+            return "visible";
+        if (imp <= 230)
+            return "perceptible";
+        if (imp <= 300)
+            return "service";
+        return "cached";
+    }
+
+    /** One ApplicationExitInfo, as the shell read it. */
+    public static final class exit_info {
+        public final int reason;
+        public final long ts_ms;
+        public final int importance;
+        public final int status;
+        public final String description;
+
+        public exit_info(int reason, long ts_ms, int importance, int status, String description) {
+            this.reason = reason;
+            this.ts_ms = ts_ms;
+            this.importance = importance;
+            this.status = status;
+            this.description = description;
+        }
+    }
+
+    /**
+     * The run record (logs dir, last_run.txt): written by the watch loop each minute and when a
+     * session ends, read at the next process start. session = a receiver session was live.
+     */
+    public static String run_record(long start_ms, long alive_ms, boolean session, String version, long exit_seen_ms) {
+        return "start=" + start_ms + "\nalive=" + alive_ms + "\nsession=" + (session ? 1 : 0)
+                + "\nversion=" + (version == null ? "" : version.replaceAll("\\s", "")) + "\nexit_seen=" + exit_seen_ms + "\n";
+    }
+
+    static Map<String, String> parse_record(String rec) {
+        Map<String, String> m = new TreeMap<>();
+        if (rec == null)
+            return m;
+        for (String line : rec.split("\n")) {
+            int eq = line.indexOf('=');
+            if (eq > 0)
+                m.put(line.substring(0, eq).trim(), line.substring(eq + 1).trim());
+        }
+        return m;
+    }
+
+    static long num(Map<String, String> m, String k) {
+        try {
+            return Long.parseLong(m.get(k));
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** exit_seen of a record (0 when none): exits at or before it were reported already. */
+    public static long exit_seen(String rec) {
+        return Math.max(0, num(parse_record(rec), "exit_seen"));
+    }
+
+    /** Newest exit timestamp after exit_seen_ms, else exit_seen_ms. */
+    public static long last_exit_ts(List<exit_info> exits, long exit_seen_ms) {
+        long m = exit_seen_ms;
+        if (exits != null)
+            for (exit_info e : exits)
+                if (e != null && e.ts_ms > m)
+                    m = e.ts_ms;
+        return m;
+    }
+
+    /** What the trace says at a process start about how the previous run ended. */
+    public static List<String> start_report(String prev, List<exit_info> exits, long exit_seen_ms, long now_ms) {
+        final List<String> out = new ArrayList<>();
+        final Map<String, String> m = parse_record(prev);
+        final long alive = num(m, "alive");
+        if ("1".equals(m.get("session")) && alive > 0) {
+            out.add("previous run ended during a session without a stop: last alive " + Log.format(alive)
+                    + " (" + Math.max(0, (now_ms - alive) / 1000) + " s before this start), version "
+                    + m.getOrDefault("version", "?") + ". Android's exit record below says why, when it has one.");
+        }
+        if (exits != null) {
+            for (exit_info e : exits) {
+                if (e == null || e.ts_ms <= exit_seen_ms)
+                    continue;
+                String d = e.description == null || e.description.isEmpty() ? "" : ", \"" + e.description + "\"";
+                out.add("previous exit " + Log.format(e.ts_ms) + ": " + reason_name(e.reason) + " while "
+                        + importance_name(e.importance) + ", status " + e.status + d);
+            }
+        }
+        return out;
+    }
+
+    // ---- the watch loop (service): one step a second ----
+
+    static final long STALL_NS = 5_000_000_000L;
+    static final long DIAG_EVERY_NS = 10_000_000_000L;
+    static final long HB_EVERY_NS = 15L * 60 * 1_000_000_000L;
+
+    /** The watch loop's own state, owned by its thread. */
+    public static final class watch {
+        long stalled_since_ns = 0;   // 0 = data is flowing (or no link)
+        long next_diag_ns;
+        long next_hb_ns;
+        final TreeMap<String, Long> counts = new TreeMap<>(); // parser counts since the last heartbeat
+        long events_dropped = 0;
+
+        public watch(long now_ns) {
+            next_diag_ns = now_ns + DIAG_EVERY_NS;
+            next_hb_ns = now_ns + HB_EVERY_NS;
+        }
+    }
+
+    static String secs(long ns) {
+        return Long.toString(Math.round(ns / 1e9));
+    }
+
+    /**
+     * One tick: link_up_ns 0 = no receiver link; last_rx_ns = when bytes last came (0 none).
+     * diag = the Rust parser's diagnostics since the last call (NativeParser.diag), facts = the
+     * heartbeat's state text. Returns the lines to log.
+     */
+    public static List<String> watch_step(watch w, long now_ns, long link_up_ns, long last_rx_ns,
+                                          Supplier<String> diag, Supplier<String> facts) {
+        final List<String> out = new ArrayList<>();
+        if (link_up_ns != 0) {
+            final long since = Math.max(link_up_ns, last_rx_ns);
+            if (w.stalled_since_ns == 0 && now_ns - since >= STALL_NS) {
+                w.stalled_since_ns = since;
+                out.add("link: no data from the receiver for " + secs(now_ns - since) + " s (link still up)");
+            } else if (w.stalled_since_ns != 0 && last_rx_ns > w.stalled_since_ns) {
+                out.add("link: data from the receiver again after " + secs(last_rx_ns - w.stalled_since_ns) + " s");
+                w.stalled_since_ns = 0;
+            }
+        } else {
+            w.stalled_since_ns = 0;
+        }
+        if (now_ns - w.next_diag_ns >= 0) {
+            w.next_diag_ns = now_ns + DIAG_EVERY_NS;
+            out.addAll(diag_add(w, diag == null ? null : diag.get()));
+        }
+        if (now_ns - w.next_hb_ns >= 0) {
+            w.next_hb_ns = now_ns + HB_EVERY_NS;
+            out.add("hb: " + (facts == null ? "" : facts.get()) + " | parser: " + counts_text(w));
+            w.counts.clear();
+            w.events_dropped = 0;
+        }
+        return out;
+    }
+
+    /** Folds one diag JSON into the totals; its events become lines now. Bad JSON is one line. */
+    static List<String> diag_add(watch w, String json) {
+        final List<String> out = new ArrayList<>();
+        if (json == null || json.isEmpty())
+            return out;
+        try {
+            JSONObject o = new JSONObject(json);
+            JSONObject c = o.optJSONObject("counts");
+            if (c != null) {
+                for (Iterator<String> it = c.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    w.counts.merge(k, c.optLong(k, 0), Long::sum);
+                }
+            }
+            JSONArray ev = o.optJSONArray("events");
+            if (ev != null)
+                for (int i = 0; i < ev.length(); i++)
+                    out.add("parser: " + ev.optString(i));
+            long dropped = o.optLong("events_dropped", 0);
+            if (dropped > 0) {
+                w.events_dropped += dropped;
+                out.add("parser: " + dropped + " more events not kept");
+            }
+        } catch (Exception e) {
+            out.add("parser: diagnostics unreadable: " + e.getClass().getSimpleName());
+        }
+        return out;
+    }
+
+    static String counts_text(watch w) {
+        if (w.counts.isEmpty())
+            return "nothing parsed";
+        StringBuilder b = new StringBuilder();
+        for (Map.Entry<String, Long> e : w.counts.entrySet()) {
+            if (b.length() > 0)
+                b.append(' ');
+            b.append(e.getKey()).append('=').append(e.getValue());
+        }
+        return b.toString();
+    }
+
+    // ---- crash text ----
+
+    /** The trace's lines for an exception nobody caught (12 frames, then each cause's first 4). */
+    public static String crash_text(String thread, Throwable t) {
+        StringBuilder b = new StringBuilder("CRASH: uncaught exception in thread \"" + thread + "\": " + t);
+        int frames = 0;
+        for (StackTraceElement f : t.getStackTrace()) {
+            if (frames++ == 12) {
+                b.append("\n\t...");
+                break;
+            }
+            b.append("\n\tat ").append(f);
+        }
+        Throwable c = t.getCause();
+        for (int depth = 0; c != null && c != t && depth < 4; depth++, c = c.getCause()) {
+            b.append("\nCaused by: ").append(c);
+            int n = 0;
+            for (StackTraceElement f : c.getStackTrace()) {
+                if (n++ == 4)
+                    break;
+                b.append("\n\tat ").append(f);
+            }
+        }
+        return b.toString();
+    }
+}

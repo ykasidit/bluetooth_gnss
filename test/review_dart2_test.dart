@@ -106,12 +106,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await settleIo(tester);
     expect(terminalOf(tester).buffer.getText(), contains("line before pause"));
-    await tester.tap(find.byType(Switch).last); // Follow off: read without the view moving
+    await tester.tap(find.byIcon(Icons.vertical_align_bottom)); // Follow off: read without the view moving
     await tester.pump();
     f.writeAsStringSync("rfcomm link lost while paused\n", mode: FileMode.append, flush: true);
     await tester.pump(const Duration(milliseconds: 500));
     await settleIo(tester);
-    await tester.tap(find.byType(Switch).last); // Follow on
+    await tester.tap(find.byIcon(Icons.pause_outlined)); // Follow on
     await tester.pump(const Duration(milliseconds: 400));
     f.writeAsStringSync("line after pause\n", mode: FileMode.append, flush: true);
     await tester.pump(const Duration(milliseconds: 500));

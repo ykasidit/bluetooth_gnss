@@ -24,7 +24,7 @@ class HelpScreen extends StatelessWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MockGuideScreen())),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MockGuideScreen(), settings: const RouteSettings(name: "MockGuideScreen"))),
               child: const Text("Mock location setup"),
             ),
           ),

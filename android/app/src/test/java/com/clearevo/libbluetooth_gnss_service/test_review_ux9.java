@@ -155,8 +155,16 @@ public class test_review_ux9 {
             assertTrue("the new loop posted its connect", wait_until(() -> test_review_ux5.posted.size() >= 2, 5000));
             final List<Runnable> queued = new ArrayList<>(test_review_ux5.posted);
             old_try.run(); // the main thread reaches the old loop's try first
-            for (Runnable r : queued)
-                r.run();
+            for (Runnable r : queued) {
+                try {
+                    r.run();
+                } catch (RuntimeException ex) {
+                    // under load a connect thread's end report is queued too; it reads the
+                    // Bluetooth adapter, which the JVM has no stub for, and is not what this checks
+                    if (!String.valueOf(ex.getMessage()).contains("not mocked"))
+                        throw ex;
+                }
+            }
             final boolean one = rx.wait_links(1, 3000);
             Thread.sleep(300);
             final int links = rx.peers.size();

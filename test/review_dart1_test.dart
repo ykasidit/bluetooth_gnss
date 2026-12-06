@@ -251,7 +251,7 @@ void main() {
     await tester.enterText(find.byType(TextField), "beta");
     await tester.pump();
     final afterSearch = terminalOf(tester).buffer.getText();
-    await tester.tap(find.byType(Switch).first); // Filter
+    await tester.tap(find.byIcon(Icons.filter_alt_outlined)); // Filter
     await tester.pump();
     final afterFilter = terminalOf(tester).buffer.getText();
     await tester.pumpWidget(const SizedBox());

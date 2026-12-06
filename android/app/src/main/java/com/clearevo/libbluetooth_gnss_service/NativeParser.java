@@ -9,4 +9,7 @@ public class NativeParser {
     public static native void reset();
 
     public static native String feed_bytes(byte[] byteArray, int nread, int protocolHint);
+
+    /** Parser diagnostics since the last call (rust/src/diag.rs), versioned JSON. */
+    public static native String diag();
 }

@@ -153,7 +153,7 @@ Future<void> disconnect() async {
 }
 
 Future<void> connect() async {
-  dlog("main.dart connect() start");
+  dlog("connect: start");
   String log_bt_rx_log_uri = (prefService.get('log_bt_rx') ?? false) ? log_dir : "";
   bool autostart = prefService.get('autostart') ?? false;
   bool gapMode = prefService.get('ble_gap_scan_mode') ?? false;
@@ -224,7 +224,6 @@ Future<void> connect() async {
   // the receiver chosen now, not at the last idle tick (also sets isQstarz)
   connectSelectedDevice.value = await getSelectedBdSummary(prefService);
   sessionReceiverName.value = selectedReceiverName.value;
-  dlog("main.dart connect() start1");
   mockStatusReset(); // also puts every param value back to "none" // not the last session's "sent"
   lastEnd.value = ("", 0);
   try {
@@ -235,7 +234,6 @@ Future<void> connect() async {
 
   String status = "unknown";
   try {
-    dlog("main.dart connect() start connect start");
     final bool ret = (await methodChannel.invokeMethod('connect', {
           "bdaddr": bdaddr,
           ...sourceArgs(source, sourcePrefs(prefService)),
@@ -264,25 +262,18 @@ Future<void> connect() async {
               double.parse(prefService.get('mock_alt_offset_meters') ?? "0.0"),
         })) as bool? ??
         false;
-    dlog("main.dart connect() start connect done");
+    dlog("connect: service answered ${ret ? "connecting" : "refused"} (source $source)");
     if (ret) {
       status = "Connecting...";
     } else {
       status = "Could not start the connection";
     }
-    dlog("main.dart connect() start2");
   } catch (e, t) {
     status = "Could not start the connection: $e";
-    dlog(status + "$t");
+    dlog("connect: $status\n${t.toString().split("\n").take(8).join("\n")}");
   }
 
-  dlog("main.dart connect() start3");
-
   connectStatus.value = status;
-
-  dlog("main.dart connect() start4");
-
-  dlog("marin.dart connect() done");
 }
 
 /// The source prefs as plain values for the pure source functions.
@@ -391,6 +382,9 @@ Future<void> _checkConnectStateOnce() async {
     } catch (e) {
       dlog("clear_last_end failed: $e");
     }
+  }
+  if (connectState.value != state) {
+    dlog("ui state: ${connectState.value.name} -> ${state.name}");
   }
   connectState.value = state;
 }
@@ -610,7 +604,6 @@ Future<void> setLiveArgs() async {
     'mock_alt_offset_meters':
         double.parse(prefService.get('mock_alt_offset_meters') ?? "0.0"),
   });
-  dlog("setLiveArgs setTs");
   setLiveArgsTs.value = DateTime.timestamp();
-  dlog("setLiveArgs setTs done: ${setLiveArgsTs.value}");
+  dlog("live settings sent to the service");
 }

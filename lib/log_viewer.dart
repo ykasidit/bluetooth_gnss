@@ -7,7 +7,9 @@ import 'package:bluetooth_gnss/utils_ui.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:xterm/xterm.dart';
 
 /// Where to read from next: the service restarts the trace file at its size cap,
@@ -18,6 +20,51 @@ int nextReadStart(int len, int pos) => len < pos ? 0 : pos;
 /// pushed when asked for, so it must show what was written before it opened.
 const int logTailBytes = 1 << 20;
 int firstReadStart(int len) => len > logTailBytes ? len - logTailBytes : 0;
+
+const String logPurpose = "The app's steps, as they happen: connecting, the receiver's data, settings, errors. "
+    "Kept on this phone and sent only when you tap Report. When something goes wrong, tap Mark problem, then Report.";
+
+const String logPrivacyNote = "The log holds no positions, passwords or Bluetooth addresses. "
+    "It names your phone model and your receiver.";
+
+/// The line Mark problem writes, easy to find in a long log.
+const String markLine = "=== MARKED BY THE PERSON: problem seen here ===";
+
+const String issuesNewUrl = "https://github.com/ykasidit/bluetooth_gnss/issues/new";
+
+/// Longest encoded issue body: GitHub refuses very long new-issue URLs.
+const int issueBodyMax = 6000;
+
+Future<String> appVersion() async {
+  try {
+    final p = await PackageInfo.fromPlatform();
+    return "${p.version}+${p.buildNumber}";
+  } catch (e) {
+    return "?";
+  }
+}
+
+/// A new-issue link: the template, the log's start header and as many of its last lines as fit.
+String issueUrl(String version, List<String> lines, {int maxEncoded = issueBodyMax}) {
+  final header = <String>[];
+  for (var i = lines.length - 1; i >= 0 && header.isEmpty; i--) {
+    if (lines[i].contains("=== ") && lines[i].contains(" process start ")) {
+      header.addAll(lines.skip(i).take(8).takeWhile((l) => l.contains(":start: ")));
+    }
+  }
+  String body(List<String> tail) => "**What happened?**\n\n(please describe: what you did, what you expected, what you saw)\n\n"
+      "**App** $version\n\n<details><summary>Log: start header and last ${tail.length} lines</summary>\n\n```\n"
+      "${[...header, if (header.isNotEmpty) "...", ...tail].join("\n")}\n```\n</details>\n";
+  final tail = <String>[];
+  for (var i = lines.length - 1; i >= 0; i--) {
+    tail.insert(0, lines[i]);
+    if (Uri.encodeComponent(body(tail)).length > maxEncoded) {
+      tail.removeAt(0);
+      break;
+    }
+  }
+  return "$issuesNewUrl?title=${Uri.encodeComponent("Problem in $version: ")}&body=${Uri.encodeComponent(body(tail))}";
+}
 
 class LogViewerXtermPage extends StatefulWidget {
   final String filePath;
@@ -208,31 +255,103 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
     terminalController.clearSelection();
   }
 
-  /*Future<void> _shareSelection() async {
-    final sel = terminalController.selection;
-    if (sel == null) return;
+  Future<void> _mark() async {
+    dlog(markLine);
+    await toast("Marked. Now tap Report to send the log.");
+  }
 
-    final text = terminal.buffer.getText(sel);
-    final temp = File("${widget.filePath}.selection.txt");
-    await temp.writeAsString(text);
+  Future<void> _confirmClear() async {
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+              title: const Text("Delete the log?"),
+              content: const Text("The steps recorded so far are deleted from this phone. Send the log first if you want to report a problem."),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(c, false), child: const Text("Cancel")),
+                TextButton(onPressed: () => Navigator.pop(c, true), child: const Text("Delete")),
+              ],
+            ));
+    if (ok != true || !mounted) {
+      return;
+    }
+    final ret = await clearTraceFile();
+    await toast(ret ? "Log deleted" : "Could not delete the log");
+    if (ret && mounted) {
+      _pos = 0;
+      _allLines.clear();
+      _follow = true;
+      _rebuildVisible();
+      setState(() {});
+    }
+  }
 
-    await Share.shareXFiles([XFile(temp.path)]);
-  }*/
-
-  void _shareFile() {
-    Share.shareXFiles([XFile(widget.filePath)]);
+  Future<void> _report() async {
+    final choice = await showModalBottomSheet<String>(
+        context: context,
+        builder: (c) => SafeArea(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
+                  child: Text("Report a problem", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                ),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Text(logPrivacyNote),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.bug_report_outlined),
+                  title: const Text("Open a GitHub issue"),
+                  subtitle: const Text("Needs a GitHub account. The end of the log is filled in; you see it before sending."),
+                  onTap: () => Navigator.pop(c, "github"),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.share_outlined),
+                  title: const Text("Send the log file"),
+                  subtitle: const Text("By email or any other app on this phone. The whole file."),
+                  onTap: () => Navigator.pop(c, "file"),
+                ),
+              ]),
+            ));
+    if (!mounted || choice == null) {
+      return;
+    }
+    dlog("log: report via $choice");
+    final version = await appVersion();
+    if (choice == "github") {
+      final url = issueUrl(version, _allLines);
+      if (!await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication) && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Could not open the browser. Use Send the log file instead.")));
+      }
+    } else {
+      await Share.shareXFiles([XFile(widget.filePath, mimeType: "text/plain")],
+          subject: "Bluetooth GNSS $version log", text: "Bluetooth GNSS $version log. What happened: ");
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
     return Column(
       children: [
-        // ---------- CONTROL BAR ----------
+        // ---------- WHAT THIS IS ----------
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+          child: Text(logPurpose, style: small),
+        ),
+        // ---------- ACTIONS ----------
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+          child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            FilledButton.icon(onPressed: _report, icon: const Icon(Icons.send_outlined), label: const Text("Report")),
+            OutlinedButton.icon(onPressed: _mark, icon: const Icon(Icons.flag_outlined), label: const Text("Mark problem")),
+            IconButton(icon: const Icon(Icons.delete_outline), tooltip: "Delete the log", onPressed: _confirmClear),
+          ]),
+        ),
+        // ---------- SEARCH / VIEW ----------
         Padding(
           padding: const EdgeInsets.all(6),
           child: Row(
             children: [
-              // SEARCH BOX
               Expanded(
                 child: TextField(
                   decoration: const InputDecoration(
@@ -247,82 +366,41 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
                   },
                 ),
               ),
-              const SizedBox(width: 6),
-
-              // FILTER
-              Column(
-                children: [
-                  Text("Filter",style: Theme.of(context).textTheme.bodySmall),
-                  Switch(
-                    value: _filterOnly,
-                    onChanged: (v) {
-                      _filterOnly = v;
-                      _rebuildVisible();
-                      setState(() {});
-                    },
-                  ),
-                ],
+              IconButton(
+                isSelected: _filterOnly,
+                icon: const Icon(Icons.filter_alt_outlined),
+                selectedIcon: const Icon(Icons.filter_alt),
+                tooltip: _filterOnly ? "Showing matching lines only" : "Show matching lines only",
+                onPressed: () {
+                  _filterOnly = !_filterOnly;
+                  _rebuildVisible();
+                  setState(() {});
+                },
               ),
-
-              // FOLLOW
-              Column(
-                children: [
-                  Text("Follow", style: Theme.of(context).textTheme.bodySmall),
-                  Switch(
-                    value: _follow,
-                    onChanged: (v) {
-                      setState(() => _follow = v);
-                      if (v) {
-                        _rebuildVisible(); // the lines that came while Follow was off
-                        _scrollToBottom();
-                      }
-                    },
-                  ),
-                ],
+              IconButton(
+                isSelected: _follow,
+                icon: const Icon(Icons.pause_outlined),
+                selectedIcon: const Icon(Icons.vertical_align_bottom),
+                tooltip: _follow ? "Following new lines (tap to pause)" : "Paused (tap to follow new lines)",
+                onPressed: () {
+                  final v = !_follow;
+                  setState(() => _follow = v);
+                  if (v) {
+                    _rebuildVisible(); // the lines that came while paused
+                    _scrollToBottom();
+                  }
+                },
               ),
-
-              // COPY selection
               ListenableBuilder(
                 listenable: terminalController,
                 builder: (context, _) {
                   final hasSelection = terminalController.selection != null;
                   return IconButton(
-                    icon: Icon(Icons.copy,
-                        color: hasSelection ? Colors.blueAccent : Colors.grey),
+                    icon: const Icon(Icons.copy),
                     onPressed: hasSelection ? _copySelection : null,
                     tooltip: "Copy selection",
                   );
                 },
-              ),
-
-              /*// SHARE selection
-              IconButton(
-                icon: Icon(Icons.share,
-                    color: hasSelection ? Colors.blueAccent : Colors.grey),
-                onPressed: hasSelection ? _shareSelection : null,
-                tooltip: "Share selection",
-              ),
-               */
-              // SHARE file
-              IconButton(
-                icon: const Icon(Icons.file_present),
-                onPressed: _shareFile,
-                tooltip: "Share whole trace file",
-              ),
-              IconButton(
-                icon: const Icon(Icons.delete),
-                tooltip: "Clear trace file",
-                onPressed: () async {
-                  bool ret = await clearTraceFile();
-                  await toast("Clear trace file ${ret?'success':'failed'}");
-                  if (ret && mounted) {
-                    _pos = 0;
-                    _allLines.clear();
-                    _follow = true;
-                    _rebuildVisible();
-                    setState(() {});
-                  }
-                }
               ),
             ],
           ),
@@ -335,7 +413,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
             controller: terminalController,
             autofocus: false,
             backgroundOpacity: 1.0,
-            textStyle: TerminalStyle.fromTextStyle(TextStyle(fontSize: 10)),
+            textStyle: TerminalStyle.fromTextStyle(const TextStyle(fontSize: 10)),
             readOnly: true,
             scrollController: _scrollController,
             // Desktop right-click = copy/paste like official example

@@ -261,7 +261,7 @@ class _FollowPreview extends StatelessWidget {
 }
 
 Future<void> openMap(BuildContext context) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MapPage()));
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MapPage(), settings: const RouteSettings(name: "MapPage")));
 
 class MapPage extends StatelessWidget {
   const MapPage({super.key});

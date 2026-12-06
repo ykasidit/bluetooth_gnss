@@ -22,6 +22,7 @@ fn feed_nmea_ubx_stream(ctx: &mut State, data: &[u8]) -> String {
         &mut ctx.params,
         &mut ctx.nmea,
         &mut ctx.shapes,
+        &mut ctx.diag,
         data,
     );
     match parsed_result {

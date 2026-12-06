@@ -126,8 +126,48 @@ public class Log {
         return mDateFormatter.format(new Date(dateTime).toInstant().atZone(systemDefaultTz));
     }
 
+    // what users share must not say where they were or name their receiver's address
+    static final java.util.regex.Pattern P_LOCATION = java.util.regex.Pattern.compile("Location\\[[^\\]]*\\]");
+    static final java.util.regex.Pattern P_MAC = java.util.regex.Pattern.compile(
+            "\\b(?:[0-9A-Fa-f]{2}[:-]){4}([0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2})\\b");
+    static final java.util.regex.Pattern P_NMEA = java.util.regex.Pattern.compile("([$!][A-Z]{4,5}),[^\\s\"'\\\\]*");
+    static final java.util.regex.Pattern P_COORD = java.util.regex.Pattern.compile(
+            "(?i)\\b(lat|lon|lng|latitude|longitude|alt|altitude)(\"?\\s*[=:]\\s*)-?\\d+(?:\\.\\d+)?");
+
+    /** A log line without positions, NMEA sentence bodies or full Bluetooth addresses. */
+    public static String scrub(String msg) {
+        if (msg == null)
+            return "";
+        String s = P_LOCATION.matcher(msg).replaceAll("Location[..]");
+        s = P_NMEA.matcher(s).replaceAll("$1,..");
+        s = P_COORD.matcher(s).replaceAll("$1$2..");
+        return P_MAC.matcher(s).replaceAll("..:$1");
+    }
+
+    static volatile boolean m_crash_handler = false;
+
+    /**
+     * Writes an exception nobody caught to the trace, then lets Android's handler run (the app
+     * still dies, as it must). Once per process.
+     */
+    public static synchronized void install_crash_handler() {
+        if (m_crash_handler)
+            return;
+        m_crash_handler = true;
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            try {
+                _log("E", "app", app_trace.crash_text(t.getName(), e));
+            } catch (Throwable ignored) {
+            }
+            if (prev != null)
+                prev.uncaughtException(t, e);
+        });
+    }
+
     static void _log(String level, String tag, String msg) {
         Date d = new Date();
+        msg = scrub(msg);
         String s = format(d)+":"+level+":" + tag + ": " + msg.trim();
         if (logObserver != null) {
             try {

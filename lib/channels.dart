@@ -339,14 +339,15 @@ Future<bool> isMockLocationEnabled() async {
   return ret!;
 }
 
+/// A line in the trace (Java's Log). Never throws, sync or async: the error handlers log
+/// through it, so a failing call here must not become another uncaught error.
 void dlog(String msg) {
   try {
-    //dlog("is_location_enabled try0");
-    methodChannel.invokeMethod('dlog', {"msg": msg});
-    //dlog("is_location_enabled got ret: $ret");
-  } catch (e, trace) {
-    String status = "WARNING: dlog exception: '${e}': $trace";
-    print(status);
+    unawaited(methodChannel.invokeMethod<void>('dlog', {"msg": msg}).catchError((Object e) {
+      debugPrint("dlog failed: $e");
+    }));
+  } catch (e) {
+    debugPrint("dlog failed: $e");
   }
 }
 

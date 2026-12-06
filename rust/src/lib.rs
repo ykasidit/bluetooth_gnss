@@ -8,6 +8,7 @@ mod utils;
 mod protocol;
 mod ubx_parser;
 mod parser;
+pub mod diag;
 
 extern crate jni;
 
@@ -27,6 +28,8 @@ pub struct State {
     pub nmea: Nmea,
     pub qstarz_buf: Vec<Vec<u8>>,
     pub shapes: nmea_parser::Shapes,
+    /// what went wrong since Java last asked; survives reset (a reset is itself news)
+    pub diag: diag::Diag,
 }
 
 impl State {
@@ -37,6 +40,7 @@ impl State {
             nmea: Nmea::default(),
             qstarz_buf: Vec::new(),
             shapes: nmea_parser::Shapes::new(),
+            diag: diag::Diag::default(),
         }
     }
 
@@ -76,6 +80,19 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_res
     let mut ctx = CONTEXT.lock().unwrap_or_else(|e| e.into_inner());
     ctx.reset();
     ctx.buffer.clear(); // bytes from the previous connection must not prefix the next
+    diag::diag_session(&mut ctx.diag);
+}
+
+/// Parser diagnostics since the last call (diag.rs), JSON; the caller logs them.
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_diag(
+    env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let mut ctx = CONTEXT.lock().unwrap_or_else(|e| e.into_inner());
+    let json = diag::diag_take(&mut ctx.diag);
+    drop(ctx);
+    env.new_string(json).map(|s| s.into_inner()).unwrap_or(std::ptr::null_mut())
 }
 
 #[cfg(test)]
@@ -99,12 +116,18 @@ mod review_jr3_tests;
 #[cfg(test)]
 mod review_jr4_tests;
 
+#[cfg(test)]
+mod diag_tests;
+
 /// Runs one parse; a panic (ours or a dependency's) resets the state instead of
 /// unwinding into JNI, where it would abort the app.
 pub fn feed_guarded(ctx: &mut State, data: &[u8], hint: ProtocolHint, parse: impl FnOnce(&mut State, &[u8], ProtocolHint) -> String) -> String {
 	match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| parse(ctx, data, hint))) {
 		Ok(out) => out,
-		Err(_) => {
+		Err(p) => {
+			let why = diag::panic_text(p.as_ref());
+			diag::diag_count(&mut ctx.diag, "panic", 1);
+			diag::diag_event(&mut ctx.diag, &format!("parser panic: {why} - parser reset"));
 			ctx.reset();
 			ctx.buffer.clear();
 			"[]".to_string()

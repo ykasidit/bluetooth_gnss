@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:pref/pref.dart';
+import 'app_log.dart';
 import 'app_theme.dart';
 import 'channels.dart';
 import 'home.dart';
@@ -42,6 +43,8 @@ const Map<String, Object> appDefaults = {
     'app_font': defaultFontId,
 };
 
+final PageLogger pageLogger = PageLogger();
+
 /// The look chosen in Settings; MaterialApp rebuilds on a change.
 final ValueNotifier<String> themeId = ValueNotifier(defaultThemeId);
 
@@ -67,9 +70,17 @@ Future<void> main() async {
   themeId.value = (prefService.get('app_theme') ?? defaultThemeId).toString();
   fontId.value = (prefService.get('app_font') ?? defaultFontId).toString();
   registerFontLicenses();
+  installErrorLogging();
+  WidgetsBinding.instance.addObserver(LifecycleLogger());
+  logSettingChanges(prefService, appDefaults.keys);
   log_dir = await getLogDir();
-  dlog("log_dir: $log_dir");
   runApp(App());
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final v = WidgetsBinding.instance.platformDispatcher.views.firstOrNull;
+    if (v != null) {
+      dlog(uiHeader(v, themeId.value, fontId.value));
+    }
+  });
 }
 
 class App extends StatelessWidget {
@@ -87,6 +98,7 @@ class App extends StatelessWidget {
               debugShowCheckedModeBanner: false,
               theme: themeFor(id, font),
               home: const HomeScreen(),
+              navigatorObservers: [pageLogger],
             ),
           ),
         ));

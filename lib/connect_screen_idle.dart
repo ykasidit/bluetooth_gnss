@@ -215,7 +215,7 @@ class ChecklistCard extends StatelessWidget {
       case CheckId.mock:
         return [
           FilledButton(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MockGuideScreen())),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MockGuideScreen(), settings: const RouteSettings(name: "MockGuideScreen"))),
               child: const Text("Show me how")),
         ];
     }

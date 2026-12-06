@@ -86,7 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _push(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  Future<void> _push(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page, settings: RouteSettings(name: page.runtimeType.toString())));
 
   /// Menu entries: sections of the main screen (scroll to), then pages.
   static const _sections = [

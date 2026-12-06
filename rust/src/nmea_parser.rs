@@ -231,6 +231,8 @@ pub struct Shapes {
     tracks: HashMap<String, Vec<Track>>,
     track_time: HashMap<String, f64>,
     sky: Sky,
+    /// sentences with a field blanked by the splice check, ever (diag reads the change)
+    pub blanked: u64,
 }
 
 /// Satellites and per-system positions for the UI, kept out of `params` (which is sent whole
@@ -249,7 +251,7 @@ pub struct Sky {
 
 impl Shapes {
     pub fn new() -> Self {
-        Shapes { last: HashMap::new(), pending: HashMap::new(), tracks: HashMap::new(), track_time: HashMap::new(), sky: Sky::default() }
+        Shapes { last: HashMap::new(), pending: HashMap::new(), tracks: HashMap::new(), track_time: HashMap::new(), sky: Sky::default(), blanked: 0 }
     }
 
     pub fn clear(&mut self) {
@@ -528,6 +530,7 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
         let suspect = suspect_fields(shapes, key, sentence_id, &fields);
         if !suspect.is_empty() {
             blanked = blank_fields(nmea_str, &suspect);
+            shapes.blanked += 1;
         }
     }
     let nmea_str: &str = if blanked.is_empty() { nmea_str } else { &blanked };

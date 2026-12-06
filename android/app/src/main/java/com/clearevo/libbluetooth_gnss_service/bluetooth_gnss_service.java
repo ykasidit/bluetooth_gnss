@@ -678,6 +678,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public boolean close() {
         closing = true;
         log(TAG, "close()0");
+        m_link_up_ns = 0;
         link_wake(false);
         deactivate_mock_location();
 
@@ -762,7 +763,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public void on_rfcomm_connected()
     {
         m_session_ns = System.nanoTime(); // the "no RMC" wait counts from link-up, not the connect attempt
+        m_link_up_ns = m_session_ns;
+        m_last_rx_ns = 0;
         log(TAG, "on_rfcomm_connected()");
+        run_record(true);
         link_wake(true);
         // an auto-reconnect is a new link: the reason of the earlier drop is old news
         g_last_end_reason = "";
@@ -1077,6 +1081,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     SimpleDateFormat log_name_sdf = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US);
     @Override
     public void on_bt_rx(byte[] buf, int n) {
+        m_last_rx_ns = System.nanoTime();
+        m_rx_bytes += n; // read thread only
         log_bt_rx(n == buf.length ? buf : java.util.Arrays.copyOf(buf, n));
     }
 
@@ -1221,10 +1227,106 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     @Override
     public void onCreate() {
+        // started without the activity (boot, Tasker, auto-reconnect after a kill): open the trace here too
+        trace_shell.start(getApplicationContext(), "service");
         log(TAG, "onCreate()");
         super.onCreate();
         logfile_folder = Log.getLogsDir(getApplicationContext());
         logfile_trace = Log.getTraceLog(getApplicationContext());
+        start_watch();
+    }
+
+    // ---- the watch loop: receiver stalls, the Rust parser's diagnostics, heartbeat, run record ----
+
+    volatile long m_link_up_ns = 0;   // 0 = no receiver link
+    volatile long m_last_rx_ns = 0;
+    volatile long m_rx_bytes = 0;     // written by the read thread only
+    final long m_created_ns = System.nanoTime();
+    Thread m_watch_thread;
+    static volatile boolean m_native_diag_ok = true;
+
+    void start_watch() {
+        if (m_watch_thread != null)
+            return;
+        m_watch_thread = new Thread(this::watch_loop, "trace_watch");
+        m_watch_thread.setDaemon(true);
+        m_watch_thread.start();
+    }
+
+    void stop_watch() {
+        Thread t = m_watch_thread;
+        m_watch_thread = null;
+        if (t != null)
+            t.interrupt();
+    }
+
+    static final long RECORD_EVERY_NS = 60_000_000_000L;
+
+    // One loop, its own state in a local struct; a throw is logged once per kind and the loop goes on.
+    void watch_loop() {
+        final app_trace.watch w = new app_trace.watch(System.nanoTime());
+        long next_record = System.nanoTime();
+        String last_err = null;
+        while (m_watch_thread == Thread.currentThread()) {
+            try {
+                Thread.sleep(1000);
+            } catch (InterruptedException e) {
+                break;
+            }
+            try {
+                final long now = System.nanoTime();
+                for (String line : app_trace.watch_step(w, now, m_link_up_ns, m_last_rx_ns, bluetooth_gnss_service::parser_diag, this::hb_facts))
+                    log(TAG, line);
+                if (now - next_record >= 0) {
+                    next_record = now + RECORD_EVERY_NS;
+                    run_record(link_busy());
+                }
+                last_err = null;
+            } catch (Throwable tr) {
+                String e = String.valueOf(tr);
+                if (!e.equals(last_err))
+                    log(TAG, "watch loop: " + getStackTraceString(tr));
+                last_err = e;
+            }
+        }
+    }
+
+    // never throws (tests build this service without a context)
+    void run_record(boolean session) {
+        try {
+            trace_shell.record(getApplicationContext(), session);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static String parser_diag() {
+        if (!m_native_diag_ok)
+            return null;
+        try {
+            return NativeParser.diag();
+        } catch (Throwable tr) {
+            m_native_diag_ok = false;
+            log(TAG, "parser diagnostics unavailable: " + tr);
+            return null;
+        }
+    }
+
+    static String dur(long ns) {
+        long s = ns / 1_000_000_000L;
+        return s >= 3600 ? (s / 3600) + "h" + (s % 3600 / 60) + "m" : s >= 60 ? (s / 60) + "m" + (s % 60) + "s" : s + "s";
+    }
+
+    String hb_facts() {
+        final long now = System.nanoTime();
+        final long up = m_link_up_ns;
+        final Runtime rt = Runtime.getRuntime();
+        return "service up " + dur(now - m_created_ns)
+                + ", link " + (up != 0 ? "up " + dur(now - up) + " (" + m_source + ")" : (link_busy() ? "connecting" : "down"))
+                + ", rx " + (m_rx_bytes / 1024) + " KB"
+                + ", last rx " + (m_last_rx_ns == 0 ? "never" : dur(now - m_last_rx_ns) + " ago")
+                + ", auto-reconnect " + (m_auto_reconnect ? "on" : "off")
+                + ", ntrip " + (m_ntrip_conn_mgr != null ? "on, " + m_ntrip_cb_count + " reads" : "off")
+                + ", heap " + ((rt.totalMemory() - rt.freeMemory()) >> 20) + "/" + (rt.maxMemory() >> 20) + " MB";
     }
 
     volatile boolean m_is_foreground = false;
@@ -1465,6 +1567,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         java.util.TreeMap<String, Object> m = new java.util.TreeMap<>(args);
         if (m.containsKey(NTRIP_ARG_PASS))
             m.put(NTRIP_ARG_PASS, "***");
+        // users share the trace: no account, position, home network host or file path (Log.scrub shortens addresses)
+        for (String k : new String[]{NTRIP_ARG_USER, "ref_lat_lon", BT_ARG_TCP_HOST, BT_ARG_LOG_BT_RX_URI, "usb_device_name"}) {
+            Object v = m.get(k);
+            if (v != null)
+                m.put(k, v.toString().isEmpty() ? "(empty)" : "(set)");
+        }
         return m.toString();
     }
 
@@ -2499,6 +2607,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     @Override
     public void onDestroy() {
         log(TAG, "onDestroy()");
+        stop_watch();
+        run_record(false);
         boolean was_connected = close();
         if (curInstance == this)
             curInstance = null; // MainActivity reads state from it while unbound
