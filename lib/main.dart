@@ -3,6 +3,7 @@ import 'dart:async';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 import 'package:pref/pref.dart';
+import 'app_theme.dart';
 import 'channels.dart';
 import 'home.dart';
 
@@ -35,7 +36,11 @@ const Map<String, Object> appDefaults = {
     "mock_lat_offset_meters": "0.0",
     "mock_lon_offset_meters": "0.0",
     "mock_alt_offset_meters": "0.0",
+    'app_theme': defaultThemeId,
 };
+
+/// The look chosen in Settings; MaterialApp rebuilds on a change.
+final ValueNotifier<String> themeId = ValueNotifier(defaultThemeId);
 
 Future<void> main() async {
   WidgetsFlutterBinding
@@ -43,6 +48,7 @@ Future<void> main() async {
   prefService = await PrefServiceShared.init(prefix: "pref_");
   await prefService.setDefaultValues(appDefaults);
   await migrateNtripSwitch(prefService);
+  themeId.value = (prefService.get('app_theme') ?? defaultThemeId).toString();
   log_dir = await getLogDir();
   dlog("log_dir: $log_dir");
   runApp(App());
@@ -54,13 +60,14 @@ class App extends StatelessWidget {
   Widget build(BuildContext context) {
     return PrefService(
         service: prefService,
-        child: MaterialApp(
-          title: 'Bluetooth GNSS',
-          debugShowCheckedModeBanner: false,
-          theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.teal, brightness: Brightness.light),
-          darkTheme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.teal, brightness: Brightness.dark),
-          themeMode: ThemeMode.system,
-          home: const HomeScreen(),
+        child: ValueListenableBuilder<String>(
+          valueListenable: themeId,
+          builder: (context, id, _) => MaterialApp(
+            title: 'Bluetooth GNSS',
+            debugShowCheckedModeBanner: false,
+            theme: themeFor(id),
+            home: const HomeScreen(),
+          ),
         ));
   }
 }

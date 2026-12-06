@@ -1,4 +1,5 @@
 
+import 'package:bluetooth_gnss/app_theme.dart';
 import 'package:bluetooth_gnss/connect.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
@@ -31,12 +32,12 @@ class ConnectScreenConnected extends StatelessWidget {
 Color _sendColor(BuildContext context, SendState s) {
   switch (s) {
     case SendState.sending:
-      return Colors.green.shade700;
+      return statusColors(context).ok;
     case SendState.stale:
     case SendState.noFix:
     case SendState.notSent:
     case SendState.noRmc:
-      return Colors.orange.shade800;
+      return statusColors(context).warn;
     case SendState.waiting:
       return Theme.of(context).colorScheme.outline;
   }

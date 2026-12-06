@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:modal_progress_hud_nsn/modal_progress_hud_nsn.dart';
 import 'package:pref/pref.dart';
 
+import 'app_theme.dart';
+
 import 'channels.dart';
 import 'connect.dart';
 import 'banners.dart';
@@ -269,6 +271,14 @@ class SettingsScreenState extends State<SettingsScreen> {
             DropdownMenuItem(value: "mph", child: Text("mph")),
             DropdownMenuItem(value: "knots", child: Text("knots")),
           ],
+        ),
+        PrefDropdown<String>(
+          title: const Text("Look"),
+          pref: 'app_theme',
+          items: [
+            for (final id in themeIds) DropdownMenuItem(value: id, child: Text(themeLabels[id]!)),
+          ],
+          onChange: (String? v) => themeId.value = v ?? defaultThemeId,
         ),
         const PrefTitle(title: Text('Accuracy shown to apps')),
         PrefText(

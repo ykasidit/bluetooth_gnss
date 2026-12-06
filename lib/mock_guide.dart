@@ -5,6 +5,8 @@ import 'dart:async';
 
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
+
+import 'app_theme.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'channels.dart';
@@ -143,12 +145,12 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
             ],
           ),
           Card(
-            color: _mockOn ? Colors.green.shade100 : cs.surfaceContainerHighest,
+            color: _mockOn ? statusColors(context).okContainer : cs.surfaceContainerHighest,
             child: ListTile(
-              leading: Icon(_mockOn ? Icons.check_circle : Icons.hourglass_empty, color: _mockOn ? Colors.green.shade800 : cs.onSurface),
+              leading: Icon(_mockOn ? Icons.check_circle : Icons.hourglass_empty, color: _mockOn ? statusColors(context).onOkContainer : cs.onSurface),
               title: Text(
                 _mockOn ? "Done. Go back and connect." : "Waiting for you to choose Bluetooth GNSS...",
-                style: TextStyle(color: _mockOn ? Colors.green.shade900 : cs.onSurface),
+                style: TextStyle(color: _mockOn ? statusColors(context).onOkContainer : cs.onSurface),
               ),
               trailing: _mockOn ? FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text("Back")) : null,
             ),
@@ -186,7 +188,7 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Icon(done ? Icons.check_circle : Icons.circle_outlined, color: done ? Colors.green.shade600 : Theme.of(context).colorScheme.outline),
+            Icon(done ? Icons.check_circle : Icons.circle_outlined, color: done ? statusColors(context).ok : Theme.of(context).colorScheme.outline),
             const SizedBox(width: 8),
             Expanded(child: Text("$n. $title", style: t.titleMedium)),
           ]),

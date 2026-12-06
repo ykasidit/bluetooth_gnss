@@ -1,3 +1,4 @@
+import 'package:bluetooth_gnss/app_theme.dart';
 import 'package:bluetooth_gnss/connect.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
@@ -152,7 +153,7 @@ class ChecklistCard extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final (IconData icon, Color color, String word) = switch (r.mark) {
-      CheckMark.done => (Icons.check_circle, Colors.green.shade600, "done"),
+      CheckMark.done => (Icons.check_circle, statusColors(context).ok, "done"),
       CheckMark.todo => (Icons.error, cs.error, "to do"),
       CheckMark.notYet => (Icons.radio_button_unchecked, cs.outline, "next"),
     };

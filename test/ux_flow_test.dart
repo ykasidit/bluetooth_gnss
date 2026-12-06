@@ -1,4 +1,5 @@
 // The Dec 2026 screens driven through the real channel handlers (fake Java side).
+import 'package:bluetooth_gnss/app_theme.dart';
 import 'package:bluetooth_gnss/banners.dart';
 import 'package:bluetooth_gnss/channels.dart';
 import 'package:bluetooth_gnss/connect.dart';
@@ -297,6 +298,27 @@ void main() {
     await tester.pump();
     expect(app.prefService.get<bool>("disable_ntrip"), isTrue);
     expect(find.text("Caster host"), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Settings > Look: Light switches the whole app, and it is kept', (tester) async {
+    await start({"app_theme": "navy"});
+    tall(tester);
+    app.themeId.value = "navy";
+    await tester.pumpWidget(PrefService(
+        service: app.prefService,
+        child: ValueListenableBuilder<String>(
+            valueListenable: app.themeId,
+            builder: (context, id, _) => MaterialApp(theme: themeFor(id), home: const Scaffold(body: SettingsScreen())))));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(Theme.of(tester.element(find.text("Look"))).colorScheme.brightness, Brightness.dark);
+    await tester.tap(find.text("Dark navy (default)"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Light").last);
+    await tester.pumpAndSettle();
+    expect(app.prefService.get('app_theme'), "light");
+    expect(Theme.of(tester.element(find.text("Look"))).colorScheme.brightness, Brightness.light);
+    app.themeId.value = "navy";
     await tester.pumpWidget(const SizedBox());
   });
 }

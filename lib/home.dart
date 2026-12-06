@@ -82,7 +82,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 10),
         InkWell(
           onTap: () => _launchUrl('https://github.com/ykasidit/bluetooth_gnss'),
-          child: const Text('Project homepage', style: TextStyle(color: Colors.blue)),
+          child: Text('Project homepage', style: TextStyle(color: Theme.of(context).colorScheme.primary)),
         ),
       ],
     );
