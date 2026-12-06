@@ -240,14 +240,15 @@ String fixQualityText(Object? q) {
 
 /// The corrections line on the connected screen.
 String ntripLine({required bool configured, required bool enabled, required bool connected, required int packets}) {
+  // the service's word first: the settings can change while a session runs
+  if (connected) {
+    return packets > 0 ? "Connected, $packets packets received" : "Connected, waiting for data";
+  }
   if (!enabled) {
     return "Off";
   }
   if (!configured) {
     return "Not set up";
-  }
-  if (connected) {
-    return packets > 0 ? "Connected, $packets packets received" : "Connected, waiting for data";
   }
   return "Not connected";
 }
@@ -275,3 +276,65 @@ String offsetText(double latM, double lonM) {
 
 /// Garmin's GLO manual tips apply when the chosen receiver is a GLO.
 bool isGarminGlo(String name) => name.toLowerCase().startsWith("garmin glo");
+
+// ---- receiver sources (Dec 2026): Bluetooth, and USB serial / TCP as beta ----
+// Contract with the service (bluetooth_gnss_service parse_source / stream_link): connect args
+// source "bt"|"usb"|"tcp", usb_device_name, usb_vendor_id, usb_product_id, usb_baud, tcp_host, tcp_port.
+
+const sourceIds = ["bt", "usb", "tcp"];
+const sourceLabels = {"bt": "Bluetooth", "usb": "USB", "tcp": "Network"};
+const betaSources = {"usb", "tcp"};
+const usbBauds = [4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
+const defaultUsbBaud = 9600;
+
+String sourceOf(Object? pref) => pref is String && sourceIds.contains(pref) ? pref : "bt";
+
+/// Null when the host and port are usable, else why not (same rules as the service's tcp_conn
+/// parse_host / parse_port: no "host:port" in the host, port 1..65535).
+String? tcpError(String host, String port) {
+  final h = host.trim();
+  if (h.isEmpty) {
+    return "Enter the receiver's address";
+  }
+  if (h.contains(" ") || h.contains("/") || (h.contains(":") && !h.contains("::") && h.split(":").length == 2)) {
+    return "Enter the address without a port or path";
+  }
+  final p = int.tryParse(port.trim());
+  if (p == null || p < 1 || p > 65535) {
+    return "Port must be 1 to 65535";
+  }
+  return null;
+}
+
+/// What the main button and the status call the chosen USB/TCP receiver ("" = none chosen).
+String streamName(String source, Map<String, Object?> p) {
+  String s(String k) => (p[k] ?? "").toString().trim();
+  switch (source) {
+    case "usb":
+      if (s("usb_device_name").isEmpty && s("usb_vendor_id").isEmpty) {
+        return "";
+      }
+      return s("usb_product_name").isNotEmpty ? s("usb_product_name") : "USB receiver";
+    case "tcp":
+      return tcpError(s("tcp_host"), s("tcp_port")) == null ? "${s("tcp_host")}:${s("tcp_port")}" : "";
+  }
+  return "";
+}
+
+/// The source part of the connect args. Bluetooth sends only source "bt" (the rest as before).
+Map<String, Object?> sourceArgs(String source, Map<String, Object?> p) {
+  String s(String k) => (p[k] ?? "").toString().trim();
+  switch (source) {
+    case "usb":
+      return {
+        "source": "usb",
+        "usb_device_name": s("usb_device_name"),
+        "usb_vendor_id": s("usb_vendor_id"),
+        "usb_product_id": s("usb_product_id"),
+        "usb_baud": s("usb_baud").isEmpty ? "$defaultUsbBaud" : s("usb_baud"),
+      };
+    case "tcp":
+      return {"source": "tcp", "tcp_host": s("tcp_host"), "tcp_port": s("tcp_port")};
+  }
+  return {"source": "bt"};
+}

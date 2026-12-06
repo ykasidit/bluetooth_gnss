@@ -126,7 +126,9 @@ void main() {
       expect(fixQualityText("GPS fix (SPS)"), "GPS fix (SPS)");
     });
     test('corrections line', () {
-      expect(ntripLine(configured: true, enabled: false, connected: true, packets: 9), "Off");
+      expect(ntripLine(configured: true, enabled: false, connected: false, packets: 9), "Off");
+      // switched off during a session: the link the service still holds is what the card shows
+      expect(ntripLine(configured: true, enabled: false, connected: true, packets: 9), "Connected, 9 packets received");
       expect(ntripLine(configured: false, enabled: true, connected: false, packets: 0), "Not set up");
       expect(ntripLine(configured: true, enabled: true, connected: true, packets: 0), "Connected, waiting for data");
       expect(ntripLine(configured: true, enabled: true, connected: true, packets: 12), "Connected, 12 packets received");

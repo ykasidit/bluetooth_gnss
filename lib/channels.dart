@@ -10,6 +10,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:pref/pref.dart';
 
 import 'const.dart';
+import 'gnss_view.dart';
 import 'ui_logic.dart';
 
 /// What other apps get now, for the big status block.
@@ -49,27 +50,27 @@ List<Message> MESSAGE_LIST_CACHE = [];
 const maxMsgListSize = 100;
 /// "Location sent" line for one engine event; null leaves the line as it is.
 /// The age is from the send time (mock_location_system_ts): set_ts carries the user's offset.
-String? mockStatusFor(Map<String, dynamic> ev, int nowMs, String spinner) {
+String? mockStatusFor(Map<String, dynamic> ev, int nowMs) {
   if (ev["status"] == "Invalid") {
     // the receiver reports no fix (void RMC): the service sends nothing
-    return "$errorEmoji Receiver has no fix: no location sent to other apps $spinner";
+    return "$errorMark - receiver has no fix";
   }
   final ts = ev["mock_location_set_ts"];
   if (ts is! int) {
     return null;
   }
   if (ts == 0) {
-    return "$errorEmoji NO valid location sent to other apps $spinner";
+    return "$errorMark - no valid location";
   }
   final sys = ev["mock_location_system_ts"];
   final sentMs = sys is int ? sys : ts;
   final secsAgo = (nowMs - sentMs) / 1000.0;
-  var state = "Location sent ${secsAgo.toStringAsFixed(3)} seconds ago";
+  var state = "location sent ${secsAgo.toStringAsFixed(1)} s ago";
   final ok = secsAgo < 3.0;
   if (!ok) {
     state += " (expired)";
   }
-  return "${ok ? okEmoji : errorEmoji} $state $spinner";
+  return "${ok ? okMark : errorMark} - $state";
 }
 
 /// The mock keys of the last event, so a clock tick can age the line when events stop.
@@ -80,17 +81,26 @@ void mockStatusTick(int nowMs) {
   if (_lastMockEv.isEmpty) {
     return;
   }
-  final status = mockStatusFor(_lastMockEv, nowMs,
-      flashFrames[location_status_update_spinner_count % flashFrames.length]);
+  final status = mockStatusFor(_lastMockEv, nowMs);
   if (status != null) {
     mockLocationSetStatus.value = status;
   }
   _setSend(sendState(_lastMockEv, nowMs));
 }
 
+/// Satellites in view from the receiver's GSV (about once per second), and when they came.
+final ValueNotifier<List<Sat>> satsInView = ValueNotifier(const []);
+DateTime? satsAt;
+
+/// Positions the receiver sends per system (GN = its combined one), this epoch.
+final ValueNotifier<Map<String, LatLng>> posBySys = ValueNotifier(const {});
+
 /// Session over or starting: no "sent" line and no receiver marker from the last link
 /// (a map long press measures offsets from the marker).
 void mockStatusReset() {
+  satsInView.value = const [];
+  satsAt = null;
+  posBySys.value = const {};
   mapExternalDevPos.value = null;
   mapExternalDevPosOri.value = null;
   if (_lastMockEv.isEmpty && mockLocationSetStatus.value == waitingDev) {
@@ -133,9 +143,7 @@ StreamSubscription<dynamic> initEventChannels() {
       }
       return; //update messages only
     } else {
-      location_status_update_spinner_count += 1;
-      final status = mockStatusFor(channel_paramMap, DateTime.now().millisecondsSinceEpoch,
-          flashFrames[location_status_update_spinner_count % flashFrames.length]);
+      final status = mockStatusFor(channel_paramMap, DateTime.now().millisecondsSinceEpoch);
       if (status != null) {
         mockLocationSetStatus.value = status;
         _lastMockEv = {
@@ -144,6 +152,15 @@ StreamSubscription<dynamic> initEventChannels() {
           "mock_location_system_ts": channel_paramMap["mock_location_system_ts"],
         };
         _setSend(sendState(_lastMockEv, DateTime.now().millisecondsSinceEpoch));
+      }
+      final sats = parseSats(channel_paramMap["sats"]);
+      if (sats != null) {
+        satsInView.value = sats;
+        satsAt = DateTime.now();
+      }
+      final bySys = parsePosBySys(channel_paramMap["pos_by_sys"]);
+      if (bySys != null) {
+        posBySys.value = bySys;
       }
       final pos = latLngOf(channel_paramMap, "lat", "lon");
       if (pos != null) {

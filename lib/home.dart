@@ -13,6 +13,9 @@ import 'connect.dart';
 import 'help_screen.dart';
 import 'map_screen.dart';
 import 'mock_guide.dart';
+import 'app_theme.dart';
+import 'connect_screen_connected.dart';
+import 'utils_ui.dart';
 import 'package:path/path.dart' as path;
 
 class HomeScreen extends StatefulWidget {
@@ -22,24 +25,18 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+/// Wider than this the menu stays open beside the content (tablets, car head units).
+const wideLayoutWidth = 900.0;
+
 class _HomeScreenState extends State<HomeScreen> {
-  int currentIndex = 0;
-
-  final screens = {
-    NavigationDestination(icon: Icon(Icons.bluetooth), label: 'Connect'): const ConnectScreen(),
-    NavigationDestination(icon: Icon(Icons.map), label: 'Map'): MapScreen(),
-    NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'): const SettingsScreen(),
-    NavigationDestination(icon: Icon(Icons.terminal), label: 'Log'): LogViewerXtermPage(filePath: path.join(log_dir, "app_trace.txt"))
-  };
-
   Timer? _checkConnectTimer;
   StreamSubscription<dynamic>? _eventChannelSubscription;
+  final _scaffold = GlobalKey<ScaffoldState>();
 
   @override
   void initState() {
     super.initState();
     dlog("home initState()");
-    dlog("home event stream sub");
     _eventChannelSubscription = initEventChannels();
     _checkConnectTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
       unawaited(checkConnectState()); // single-flight inside
@@ -49,7 +46,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     dlog("home dispose()");
-    dlog("home event stream cancel");
     _checkConnectTimer?.cancel();
     _eventChannelSubscription?.cancel();
     super.dispose();
@@ -57,8 +53,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _launchUrl(String url) async {
     final uri = Uri.parse(url);
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      throw 'Could not launch $url';
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+      snackbar(context, "No app on this phone opened $url");
     }
   }
 
@@ -71,12 +67,14 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       applicationName: info.appName,
       applicationVersion: info.version,
-      applicationIcon: Image.asset("assets/icons/ic_launcher.png", width: 48, height: 48),
+      applicationLegalese: "Copyright (C) Kasidit Yusuf. GPL v2.",
       children: [
         const Padding(
           padding: EdgeInsets.only(top: 16),
-          child: Text('Bluetooth GNSS connects an external Bluetooth GPS/GNSS receiver and gives its position to your other apps through Android\'s mock location. Free and open source (GPL v2).'),
+          child: Text('Bluetooth GNSS connects an external GPS/GNSS receiver and gives its position to your other apps through Android\'s mock location. Free and open source (GPL v2).'),
         ),
+        const SizedBox(height: 10),
+        const Text('Fonts: B612 (Airbus / The B612 Project Authors) and IBM Plex, SIL Open Font License 1.1; see View licenses.'),
         const SizedBox(height: 10),
         const Text('For app developers: position JSON is also broadcast with the intent "com.clearevo.libbluetooth_gnss_service.POSITION_UPDATE".'),
         const SizedBox(height: 10),
@@ -88,61 +86,125 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _push(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+  /// Menu entries: sections of the main screen (scroll to), then pages.
+  static const _sections = [
+    ("status", "Status", Icons.speed),
+    ("position", "Position", Icons.my_location),
+    ("signals", "Signal levels", Icons.bar_chart),
+    ("sky", "Sky view", Icons.radar),
+    ("map", "Map", Icons.map_outlined),
+    ("corrections", "Corrections (NTRIP)", Icons.cell_tower),
+  ];
+
+  Future<void> _go(String id, bool wide) async {
+    if (!wide) {
+      _scaffold.currentState?.closeDrawer();
+    }
+    switch (id) {
+      case "fullmap":
+        await openMap(context);
+      case "console":
+        await _push(Scaffold(
+            appBar: AppBar(title: const Text("Log")),
+            body: LogViewerXtermPage(filePath: path.join(log_dir, "app_trace.txt"))));
+      case "settings":
+        await _push(Scaffold(appBar: AppBar(title: const Text("Settings")), body: const SettingsScreen()));
+      case "guide":
+        await _push(const MockGuideScreen());
+      case "help":
+        await _push(const HelpScreen());
+      case "issue":
+        await _launchUrl('https://github.com/ykasidit/bluetooth_gnss/issues');
+      case "about":
+        if (mounted) {
+          await _about(context);
+        }
+      default:
+        final ctx = sectionKeys[id]?.currentContext;
+        if (ctx != null) {
+          await Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 250), alignment: 0.02);
+        }
+    }
+  }
+
+  Widget _menu(bool wide) {
+    final t = Theme.of(context).textTheme;
+    Widget head(String s) => Padding(
+        padding: const EdgeInsets.fromLTRB(28, 16, 16, 6),
+        child: Text(s.toUpperCase(), style: instrumentText(context).section));
+    Widget item(String id, String label, IconData icon, {bool enabled = true}) => ListTile(
+          dense: true,
+          enabled: enabled,
+          leading: Icon(icon),
+          title: Text(label, style: t.bodyLarge),
+          onTap: () => _go(id, wide),
+        );
+    return ValueListenableBuilder<ConnectState>(
+      valueListenable: connectState,
+      builder: (context, st, _) {
+        final live = st == ConnectState.Connected;
+        return ListView(padding: EdgeInsets.zero, children: [
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(28, 20, 16, 4),
+              child: Text("Bluetooth GNSS", style: t.titleLarge),
+            ),
+          ),
+          head("Receiver"),
+          for (final (id, label, icon) in _sections) item(id, label, icon, enabled: id == "status" || live),
+          const Divider(indent: 16, endIndent: 16),
+          head("Tools"),
+          item("fullmap", "Full-screen map", Icons.map),
+          item("console", "Log", Icons.terminal),
+          item("settings", "Settings", Icons.settings),
+          const Divider(indent: 16, endIndent: 16),
+          item("guide", "Mock location setup", Icons.developer_mode),
+          item("help", "Help", Icons.help_outline),
+          item("issue", "Report an issue", Icons.open_in_new),
+          item("about", "About", Icons.info_outline),
+        ]);
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Bluetooth GNSS'),
-        actions: [
-          ValueListenableBuilder<ConnectState>(
-            valueListenable: connectState,
-            builder: (context, st, _) => (st == ConnectState.Connected || st == ConnectState.Connecting)
-                ? IconButton(
-                    icon: const Icon(Icons.link_off),
-                    tooltip: "Disconnect",
-                    onPressed: () async {
-                      await disconnect();
-                    },
-                  )
-                : const SizedBox.shrink(),
-          ),
-          PopupMenuButton<String>(
-            tooltip: "Menu",
-            onSelected: (v) async {
-              switch (v) {
-                case "help":
-                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HelpScreen()));
-                case "guide":
-                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MockGuideScreen()));
-                case "issue":
-                  await _launchUrl('https://github.com/ykasidit/bluetooth_gnss/issues');
-                case "about":
-                  if (context.mounted) {
-                    await _about(context);
-                  }
-              }
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: "help", child: Text("Help")),
-              PopupMenuItem(value: "guide", child: Text("Mock location setup")),
-              PopupMenuItem(value: "issue", child: Text("Report an issue")),
-              PopupMenuItem(value: "about", child: Text("About")),
-            ],
-          ),
-        ],
-      ),
-      // left/right insets (landscape cutout, side navigation bar); AppBar and NavigationBar take top/bottom
-      body: SafeArea(
-          top: false,
-          bottom: false,
-          child: IndexedStack(index: currentIndex, children: screens.values.toList())),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: currentIndex,
-        onDestinationSelected: (index) => setState(() {
-          currentIndex = index;
-        }),
-        destinations: screens.keys.toList(),
-      ),
-    );
+    return LayoutBuilder(builder: (context, c) {
+      final wide = c.maxWidth >= wideLayoutWidth;
+      final body = SafeArea(top: false, bottom: false, child: const ConnectScreen());
+      return Scaffold(
+        key: _scaffold,
+        drawer: wide ? null : Drawer(child: _menu(false)),
+        appBar: AppBar(
+          automaticallyImplyLeading: !wide,
+          title: const Text('Bluetooth GNSS'),
+          actions: [
+            ValueListenableBuilder<ConnectState>(
+              valueListenable: connectState,
+              builder: (context, st, _) => (st == ConnectState.Connected || st == ConnectState.Connecting)
+                  ? IconButton(
+                      icon: const Icon(Icons.link_off),
+                      tooltip: "Disconnect",
+                      onPressed: () async {
+                        await disconnect();
+                      },
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            IconButton(icon: const Icon(Icons.map_outlined), tooltip: "Map", onPressed: () => openMap(context)),
+          ],
+        ),
+        body: wide
+            ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                SizedBox(width: 280, child: Material(color: Theme.of(context).colorScheme.surfaceContainerLow, child: _menu(true))),
+                VerticalDivider(width: 1, color: Theme.of(context).colorScheme.outlineVariant),
+                Expanded(child: body),
+              ])
+            : body,
+      );
+    });
   }
 }

@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:bluetooth_gnss/instrument.dart';
 import 'package:bluetooth_gnss/main.dart' as app;
 import 'package:flutter/services.dart';
 // ignore: deprecated_member_use -- as lib/: pref and flutter_map still take package:flutter/material types
@@ -74,6 +75,8 @@ class FakePlatform {
   final FakeWake wake = FakeWake();
   int connectCalls = 0, disconnectCalls = 0;
   Map<Object?, Object?>? lastConnectArgs;
+  List<Map<String, Object?>> usbDevices = []; // list_usb_devices
+  bool usbAllow = true; // the answer to Android's USB permission dialog
   Map<Object?, Object?>? lastLiveArgs; // the last setLiveArgs from Dart
 
   int get methodCalls => calls.values.fold(0, (a, b) => a + b);
@@ -178,6 +181,17 @@ class FakePlatform {
         return true;
       case "is_bluetooth_on":
         return bluetoothOn;
+      case "list_usb_devices":
+        return [for (final d in usbDevices) Map<String, Object?>.from(d)];
+      case "request_usb_permission":
+        final name = (call.arguments as Map<Object?, Object?>)["name"];
+        for (final d in usbDevices) {
+          if (d["name"] == name && usbAllow) {
+            d["has_permission"] = true;
+            return true;
+          }
+        }
+        return false;
       case "is_mock_location_enabled":
         return mockApp;
       case "is_location_enabled":
@@ -433,6 +447,13 @@ class JavaSide {
 
 /// The text of the value beside a row title on the connected screen.
 String rowValue(WidgetTester tester, String title) {
+  // instrument readouts: the value, signed again from its hemisphere unit (S/W negative)
+  final ro = find.ancestor(of: find.text(title), matching: find.byType(Readout));
+  if (ro.evaluate().isNotEmpty) {
+    final r = tester.widget<Readout>(ro.first);
+    if (r.unit == "S" || r.unit == "W") return "-${r.value}";
+    return r.value;
+  }
   final row = find.ancestor(of: find.text(title), matching: find.byType(Row)).first;
   final texts = tester.widgetList<Text>(find.descendant(of: row, matching: find.byType(Text))).toList();
   return texts.last.data ?? "";
@@ -575,4 +596,25 @@ Future<void> expandAll(WidgetTester tester) async {
     await tester.pump(const Duration(milliseconds: 400));
     if (opened == 0) break;
   }
+}
+
+/// Opens [label] from the app's menu: the drawer on a phone, the side menu on a wide screen.
+/// A page pushed earlier is closed first. "Connect" only goes back to the main screen.
+Future<void> openMenuItem(WidgetTester tester, String label) async {
+  final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+  if (nav.canPop()) {
+    nav.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+  if (label == "Connect") return;
+  final drawerButton = find.byTooltip("Open navigation menu");
+  if (drawerButton.evaluate().isNotEmpty) {
+    await tester.tap(drawerButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+  await tester.tap(find.text(label).last);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
 }

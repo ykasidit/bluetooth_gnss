@@ -17,6 +17,7 @@ import 'dart:io';
 import 'package:bluetooth_gnss/channels.dart';
 import 'package:bluetooth_gnss/connect.dart';
 import 'package:bluetooth_gnss/const.dart';
+import 'package:bluetooth_gnss/instrument.dart';
 import 'package:bluetooth_gnss/connect_screen_connected.dart';
 import 'package:bluetooth_gnss/main.dart' as app;
 import 'package:bluetooth_gnss/ui_logic.dart';
@@ -183,11 +184,21 @@ void main() {
       String row(String title) {
         var e = rowEl[title];
         if (e == null || !e.mounted) {
-          final r = find.ancestor(of: find.text(title), matching: find.byType(Row)).first;
-          e = find.descendant(of: r, matching: find.byType(Text)).evaluate().last;
+          final ro = find.ancestor(of: find.text(title), matching: find.byType(Readout)).evaluate();
+          if (ro.isNotEmpty) {
+            e = ro.first;
+          } else {
+            final r = find.ancestor(of: find.text(title), matching: find.byType(Row)).first;
+            e = find.descendant(of: r, matching: find.byType(Text)).evaluate().last;
+          }
           rowEl[title] = e;
         }
-        return (e.widget as Text).data ?? "";
+        final w = e.widget;
+        if (w is Readout) {
+          // the hemisphere is the unit: signed again for the comparison
+          return w.unit == "S" || w.unit == "W" ? "-${w.value}" : w.value;
+        }
+        return (w as Text).data ?? "";
       }
 
       // the big title of the status block: one of the sendStateTitle() sentences
@@ -258,7 +269,7 @@ void main() {
           bad.add("STATE", "t=$t mock lat ${paramMap['mock_location_set_lat']?.value} truth ${r.lat}");
         }
         final st = mockLocationSetStatus.value;
-        if (r.valid != st.startsWith(okEmoji)) {
+        if (r.valid != st.startsWith(okMark)) {
           bad.add("STATE", "t=$t valid ${r.valid} but status '$st'");
         }
         final ss = sendStateNotifier.value.$1;
@@ -269,10 +280,8 @@ void main() {
 
       // ---- scenarios ----
       Future<void> tapNav(String label) async {
-        await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400)); // the indicator animation
-        fakeMs += 400;
+        await openMenuItem(tester, label == "Map" ? "Full-screen map" : label);
+        fakeMs += 1200; // up to three 400 ms animations
       }
 
       Future<void> manualReconnect(double t) async {
@@ -498,14 +507,14 @@ void main() {
           elements.add(elementsWithoutMap(tester)); // its tile grid follows the position
           timerCount.add(liveTimers());
           rss.add(rssMb());
-          if (fp.engineListens - fp.engineCancels != 1 || fp.settingsListens - fp.settingsCancels != 1) {
-            bad.add("GROWTH", "t=$t subscriptions engine ${fp.engineListens}-${fp.engineCancels} settings ${fp.settingsListens}-${fp.settingsCancels}");
+          if (fp.engineListens - fp.engineCancels != 1 || fp.settingsListens - fp.settingsCancels != 0) {
+            bad.add("GROWTH", "t=$t subscriptions (Settings closed: no settings one) engine ${fp.engineListens}-${fp.engineCancels} settings ${fp.settingsListens}-${fp.settingsCancels}");
           }
         }
         if (!ntripChecked && tick >= 40 * hz) {
           ntripChecked = true;
-          if (find.text('NTRIP Connected').evaluate().isEmpty) {
-            bad.add("NTRIP", "t=$t NTRIP is connected for 10 s, the card says 'NTRIP Not Connected'");
+          if (!row("State").startsWith("Connected")) {
+            bad.add("NTRIP", "t=$t NTRIP is connected for 10 s, the card says '${row("State")}'");
           }
           final shown = int.tryParse(row("Correction packets received")) ?? -1;
           if ((shown - fp.ntripCount).abs() > 3) {

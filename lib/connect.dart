@@ -201,8 +201,13 @@ Future<void> connect() async {
     throw "Already connecting, please wait...";
   }
 
+  final source = sourceOf(prefService.get('source'));
+  final srcArgs = sourceArgs(source, sourcePrefs(prefService));
   String bdaddr = prefService.get("target_bdaddr") as String? ?? "";
-  if (bdaddr.isEmpty) {
+  if (source == "bt" && bdaddr.isEmpty) {
+    throw "No receiver chosen";
+  }
+  if (source != "bt" && streamName(source, sourcePrefs(prefService)).isEmpty) {
     throw "No receiver chosen";
   }
   // the receiver chosen now, not at the last idle tick (also sets isQstarz)
@@ -223,6 +228,7 @@ Future<void> connect() async {
     dlog("main.dart connect() start connect start");
     final bool ret = (await methodChannel.invokeMethod('connect', {
           "bdaddr": bdaddr,
+          ...srcArgs,
           'secure': prefService.get('secure') ?? true,
           "device_cep": prefService.get('device_cep') ?? "5.0",
           'reconnect': prefService.get('reconnect') ??
@@ -269,7 +275,20 @@ Future<void> connect() async {
   dlog("marin.dart connect() done");
 }
 
+/// The source prefs as plain values for the pure source functions.
+Map<String, Object?> sourcePrefs(BasePrefService p) => {
+      for (final k in ["usb_device_name", "usb_vendor_id", "usb_product_id", "usb_product_name", "usb_baud", "tcp_host", "tcp_port"])
+        k: p.get(k),
+    };
+
 Future<String> getSelectedBdSummary(BasePrefService prefService) async {
+  final source = sourceOf(prefService.get('source'));
+  if (source != "bt") {
+    isQstarz.value = false;
+    final n = streamName(source, sourcePrefs(prefService));
+    selectedReceiverName.value = n;
+    return n.isEmpty ? "No receiver chosen" : n;
+  }
   //dlog("get_selected_bd_summary 0");
   String ret = '';
   String bdaddr = getSelectedBdaddr(prefService);
@@ -329,7 +348,11 @@ Future<void> _checkConnectStateOnce() async {
       (CheckId.receiver, "Receiver"),
       (CheckId.mock, "Mock location app"),
     ];
+    final bt = sourceOf(prefService.get('source')) == "bt";
     for (final (id, title) in all) {
+      if (id == CheckId.bluetooth && !bt) {
+        continue; // USB / network: no Bluetooth step
+      }
       if (!rows.any((r) => r.id == id)) {
         rows.add(CheckRow(id, CheckMark.notYet, title));
       }
@@ -415,7 +438,6 @@ Future<bool> openSystem(String method) async {
 }
 
 bool granted_perm = false;
-int location_status_update_spinner_count = 0;
 
 Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
   try {
@@ -491,6 +513,22 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
   }
   rows.add(const CheckRow(CheckId.permissions, CheckMark.done, "Permissions"));
 
+  final source = sourceOf(prefService.get('source'));
+  if (source != "bt") {
+    // USB / network (beta): no Bluetooth needed; the receiver is what was set up in the picker
+    final name = streamName(source, sourcePrefs(prefService));
+    final selected = await getSelectedBdSummary(prefService);
+    if (name.isEmpty) {
+      rows.add(CheckRow(CheckId.receiver, CheckMark.todo, "Receiver",
+          source == "usb" ? "Plug in the receiver and choose it" : "Enter the receiver's network address"));
+      connectSelectedDevice.value = selected;
+      connectStatus.value = "Choose your receiver.";
+      return ret;
+    }
+    rows.add(CheckRow(CheckId.receiver, CheckMark.done, "Receiver: $name (${sourceLabels[source]}, beta)"));
+    return _checkMock(rows, selected);
+  }
+
   if (!(await isBluetoothOn())) {
     rows.add(const CheckRow(CheckId.bluetooth, CheckMark.todo, "Bluetooth is off"));
     connectStatus.value = "Turn on Bluetooth to continue.";
@@ -526,16 +564,20 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
     rows.add(CheckRow(CheckId.receiver, CheckMark.done, "Receiver: $name"));
   }
 
+  return _checkMock(rows, selected_dev_sum);
+}
+
+Future<ConnectState> _checkMock(List<CheckRow> rows, String selected) async {
   if (!(await isMockLocationEnabled())) {
     rows.add(const CheckRow(CheckId.mock, CheckMark.todo, "Mock location app",
         "Android must be told to accept positions from Bluetooth GNSS (once per phone)."));
     connectStatus.value = "Set Bluetooth GNSS as the mock location app.";
-    return ret;
+    return ConnectState.PendingRequirements;
   }
 
   rows.add(const CheckRow(CheckId.mock, CheckMark.done, "Mock location app: Bluetooth GNSS"));
   connectStatus.value = "Ready to connect";
-  connectSelectedDevice.value = selected_dev_sum;
+  connectSelectedDevice.value = selected;
 
   return ConnectState.ReadyToConnect;
 }

@@ -95,6 +95,34 @@ flutter:
   assets:
     - assets/icons/ic_launcher.png
     - assets/icons/ic_launcher_batray.png
+    - assets/fonts/B612-OFL.txt
+    - assets/fonts/IBMPlex-OFL.txt
+  # SIL Open Font License 1.1, unmodified files (licences registered in main.dart)
+  fonts:
+    - family: B612
+      fonts:
+        - asset: assets/fonts/B612-Regular.ttf
+        - asset: assets/fonts/B612-Bold.ttf
+          weight: 700
+    - family: B612 Mono
+      fonts:
+        - asset: assets/fonts/B612Mono-Regular.ttf
+        - asset: assets/fonts/B612Mono-Bold.ttf
+          weight: 700
+    - family: IBM Plex Sans
+      fonts:
+        - asset: assets/fonts/IBMPlexSans-Regular.ttf
+        - asset: assets/fonts/IBMPlexSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/IBMPlexSans-Bold.ttf
+          weight: 700
+    - family: IBM Plex Mono
+      fonts:
+        - asset: assets/fonts/IBMPlexMono-Regular.ttf
+        - asset: assets/fonts/IBMPlexMono-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/IBMPlexMono-Bold.ttf
+          weight: 700
   #   - images/a_dot_burr.jpeg
   #   - images/a_dot_ham.jpeg
 

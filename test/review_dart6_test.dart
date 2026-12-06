@@ -88,7 +88,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
     expect(connectState.value, ConnectState.Connected);
-    final saysLongTap = find.textContaining('long tap to move the position').evaluate().isNotEmpty;
+    final saysLongTap = find.textContaining('Long press the map to move the position').evaluate().isNotEmpty;
     final staleMarker = mapExternalDevPosOri.value;
 
     await tester.longPressAt(const Offset(300, 300));

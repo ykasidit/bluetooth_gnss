@@ -8,7 +8,9 @@ import 'package:pref/pref.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'channels.dart';
-import 'const.dart';
+import 'gnss_view.dart';
+import 'instrument.dart';
+import 'map_screen.dart';
 import 'banners.dart';
 import 'ui_logic.dart';
 import 'utils_ui.dart';
@@ -20,7 +22,7 @@ class ConnectScreenConnected extends StatelessWidget {
   Widget build(BuildContext context) {
     return SingleChildScrollView(
         child: Padding(
-      padding: const EdgeInsets.all(8.0),
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: connectedRows(context),
@@ -98,27 +100,24 @@ class SendStatusBlock extends StatelessWidget {
   }
 }
 
-/// One value of the at-a-glance grid; grey while nothing is being sent.
-Widget glanceTile(BuildContext context, String title, String param, String Function(Object?) fmt) {
-  paramMapSubscribe(param);
-  final t = Theme.of(context).textTheme;
-  return ValueListenableBuilder<(SendState, double)>(
-    valueListenable: sendStateNotifier,
-    builder: (context, st, _) => ValueListenableBuilder<dynamic>(
-      valueListenable: paramMap[param]!,
-      builder: (context, v, _) {
-        final live = st.$1 == SendState.sending;
-        return Container(
-          padding: const EdgeInsets.all(8),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: t.labelLarge),
-            Text(fmt(v), style: t.titleLarge?.copyWith(color: live ? null : Theme.of(context).disabledColor)),
-          ]),
-        );
-      },
-    ),
+/// Listens to the given params (and the send state) and rebuilds [b] with them.
+Widget liveParams(List<String> keys, Widget Function(BuildContext, Map<String, dynamic>, bool live) b) {
+  for (final k in keys) {
+    paramMapSubscribe(k);
+  }
+  return ListenableBuilder(
+    listenable: Listenable.merge([sendStateNotifier, for (final k in keys) paramMap[k]!]),
+    builder: (context, _) {
+      final live = sendStateNotifier.value.$1 == SendState.sending;
+      return b(context, {for (final k in keys) k: paramMap[k]!.value}, live);
+    },
   );
 }
+
+/// Section keys: the drawer scrolls the main screen to them.
+final Map<String, GlobalKey> sectionKeys = {
+  for (final k in const ["status", "position", "signals", "sky", "map", "corrections"]) k: GlobalKey(debugLabel: k),
+};
 
 class GlanceGrid extends StatelessWidget {
   const GlanceGrid({super.key});
@@ -126,38 +125,166 @@ class GlanceGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final unit = speedUnitOf(PrefService.of(context).get('speed_unit') as String?,
         Localizations.maybeLocaleOf(context)?.countryCode ?? WidgetsBinding.instance.platformDispatcher.locale.countryCode);
-    final tiles = <Widget>[
-      glanceTile(context, "Fix", "ANY_fix_quality", fixQualityText),
-      glanceTile(context, "Accuracy", "mock_location_set_accuracy", (v) => numText(v, 1, "m")),
-      glanceTile(context, "Satellites", "n_sats", (v) => v is int ? "$v" : numText(v, 0, "")),
-      glanceTile(context, "Speed", "speed_kmh", (v) => speedText(v, unit)),
-      glanceTile(context, "Altitude (sea level)", "ANY_alt", (v) => numText(v, 1, "m")),
-      ListenableBuilder(
-        listenable: Listenable.merge([isNtripConnected, ntripPacketsCount]),
-        builder: (context, _) {
-          final p = PrefService.of(context);
-          String g(String k) => (p.get(k) ?? "").toString();
-          final configured = g('ntrip_host').isNotEmpty && g('ntrip_port').isNotEmpty && g('ntrip_mountpoint').isNotEmpty;
-          final enabled = !(p.get('disable_ntrip') as bool? ?? false);
-          return Container(
-            padding: const EdgeInsets.all(8),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text("Corrections", style: Theme.of(context).textTheme.labelLarge),
-              Text(ntripLine(configured: configured, enabled: enabled, connected: isNtripConnected.value, packets: ntripPacketsCount.value),
-                  style: Theme.of(context).textTheme.bodyLarge),
-            ]),
-          );
+    final (speedV, speedU) = splitUnit(unit);
+    return liveParams(["ANY_fix_quality", "mock_location_set_accuracy", "n_sats", "speed_kmh", "ANY_alt", "hdop"], (context, v, live) {
+      final sp = v["speed_kmh"];
+      return ReadoutGrid(children: [
+        BigReadout("Fix", fixQualityText(v["ANY_fix_quality"]), dim: !live),
+        BigReadout("Accuracy", fixed(v["mock_location_set_accuracy"], 1), unit: "m", dim: !live),
+        BigReadout("Satellites", v["n_sats"] is int ? "${v["n_sats"]}" : fixed(v["n_sats"], 0), dim: !live),
+        BigReadout("Speed", sp is num && sp.isFinite ? (sp * speedV).toStringAsFixed(1) : "-", unit: speedU, dim: !live),
+        BigReadout("Altitude (sea level)", fixed(v["ANY_alt"], 1), unit: "m", dim: !live),
+        BigReadout("HDOP", fixed(v["hdop"], 2), dim: !live),
+      ]);
+    });
+  }
+}
+
+/// km/h factor and unit label for the speed readouts.
+(double, String) splitUnit(SpeedUnit u) => switch (u) {
+      SpeedUnit.kmh => (1.0, "km/h"),
+      SpeedUnit.mph => (1 / 1.609344, "mph"),
+      SpeedUnit.knots => (1 / 1.852, "kn"),
+    };
+
+class PositionSection extends StatelessWidget {
+  const PositionSection({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final unit = speedUnitOf(PrefService.of(context).get('speed_unit') as String?,
+        Localizations.maybeLocaleOf(context)?.countryCode ?? WidgetsBinding.instance.platformDispatcher.locale.countryCode);
+    final (speedV, speedU) = splitUnit(unit);
+    return SectionCard(
+      key: sectionKeys["position"],
+      title: "Position",
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        IconButton(
+          tooltip: "Share position",
+          icon: const Icon(Icons.share, size: 20),
+          onPressed: () async {
+            final lcsv = getLatLonCsv();
+            if (lcsv.isEmpty) {
+              snackbar(context, "No position yet");
+              return;
+            }
+            await Share.share('https://www.google.com/maps/search/?api=1&query=$lcsv');
+          },
+        ),
+        IconButton(
+          tooltip: "Copy position",
+          icon: const Icon(Icons.content_copy, size: 20),
+          onPressed: () async {
+            final lcsv = getLatLonCsv();
+            if (lcsv.isEmpty) {
+              snackbar(context, "No position yet");
+              return;
+            }
+            await Clipboard.setData(ClipboardData(text: lcsv));
+            if (context.mounted) {
+              snackbar(context, 'Copied: $lcsv');
+            }
+          },
+        ),
+      ]),
+      child: liveParams([
+        "lat", "lon", "ANY_alt", "ANY_ellipsoidal_height", "ANY_geoidal_height", "speed_kmh", "speed_m_s",
+        "mock_location_gnss_bearing", "ANY_rmc_ts", "hdop", "vdop", "ANY_pdop", "n_sats",
+      ], (context, v, live) {
+        final (la, ns) = latText(v["lat"]);
+        final (lo, ew) = lonText(v["lon"]);
+        final sp = v["speed_kmh"];
+        final hd = headingOf(v["mock_location_gnss_bearing"], v["speed_m_s"]);
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (!live) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text("Last known", style: instrumentText(context).label)),
+          Readout("Latitude", la, unit: ns, dim: !live),
+          Readout("Longitude", lo, unit: ew, dim: !live),
+          Readout("Altitude (MSL)", fixed(v["ANY_alt"], 2), unit: "m", dim: !live),
+          Readout("Ellipsoidal height", fixed(v["ANY_ellipsoidal_height"], 2), unit: "m", dim: !live),
+          Readout("Geoid separation", fixed(v["ANY_geoidal_height"], 2), unit: "m", dim: !live),
+          Readout("Speed", sp is num && sp.isFinite ? (sp * speedV).toStringAsFixed(2) : "-", unit: speedU, dim: !live),
+          Readout("Course", hd == null ? "-" : hd.toStringAsFixed(1), unit: "deg", dim: !live),
+          Readout("UTC time", utcText(v["ANY_rmc_ts"]), dim: !live),
+          Readout("UTC date", utcDateText(v["ANY_rmc_ts"]), dim: !live),
+          Readout("PDOP", fixed(v["ANY_pdop"], 2), dim: !live),
+          Readout("HDOP", fixed(v["hdop"], 2), dim: !live),
+          Readout("VDOP", fixed(v["vdop"], 2), dim: !live),
+        ]);
+      }),
+    );
+  }
+}
+
+/// Seconds after the last satellite list before the bars are called old.
+const satsStaleSecs = 10;
+
+class SignalsSection extends StatelessWidget {
+  const SignalsSection({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return SectionCard(
+      key: sectionKeys["signals"],
+      title: "Signal levels (C/N0 dB-Hz)",
+      child: ValueListenableBuilder<List<Sat>>(
+        valueListenable: satsInView,
+        builder: (context, sats, _) {
+          if (sats.isEmpty) {
+            return Text(
+                "Waiting for satellite data. The receiver must send GSV sentences; some send them only once it has a fix.",
+                style: instrumentText(context).label);
+          }
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SatSummaryRow(sats),
+            const SizedBox(height: 8),
+            SignalBars(sats),
+            Text("Filled: used in the fix. Outline: tracked, not used.", style: instrumentText(context).unit),
+          ]);
         },
       ),
-    ];
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: LayoutBuilder(builder: (context, c) {
-          final cols = c.maxWidth > 560 ? 3 : 2;
-          final w = (c.maxWidth - 1) / cols;
-          return Wrap(children: [for (final x in tiles) SizedBox(width: w, child: x)]);
-        }),
+    );
+  }
+}
+
+class SkySection extends StatelessWidget {
+  const SkySection({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return SectionCard(
+      key: sectionKeys["sky"],
+      title: "Sky view",
+      child: ValueListenableBuilder<List<Sat>>(
+        valueListenable: satsInView,
+        builder: (context, sats, _) {
+          if (sats.every((s) => skyXY(s) == null)) {
+            return Text("No satellite positions yet (elevation and azimuth come from GSV).", style: instrumentText(context).label);
+          }
+          return SkyPlot(sats);
+        },
+      ),
+    );
+  }
+}
+
+class CorrectionsSection extends StatelessWidget {
+  const CorrectionsSection({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = PrefService.of(context);
+    String g(String k) => (p.get(k) ?? "").toString();
+    return SectionCard(
+      key: sectionKeys["corrections"],
+      title: "Corrections (NTRIP)",
+      child: ListenableBuilder(
+        listenable: Listenable.merge([isNtripConnected, ntripPacketsCount]),
+        builder: (context, _) {
+          final configured = g('ntrip_host').isNotEmpty && g('ntrip_port').isNotEmpty && g('ntrip_mountpoint').isNotEmpty;
+          final enabled = !(p.get('disable_ntrip') as bool? ?? false);
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Readout("State", ntripLine(configured: configured, enabled: enabled, connected: isNtripConnected.value, packets: ntripPacketsCount.value)),
+            Readout("Caster", g('ntrip_host').isEmpty ? "-" : "${g('ntrip_host')}:${g('ntrip_port')}"),
+            Readout("Stream", g('ntrip_mountpoint').isEmpty ? "None" : g('ntrip_mountpoint')),
+            Readout("Correction packets received", "${ntripPacketsCount.value}"),
+          ]);
+        },
       ),
     );
   }
@@ -167,58 +294,14 @@ List<Widget> connectedRows(BuildContext context) {
   final t = Theme.of(context).textTheme;
   return <Widget>[
     const OffsetBanner(),
-    const SendStatusBlock(),
-    const GlanceGrid(),
-    Card(
-      child: Container(
-        padding: const EdgeInsets.all(10.0),
-        child: ValueListenableBuilder<(SendState, double)>(
-          valueListenable: sendStateNotifier,
-          builder: (context, st, _) {
-            final live = st.$1 == SendState.sending;
-            final style = t.headlineSmall?.copyWith(color: live ? null : Theme.of(context).disabledColor);
-            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
-              Text(live ? 'Position' : 'Position (last known)', style: t.titleMedium),
-              paramRow(context, 'lat', title: "Latitude", double_fraction_digits: POS_FRACTION_DIGITS, style: style),
-              paramRow(context, 'lon', title: "Longitude", double_fraction_digits: POS_FRACTION_DIGITS, style: style),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: <Widget>[
-                  IconButton.filledTonal(
-                    tooltip: "Share position",
-                    onPressed: () async {
-                      var lcsv = getLatLonCsv();
-                      if (lcsv.isEmpty) {
-                        snackbar(context, "No position yet");
-                        return;
-                      }
-                      await Share.share('https://www.google.com/maps/search/?api=1&query=$lcsv');
-                    },
-                    icon: const Icon(Icons.share),
-                  ),
-                  IconButton.filledTonal(
-                    tooltip: "Copy position",
-                    onPressed: () async {
-                      var lcsv = getLatLonCsv();
-                      if (lcsv.isEmpty) {
-                        snackbar(context, "No position yet");
-                        return;
-                      }
-                      await Clipboard.setData(ClipboardData(text: lcsv));
-                      if (context.mounted) {
-                        snackbar(context, 'Copied: $lcsv');
-                      }
-                    },
-                    icon: const Icon(Icons.content_copy),
-                  ),
-                ],
-              ),
-            ]);
-          },
-        ),
-      ),
-    ),
+    KeyedSubtree(key: sectionKeys["status"], child: const SendStatusBlock()),
+    const SectionCard(title: "At a glance", child: GlanceGrid()),
+    const PositionSection(),
+    const SignalsSection(),
+    const SkySection(),
+    KeyedSubtree(key: sectionKeys["map"], child: const MapPreviewSection()),
     const AutoConnectOffer(),
+    const CorrectionsSection(),
     Card(
       child: ExpansionTile(
         title: const Text('Receiver details'),
@@ -231,13 +314,12 @@ List<Widget> connectedRows(BuildContext context) {
         title: const Text('Sent to Android (advanced)'),
         childrenPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         children: <Widget>[
-          reactiveText(mockLocationSetStatus, style: t.bodyMedium),
+          reactiveText(mockLocationSetStatus, style: instrumentText(context).value),
           const SizedBox(height: 6),
           ...getStatRows(context),
         ],
       ),
     ),
-    Card(child: ntripDetails(context)),
     Card(
       child: ExpansionTile(
         title: const Text('Check that your map app follows'),
@@ -288,28 +370,6 @@ class AutoConnectOffer extends StatelessWidget {
       },
     );
   }
-}
-
-Widget ntripDetails(BuildContext context) {
-  final t = Theme.of(context).textTheme;
-  final p = PrefService.of(context);
-  String g(String k) => (p.get(k) ?? "").toString();
-  Widget row(String a, Widget b) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(a, style: t.bodyMedium), b]));
-  return ExpansionTile(
-    title: ValueListenableBuilder<bool>(
-      valueListenable: isNtripConnected,
-      builder: (context, up, _) => Text((p.get('disable_ntrip') as bool? ?? false) ? 'NTRIP off' : (up ? 'NTRIP Connected' : 'NTRIP Not Connected')),
-    ),
-    childrenPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-    children: [
-      row("Caster", Text(g('ntrip_host').isEmpty ? "-" : "${g('ntrip_host')}:${g('ntrip_port')}", style: t.bodyMedium)),
-      row("Stream", Text(g('ntrip_mountpoint').isEmpty ? "None" : g('ntrip_mountpoint'), style: t.bodyMedium)),
-      row("Corrections on", Text((p.get('disable_ntrip') as bool? ?? false) ? "No" : "Yes", style: t.bodyMedium)),
-      row("Correction packets received", reactiveText(ntripPacketsCount, style: t.bodyMedium)),
-    ],
-  );
 }
 
 List<Widget> getDevSepcificRows(BuildContext context) {

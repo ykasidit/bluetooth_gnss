@@ -180,7 +180,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
     }
 
-    await tap(find.descendant(of: find.byType(NavigationBar), matching: find.text("Map")));
+    await openMenuItem(tester, "Full-screen map");
     await wait(1);
     await tester.longPressAt(const Offset(200, 500));
     await wait(1);
@@ -189,11 +189,28 @@ void main() {
     await wait(1);
     await shot("map_offset_banner");
 
-    await tap(find.descendant(of: find.byType(NavigationBar), matching: find.text("Connect")));
+    await openMenuItem(tester, "Connect");
+    await wait(1);
     await shot("connected_offset_banner");
     await tap(find.text("Remove offset"));
 
-    await tap(find.descendant(of: find.byType(NavigationBar), matching: find.text("Settings")));
+    for (final sec in ["Signal levels", "Sky view", "Corrections (NTRIP)"]) {
+      await openMenuItem(tester, sec);
+      await wait(1);
+      await shot("section_${sec.split(" ").first.toLowerCase()}");
+    }
+    for (final f in ["plex", "roboto"]) {
+      app.fontId.value = f; // Settings > Look > Font
+      await wait(1);
+      await openMenuItem(tester, "Position");
+      await wait(1);
+      await shot("font_$f");
+    }
+    app.fontId.value = "b612";
+    await wait(1);
+
+    await openMenuItem(tester, "Settings");
+    await wait(1);
     await shot("settings");
     await app.prefService.set("ntrip_host", "caster.example.org");
     await app.prefService.set("ntrip_port", "2101");
@@ -212,8 +229,9 @@ void main() {
     await wait(1);
     await shot("settings_ntrip_test");
 
-    await tap(find.descendant(of: find.byType(NavigationBar), matching: find.text("Connect")));
-    await tap(find.byType(PopupMenuButton<String>));
+    await openMenuItem(tester, "Connect");
+    await tap(find.byTooltip("Open navigation menu"));
+    await wait(1);
     await shot("menu");
     await tap(find.text("Help"));
     await shot("help");

@@ -91,11 +91,11 @@ void main() {
     bigSurface(tester);
     await tester.pumpWidget(inApp(const MapScreen()));
     await tester.pump(const Duration(milliseconds: 100));
-    final before = find.byIcon(Icons.gps_fixed).evaluate().isNotEmpty;
+    final before = find.byIcon(Icons.my_location).evaluate().isNotEmpty;
     await tester.drag(find.byType(FlutterMap), const Offset(200, 100));
     await tester.pump(const Duration(milliseconds: 500));
     final follow = tester.state<MapScreenState>(find.byType(MapScreen)).follow;
-    final saysFollowing = find.byIcon(Icons.gps_fixed).evaluate().isNotEmpty;
+    final saysFollowing = find.byIcon(Icons.my_location).evaluate().isNotEmpty;
     await tester.pumpWidget(const SizedBox());
     expect(before, isTrue, reason: "Follow is on at the start");
     expect(follow, isFalse, reason: "the pan turned Follow off");

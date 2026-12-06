@@ -1,5 +1,9 @@
-// The receiver list: likely GPS receivers first, then the other paired devices, then a way
-// to pair a new one. Used from the Connect button, the checklist and Settings.
+// The receiver list: a source choice (Bluetooth; USB and Network as beta), then for Bluetooth
+// likely GPS receivers first, the other paired devices, a way to pair a new one; for USB the
+// attached devices; for Network a host and port. Used from the Connect button, the checklist
+// and Settings.
+import 'dart:async';
+
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 
@@ -8,7 +12,8 @@ import 'connect.dart';
 import 'main.dart';
 import 'ui_logic.dart';
 
-/// Shows the list; saves and returns the chosen address (null when dismissed).
+/// Shows the picker; saves the choice and returns it (a Bluetooth address, or "usb" / "tcp"
+/// after those were saved by the picker), null when dismissed.
 Future<String?> pickReceiver(BuildContext context) async {
   final addr = await showModalBottomSheet<String>(
     context: context,
@@ -17,9 +22,12 @@ Future<String?> pickReceiver(BuildContext context) async {
     builder: (context) => const ReceiverPicker(),
   );
   if (addr != null && addr.isNotEmpty) {
-    await prefService.set('target_bdaddr', addr);
+    if (addr != "usb" && addr != "tcp") {
+      await prefService.set('source', "bt");
+      await prefService.set('target_bdaddr', addr);
+    }
     connectSelectedDevice.value = await getSelectedBdSummary(prefService);
-    dlog("receiver chosen"); // no address in the trace
+    dlog("receiver chosen, source ${sourceOf(prefService.get('source'))}"); // no address in the trace
   }
   return addr;
 }
@@ -31,11 +39,29 @@ class ReceiverPicker extends StatefulWidget {
 }
 
 class _ReceiverPickerState extends State<ReceiverPicker> {
+  late String _source = sourceOf(prefService.get('source'));
+
   @override
   void initState() {
     super.initState();
     _refresh();
   }
+
+  Widget _sourceChoice() => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: SegmentedButton<String>(
+          showSelectedIcon: false,
+          segments: [
+            for (final id in sourceIds)
+              ButtonSegment(
+                value: id,
+                label: Text(betaSources.contains(id) ? "${sourceLabels[id]} (beta)" : sourceLabels[id]!),
+              ),
+          ],
+          selected: {_source},
+          onSelectionChanged: (s) => setState(() => _source = s.first),
+        ),
+      );
 
   Future<void> _refresh() async {
     final l = await getPairedDevices();
@@ -46,6 +72,20 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
 
   @override
   Widget build(BuildContext context) {
+    if (_source != "bt") {
+      final t = Theme.of(context).textTheme;
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+            Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text("Choose your GPS receiver", style: t.titleLarge)),
+            _sourceChoice(),
+            const BetaNote(),
+            if (_source == "usb") const UsbPicker() else const TcpPicker(),
+          ]),
+        ),
+      );
+    }
     final last = getSelectedBdaddr(prefService);
     return ValueListenableBuilder<List<PairedDevice>>(
       valueListenable: pairedDevices,
@@ -68,6 +108,7 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                   child: Text("Choose your GPS receiver", style: t.titleLarge),
                 ),
+                _sourceChoice(),
                 if (all.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -107,4 +148,164 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
         child: Text(s, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary)),
       );
+}
+
+/// The beta sources are new and untested on real devices: said plainly.
+class BetaNote extends StatelessWidget {
+  const BetaNote({super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: Text(
+          "Beta: new in this version and not yet tested with many receivers. "
+          "If it does not work with yours, please report it (Menu > Report an issue).",
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      );
+}
+
+/// Attached USB devices; a tap asks Android for permission when needed, then saves the choice.
+class UsbPicker extends StatefulWidget {
+  const UsbPicker({super.key});
+  @override
+  State<UsbPicker> createState() => _UsbPickerState();
+}
+
+class _UsbPickerState extends State<UsbPicker> {
+  List<Map<String, dynamic>>? _devs;
+  String _baud = (prefService.get('usb_baud') ?? "$defaultUsbBaud").toString();
+  String _msg = "";
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    final l = await listUsbDevices();
+    if (mounted) {
+      setState(() => _devs = l);
+    }
+  }
+
+  String _name(Map<String, dynamic> d) {
+    final p = d["product_name"];
+    return p is String && p.trim().isNotEmpty ? p.trim() : "USB device";
+  }
+
+  Future<void> _choose(Map<String, dynamic> d) async {
+    final name = (d["name"] ?? "").toString();
+    if (d["has_permission"] != true) {
+      setState(() => _msg = "Allow access in Android's dialog...");
+      final ok = await requestUsbPermission(name);
+      if (!mounted) {
+        return;
+      }
+      if (!ok) {
+        setState(() => _msg = "Android did not allow access to this device.");
+        return;
+      }
+    }
+    await prefService.set('source', "usb");
+    await prefService.set('usb_device_name', name);
+    await prefService.set('usb_vendor_id', "${d["vendor_id"] ?? ""}");
+    await prefService.set('usb_product_id', "${d["product_id"] ?? ""}");
+    await prefService.set('usb_product_name', _name(d));
+    await prefService.set('usb_baud', _baud);
+    if (mounted) {
+      Navigator.pop(context, "usb");
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final devs = _devs;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: DropdownButtonFormField<String>(
+          initialValue: usbBauds.map((b) => "$b").contains(_baud) ? _baud : "$defaultUsbBaud",
+          decoration: const InputDecoration(labelText: "Baud rate", helperText: "From the receiver's manual (often 9600 or 115200)"),
+          items: [for (final b in usbBauds) DropdownMenuItem(value: "$b", child: Text("$b"))],
+          onChanged: (v) => setState(() => _baud = v ?? "$defaultUsbBaud"),
+        ),
+      ),
+      const SizedBox(height: 8),
+      if (devs == null)
+        const ListTile(title: Text("Looking for USB devices..."))
+      else if (devs.isEmpty)
+        const ListTile(
+          leading: Icon(Icons.usb_off),
+          title: Text("No USB device found"),
+          subtitle: Text("Plug the receiver in (a USB OTG adapter may be needed), then refresh."),
+        ),
+      for (final d in devs ?? const <Map<String, dynamic>>[])
+        ListTile(
+          leading: const Icon(Icons.usb),
+          title: Text(_name(d)),
+          subtitle: Text(d["cdc"] == true ? "USB serial (CDC)" : "USB serial, may not work: not a standard CDC device"),
+          onTap: () => _choose(d),
+        ),
+      if (_msg.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: Text(_msg)),
+      ListTile(leading: const Icon(Icons.refresh), title: const Text("Refresh the list"), onTap: _refresh),
+    ]);
+  }
+}
+
+/// A receiver that streams NMEA over TCP (a Wi-Fi bridge, a base station, a PC).
+class TcpPicker extends StatefulWidget {
+  const TcpPicker({super.key});
+  @override
+  State<TcpPicker> createState() => _TcpPickerState();
+}
+
+class _TcpPickerState extends State<TcpPicker> {
+  late final TextEditingController _host = TextEditingController(text: (prefService.get('tcp_host') ?? "").toString());
+  late final TextEditingController _port = TextEditingController(text: (prefService.get('tcp_port') ?? "").toString());
+  String? _err;
+
+  @override
+  void dispose() {
+    _host.dispose();
+    _port.dispose();
+    super.dispose();
+  }
+
+  Future<void> _use() async {
+    final e = tcpError(_host.text, _port.text);
+    if (e != null) {
+      setState(() => _err = e);
+      return;
+    }
+    await prefService.set('source', "tcp");
+    await prefService.set('tcp_host', _host.text.trim());
+    await prefService.set('tcp_port', _port.text.trim());
+    if (mounted) {
+      Navigator.pop(context, "tcp");
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        const Text("A receiver or bridge that sends NMEA over TCP on your network."),
+        TextField(
+          controller: _host,
+          decoration: const InputDecoration(labelText: "Address", hintText: "192.168.4.1"),
+          keyboardType: TextInputType.url,
+          autocorrect: false,
+        ),
+        TextField(
+          controller: _port,
+          decoration: InputDecoration(labelText: "Port", errorText: _err),
+          keyboardType: TextInputType.number,
+        ),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: _use, child: const Text("Use this receiver")),
+      ]),
+    );
+  }
 }

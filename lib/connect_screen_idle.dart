@@ -1,5 +1,6 @@
 import 'package:bluetooth_gnss/app_theme.dart';
 import 'package:bluetooth_gnss/connect.dart';
+import 'package:bluetooth_gnss/main.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 
@@ -63,7 +64,7 @@ class ConnectCard extends StatelessWidget {
                 Text(connectStatus.value, style: t.titleMedium),
                 const SizedBox(height: 12),
                 FilledButton.icon(
-                  icon: const Icon(Icons.bluetooth_connected),
+                  icon: const Icon(Icons.link),
                   label: Text(label ?? "Connect"),
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                   onPressed: label == null
@@ -199,14 +200,16 @@ class ChecklistCard extends StatelessWidget {
                 }
               },
               child: const Text("Turn on")),
+          OutlinedButton(onPressed: () => pickReceiver(context), child: const Text("Use USB or network")),
         ];
       case CheckId.receiver:
         final none = r.blocked;
+        final bt = sourceOf(prefService.get('source')) == "bt";
         return [
-          if (!none) FilledButton(onPressed: () => pickReceiver(context), child: const Text("Choose")),
-          if (none)
+          FilledButton(onPressed: () => pickReceiver(context), child: const Text("Choose")),
+          if (bt && none)
             FilledButton(onPressed: () => openSystem('open_phone_blueooth_settings'), child: const Text("Pair a receiver"))
-          else
+          else if (bt)
             OutlinedButton(onPressed: () => openSystem('open_phone_blueooth_settings'), child: const Text("Pair a receiver")),
         ];
       case CheckId.mock:

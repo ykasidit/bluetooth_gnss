@@ -2,6 +2,8 @@ import 'dart:async';
 
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:pref/pref.dart';
 import 'app_theme.dart';
 import 'channels.dart';
@@ -37,10 +39,24 @@ const Map<String, Object> appDefaults = {
     "mock_lon_offset_meters": "0.0",
     "mock_alt_offset_meters": "0.0",
     'app_theme': defaultThemeId,
+    'app_font': defaultFontId,
 };
 
 /// The look chosen in Settings; MaterialApp rebuilds on a change.
 final ValueNotifier<String> themeId = ValueNotifier(defaultThemeId);
+
+/// The font chosen in Settings.
+final ValueNotifier<String> fontId = ValueNotifier(defaultFontId);
+
+/// The bundled fonts' SIL OFL 1.1 texts, shown in the app's licence page.
+void registerFontLicenses() {
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(
+        ['B612'], await rootBundle.loadString('assets/fonts/B612-OFL.txt'));
+    yield LicenseEntryWithLineBreaks(['IBM Plex'],
+        await rootBundle.loadString('assets/fonts/IBMPlex-OFL.txt'));
+  });
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding
@@ -49,6 +65,8 @@ Future<void> main() async {
   await prefService.setDefaultValues(appDefaults);
   await migrateNtripSwitch(prefService);
   themeId.value = (prefService.get('app_theme') ?? defaultThemeId).toString();
+  fontId.value = (prefService.get('app_font') ?? defaultFontId).toString();
+  registerFontLicenses();
   log_dir = await getLogDir();
   dlog("log_dir: $log_dir");
   runApp(App());
@@ -62,11 +80,14 @@ class App extends StatelessWidget {
         service: prefService,
         child: ValueListenableBuilder<String>(
           valueListenable: themeId,
-          builder: (context, id, _) => MaterialApp(
-            title: 'Bluetooth GNSS',
-            debugShowCheckedModeBanner: false,
-            theme: themeFor(id),
-            home: const HomeScreen(),
+          builder: (context, id, _) => ValueListenableBuilder<String>(
+            valueListenable: fontId,
+            builder: (context, font, _) => MaterialApp(
+              title: 'Bluetooth GNSS',
+              debugShowCheckedModeBanner: false,
+              theme: themeFor(id, font),
+              home: const HomeScreen(),
+            ),
           ),
         ));
   }

@@ -280,6 +280,15 @@ class SettingsScreenState extends State<SettingsScreen> {
           ],
           onChange: (String? v) => themeId.value = v ?? defaultThemeId,
         ),
+        PrefDropdown<String>(
+          title: const Text("Font"),
+          subtitle: const Text("B612 was made for aircraft cockpit displays"),
+          pref: 'app_font',
+          items: [
+            for (final id in fontIds) DropdownMenuItem(value: id, child: Text(fontLabels[id]!)),
+          ],
+          onChange: (String? v) => fontId.value = v ?? defaultFontId,
+        ),
         const PrefTitle(title: Text('Accuracy shown to apps')),
         PrefText(
           key: const ValueKey('device_cep'),

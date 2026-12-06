@@ -14,6 +14,11 @@ import 'package:xterm/xterm.dart';
 /// after which the old offset is past the end.
 int nextReadStart(int len, int pos) => len < pos ? 0 : pos;
 
+/// The page opens on the file's last [logTailBytes] (about its 10000-line cap): the Log page is
+/// pushed when asked for, so it must show what was written before it opened.
+const int logTailBytes = 1 << 20;
+int firstReadStart(int len) => len > logTailBytes ? len - logTailBytes : 0;
+
 class LogViewerXtermPage extends StatefulWidget {
   final String filePath;
   final Duration pollInterval;
@@ -39,6 +44,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
   bool _disposed = false;
 
   int _pos = 0;
+  bool _midLine = false; // the first read starts inside a line: drop that part
 
   String _search = "";
   bool _filterOnly = false;
@@ -85,8 +91,9 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
     _raf = raf;
 
     final len = await _file!.length();
-    _pos = len;
-    _arm();
+    _pos = firstReadStart(len);
+    _midLine = _pos > 0;
+    await _poll();
   }
 
   void _arm() {
@@ -117,6 +124,10 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
 
     final chunk = utf8.decode(bytes, allowMalformed: true);
     final lines = chunk.split('\n');
+    if (_midLine) {
+      _midLine = false;
+      lines.removeAt(0);
+    }
 
     for (var raw in lines) {
       if (raw.trim().isEmpty) continue;

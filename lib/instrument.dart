@@ -1,0 +1,292 @@
+// Instrument widgets: section cards with a caps header, readout rows (label | value | unit, the
+// value in fixed-width digits so 10 Hz updates do not move it), signal-level bars and a sky plot
+// in the style of desktop GNSS tools.
+import 'dart:math' as math;
+
+// ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
+import 'package:flutter/material.dart';
+
+import 'app_theme.dart';
+import 'gnss_view.dart';
+
+/// A titled block of the main screen; [trailing] sits right of the header.
+class SectionCard extends StatelessWidget {
+  final String title;
+  final Widget child;
+  final Widget? trailing;
+  final EdgeInsets padding;
+  const SectionCard({super.key, required this.title, required this.child, this.trailing, this.padding = const EdgeInsets.fromLTRB(12, 0, 12, 12)});
+
+  @override
+  Widget build(BuildContext context) {
+    final it = instrumentText(context);
+    return Card(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          constraints: const BoxConstraints(minHeight: 36),
+          padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant))),
+          child: Row(children: [
+            Expanded(child: Text(title.toUpperCase(), style: it.section)),
+            if (trailing != null) trailing!,
+          ]),
+        ),
+        Padding(padding: padding.copyWith(top: padding.top == 0 ? 8 : padding.top), child: child),
+      ]),
+    );
+  }
+}
+
+/// label ............ value unit
+class Readout extends StatelessWidget {
+  final String label;
+  final String value;
+  final String unit;
+  final bool dim;
+  const Readout(this.label, this.value, {super.key, this.unit = "", this.dim = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final it = instrumentText(context);
+    final dis = Theme.of(context).disabledColor;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+        Expanded(child: Text(label, style: it.label)),
+        Flexible(
+          flex: 2,
+          child: Text(value, textAlign: TextAlign.end, style: dim ? it.value.copyWith(color: dis) : it.value, softWrap: true),
+        ),
+        SizedBox(width: 44, child: Padding(padding: const EdgeInsets.only(left: 6), child: Text(unit, style: it.unit))),
+      ]),
+    );
+  }
+}
+
+/// A large value with its label above and unit beside, for the at-a-glance grid.
+class BigReadout extends StatelessWidget {
+  final String label;
+  final String value;
+  final String unit;
+  final bool dim;
+  const BigReadout(this.label, this.value, {super.key, this.unit = "", this.dim = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final it = instrumentText(context);
+    final dis = Theme.of(context).disabledColor;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: it.label),
+        Text.rich(
+          TextSpan(children: [
+            TextSpan(text: value, style: dim ? it.valueLarge.copyWith(color: dis) : it.valueLarge),
+            if (unit.isNotEmpty) TextSpan(text: " $unit", style: it.unit),
+          ]),
+          softWrap: true,
+        ),
+      ]),
+    );
+  }
+}
+
+/// Lays children out in 2 columns on a phone, 3 on wider screens.
+class ReadoutGrid extends StatelessWidget {
+  final List<Widget> children;
+  const ReadoutGrid({super.key, required this.children});
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final cols = c.maxWidth > 560 ? 3 : 2;
+      final w = (c.maxWidth - 1) / cols;
+      return Wrap(children: [for (final x in children) SizedBox(width: w, child: x)]);
+    });
+  }
+}
+
+/// Per-system counts: "GPS 9/12" chips in the system colour.
+class SatSummaryRow extends StatelessWidget {
+  final List<Sat> sats;
+  const SatSummaryRow(this.sats, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final it = instrumentText(context);
+    final sc = systemColors(context);
+    return Wrap(spacing: 12, runSpacing: 4, children: [
+      for (final (sys, used, view) in satSummary(sats))
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 10, height: 10, color: sc.of(sys)),
+          const SizedBox(width: 4),
+          Text("${systemNames[sys] ?? sys} ", style: it.label),
+          Text("$used/$view", style: it.value.copyWith(fontSize: 14)),
+        ]),
+    ]);
+  }
+}
+
+/// C/N0 range of the bars, dB-Hz.
+const cn0Max = 60.0;
+
+/// One bar per satellite: height = C/N0, filled when used in the fix, outlined when only
+/// tracked; the PRN under it. Scrolls sideways when there are many.
+class SignalBars extends StatelessWidget {
+  final List<Sat> sats;
+  const SignalBars(this.sats, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final it = instrumentText(context);
+    final sc = systemColors(context);
+    final cs = Theme.of(context).colorScheme;
+    const barW = 22.0, gap = 4.0, h = 140.0;
+    return SizedBox(
+      height: h + 36,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(
+          width: 26,
+          height: h,
+          child: Stack(children: [
+            for (final v in const [0, 20, 40, 60])
+              Positioned(
+                top: h - h * v / cn0Max - 7,
+                right: 2,
+                child: Text("$v", style: it.unit.copyWith(fontSize: 10)),
+              ),
+          ]),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: CustomPaint(
+              painter: _GridPainter(h, cs.outlineVariant),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                for (final s in sats)
+                  Semantics(
+                    label: "${systemNames[s.sys] ?? s.sys} ${s.prn}: ${s.cn0 == null ? "no signal" : "${s.cn0!.round()} dB-Hz"}${s.used ? ", used" : ""}",
+                    child: Container(
+                      width: barW,
+                      margin: const EdgeInsets.only(right: gap),
+                      child: Column(children: [
+                        SizedBox(
+                          height: h,
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Container(
+                              height: s.cn0 == null ? 0 : (s.cn0!.clamp(0, cn0Max) / cn0Max) * h,
+                              decoration: BoxDecoration(
+                                color: s.used ? sc.of(s.sys) : Colors.transparent,
+                                border: Border.all(color: sc.of(s.sys), width: 1.5),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text("${s.prn}", style: it.unit.copyWith(fontSize: 10, fontFeatures: const [FontFeature.tabularFigures()])),
+                        Text(s.cn0 == null ? "-" : "${s.cn0!.round()}", style: it.unit.copyWith(fontSize: 10, color: cs.onSurface)),
+                      ]),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _GridPainter extends CustomPainter {
+  final double h;
+  final Color c;
+  _GridPainter(this.h, this.c);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = c
+      ..strokeWidth = 1;
+    for (final v in const [0, 20, 40, 60]) {
+      final y = h - h * v / cn0Max;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GridPainter o) => o.h != h || o.c != c;
+}
+
+/// Polar plot: zenith in the centre, rings at 30 and 60 degrees elevation, north up.
+class SkyPlot extends StatelessWidget {
+  final List<Sat> sats;
+  const SkyPlot(this.sats, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final it = instrumentText(context);
+    final cs = Theme.of(context).colorScheme;
+    final sc = systemColors(context);
+    final placed = [for (final s in sats) (s, skyXY(s))].where((e) => e.$2 != null).toList();
+    return LayoutBuilder(builder: (context, c) {
+      final d = math.min(c.maxWidth, 320.0);
+      final r = d / 2 - 16;
+      return Center(
+        child: SizedBox(
+          width: d,
+          height: d,
+          child: Stack(children: [
+            Positioned.fill(child: CustomPaint(painter: _SkyPainter(cs.outlineVariant, cs.outline))),
+            for (final (t, x, y) in [("N", 0.0, -1.0), ("E", 1.0, 0.0), ("S", 0.0, 1.0), ("W", -1.0, 0.0)])
+              Positioned(
+                left: d / 2 + x * (r + 9) - 6,
+                top: d / 2 + y * (r + 9) - 8,
+                child: Text(t, style: it.label.copyWith(fontSize: 12)),
+              ),
+            for (final (s, xy) in placed)
+              Positioned(
+                left: d / 2 + xy!.$1 * r - 11,
+                top: d / 2 - xy.$2 * r - 11,
+                child: Semantics(
+                  label: "${systemNames[s.sys] ?? s.sys} ${s.prn}, elevation ${s.el!.round()}, azimuth ${s.az!.round()}${s.used ? ", used" : ""}",
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: s.used ? sc.of(s.sys) : cs.surface,
+                      border: Border.all(color: sc.of(s.sys), width: 1.5),
+                    ),
+                    child: Text("${s.prn}",
+                        style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: s.used ? cs.surface : cs.onSurface)),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      );
+    });
+  }
+}
+
+class _SkyPainter extends CustomPainter {
+  final Color ring;
+  final Color rim;
+  _SkyPainter(this.ring, this.rim);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.width / 2 - 16;
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = ring;
+    canvas.drawCircle(c, r / 3, p);
+    canvas.drawCircle(c, r * 2 / 3, p);
+    canvas.drawLine(Offset(c.dx - r, c.dy), Offset(c.dx + r, c.dy), p);
+    canvas.drawLine(Offset(c.dx, c.dy - r), Offset(c.dx, c.dy + r), p);
+    canvas.drawCircle(c, r, p..color = rim);
+  }
+
+  @override
+  bool shouldRepaint(_SkyPainter o) => o.ring != ring || o.rim != rim;
+}

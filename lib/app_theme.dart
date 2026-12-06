@@ -1,12 +1,106 @@
 // The two looks: "navy" (default), the dark navy of the ClearEvo DICOM viewer and BatRay
 // (clearevo_online_tools/public/batray/index.html palette), and "light", the earlier teal
-// Material theme. Pure: no prefs, no IO.
+// Material theme; and the three fonts (B612 default, IBM Plex Sans, Roboto). Live values use
+// the family's monospaced cut (Roboto: tabular figures) so 10 Hz numbers do not jitter.
+// Pure: no prefs, no IO.
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 
 const themeIds = ["navy", "light"];
 const themeLabels = {"navy": "Dark navy (default)", "light": "Light"};
 const defaultThemeId = "navy";
+
+const fontIds = ["b612", "plex", "roboto"];
+/// Official family names; B612 was made for Airbus cockpit displays, IBM Plex is IBM's.
+const fontLabels = {"b612": "B612", "plex": "IBM Plex Sans", "roboto": "Roboto"};
+const defaultFontId = "b612";
+
+/// Text family for a font id; null = the platform font (Roboto on Android).
+String? fontFamilyFor(String? id) => switch (id) {
+      "plex" => "IBM Plex Sans",
+      "roboto" => null,
+      _ => "B612",
+    };
+
+/// Family for live numbers: a monospaced cut, or null with tabular figures (Roboto).
+String? valueFamilyFor(String? id) => switch (id) {
+      "plex" => "IBM Plex Mono",
+      "roboto" => null,
+      _ => "B612 Mono",
+    };
+
+/// Styles of a readout: the label, the live value (fixed-width digits) and its unit.
+class InstrumentText extends ThemeExtension<InstrumentText> {
+  final TextStyle label;
+  final TextStyle value;
+  final TextStyle valueLarge;
+  final TextStyle unit;
+  final TextStyle section;
+  const InstrumentText({required this.label, required this.value, required this.valueLarge, required this.unit, required this.section});
+
+  @override
+  InstrumentText copyWith({TextStyle? label, TextStyle? value, TextStyle? valueLarge, TextStyle? unit, TextStyle? section}) => InstrumentText(
+      label: label ?? this.label,
+      value: value ?? this.value,
+      valueLarge: valueLarge ?? this.valueLarge,
+      unit: unit ?? this.unit,
+      section: section ?? this.section);
+
+  @override
+  InstrumentText lerp(InstrumentText? other, double t) => t < 0.5 || other == null ? this : other;
+}
+
+InstrumentText instrumentText(BuildContext context) =>
+    Theme.of(context).extension<InstrumentText>() ?? _instrumentFor(Theme.of(context), defaultFontId);
+
+InstrumentText _instrumentFor(ThemeData th, String? fontId) {
+  final cs = th.colorScheme;
+  final vf = valueFamilyFor(fontId);
+  const tab = [FontFeature.tabularFigures()];
+  final lf = fontFamilyFor(fontId);
+  return InstrumentText(
+    label: TextStyle(fontFamily: lf, fontSize: 13, color: cs.onSurfaceVariant, letterSpacing: 0.2),
+    value: TextStyle(fontFamily: vf, fontSize: 16, color: cs.onSurface, fontFeatures: tab),
+    valueLarge: TextStyle(fontFamily: vf, fontSize: 24, color: cs.onSurface, fontFeatures: tab, height: 1.15),
+    unit: TextStyle(fontFamily: lf, fontSize: 12, color: cs.onSurfaceVariant),
+    section: TextStyle(fontFamily: lf, fontSize: 12, fontWeight: FontWeight.w700, color: cs.primary, letterSpacing: 1.2),
+  );
+}
+
+/// Colour per GNSS system (talker id) for bars, sky dots and map markers; 3:1 on the card in both looks.
+class SystemColors extends ThemeExtension<SystemColors> {
+  final Map<String, Color> bySys;
+  const SystemColors(this.bySys);
+  Color of(String sys) => bySys[sys] ?? bySys["?"]!;
+  @override
+  SystemColors copyWith({Map<String, Color>? bySys}) => SystemColors(bySys ?? this.bySys);
+  @override
+  SystemColors lerp(SystemColors? other, double t) => t < 0.5 || other == null ? this : other;
+}
+
+const _navySys = SystemColors({
+  "GP": Color(0xFF4FC3F7), // GPS
+  "GL": Color(0xFFFF8A65), // GLONASS
+  "GA": Color(0xFF81C784), // Galileo
+  "GB": Color(0xFFF48FB1), // BeiDou
+  "GQ": Color(0xFFFFD54F), // QZSS
+  "GI": Color(0xFFCE93D8), // NavIC
+  "?": Color(0xFFB0BEC5),
+});
+const _lightSys = SystemColors({
+  "GP": Color(0xFF0277BD),
+  "GL": Color(0xFFD84315),
+  "GA": Color(0xFF2E7D32),
+  "GB": Color(0xFFC2185B),
+  "GQ": Color(0xFF8D6E00),
+  "GI": Color(0xFF7B1FA2),
+  "?": Color(0xFF546E7A),
+});
+
+SystemColors systemColors(BuildContext context) => Theme.of(context).extension<SystemColors>() ?? _lightSys;
+
+/// Names shown for talker ids.
+const systemNames = {"GP": "GPS", "GL": "GLONASS", "GA": "Galileo", "GB": "BeiDou", "GQ": "QZSS", "GI": "NavIC", "GN": "Combined"};
 
 /// Colours for states that are not errors: "sending", "done", "waiting on something".
 class StatusColors extends ThemeExtension<StatusColors> {
@@ -99,20 +193,48 @@ ThemeData navyTheme() {
     cardTheme: const CardThemeData(
       color: navyCard,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(8)), side: BorderSide(color: navyLine)),
+      margin: EdgeInsets.symmetric(horizontal: 0, vertical: 4),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(4)), side: BorderSide(color: navyLine)),
     ),
+    popupMenuTheme: const PopupMenuThemeData(
+      color: navyRaised,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(4)), side: BorderSide(color: navyLine)),
+    ),
+    drawerTheme: const DrawerThemeData(backgroundColor: navyCard, surfaceTintColor: Colors.transparent, shape: RoundedRectangleBorder()),
+    navigationDrawerTheme: const NavigationDrawerThemeData(
+        backgroundColor: navyCard, surfaceTintColor: Colors.transparent, indicatorColor: Color(0xFF1C5680)),
     navigationBarTheme: const NavigationBarThemeData(backgroundColor: navyBar, indicatorColor: Color(0xFF1C5680)),
     dividerTheme: const DividerThemeData(color: navyLine),
     dialogTheme: const DialogThemeData(backgroundColor: navyCard, surfaceTintColor: Colors.transparent),
     bottomSheetTheme: const BottomSheetThemeData(backgroundColor: navyCard, surfaceTintColor: Colors.transparent),
     extensions: const [
       StatusColors(ok: navyOk, warn: navyWarn, okContainer: Color(0xFF123A2A), onOkContainer: Color(0xFFBFF5D9)),
+      _navySys,
     ],
   );
 }
 
-ThemeData lightTheme() => ThemeData(useMaterial3: true, colorSchemeSeed: Colors.teal, brightness: Brightness.light)
-    .copyWith(extensions: const [_lightStatus]);
+ThemeData lightTheme() {
+  final base = ThemeData(useMaterial3: true, colorSchemeSeed: Colors.teal, brightness: Brightness.light);
+  return base.copyWith(
+    cardTheme: CardThemeData(
+      margin: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
+      shape: RoundedRectangleBorder(borderRadius: const BorderRadius.all(Radius.circular(4)), side: BorderSide(color: base.colorScheme.outlineVariant)),
+    ),
+    drawerTheme: const DrawerThemeData(shape: RoundedRectangleBorder()),
+    extensions: const [_lightStatus, _lightSys],
+  );
+}
 
-/// An unknown or missing id is the default.
-ThemeData themeFor(String? id) => id == "light" ? lightTheme() : navyTheme();
+/// An unknown or missing id is the default, for the look and for the font.
+ThemeData themeFor(String? id, [String? fontId]) {
+  final th = id == "light" ? lightTheme() : navyTheme();
+  final f = fontIds.contains(fontId) ? fontId : defaultFontId;
+  final family = fontFamilyFor(f);
+  final withFont = th.copyWith(
+    textTheme: th.textTheme.apply(fontFamily: family),
+    primaryTextTheme: th.primaryTextTheme.apply(fontFamily: family),
+  );
+  return withFont.copyWith(extensions: [...withFont.extensions.values, _instrumentFor(withFont, f)]);
+}

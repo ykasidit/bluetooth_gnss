@@ -1,18 +1,240 @@
+// The map: the receiver's position as a standard location puck (dot, accuracy circle, heading
+// cone only when moving), the usual controls (zoom, follow, north up, layers), a scale bar and
+// the OpenStreetMap attribution; a long press moves the position sent to other apps for a test.
+// The full map is a page of its own, so it does no work while it is closed.
+import 'dart:ui' as ui;
+
 import 'package:bluetooth_gnss/main.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import 'app_theme.dart';
+import 'banners.dart';
 import 'channels.dart';
 import 'connect.dart';
-import 'banners.dart';
 import 'const.dart';
+import 'gnss_view.dart';
+import 'instrument.dart';
 import 'ui_logic.dart';
 
 final ValueNotifier<LatLng?> mapInternalDevPos = ValueNotifier(null);
 final ValueNotifier<LatLng?> mapExternalDevPos = ValueNotifier(null);
 final ValueNotifier<LatLng?> mapExternalDevPosOri = ValueNotifier(null);
+
+/// Layers the person switched on in the map's layer sheet (kept for the run).
+final ValueNotifier<bool> showSystemPositions = ValueNotifier(true);
+final ValueNotifier<bool> showAccuracy = ValueNotifier(true);
+
+/// OpenStreetMap's required credit, linked to its copyright page.
+Widget osmAttribution() => SimpleAttributionLayer.singleLink(
+      text: '\u00A9 OpenStreetMap contributors',
+      onTap: () => launchUrl(Uri.parse('https://www.openstreetmap.org/copyright'), mode: LaunchMode.externalApplication),
+    );
+
+TileLayer osmTiles() => TileLayer(
+      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      userAgentPackageName: 'com.clearevo.bluetooth_gnss',
+    );
+
+/// The receiver's puck: accuracy circle (metres), heading cone when moving, the dot.
+List<Widget> puckLayers(BuildContext context, {bool withAccuracy = true}) {
+  final cs = Theme.of(context).colorScheme;
+  for (final k in const ["mock_location_set_accuracy", "mock_location_gnss_bearing", "speed_m_s"]) {
+    paramMapSubscribe(k);
+  }
+  return [
+    ListenableBuilder(
+      listenable: Listenable.merge([mapExternalDevPos, paramMap["mock_location_set_accuracy"]!, showAccuracy]),
+      builder: (context, _) {
+        final p = mapExternalDevPos.value;
+        final acc = paramMap["mock_location_set_accuracy"]!.value;
+        if (p == null || !withAccuracy || !showAccuracy.value || acc is! num || !acc.isFinite || acc <= 0) {
+          return const SizedBox.shrink();
+        }
+        return CircleLayer(circles: [
+          CircleMarker(
+            point: p,
+            radius: acc.toDouble().clamp(0.5, 5000),
+            useRadiusInMeter: true,
+            color: cs.primary.withValues(alpha: 0.15),
+            borderColor: cs.primary.withValues(alpha: 0.6),
+            borderStrokeWidth: 1,
+          ),
+        ]);
+      },
+    ),
+    ListenableBuilder(
+      listenable: Listenable.merge([mapExternalDevPos, paramMap["mock_location_gnss_bearing"]!, paramMap["speed_m_s"]!]),
+      builder: (context, _) {
+        final p = mapExternalDevPos.value;
+        if (p == null) {
+          return const SizedBox.shrink();
+        }
+        final hd = headingOf(paramMap["mock_location_gnss_bearing"]!.value, paramMap["speed_m_s"]!.value);
+        return MarkerLayer(markers: [
+          Marker(
+            point: p,
+            width: 48,
+            height: 48,
+            rotate: false,
+            child: Semantics(
+              label: hd == null ? "Receiver position" : "Receiver position, course ${hd.round()} degrees",
+              child: CustomPaint(painter: PuckPainter(cs.primary, Colors.white, hd)),
+            ),
+          ),
+        ]);
+      },
+    ),
+  ];
+}
+
+/// A blue dot with a white ring and, when [headingDeg] is set, a cone pointing that way
+/// (degrees clockwise from north; the map's own rotation is applied by flutter_map).
+class PuckPainter extends CustomPainter {
+  final Color fill;
+  final Color ring;
+  final double? headingDeg;
+  PuckPainter(this.fill, this.ring, this.headingDeg);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    if (headingDeg != null) {
+      canvas.save();
+      canvas.translate(c.dx, c.dy);
+      canvas.rotate(headingDeg! * 3.141592653589793 / 180);
+      final cone = ui.Path()
+        ..moveTo(0, -size.height / 2)
+        ..lineTo(9, -4)
+        ..lineTo(-9, -4)
+        ..close();
+      canvas.drawPath(cone, Paint()..color = fill);
+      canvas.restore();
+    }
+    canvas.drawCircle(c, 9, Paint()..color = ring);
+    canvas.drawCircle(c, 6.5, Paint()..color = fill);
+  }
+
+  @override
+  bool shouldRepaint(PuckPainter o) => o.fill != fill || o.ring != ring || o.headingDeg != headingDeg;
+}
+
+/// Small squares at the positions the receiver sends per system (when it sends them).
+Widget systemPositionsLayer(BuildContext context) {
+  final sc = systemColors(context);
+  return ListenableBuilder(
+    listenable: Listenable.merge([posBySys, showSystemPositions]),
+    builder: (context, _) {
+      if (!showSystemPositions.value) {
+        return const SizedBox.shrink();
+      }
+      final per = {for (final e in posBySys.value.entries) if (e.key != "GN") e.key: e.value};
+      if (per.isEmpty) {
+        return const SizedBox.shrink();
+      }
+      return MarkerLayer(markers: [
+        for (final e in per.entries)
+          Marker(
+            point: e.value,
+            width: 64,
+            height: 30,
+            rotate: true,
+            child: Semantics(
+              label: "${systemNames[e.key] ?? e.key} position",
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(width: 10, height: 10, decoration: BoxDecoration(color: sc.of(e.key), border: Border.all(color: Colors.white, width: 1.5))),
+                Container(
+                  color: Colors.black54,
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: Text(systemNames[e.key] ?? e.key, style: const TextStyle(fontSize: 10, color: Colors.white)),
+                ),
+              ]),
+            ),
+          ),
+      ]);
+    },
+  );
+}
+
+/// The map card on the main screen: shows where the receiver is; tap opens the full map.
+class MapPreviewSection extends StatelessWidget {
+  const MapPreviewSection({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return SectionCard(
+      title: "Map",
+      padding: EdgeInsets.zero,
+      trailing: TextButton.icon(
+        icon: const Icon(Icons.open_in_full, size: 18),
+        label: const Text("Open map"),
+        onPressed: () => openMap(context),
+      ),
+      child: SizedBox(
+        height: 200,
+        child: ValueListenableBuilder<LatLng?>(
+          valueListenable: mapExternalDevPos,
+          builder: (context, p, _) {
+            if (p == null) {
+              return Center(child: Text("No position yet", style: instrumentText(context).label));
+            }
+            return Stack(children: [
+              FlutterMap(
+                key: const ValueKey("preview"),
+                options: MapOptions(
+                  initialCenter: p,
+                  initialZoom: 16,
+                  interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
+                  onTap: (_, __) => openMap(context),
+                ),
+                children: [
+                  osmTiles(),
+                  ...puckLayers(context),
+                  _FollowPreview(p),
+                  osmAttribution(),
+                ],
+              ),
+            ]);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Keeps the preview centred on the receiver.
+class _FollowPreview extends StatelessWidget {
+  final LatLng p;
+  const _FollowPreview(this.p);
+  @override
+  Widget build(BuildContext context) {
+    final cam = MapCamera.maybeOf(context);
+    final ctl = MapController.maybeOf(context);
+    if (cam != null && ctl != null && cam.center != p) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        try {
+          ctl.move(p, cam.zoom);
+        } catch (_) {
+          // the preview left the tree in between
+        }
+      });
+    }
+    return const SizedBox.shrink();
+  }
+}
+
+Future<void> openMap(BuildContext context) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MapPage()));
+
+class MapPage extends StatelessWidget {
+  const MapPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(appBar: AppBar(title: const Text("Map")), body: const MapScreen());
+  }
+}
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -23,218 +245,195 @@ class MapScreen extends StatefulWidget {
 
 class MapScreenState extends State<MapScreen> {
   final mapController = MapController();
-  LatLng? lastMovedPos;
+  bool _placed = false;
   bool follow = true;
-  LatLng? tappedPosition;
-
-  @override
-  void dispose() {
-    dlog("mapscreen dispose");
-    super.dispose();
-  }
+  double rotation = 0;
 
   @override
   void initState() {
     super.initState();
+    mapExternalDevPos.addListener(_onPos);
+  }
+
+  @override
+  void dispose() {
+    mapExternalDevPos.removeListener(_onPos);
+    mapController.dispose();
+    super.dispose();
+  }
+
+  void _onPos() {
+    final p = mapExternalDevPos.value;
+    if (p == null || !follow || !mounted) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      try {
+        mapController.move(p, _placed ? mapController.camera.zoom : 18);
+        if (!_placed) {
+          _placed = true;
+          final ref = "${p.latitude.toStringAsFixed(7)},${p.longitude.toStringAsFixed(7)}";
+          prefService.set("ref_lat_lon", ref);
+          // refresh the Settings field only: setLiveArgs() would replace the
+          // offsets the session started with (Tasker config overrides)
+          setLiveArgsTs.value = DateTime.timestamp();
+        }
+      } catch (_) {
+        // not laid out yet: the next position moves it
+      }
+    });
+  }
+
+  Future<void> _longPress(LatLng latlng) async {
+    if (!isBtConnected.value) {
+      return; // the marker is the last session's: an offset from it would shift the next one
+    }
+    try {
+      final ori = mapExternalDevPosOri.value;
+      if (ori == null) {
+        return;
+      }
+      final latM = (latlng.latitude - ori.latitude) * latlonDegtoMetersMultiplier;
+      final lonM = (latlng.longitude - ori.longitude) * latlonDegtoMetersMultiplier;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text("Move the position for testing?"),
+          content: Text("Every app will get a position ${offsetText(latM, lonM)} of the receiver, until you remove the offset. "
+              "Use this only to check that your map app follows."),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Cancel")),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text("Move it")),
+          ],
+        ),
+      );
+      if (ok != true || !isBtConnected.value) {
+        return;
+      }
+      await prefService.set("mock_lat_offset_meters", latM.toString());
+      await prefService.set("mock_lon_offset_meters", lonM.toString());
+      await setLiveArgs();
+      dlog("map: test offset set"); // no position in the trace
+    } catch (e, tr) {
+      dlog("set new lat/lon offset exception: $e $tr");
+    }
+  }
+
+  Future<void> _layers() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListenableBuilder(
+          listenable: Listenable.merge([showAccuracy, showSystemPositions, posBySys]),
+          builder: (context, _) {
+            final systems = posBySys.value.keys.where((k) => k != "GN").map((k) => systemNames[k] ?? k).toList();
+            return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text("Map layers", style: Theme.of(context).textTheme.titleMedium)),
+              SwitchListTile(
+                title: const Text("Accuracy circle"),
+                subtitle: const Text("Radius = the accuracy sent to Android"),
+                value: showAccuracy.value,
+                onChanged: (v) => showAccuracy.value = v,
+              ),
+              SwitchListTile(
+                title: const Text("Positions by system"),
+                subtitle: Text(systems.isEmpty
+                    ? "This receiver sends one combined position. Some receivers also send GPS-only, GLONASS-only, ... positions; they appear here when it does."
+                    : "Sent by the receiver: ${systems.join(", ")}. Apps still get the receiver's combined position."),
+                value: showSystemPositions.value,
+                onChanged: (v) => showSystemPositions.value = v,
+              ),
+              const SizedBox(height: 8),
+            ]);
+          },
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    MapOptions mapOptions = MapOptions(
-      keepAlive: true,
-      initialCenter: LatLng(0, 0),
-      initialZoom: 1,
-      onLongPress: (tapPosition, latlng) async {
-        if (!isBtConnected.value) {
-          return; // the marker is the last session's: an offset from it would shift the next one
-        }
-        tappedPosition = latlng;
-        try {
-          LatLng? lastOriPos = mapExternalDevPosOri.value;
-          if (lastOriPos != null) {
-            double lat_offset_m =
-                (tappedPosition!.latitude - lastOriPos.latitude) *
-                    latlonDegtoMetersMultiplier;
-            double lon_offset_m =
-                (tappedPosition!.longitude - lastOriPos.longitude) *
-                    latlonDegtoMetersMultiplier;
-            if (!mounted) {
-              return;
-            }
-            final ok = await showDialog<bool>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text("Move the position for testing?"),
-                content: Text(
-                    "Every app will get a position ${offsetText(lat_offset_m, lon_offset_m)} of the receiver, until you remove the offset. "
-                    "Use this only to check that your map app follows."),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Cancel")),
-                  FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text("Move it")),
-                ],
-              ),
-            );
-            if (ok != true || !isBtConnected.value) {
-              return;
-            }
-            await prefService.set("mock_lat_offset_meters", lat_offset_m.toString());
-            await prefService.set("mock_lon_offset_meters", lon_offset_m.toString());
-            await setLiveArgs();
-            dlog("map: test offset set"); // no position in the trace
-          }
-        } catch (e, tr) {
-          dlog("set new lat/lon offset exception: $e $tr");
-        }
-      },
-      onPositionChanged: (position, hasGesture) {
-        if (hasGesture && follow) {
-          setState(() => follow = false); // the button shows it
-        }
-      },
-    );
-
+    final cs = Theme.of(context).colorScheme;
+    Widget fab(String tip, IconData icon, VoidCallback onTap, {bool on = false}) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: FloatingActionButton.small(
+            heroTag: tip,
+            tooltip: tip,
+            backgroundColor: on ? cs.primaryContainer : cs.surfaceContainerHighest,
+            foregroundColor: on ? cs.onPrimaryContainer : cs.onSurface,
+            onPressed: onTap,
+            child: Icon(icon),
+          ),
+        );
     return Stack(
       children: [
         FlutterMap(
           mapController: mapController,
-          options: mapOptions,
+          options: MapOptions(
+            initialCenter: mapExternalDevPos.value ?? const LatLng(0, 0),
+            initialZoom: mapExternalDevPos.value == null ? 2 : 18,
+            onLongPress: (_, latlng) => _longPress(latlng),
+            onMapReady: _onPos,
+            onPositionChanged: (camera, hasGesture) {
+              if (hasGesture && follow) {
+                setState(() => follow = false);
+              }
+              if (camera.rotation != rotation) {
+                setState(() => rotation = camera.rotation);
+              }
+            },
+          ),
           children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.clearevo.bluetooth_gnss',
-            ),
-            ValueListenableBuilder<LatLng?>(
-              valueListenable: mapExternalDevPos,
-              builder: (context, externalPos, _) {
-                if (follow && externalPos != null) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) async {
-                    double zoom =
-                        lastMovedPos == null ? 18 : mapController.camera.zoom;
-                    mapController.move(externalPos, zoom);
-                    if (lastMovedPos == null) {
-                      lastMovedPos = externalPos;
-                      String ref_lat_lon =
-                          "${externalPos.latitude.toStringAsFixed(7)},${externalPos.longitude.toStringAsFixed(7)}";
-                      await prefService.set("ref_lat_lon", ref_lat_lon);
-                      // refresh the Settings field only: setLiveArgs() would replace the
-                      // offsets the session started with (Tasker config overrides)
-                      setLiveArgsTs.value = DateTime.timestamp();
-                    }
-                  });
-                }
-                /*dlog(
-                    "building new MarkerLayer for externalPos: $externalPos");*/
-                return MarkerLayer(
-                  markers: [
-                    if (externalPos != null)
-                      Marker(
-                        point: externalPos,
-                        width: 40,
-                        height: 40,
-                        child:
-                            const Icon(Icons.location_on, color: Colors.blue),
-                      ),
-                  ],
-                );
-              },
-            ),
-            ValueListenableBuilder<LatLng?>(
-              valueListenable: mapExternalDevPosOri,
-              builder: (context, externalPos, _) {
-                /*dlog(
-                    "building new MarkerLayer for mapExternalDevPosOri: $mapExternalDevPosOri");*/
-                return MarkerLayer(
-                  markers: [
-                    if (externalPos != null)
-                      Marker(
-                        point: externalPos,
-                        width: 40,
-                        height: 40,
-                        child: const Icon(Icons.bluetooth_connected_rounded,
-                            color: Colors.blue),
-                      ),
-                  ],
-                );
-              },
-            ),
+            osmTiles(),
+            systemPositionsLayer(context),
+            ...puckLayers(context),
+            const Scalebar(alignment: Alignment.bottomLeft, padding: EdgeInsets.fromLTRB(12, 0, 0, 40)),
+            osmAttribution(),
           ],
         ),
-
-        const Positioned(top: 0, left: 0, right: 72, child: OffsetBanner()),
-        // Top-right: controls
+        const Positioned(top: 0, left: 0, right: 64, child: OffsetBanner()),
         Positioned(
-          top: 16,
-          right: 16,
-          child: Column(
-            children: [
-              FloatingActionButton(
-                mini: true,
-                heroTag: 'followBtn',
-                tooltip: 'Toggle Follow',
-                onPressed: () {
-                  setState(() {
-                    follow = !follow;
-                  });
-                },
-                child: Icon(follow ? Icons.gps_fixed : Icons.gps_not_fixed),
-              ),
-              const SizedBox(height: 10),
-              FloatingActionButton(
-                mini: true,
-                heroTag: 'northBtn',
-                tooltip: 'Reset Rotation',
-                onPressed: () {
-                  mapController.rotate(0);
-                },
-                child: const Icon(Icons.explore),
-              ),
-            ],
-          ),
+          top: 12,
+          right: 12,
+          child: Column(children: [
+            fab("Map layers", Icons.layers_outlined, _layers),
+            if (rotation % 360 != 0)
+              fab("North up", Icons.navigation, () {
+                mapController.rotate(0);
+                setState(() => rotation = 0);
+              }),
+          ]),
         ),
-
-        // 🧾 Bottom-right: OSM Attribution
         Positioned(
-          bottom: 4,
-          right: 8,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            color: Colors.white70,
-            child: const Text(
-              '© OpenStreetMap contributors',
-              style: TextStyle(fontSize: 11, color: Colors.black87),
-            ),
-          ),
+          bottom: 72,
+          right: 12,
+          child: Column(children: [
+            fab("Zoom in", Icons.add, () => mapController.move(mapController.camera.center, mapController.camera.zoom + 1)),
+            fab("Zoom out", Icons.remove, () => mapController.move(mapController.camera.center, mapController.camera.zoom - 1)),
+            fab(follow ? "Following the receiver" : "Follow the receiver", follow ? Icons.my_location : Icons.location_searching, () {
+              setState(() => follow = true);
+              _onPos();
+            }, on: follow),
+          ]),
         ),
-
-        // ℹ️ Bottom-left: Long tap info + tapped position
         Positioned(
-          bottom: 4,
+          bottom: 8,
           left: 8,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            color: Colors.white70,
-            child: DefaultTextStyle.merge(style: const TextStyle(color: Colors.black87), child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ValueListenableBuilder<bool>(
-                  valueListenable: isBtConnected,
-                  builder: (context, connected, _) {
-                    if (connected) {
-                      return const Text(
-                        'Connected - long tap to move the position for a test',
-                        style: TextStyle(fontSize: 13),
-                      );
-                    } else {
-                      lastMovedPos = null;
-                      return const Text(
-                        'Not connected',
-                        style: TextStyle(fontSize: 13),
-                      );
-                    }
-                  },
-                ),
-              ],
-            )),
+          right: 120,
+          child: ValueListenableBuilder<bool>(
+            valueListenable: isBtConnected,
+            builder: (context, connected, _) => Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(color: cs.surface.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
+              child: Text(
+                connected ? "Long press the map to move the position for a test" : "Not connected",
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           ),
         ),
       ],

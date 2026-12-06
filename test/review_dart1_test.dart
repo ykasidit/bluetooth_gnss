@@ -125,12 +125,15 @@ void main() {
   // D1-3 connect_screen_connected.dart:163 (isNtripConnected.value read once at build).
   testWidgets('D1-3 connected screen follows the NTRIP link', (tester) async {
     await start();
+    await app.prefService.set("ntrip_host", "caster.example.org");
+    await app.prefService.set("ntrip_port", "2101");
+    await app.prefService.set("ntrip_mountpoint", "TEST0");
     bigSurface(tester);
     await tester.pumpWidget(inApp(const ConnectScreenConnected()));
-    expect(find.text('NTRIP Not Connected'), findsOneWidget);
+    expect(rowValue(tester, "State"), "Not connected");
     isNtripConnected.value = true; // checkConnectState() sets it every 2 s
     await tester.pump(const Duration(seconds: 2));
-    expect(find.text('NTRIP Connected'), findsOneWidget, reason: "the card still says 'NTRIP Not Connected'");
+    expect(rowValue(tester, "State"), "Connected, waiting for data", reason: "the card still says 'Not connected'");
   });
 
   // D1-4 connect.dart:255-258: the connected branch returns before the device summary is read.
@@ -169,7 +172,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await expandAll(tester);
     String line() => tester.widget<Text>(find.textContaining("ocation sent")).data!;
-    expect(line(), startsWith(okEmoji));
+    expect(line(), startsWith(okMark));
     // the receiver goes silent (the RFCOMM link is still up): 4 s of the real clock, 6 s of timers
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 4)));
     for (var i = 0; i < 3; i++) {
@@ -177,7 +180,7 @@ void main() {
     }
     final shown = line();
     await tester.pumpWidget(const SizedBox());
-    expect(shown, isNot(startsWith(okEmoji)), reason: "4 s after the last fix the screen still says: $shown");
+    expect(shown, isNot(startsWith(okMark)), reason: "4 s after the last fix the screen still says: $shown");
   });
 
   // D1-5b channels.dart:44-57: the age is taken from mock_location_set_ts, which carries the
@@ -189,8 +192,8 @@ void main() {
       "mock_location_system_ts": now - 20,
       "mock_timestamp_offset_secs": -5.0,
       "mock_location_set_ts": now - 20 - 5000,
-    }, now, "");
-    expect(s, startsWith(okEmoji), reason: "a fix sent 20 ms ago is shown as: $s");
+    }, now);
+    expect(s, startsWith(okMark), reason: "a fix sent 20 ms ago is shown as: $s");
   });
 
   // D1-6 log_viewer.dart:73-75: setState every 300 ms for the Copy button, tab shown or not.
@@ -293,7 +296,7 @@ void main() {
     tester.view.physicalSize = const Size(360, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    mockLocationSetStatus.value = mockStatusFor({"status": "Invalid"}, 0, flashFrames[0])!;
+    mockLocationSetStatus.value = mockStatusFor({"status": "Invalid"}, 0)!;
     sendStateNotifier.value = (SendState.noFix, 0);
     await tester.pumpWidget(PrefService(
         service: app.prefService,
