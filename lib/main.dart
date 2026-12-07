@@ -70,6 +70,7 @@ Future<void> main() async {
   themeId.value = (prefService.get('app_theme') ?? defaultThemeId).toString();
   fontId.value = (prefService.get('app_font') ?? defaultFontId).toString();
   registerFontLicenses();
+  installPrintMask();
   installErrorLogging();
   WidgetsBinding.instance.addObserver(LifecycleLogger());
   logSettingChanges(prefService, appDefaults.keys);

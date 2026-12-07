@@ -68,6 +68,13 @@ void _logError(String text) {
 
 /// Framework errors (a build or layout that threw) and async errors nobody handled go to the
 /// trace; the framework's own handler still runs after.
+/// flutter_map prints each failed tile's URL (a position) with debugPrint, which reaches logcat
+/// in a release build; logcat gets the same mask as the trace. Called once from main().
+void installPrintMask() {
+  final printer = debugPrint;
+  debugPrint = (String? m, {int? wrapWidth}) => printer(m == null ? null : maskUrls(m), wrapWidth: wrapWidth);
+}
+
 void installErrorLogging() {
   final framework = FlutterError.onError;
   FlutterError.onError = (d) {
