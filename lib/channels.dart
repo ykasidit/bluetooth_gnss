@@ -17,16 +17,48 @@ final ValueNotifier<(SendState, double)> sendStateNotifier = ValueNotifier((Send
 
 /// The send state last written to the trace. "stale" is written only once it lasts
 /// [staleLogSecs]: a receiver with a 3-5 s fix interval goes sending / stale on every fix.
+/// A change away from a state that held under [sendSteadySecs] (not the first since the
+/// last steady one) is counted, not written: a receiver at the edge of a fix flips
+/// sending / noFix every few seconds (L4-D1).
 SendState _loggedSend = SendState.waiting;
+SendState _sendPrev = SendState.waiting;
+DateTime _sendSince = DateTime.fromMillisecondsSinceEpoch(0);
 const double staleLogSecs = 30;
+const int sendSteadySecs = 30;
+int _sendFlaps = 0;
 
 void _logSend((SendState, double) v) {
   if (v.$1 == _loggedSend || (v.$1 == SendState.stale && v.$2 < staleLogSecs)) {
     return;
   }
+  final now = DateTime.now();
+  // waiting (no link) is never part of a flap: a link coming or going is always written
+  final flap = _loggedSend != SendState.waiting &&
+      _sendPrev != SendState.waiting &&
+      v.$1 != SendState.waiting &&
+      now.difference(_sendSince).inSeconds < sendSteadySecs;
   final age = v.$1 == SendState.stale ? " (last sent ${v.$2.round()} s ago)" : "";
-  dlog("send state: ${_loggedSend.name} -> ${v.$1.name}$age"); // what other apps get, once per change
+  final line = "send state: ${_loggedSend.name} -> ${v.$1.name}$age";
+  _sendPrev = _loggedSend;
   _loggedSend = v.$1;
+  _sendSince = now;
+  if (!flap) {
+    _sendFlaps = 0;
+    dlog(line); // what other apps get, once per change
+    return;
+  }
+  _sendFlaps++;
+  if (_sendFlaps == 1 || _isPowerOf10(_sendFlaps)) {
+    dlog("send state: comes and goes (each under $sendSteadySecs s), changes so far: $_sendFlaps; now: $line");
+  }
+}
+
+bool _isPowerOf10(int n) {
+  var p = 10;
+  while (p < n) {
+    p *= 10;
+  }
+  return p == n;
 }
 
 void _setSend((SendState, double) v) {

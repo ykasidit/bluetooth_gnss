@@ -212,7 +212,7 @@ public class Log {
     public static void repeat(String tag, String key, String text) {
         final String line = app_trace.repeat_line(m_repeats, key, text);
         if (line != null)
-            d(tag, line);
+            _write("D", tag, line); // written on a quiet thread too: it is counted, so it is never lost (L4-J2)
     }
 
     /** The throwable and its first `frames` frames (and its cause's first line): for failures that repeat. */
@@ -241,22 +241,39 @@ public class Log {
         app_trace.repeat_reset(m_repeats, key);
     }
 
-    // a retry that failed the same way before writes only its outcome (see the NTRIP thread)
-    // inherited: the threads a quiet retry starts (the stream's watcher) are quiet too, until set_quiet(false)
-    static final InheritableThreadLocal<Boolean> m_quiet = new InheritableThreadLocal<Boolean>() {
+    // a retry that failed the same way before writes only its outcome (see the NTRIP thread).
+    // The flag is a shared switch: the threads a quiet retry starts (the stream's watcher and
+    // reader) inherit the same one, so lift_quiet() un-quiets all of them at once (L4-J1).
+    static final InheritableThreadLocal<java.util.concurrent.atomic.AtomicBoolean> m_quiet = new InheritableThreadLocal<java.util.concurrent.atomic.AtomicBoolean>() {
         @Override
-        protected Boolean initialValue() {
-            return false;
+        protected java.util.concurrent.atomic.AtomicBoolean initialValue() {
+            return new java.util.concurrent.atomic.AtomicBoolean(false);
         }
     };
 
-    public static void set_quiet(boolean q) {
-        m_quiet.set(q);
+    /** This thread gets its own switch (threads it starts from now on share it); returns it. */
+    public static java.util.concurrent.atomic.AtomicBoolean set_quiet(boolean q) {
+        final java.util.concurrent.atomic.AtomicBoolean t = new java.util.concurrent.atomic.AtomicBoolean(q);
+        m_quiet.set(t);
+        return t;
+    }
+
+    /** The switch this thread writes under (shared with the thread that started it). */
+    public static java.util.concurrent.atomic.AtomicBoolean quiet_switch() {
+        return m_quiet.get();
+    }
+
+    static boolean quiet() {
+        return m_quiet.get().get();
     }
 
     static void _log(String level, String tag, String msg) {
-        if (m_quiet.get())
+        if (quiet())
             return;
+        _write(level, tag, msg);
+    }
+
+    static void _write(String level, String tag, String msg) {
         Date d = new Date();
         msg = scrub(msg);
         String s = format(d)+":"+level+":" + tag + ": " + msg.trim();

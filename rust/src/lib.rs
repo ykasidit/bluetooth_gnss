@@ -128,6 +128,9 @@ mod review_log2_tests;
 #[cfg(test)]
 mod review_log3_tests;
 
+#[cfg(test)]
+mod review_log4_tests;
+
 /// Runs one parse; a panic (ours or a dependency's) resets the state instead of
 /// unwinding into JNI, where it would abort the app.
 pub fn feed_guarded(ctx: &mut State, data: &[u8], hint: ProtocolHint, parse: impl FnOnce(&mut State, &[u8], ProtocolHint) -> String) -> String {

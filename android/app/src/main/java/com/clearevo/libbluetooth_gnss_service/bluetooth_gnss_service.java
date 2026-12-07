@@ -580,13 +580,24 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (fail == null || up == 0 || System.nanoTime() - up < NTRIP_STEADY_NS)
             return;
         m_ntrip_last_fail = null;
-        Log.set_quiet(false);
+        lift_ntrip_quiet();
         log(TAG, "ntrip: stream up for a minute after failing with: " + fail);
         Log.repeat_reset(fail);
     }
 
     // the last NTRIP try's failure (null = none): a retry that fails the same way is quiet
     volatile String m_ntrip_last_fail = null;
+    // the quiet switch a retry's threads (connect, watcher, reader) share: lifted together (L4-J1)
+    volatile java.util.concurrent.atomic.AtomicBoolean m_ntrip_quiet = null;
+    // bumped by close() and each try: a try that was stopped or replaced reports nothing (L4-J4)
+    volatile int m_ntrip_gen = 0;
+
+    void lift_ntrip_quiet() {
+        final java.util.concurrent.atomic.AtomicBoolean q = m_ntrip_quiet;
+        if (q != null)
+            q.set(false);
+        Log.set_quiet(false);
+    }
 
     // what makes two failures "the same": scrubbed first, numbers masked (ports, counts, timings), then cut
     static String fail_key(Throwable e) {
@@ -626,25 +637,29 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             m_ntrip_conn_mgr = new ntrip_conn_mgr(host, port, first_mount_point, user, pass, this);
             if (!again)
                 log(TAG, "connect_ntrip set m_ntrip_conn_mgr done");
+            final int gen = ++m_ntrip_gen;
+            final ntrip_conn_mgr mgr = m_ntrip_conn_mgr;
             //need new thread here else will fail network on mainthread below...
             m_ntrip_connecting_thread = new Thread() {
                 public void run() {
-                    // a retry after a failure writes only its outcome: one line per change plus a count
-                    Log.set_quiet(again);
+                    // a retry after a failure writes only its outcome: one line per change plus a count;
+                    // the stream's threads started below share this switch until lift_ntrip_quiet()
+                    m_ntrip_quiet = Log.set_quiet(again);
                     try {
-                        m_ntrip_conn_mgr.connect();
-                        Log.set_quiet(false);
+                        mgr.connect();
+                        Log.set_quiet(false); // this thread only: the stream's threads stay quiet
+                        if (gen != m_ntrip_gen)
+                            return; // stopped or replaced meanwhile
                         m_ntrip_up_ns = System.nanoTime();
                         // a stream after failures counts as working once it stays up (ntrip_steady)
                     } catch (Exception e) {
                         Log.set_quiet(false);
+                        if (gen != m_ntrip_gen)
+                            return; // the person's Disconnect (or a newer try) ended it: not a failure
                         final String key = fail_key(e);
-                        if (!key.equals(m_ntrip_last_fail)) {
-                            if (m_ntrip_last_fail != null)
-                                Log.repeat_reset(m_ntrip_last_fail);
-                            m_ntrip_last_fail = key;
-                        }
-                        Log.repeat(TAG, key, "m_ntrip_conn_mgr.connect() exception: " + getStackTraceString(e));
+                        // two failures taking turns keep their counts: written once each, then counted (L4-J3)
+                        m_ntrip_last_fail = key;
+                        Log.repeat(TAG, key, "m_ntrip_conn_mgr.connect() exception: " + Log.short_stack(e, 6));
                         if (again)
                             return; // the person was told at the first failure
                         final Exception ex = e;
@@ -719,17 +734,34 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return ts instanceof Number && ((Number) ts).longValue() > 0;
     }
 
-    // logged on change only: "no fix", "fix not taken by Android" and "fixes sent" differ in the trace
+    static final long FIX_STEADY_NS = 30_000_000_000L;
+    static final String FIX_FLAP_KEY = "position: the fix comes and goes";
+    volatile int m_fix_prev = 0; // the state before m_fix_state
+    volatile long m_fix_state_ns = 0; // when m_fix_state began (monotonic)
+
+    // logged on change only: "no fix", "fix not taken by Android" and "fixes sent" differ in the trace.
+    // A receiver at the edge of a fix flips every few seconds: a change away from a state that held
+    // under FIX_STEADY_NS (not the session's first) is counted, not written (L4-J5).
     void note_fix_state(boolean usable, boolean taken) {
         final int st = !usable ? 1 : taken ? 2 : 3;
         if (st == 2)
             m_fixes_sent++;
         if (st == m_fix_state)
             return;
+        final long now = System.nanoTime();
+        final boolean flap = m_fix_prev != 0 && now - m_fix_state_ns < FIX_STEADY_NS;
+        m_fix_prev = m_fix_state;
         m_fix_state = st;
-        log(TAG, st == 1 ? "position: no valid fix from the receiver, nothing sent"
+        m_fix_state_ns = now;
+        final String line = st == 1 ? "position: no valid fix from the receiver, nothing sent"
                 : st == 2 ? "position: valid fix, sent to Android"
-                : "position: valid fix, but no Android location provider took it");
+                : "position: valid fix, but no Android location provider took it";
+        if (flap) {
+            Log.repeat(TAG, FIX_FLAP_KEY, FIX_FLAP_KEY + " (each state under 30 s), counted from here; now: " + line);
+            return;
+        }
+        Log.repeat_reset(FIX_FLAP_KEY);
+        log(TAG, line);
     }
 
     void gga_only_reset() {
@@ -738,6 +770,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_ntrip_up_ns = 0;
         Log.repeat_clear();
         m_fix_state = 0;
+        m_fix_prev = 0;
+        m_fix_state_ns = 0;
         m_gga_only_told = false;
         m_gga_count = 0;
         m_last_rmc_ns = 0;
@@ -775,6 +809,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
 
         log(TAG, "close() m_ntrip_conn_mgr: "+m_ntrip_conn_mgr);
+        m_ntrip_gen++; // a try in flight reports nothing after this
+        m_ntrip_up_ns = 0; // our own close is not "the caster dropped it"
         if (m_ntrip_conn_mgr != null) {
             try {
                 log(TAG, "close() m_ntrip_conn_mgr.close()");
@@ -1321,8 +1357,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (up != 0 && System.nanoTime() - up < NTRIP_STEADY_NS) {
             // accepted, then dropped: the next tries are retries of a failure (quiet, counted)
             final String key = "ntrip: the caster dropped the stream within a minute of accepting it";
-            if (!key.equals(m_ntrip_last_fail))
-                m_ntrip_last_fail = key;
+            m_ntrip_last_fail = key;
             Log.repeat(TAG, key, key);
         } else {
             log(TAG, "on_target_tcp_disconnected()");
