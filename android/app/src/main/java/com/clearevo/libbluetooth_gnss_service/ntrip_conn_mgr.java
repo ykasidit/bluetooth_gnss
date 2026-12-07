@@ -195,8 +195,9 @@ public class ntrip_conn_mgr {
             // so leading CR / LF bytes already here are the header's end
             // an HTTP answer ("HTTP/1.1 200 OK", NTRIP 2 style) has header lines before the data:
             // read them through the blank line so they are not taken for RTCM (L17-J1)
-            if (resp_header_first_line.startsWith("HTTP/"))
-                skip_http_header(m_sock_is);
+            // an NTRIP 2 caster answers an unknown mountpoint with its table: Content-Type gnss/sourcetable (L18-J1)
+            if (resp_header_first_line.startsWith("HTTP/") && skip_http_header(m_sock_is))
+                throw new Exception("mountpoint not available on this caster (it replied with its sourcetable)");
             skip_header_end(m_sock_is);
 
             //start thread to read from socket to incoming_buffer
@@ -259,17 +260,21 @@ public class ntrip_conn_mgr {
     // the stream ended on our own read timeout (the caster sent nothing), not the caster's close
     volatile boolean m_read_timed_out = false;
 
-    static void skip_http_header(InputStream is) throws Exception {
+    /** Reads an HTTP answer's header through its blank line; true when the body is a sourcetable. */
+    static boolean skip_http_header(InputStream is) throws Exception {
         final byte[] buf = new byte[inputstream_to_queue_reader_thread.MAX_READ_BUF_SIZE];
+        boolean table = false;
         for (int i = 0; i <= MAX_HTTP_HEADER_LINES; i++) {
             final byte[] line = bytes_readline(is, buf);
             if (line == null)
                 throw new Exception("the caster's answer ended inside its header");
-            final String l = new String(line, StandardCharsets.US_ASCII).trim();
+            final String l = new String(line, StandardCharsets.US_ASCII).trim().toLowerCase(java.util.Locale.ROOT);
             if (l.isEmpty())
-                return;
-            if (l.toLowerCase(java.util.Locale.ROOT).startsWith("transfer-encoding:") && l.toLowerCase(java.util.Locale.ROOT).contains("chunked"))
+                return table;
+            if (l.startsWith("transfer-encoding:") && l.contains("chunked"))
                 throw new Exception("the caster sends chunked data, which this app does not read");
+            if (l.startsWith("content-type:") && l.contains("gnss/sourcetable"))
+                table = true;
         }
         throw new Exception("the caster's answer header has more than " + MAX_HTTP_HEADER_LINES + " lines");
     }
@@ -337,7 +342,8 @@ public class ntrip_conn_mgr {
                 return null;
             }
             tmp_read_buffer[i] = (byte) read;
-            if (i > 0 && tmp_read_buffer[i] == CRLF[1] && tmp_read_buffer[i-1] == CRLF[0]) {
+            // a line ends at LF (CR LF, or a bare LF from a caster that sends one: L18-J2)
+            if (tmp_read_buffer[i] == CRLF[1]) {
                 //ok we got CRLF now so copy and return a new array until this position
                 final int total_read_bytes = i+1;
                 byte[] readline_buffer = new byte[total_read_bytes];
