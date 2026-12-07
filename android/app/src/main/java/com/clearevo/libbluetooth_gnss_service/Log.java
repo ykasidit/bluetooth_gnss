@@ -263,6 +263,11 @@ public class Log {
         return m_quiet.get();
     }
 
+    /** Put back a switch saved with quiet_switch() (a caller that went quiet for a while). */
+    public static void restore_quiet(java.util.concurrent.atomic.AtomicBoolean q) {
+        m_quiet.set(q);
+    }
+
     static boolean quiet() {
         return m_quiet.get().get();
     }

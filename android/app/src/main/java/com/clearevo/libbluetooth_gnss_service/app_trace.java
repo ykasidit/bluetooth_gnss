@@ -202,6 +202,8 @@ public final class app_trace {
         long ubx_frames = 0;
         long refused = 0;            // well framed sentences none of which was taken
         boolean junk_told = false;
+        long prev_rx_ns = 0;         // last_rx_ns at the previous tick that saw new data
+        long rhythm_ns = 0;          // the receiver's usual gap between data (a 10 s fix interval is not a stall)
 
         public watch(long now_ns) {
             next_diag_ns = now_ns + DIAG_EVERY_NS;
@@ -223,8 +225,9 @@ public final class app_trace {
         final List<String> out = new ArrayList<>();
         w.now_ns = now_ns;
         if (link_up_ns != 0) {
+            rhythm_step(w, last_rx_ns);
             final long since = Math.max(link_up_ns, last_rx_ns);
-            if (w.stalled_since_ns == 0 && now_ns - since >= STALL_NS) {
+            if (w.stalled_since_ns == 0 && now_ns - since >= stall_after(w)) {
                 w.stalled_since_ns = since;
                 out.add("link: no data from the receiver for " + secs(now_ns - since) + " s (link still up)");
             } else if (w.stalled_since_ns != 0 && last_rx_ns > w.stalled_since_ns) {
@@ -233,6 +236,8 @@ public final class app_trace {
             }
         } else {
             w.stalled_since_ns = 0;
+            w.prev_rx_ns = 0;
+            w.rhythm_ns = 0;
         }
         final boolean ended = w.link_was_up && link_up_ns == 0;
         w.link_was_up = link_up_ns != 0;
@@ -259,6 +264,25 @@ public final class app_trace {
             w.events_dropped = 0;
         }
         return out;
+    }
+
+    static final long RHYTHM_MAX_NS = 30_000_000_000L; // a gap up to this long can be a fix interval
+
+    // learns the gap between data bursts (sampled once a tick): rises at once, falls slowly
+    static void rhythm_step(watch w, long last_rx_ns) {
+        if (last_rx_ns == 0 || last_rx_ns == w.prev_rx_ns)
+            return;
+        if (w.prev_rx_ns != 0) {
+            final long gap = last_rx_ns - w.prev_rx_ns;
+            if (gap > 0 && gap <= RHYTHM_MAX_NS)
+                w.rhythm_ns = gap >= w.rhythm_ns ? gap : w.rhythm_ns - (w.rhythm_ns - gap) / 8;
+        }
+        w.prev_rx_ns = last_rx_ns;
+    }
+
+    // silent for longer than STALL_NS and than twice the receiver's own rhythm (plus a second)
+    static long stall_after(watch w) {
+        return Math.max(STALL_NS, 2 * w.rhythm_ns + 1_000_000_000L);
     }
 
     static final long JUNK_TELL_NS = 60_000_000_000L;

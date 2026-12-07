@@ -319,7 +319,12 @@ public class test_review_log3 {
         for (int i = 0; i < 30; i++)
             svc.on_read_object(new JSONObject(q.toString()));
         final String s = text().toLowerCase();
-        assertFalse("premise: the packets were handled without an error: " + s, s.contains("exception"));
+        // the service's own lines only: a reader thread another test left behind may end in this trace
+        final StringBuilder own = new StringBuilder();
+        for (String l : s.split("\n"))
+            if (l.contains("btgnss_service"))
+                own.append(l).append('\n');
+        assertFalse("premise: the packets were handled without an error: " + own, own.toString().contains("exception"));
         assertTrue("30 Qstarz packets without a fix reached the service and the trace says: [" + s.trim() + "]",
                 s.contains("no fix") || s.contains("no valid") || s.contains("not available") || s.contains("fix_status"));
     }

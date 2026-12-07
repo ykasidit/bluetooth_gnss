@@ -195,6 +195,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final boolean busy = link_busy();
         if (!busy) {
             m_link_gen++; // with the flags below: an older connect thread no longer reads them as its own
+            m_link_last_fail = null; // the person's (or another app's) start: its story is written in full
             closing = false;
             m_link_lost = false;
             gga_only_reset();
@@ -286,7 +287,25 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     public static final String log_uri_pref_key = "flutter.pref_log_uri";
 
+    // the last failed connect try (fail_key; null = none since the last link or the person's start):
+    // a try after it runs quiet and writes only a counted line (L6-J2: a receiver off all night)
+    volatile String m_link_last_fail = null;
+    // the quiet switch of a retry's connect thread: lifted when the link comes up
+    volatile AtomicBoolean m_link_quiet = null;
+
     void connect(HashMap<String, Object> connectArgs) {
+        final AtomicBoolean caller = Log.quiet_switch();
+        final boolean again = m_link_last_fail != null;
+        if (again)
+            m_link_quiet = Log.set_quiet(true); // the connect thread started below shares it
+        try {
+            connect_session(connectArgs);
+        } finally {
+            Log.restore_quiet(caller);
+        }
+    }
+
+    void connect_session(HashMap<String, Object> connectArgs) {
         m_link_gen++; // as in onStartCommand: bumped where the flags are reset
         closing = false;
         m_link_lost = false;
@@ -360,10 +379,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         log(TAG, "start_ntrip_conn_if_specified call connect_ntrip() since m_all_ntrip_params_specified true");
                     int port = -1;
                     try {
-                        port = Integer.parseInt((String) m_start_connect_args.get(NTRIP_ARG_PORT));
+                        // the settings screen accepts "2101 " (its check trims): so does this
+                        port = Integer.parseInt(String.valueOf(m_start_connect_args.get(NTRIP_ARG_PORT)).trim());
                         connect_ntrip((String) m_start_connect_args.get(NTRIP_ARG_HOST), port, (String) m_start_connect_args.get(NTRIP_ARG_MOUNTPOINT), (String) m_start_connect_args.get(NTRIP_ARG_USER), (String) m_start_connect_args.get(NTRIP_ARG_PASS));
                     } catch (Exception e) {
-                        log(TAG, "call connect_ntrip exception: " + getStackTraceString(e));
+                        // every 10 s while GGA arrives: written once, then counted (L6-J3)
+                        ntrip_fail("ntrip start: " + fail_key(e), "call connect_ntrip exception: " + Log.short_stack(e, 6));
                     }
                 } else {
                     log(TAG, "dont call connect_ntrip() since m_all_ntrip_params_specified false");
@@ -458,7 +479,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
                             //connect() must be run from main service thread in case it needs to post
                             if (!is_bt_connected() && !is_trying_bt_connect()) {
-                                log(TAG, "auto-reconnect thread - has target dev and not connected - try reconnect...");
+                                if (m_link_last_fail == null) // a retry of the same failure is quiet (L6-J2)
+                                    log(TAG, "auto-reconnect thread - has target dev and not connected - try reconnect...");
                                 final Thread me = this;
                                 m_handler.post(new Runnable() {
                                     @Override
@@ -467,16 +489,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                                             log(TAG, "Auto-Reconnect: stopped before its try ran - not connecting");
                                             return;
                                         }
-                                        log(TAG, "Auto-Reconnect: Trying to connect...");
+                                        if (m_link_last_fail == null)
+                                            log(TAG, "Auto-Reconnect: Trying to connect...");
                                         connect(connectArgs);
                                     }
                                 });
-                            } else {
-                                log(TAG, "auto-reconnect thread - likely already connecting or already connected or no target dev");
                             }
+                            // connected or connecting: nothing to write (one pass every 15 s for days)
 
                             try {
-                                log(TAG, "auto-reconnect thread: " + this.hashCode() + " - start sleep");
                                 Thread.sleep(AUTO_RECONNECT_MILLIS);
                             } catch (InterruptedException e) {
                                 log(TAG, "auto-reconnect thread: " + this.hashCode() + " - sleep interrupted likely by close() - break out of loop and end now");
@@ -806,7 +827,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         // a new session: its failures are written in full again
         m_ntrip_last_fail = null;
         m_ntrip_up_ns = 0;
-        Log.repeat_clear();
+        if (m_link_last_fail == null) // a retry of a failed connect keeps its counts (L6-J2)
+            Log.repeat_clear();
         m_fix_state = 0;
         m_fix_prev = 0;
         m_fix_state_ns = 0;
@@ -926,6 +948,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_session_ns = System.nanoTime(); // the "no RMC" wait counts from link-up, not the connect attempt
         m_link_up_ns = m_session_ns;
         m_last_rx_ns = 0;
+        final String failed = m_link_last_fail;
+        if (failed != null) {
+            m_link_last_fail = null;
+            final AtomicBoolean q = m_link_quiet;
+            if (q != null)
+                q.set(false);
+            log(TAG, "link: connected after failing with: " + failed);
+            Log.repeat_reset(failed);
+        }
         log(TAG, "on_rfcomm_connected()");
         run_record(true);
         link_wake(true);
@@ -1238,7 +1269,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                                 }
                             }
                     );
-                    log(TAG, "start_connecting_thread exception: "+ getStackTraceString(e));
+                    if (connected.get()) {
+                        log(TAG, "start_connecting_thread exception: " + getStackTraceString(e));
+                    } else {
+                        // a try that never connected: the same failure again is counted, not written (L6-J2)
+                        final String key = "link: " + fail_key(e);
+                        m_link_last_fail = key;
+                        Log.repeat(TAG, key, "start_connecting_thread exception: " + Log.short_stack(e, 6));
+                    }
                 } finally {
                     log(TAG, "start_connecting_thread "+hashCode()+" done");
                 }
