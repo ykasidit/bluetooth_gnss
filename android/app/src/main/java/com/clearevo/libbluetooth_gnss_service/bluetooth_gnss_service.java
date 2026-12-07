@@ -311,6 +311,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         Log.repeat_reset(failed);
         Log.repeat_reset(LINK_DROP_KEY);
         Log.repeat_reset(LINK_UP_KEY);
+        app_trace.told_reset();
     }
     static final String LINK_UP_KEY = "link: up again after failing";
 
@@ -859,6 +860,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             m_ntrip_last_fail = null;
             Log.repeat_clear();
             ntrip_fail_keys_take();
+            app_trace.told_reset();
         }
         // the told fix state is kept only for a link that came up minutes ago (one that drops every
         // pass); after a night of retries the next link's state is news (L9-J1), and the time the

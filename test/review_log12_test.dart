@@ -1,0 +1,70 @@
+// Review round "log 12" of the trace-log work (commit 56fe8a8), Dart side: no finding.
+// "L12 checked" PASSES on 56fe8a8 and records what was read and run for this round: every
+// dlog call in lib/ (what it interpolates), the toasts written through dlog, and the
+// settings listener (logSettingChanges) against the keys the app stores. Production code is
+// not changed here.
+import 'dart:io';
+
+import 'package:bluetooth_gnss/app_log.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  // logSettingChanges writes "setting: key = value" for every key the app stores. A key whose
+  // value the person typed or chose (a host, an account, a mountpoint, a position, a receiver's
+  // address, a USB device path, a log folder) must be written as "(set)". The keys are read
+  // from the sources, so a setting added later without a decision fails here.
+  test('L12 checked: every stored setting is either masked or on the list of harmless ones', () {
+    const harmless = {
+      // switches, numbers and choices from a fixed list
+      "source", "use_ntrip", "tcp_port", "usb_baud", "usb_product_id", "usb_product_name", "usb_vendor_id",
+      "reconnect", "secure", "device_cep", "check_settings_location", "log_bt_rx", "disable_ntrip",
+      "auto_offer_done", "speed_unit", "ble_gap_scan_mode", "autostart", "list_nearest_streams_first",
+      "ntrip_port", "mock_timestamp_use_system_time", "mock_timestamp_offset_secs", "mock_lat_offset_meters",
+      "mock_lon_offset_meters", "mock_alt_offset_meters", "app_theme", "app_font",
+    };
+    final keys = <String>{...otherSettings};
+    final main = File("lib/main.dart").readAsStringSync();
+    final body = main.substring(main.indexOf("const Map<String, Object> appDefaults"), main.indexOf("};", main.indexOf("appDefaults")));
+    for (final m in RegExp("^\\s*['\"]([a-z_0-9]+)['\"]\\s*:", multiLine: true).allMatches(body)) {
+      keys.add(m.group(1)!);
+    }
+    expect(keys.length, greaterThan(30), reason: "premise: the keys were read: $keys");
+    const typed = "rtk-base.myfarm.example 48.1173 11.5167 AA:BB:CC:DD:EE:FF /storage/emulated/0/Survey";
+    for (final k in keys) {
+      final line = settingLogText(k, typed);
+      if (secretSettings.contains(k)) {
+        expect(line, "setting: $k = (set)");
+        expect(settingLogText(k, ""), "setting: $k = (empty)");
+      } else {
+        expect(harmless.contains(k), isTrue, reason: "a stored setting written with its value and not known harmless: $k");
+      }
+    }
+    // the settings that hold what the person typed or chose are all masked
+    for (final k in ["ntrip_host", "ntrip_user", "ntrip_pass", "ntrip_mountpoint", "ref_lat_lon", "tcp_host", "target_bdaddr",
+      "usb_device_name", "log_bt_rx_log_uri"]) {
+      expect(secretSettings.contains(k), isTrue, reason: k);
+    }
+  });
+
+  // No dlog line or toast (toasts are written through dlog) in lib/ interpolates a value that
+  // can be a position, an address, a host or an account: only counts, names of states and
+  // exception texts (which Java's Log.scrub passes over once more).
+  test('L12 checked: no trace line in lib/ interpolates a personal value', () {
+    final bad = RegExp(r"\$\{?(bdaddr|host|user|pass|mountpoint|lat\b|lon\b|latLng|pos\b|uri|path|name\b(?!\()|deviceName|refLatLon)");
+    var seen = 0;
+    for (final f in Directory("lib").listSync().whereType<File>().where((f) => f.path.endsWith(".dart"))) {
+      if (f.path.contains("batray")) {
+        continue;
+      }
+      for (final l in f.readAsLinesSync()) {
+        final t = l.trim();
+        if (t.startsWith("//") || !(t.contains("dlog(") || t.contains("toast("))) {
+          continue;
+        }
+        seen++;
+        expect(bad.hasMatch(t), isFalse, reason: "${f.path}: $t");
+      }
+    }
+    expect(seen, greaterThan(60), reason: "premise: the lines were read");
+  });
+}

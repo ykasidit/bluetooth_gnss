@@ -208,6 +208,10 @@ public final class app_trace {
         long stall_end_ns = 0;       // when the last stall ended (0 = none on this link)
         long stalls = 0;             // stalls in this episode (each starting within STALL_EPISODE_NS of the last end)
         boolean stall_told = false;  // the current stall's start was written
+        // parser events already written in this outage: a retry resets the parser, which tells
+        // them again on every pass (L12-J1); cleared by told_reset() at a new session
+        final java.util.HashSet<String> told = new java.util.HashSet<>();
+        int told_gen = TOLD_GEN.get();
 
         public watch(long now_ns) {
             next_diag_ns = now_ns + DIAG_EVERY_NS;
@@ -354,6 +358,14 @@ public final class app_trace {
     // kinds that give a position (UBX frames are read but the service uses NMEA only)
     static final String[] OK_KINDS = {"nmea_ok", "qstarz_ok"};
 
+    static final java.util.concurrent.atomic.AtomicInteger TOLD_GEN = new java.util.concurrent.atomic.AtomicInteger();
+    static final int TOLD_MAX = 256;
+
+    /** A new session (or a link that held): the parser's events are news again. */
+    public static void told_reset() {
+        TOLD_GEN.incrementAndGet();
+    }
+
     /** Folds one diag JSON into the totals; its events become lines now. Bad JSON is one line. */
     static List<String> diag_add(watch w, String json) {
         final List<String> out = new ArrayList<>();
@@ -396,8 +408,19 @@ public final class app_trace {
             }
             JSONArray ev = o.optJSONArray("events");
             if (ev != null)
-                for (int i = 0; i < ev.length(); i++)
-                    out.add("parser: " + ev.optString(i));
+                for (int i = 0; i < ev.length(); i++) {
+                    final String e = ev.optString(i);
+                    final int gen = TOLD_GEN.get();
+                    if (w.told_gen != gen) {
+                        w.told.clear();
+                        w.told_gen = gen;
+                    }
+                    if (w.told.contains(e))
+                        continue;
+                    if (w.told.size() < TOLD_MAX)
+                        w.told.add(e);
+                    out.add("parser: " + e);
+                }
             long dropped = o.optLong("events_dropped", 0);
             if (dropped > 0) {
                 w.events_dropped += dropped;
