@@ -691,12 +691,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
 
         if (m_ntrip_conn_mgr != null) {
-            Log.set_quiet(again); // closing the failed try's manager: written once, at its failure
+            final AtomicBoolean caller = Log.quiet_switch(); // the receiver's read thread: may be quiet itself (L8-J5)
+            if (again)
+                Log.set_quiet(true); // closing the failed try's manager: written once, at its failure
             try {
                 m_ntrip_conn_mgr.close();
             } catch (Throwable e) {
             } finally {
-                Log.set_quiet(false);
+                Log.restore_quiet(caller);
             }
             m_ntrip_conn_mgr = null;
         }
@@ -706,13 +708,16 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             if (!again)
                 log(TAG, "connect_ntrip set m_ntrip_conn_mgr done");
             final int gen = NTRIP_GEN.incrementAndGet(this);
+            // started from a receiver link that is itself a quiet retry: this try shares the link's
+            // switch, lifted with it when the link holds a minute (link_steady, L8-J5)
+            final boolean link_quiet = Log.quiet();
             final ntrip_conn_mgr mgr = m_ntrip_conn_mgr;
             //need new thread here else will fail network on mainthread below...
             m_ntrip_connecting_thread = new Thread() {
                 public void run() {
                     // a retry after a failure writes only its outcome: one line per change plus a count;
                     // the stream's threads started below share this switch until lift_ntrip_quiet()
-                    m_ntrip_quiet = Log.set_quiet(again);
+                    m_ntrip_quiet = again ? Log.set_quiet(true) : link_quiet ? Log.quiet_switch() : Log.set_quiet(false);
                     try {
                         mgr.connect();
                         Log.set_quiet(false); // this thread only: the stream's threads stay quiet
@@ -818,7 +823,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             if (m_fix_flapping && System.nanoTime() - m_fix_state_ns >= FIX_STEADY_NS) {
                 m_fix_flapping = false;
                 Log.repeat_reset(FIX_FLAP_KEY);
-                log(TAG, fix_state_line(st) + " (steady for 30 s after the fix came and went)");
+                Log.always(TAG, fix_state_line(st) + " (steady for 30 s after the fix came and went)");
             }
             return;
         }
@@ -835,7 +840,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
         m_fix_flapping = false;
         Log.repeat_reset(FIX_FLAP_KEY);
-        log(TAG, line);
+        Log.always(TAG, line); // once per change: also on a link that came up on a quiet retry (L8-J1)
     }
 
     static String fix_state_line(int st) {
@@ -845,17 +850,19 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
 
     void gga_only_reset() {
-        // a new session: its failures are written in full again
-        m_ntrip_last_fail = null;
         m_ntrip_up_ns = 0;
-        if (m_link_last_fail == null) // a retry of a failed connect keeps its counts (L6-J2)
+        // a new session: its failures and states are written in full again; a retry of a failed
+        // link keeps its counts, its NTRIP failure and the fix state it told (L6-J2, L8-J1/J5)
+        if (m_link_last_fail == null) {
+            m_ntrip_last_fail = null;
             Log.repeat_clear();
-        m_fix_state = 0;
-        m_fix_prev = 0;
-        m_fix_state_ns = 0;
-        m_fix_flapping = false;
-        ntrip_fail_keys_take();
-        m_gga_only_told = false;
+            m_fix_state = 0;
+            m_fix_prev = 0;
+            m_fix_state_ns = 0;
+            m_fix_flapping = false;
+            ntrip_fail_keys_take();
+            m_gga_only_told = false;
+        }
         m_gga_count = 0;
         m_last_rmc_ns = 0;
         m_last_gga_only_ns = 0;
@@ -1195,7 +1202,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             m_last_gga_only_ns = now_ns;
                             if (!m_gga_only_told) {
                                 m_gga_only_told = true;
-                                log(TAG, "position: the receiver sends GGA but no RMC sentence: nothing can be sent to Android");
+                                Log.always(TAG, "position: the receiver sends GGA but no RMC sentence: nothing can be sent to Android");
                             }
                             final HashMap<String, Object> m = new HashMap<>();
                             m.put(object.optString("talker", "GN") + "_GGA_count", m_gga_count);
@@ -1265,6 +1272,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         log(TAG, "start_connecting_thread " + hashCode() + " ended after a newer link started - not reported: " + caught);
                         return;
                     }
+                    m_link_up_ns = 0; // this try's link is gone (it may have reported connected first, L8-J2)
                     // read now: the next start resets them
                     final boolean lost = m_link_lost;
                     final boolean by_user = closing && !lost;

@@ -207,6 +207,7 @@ public final class app_trace {
         int data_ticks = 0;          // consecutive ticks that saw new data: 3 = a fast receiver, no slow rhythm
         long stall_end_ns = 0;       // when the last stall ended (0 = none on this link)
         long stalls = 0;             // stalls in this episode (each starting within STALL_EPISODE_NS of the last end)
+        boolean stall_told = false;  // the current stall's start was written
 
         public watch(long now_ns) {
             next_diag_ns = now_ns + DIAG_EVERY_NS;
@@ -234,13 +235,25 @@ public final class app_trace {
                 w.stalled_since_ns = since;
                 w.stalls = w.stall_end_ns != 0 && since - w.stall_end_ns <= STALL_EPISODE_NS ? w.stalls + 1 : 1;
                 // data that keeps stopping: the first two stops in full, then a count (L7-J2)
-                if (w.stalls <= 2)
+                w.stall_told = w.stalls <= 2;
+                if (w.stall_told)
                     out.add("link: no data from the receiver for " + secs(now_ns - since) + " s (link still up)");
                 else if (repeat_due(w.stalls))
                     out.add("link: the receiver's data keeps stopping: " + w.stalls + " stops in a row, each over "
                             + secs(stall_after(w)) + " s, under " + secs(STALL_EPISODE_NS) + " s apart");
+            } else if (w.stalled_since_ns != 0 && !w.stall_told && now_ns - w.stalled_since_ns >= STALL_EPISODE_NS
+                    && last_rx_ns <= w.stalled_since_ns) {
+                // a counted stop that does not end is a stop like any other (L8-J3)
+                w.stall_told = true;
+                out.add("link: no data from the receiver for " + secs(now_ns - w.stalled_since_ns) + " s (link still up), after "
+                        + (w.stalls - 1) + " shorter stops");
+            } else if (w.stalled_since_ns == 0 && w.stalls > 2 && w.stall_end_ns != 0 && now_ns - w.stall_end_ns >= STALL_EPISODE_NS) {
+                // the episode is over: said with its count (L8-J4)
+                out.add("link: data from the receiver steady again for " + secs(now_ns - w.stall_end_ns) + " s, after " + w.stalls
+                        + " stops in a row");
+                w.stalls = 0;
             } else if (w.stalled_since_ns != 0 && last_rx_ns > w.stalled_since_ns) {
-                if (w.stalls <= 2)
+                if (w.stall_told && w.stalls <= 2)
                     out.add("link: data from the receiver again after " + secs(last_rx_ns - w.stalled_since_ns) + " s");
                 w.stalled_since_ns = 0;
                 w.stall_end_ns = last_rx_ns;

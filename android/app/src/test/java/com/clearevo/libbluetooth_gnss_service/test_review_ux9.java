@@ -154,7 +154,7 @@ public class test_review_ux9 {
             // the stop's own log runnable comes first; the new loop's try follows it
             assertTrue("the new loop posted its connect", wait_until(() -> test_review_ux5.posted.size() >= 2, 5000));
             final List<Runnable> queued = new ArrayList<>(test_review_ux5.posted);
-            old_try.run(); // the main thread reaches the old loop's try first
+            queued.add(0, old_try); // the main thread reaches the old loop's try first
             for (Runnable r : queued) {
                 try {
                     r.run();

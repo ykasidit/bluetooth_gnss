@@ -263,6 +263,11 @@ public class Log {
         return m_quiet.get();
     }
 
+    /** A once-per-change line (fix state, GGA-only): written on a quiet thread too, it never repeats. */
+    public static void always(String tag, String msg) {
+        _write("D", tag, msg);
+    }
+
     /** Put back a switch saved with quiet_switch() (a caller that went quiet for a while). */
     public static void restore_quiet(java.util.concurrent.atomic.AtomicBoolean q) {
         m_quiet.set(q);
