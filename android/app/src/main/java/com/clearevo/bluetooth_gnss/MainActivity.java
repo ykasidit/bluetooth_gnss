@@ -1050,7 +1050,8 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
                 }
             }
         } catch (Exception e) {
-            Log.d(TAG, "CRITICAL WARNING: get_bd_map exception: "+Log.getStackTraceString(e));
+            // the service asks on every reconnect pass: the same failure is counted (L13-J1)
+            Log.repeat(TAG, "get_bd_map: " + e.getClass().getSimpleName(), "get_bd_map exception: " + Log.short_stack(e, 6));
         }
 
         return ret;

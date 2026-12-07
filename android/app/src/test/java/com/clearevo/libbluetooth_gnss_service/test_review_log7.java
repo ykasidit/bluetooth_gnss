@@ -430,14 +430,15 @@ public class test_review_log7 {
         assertTrue("premise: the link is up", svc.is_bt_connected());
         Thread.sleep(100);
         s = text().substring(from);
-        assertTrue("(c) the link coming up is written, with what had failed: [" + s + "]", s.contains("link: connected after failing with: link: IOException: Bluetooth is off"));
+        assertTrue("(c) the link coming up is written, with what had failed: [" + s + "]", s.contains("link: connected after failing with: link: IllegalArgumentException: tcp_port"));
+        // (b)'s start that threw before its thread is the last failure since L13-J1
         // since L7-J1 the failure ends when the link holds a minute (link_steady), not at link-up
         assertNotNull("(c) a link just up after failures may drop again: still counted", svc.m_link_last_fail);
         svc.m_link_up_ns -= bluetooth_gnss_service.LINK_STEADY_NS + S;
         svc.m_link_came_ns -= bluetooth_gnss_service.LINK_STEADY_NS + S;
         svc.link_steady(System.nanoTime());
         assertTrue("(c) and when it held a minute the trace says so: [" + text().substring(from) + "]",
-                text().substring(from).contains("link: up for a minute after failing with: link: IOException: Bluetooth is off"));
+                text().substring(from).contains("link: up for a minute after failing with: link: IllegalArgumentException: tcp_port"));
         assertEquals("(c) the failure is over", null, svc.m_link_last_fail);
         from = text().length();
         final Thread reader = link.m_reader;

@@ -20,6 +20,12 @@ public class StartConnectionReceiver extends BroadcastReceiver {
     public static final String TAG = "btgnss_scr";
     @Override
     public void onReceive(Context context, Intent intent) {
+        // a cold process: open the trace so what the receiver decides is in it (L13-J2)
+        try {
+            com.clearevo.libbluetooth_gnss_service.trace_shell.start(context.getApplicationContext(), "receiver");
+        } catch (Throwable tr) {
+            Log.d(TAG, "trace start failed: " + tr.getClass().getSimpleName());
+        }
         if ("bluetooth.CONNECT".equals(intent.getAction())) {
             // On Android 12+ (API 31+), starting foreground services from broadcast receivers
             // is restricted. Launch the Activity instead, which can start the service.

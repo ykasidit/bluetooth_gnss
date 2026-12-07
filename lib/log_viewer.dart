@@ -54,6 +54,37 @@ List<String> startHeader(List<String> lines) {
   return const [];
 }
 
+/// How far back from the shown tail [lastHeaderBefore] looks before it takes the file's head.
+const int headerScanMax = 32 * 1024 * 1024;
+
+/// The last process-start block that begins before [end] in the file: read backwards in chunks
+/// up to [headerScanMax], else the file's first header.
+Future<List<String>> lastHeaderBefore(RandomAccessFile raf, int end) async {
+  const chunk = 1024 * 1024;
+  const pat = " process start ";
+  var hi = end;
+  final lo = end > headerScanMax ? end - headerScanMax : 0;
+  while (hi > lo) {
+    final from = hi - chunk > lo ? hi - chunk : lo;
+    final readEnd = hi + pat.length < end ? hi + pat.length : end;
+    await raf.setPosition(from);
+    final b = await raf.read(readEnd - from);
+    final text = latin1.decode(b); // one char per byte: indexes are file offsets
+    for (var i = text.lastIndexOf(pat); i >= 0; i = i > 0 ? text.lastIndexOf(pat, i - 1) : -1) {
+      final at = from + i;
+      final start = at > 512 ? at - 512 : 0;
+      await raf.setPosition(start);
+      var lines = utf8.decode(await raf.read(8192 + 512), allowMalformed: true).split("\n");
+      if (start > 0) lines = lines.skip(1).toList();
+      final h = startHeader(lines.take(lines.length > 1 ? lines.length - 1 : lines.length).toList());
+      if (h.isNotEmpty) return h;
+    }
+    hi = from;
+  }
+  await raf.setPosition(0);
+  return startHeader(utf8.decode(await raf.read(8192), allowMalformed: true).split("\n"));
+}
+
 /// Longest log line the issue carries; a longer one is cut, so it cannot push the rest out.
 const int issueLineMax = 300;
 
@@ -191,13 +222,19 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
     final len = await _file!.length();
     _pos = firstReadStart(len);
     _midLine = _pos > 0;
-    if (_pos > 0) {
-      // a long session: the start header is before the tail the page shows
-      await raf.setPosition(0);
-      final head = utf8.decode(await raf.read(8192), allowMalformed: true).split("\n");
-      _fileHeader = startHeader(head);
-    }
+    final tailStart = _pos;
     await _poll();
+    if (tailStart > 0 && !_disposed) {
+      // a long session: the start header is before the tail the page shows; the file holds
+      // every process since it was last cut, so take the last header, not the first (L13-D1).
+      // Its own handle: the poll timer moves _raf's position.
+      final scan = await _file!.open();
+      try {
+        _fileHeader = await lastHeaderBefore(scan, tailStart);
+      } finally {
+        await scan.close();
+      }
+    }
   }
 
   void _arm() {

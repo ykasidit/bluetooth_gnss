@@ -605,9 +605,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             }
             ret = 0;
         } catch (Exception e) {
-            String emsg = getStackTraceString(e);
-            log(TAG, "connect() exception: " + emsg);
-            toast("Could not connect to " + dev_label());
+            // fails before its thread starts (no Nearby devices permission, a bad saved address):
+            // each auto-reconnect pass fails the same way, so counted like the thread's (L13-J1)
+            final String key = "link: " + fail_key(e);
+            final boolean again = key.equals(m_link_last_fail);
+            m_link_last_fail = key;
+            Log.repeat(TAG, key, "connect() exception: " + Log.short_stack(e, 6));
+            if (!again)
+                toast("Could not connect to " + dev_label());
         }
 
         return ret;

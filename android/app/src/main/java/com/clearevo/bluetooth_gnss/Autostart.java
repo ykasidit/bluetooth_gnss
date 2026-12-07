@@ -13,6 +13,12 @@ import java.util.HashMap;
 public class Autostart extends BroadcastReceiver {
     public static final String TAG = "btgnss_as";
     public void onReceive(Context context, Intent intent) {
+        // a cold process: open the trace so what the receiver decides is in it (L13-J2)
+        try {
+            com.clearevo.libbluetooth_gnss_service.trace_shell.start(context.getApplicationContext(), "receiver");
+        } catch (Throwable tr) {
+            Log.d(TAG, "trace start failed: " + tr.getClass().getSimpleName());
+        }
         String action = intent.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(action) || "tasker.MOCK".equals(action)) {
             Log.d(TAG, "onReceive start action: " + action);
