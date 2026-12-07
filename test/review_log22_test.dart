@@ -16,7 +16,6 @@
 // checked. Production code is not changed.
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:bluetooth_gnss/app_log.dart';
 import 'package:flutter/foundation.dart';
