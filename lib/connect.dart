@@ -35,6 +35,8 @@ enum CheckId { permissions, bluetooth, receiver, mock }
 
 enum CheckMark { done, todo, notYet }
 
+String _setupLogged = "";
+
 class CheckRow {
   final CheckId id;
   final CheckMark mark;
@@ -365,6 +367,12 @@ Future<void> _checkConnectStateOnce() async {
       }
     }
     if (!listEquals(checklist.value, rows)) {
+      // ids and marks only: a row's title can carry the receiver's name (L19-D2)
+      final line = rows.map((r) => "${r.id.name} ${r.mark.name}${r.blocked ? ' (blocked)' : ''}").join(", ");
+      if (line != _setupLogged) {
+        _setupLogged = line;
+        dlog("setup: $line");
+      }
       checklist.value = rows;
     }
     await _pollLastEnd();

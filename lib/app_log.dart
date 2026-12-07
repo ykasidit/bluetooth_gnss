@@ -18,15 +18,19 @@ String stackLines(StackTrace? st, int n) {
   return st.toString().split("\n").where((l) => l.trim().isNotEmpty).take(n).join("\n");
 }
 
+/// Web addresses in an error say where the person was (a map tile's z/x/y) or what they typed.
+/// Only network schemes: file:/// stack frames name the app's own sources and stay.
+String maskUrls(String s) => s.replaceAll(RegExp(r"\b(?:https?|wss?|ntrip|ftp)://[^\s,)]+", caseSensitive: false), "(url)");
+
 String flutterErrorText(FlutterErrorDetails d) {
   final ctx = d.context == null ? "" : ", ${d.context}";
   final stack = stackLines(d.stack, 8);
-  return "FLUTTER ERROR: ${d.exceptionAsString()} (${d.library ?? 'flutter'}$ctx)${stack.isEmpty ? '' : '\n$stack'}";
+  return maskUrls("FLUTTER ERROR: ${d.exceptionAsString()} (${d.library ?? 'flutter'}$ctx)${stack.isEmpty ? '' : '\n$stack'}");
 }
 
 String uncaughtText(Object e, StackTrace? st) {
   final stack = stackLines(st, 8);
-  return "DART UNCAUGHT: $e${stack.isEmpty ? '' : '\n$stack'}";
+  return maskUrls("DART UNCAUGHT: $e${stack.isEmpty ? '' : '\n$stack'}");
 }
 
 /// How often each error was seen (by its first line); at most [errorKindsMax] kinds.

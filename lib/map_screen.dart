@@ -38,6 +38,8 @@ Widget osmAttribution() => SimpleAttributionLayer.singleLink(
 TileLayer osmTiles() => TileLayer(
       urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
       userAgentPackageName: 'com.clearevo.bluetooth_gnss',
+      // a failed tile is a blank square, never an error report: its address (z/x/y) is a position (L19-D1)
+      tileProvider: NetworkTileProvider(silenceExceptions: true),
     );
 
 /// The receiver's puck: accuracy circle (metres), heading cone when moving, the dot.
