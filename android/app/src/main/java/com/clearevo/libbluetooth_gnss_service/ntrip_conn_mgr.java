@@ -193,6 +193,10 @@ public class ntrip_conn_mgr {
 
             // the blank line after "ICY 200 OK" is not correction data: RTCM 3 starts with 0xD3,
             // so leading CR / LF bytes already here are the header's end
+            // an HTTP answer ("HTTP/1.1 200 OK", NTRIP 2 style) has header lines before the data:
+            // read them through the blank line so they are not taken for RTCM (L17-J1)
+            if (resp_header_first_line.startsWith("HTTP/"))
+                skip_http_header(m_sock_is);
             skip_header_end(m_sock_is);
 
             //start thread to read from socket to incoming_buffer
@@ -254,6 +258,21 @@ public class ntrip_conn_mgr {
 
     // the stream ended on our own read timeout (the caster sent nothing), not the caster's close
     volatile boolean m_read_timed_out = false;
+
+    static void skip_http_header(InputStream is) throws Exception {
+        final byte[] buf = new byte[inputstream_to_queue_reader_thread.MAX_READ_BUF_SIZE];
+        for (int i = 0; i <= MAX_HTTP_HEADER_LINES; i++) {
+            final byte[] line = bytes_readline(is, buf);
+            if (line == null)
+                throw new Exception("the caster's answer ended inside its header");
+            final String l = new String(line, StandardCharsets.US_ASCII).trim();
+            if (l.isEmpty())
+                return;
+            if (l.toLowerCase(java.util.Locale.ROOT).startsWith("transfer-encoding:") && l.toLowerCase(java.util.Locale.ROOT).contains("chunked"))
+                throw new Exception("the caster sends chunked data, which this app does not read");
+        }
+        throw new Exception("the caster's answer header has more than " + MAX_HTTP_HEADER_LINES + " lines");
+    }
 
     static void skip_header_end(InputStream is) throws java.io.IOException {
         while (is.available() > 0) {
