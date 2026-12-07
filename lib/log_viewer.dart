@@ -224,7 +224,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
     _midLine = _pos > 0;
     final tailStart = _pos;
     await _poll();
-    if (tailStart > 0 && !_disposed) {
+    if (tailStart > 0 && !_disposed && _fileHeader.isEmpty) {
       // a long session: the start header is before the tail the page shows; the file holds
       // every process since it was last cut, so take the last header, not the first (L13-D1).
       // Its own handle: the poll timer moves _raf's position.
@@ -270,6 +270,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
       lines.removeAt(0);
     }
 
+    final before = _allLines.length;
     for (var raw in lines) {
       if (raw.trim().isEmpty) continue;
 
@@ -282,6 +283,12 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
         }
       }
     }
+    // the newest start header the page has read wins: the issue's header must be the process
+    // that wrote its lines, even when 10000 lines later it is trimmed away (L14-D1/D2); the 8
+    // lines before cover a header split across two polls
+    final from = before > 8 ? before - 8 : 0;
+    final h = startHeader(_allLines.sublist(from));
+    if (h.isNotEmpty) _fileHeader = h;
     _trimLines();
   }
 

@@ -423,9 +423,8 @@ public class rfcomm_conn_mgr implements gnss_link {
                 BluetoothManager bluetoothManager = (BluetoothManager) m_context.getSystemService(Context.BLUETOOTH_SERVICE);
                 int connectionState = bluetoothManager.getConnectionState(m_target_bt_server_dev, BluetoothProfile.GATT);
                 boolean connected = connectionState == BluetoothProfile.STATE_CONNECTED;
-                if (!connected) {
-                    Log.d(TAG, "ble !connected connectionState: " + connectionState);
-                }
+                // a state question writes nothing: the app asks every 2 s (L14-J1); the
+                // connect thread and ble_link_lost tell the changes
                 return connected;
             } else {
                 return m_bluetooth_socket.isConnected();
