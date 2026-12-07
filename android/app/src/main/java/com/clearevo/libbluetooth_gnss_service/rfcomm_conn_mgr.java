@@ -505,10 +505,18 @@ public class rfcomm_conn_mgr implements gnss_link {
         close();
     }
 
+    // the oldest buffer goes when the receiver takes no writes; said once per change plus a count
     static void offer_bounded(LinkedBlockingQueue<byte[]> q, byte[] buf, int max) {
-        while (q.size() >= max)
+        boolean dropped = false;
+        while (q.size() >= max) {
             q.poll();
+            dropped = true;
+        }
         q.add(buf);
+        if (dropped)
+            Log.repeat(TAG, "rtcm dropped", "rtcm: the receiver takes no writes, " + max + " buffers queued: oldest correction dropped unsent");
+        else if (q.size() == 1)
+            Log.repeat_reset("rtcm dropped");
     }
 
     interface parse_fn {

@@ -356,7 +356,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         try {
             if (System.currentTimeMillis() - last_ntrip_connect_retry > 10000) {
                 if (m_all_ntrip_params_specified) {
-                    log(TAG, "start_ntrip_conn_if_specified call connect_ntrip() since m_all_ntrip_params_specified true");
+                    if (m_ntrip_last_fail == null)
+                        log(TAG, "start_ntrip_conn_if_specified call connect_ntrip() since m_all_ntrip_params_specified true");
                     int port = -1;
                     try {
                         port = Integer.parseInt((String) m_start_connect_args.get(NTRIP_ARG_PORT));
@@ -570,8 +571,19 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
 
 
+    // the last NTRIP try's failure (null = none): a retry that fails the same way is quiet
+    volatile String m_ntrip_last_fail = null;
+
+    static String fail_key(Throwable e) {
+        String m = e.getMessage();
+        m = m == null ? "" : m.trim().split("\n")[0];
+        return Log.scrub(e.getClass().getSimpleName() + ": " + (m.length() > 120 ? m.substring(0, 120) : m));
+    }
+
     public int connect_ntrip(String host, int port, String first_mount_point, String user, String pass) {
-        log(TAG, "connect_ntrip set m_ntrip_conn_mgr start");
+        final boolean again = m_ntrip_last_fail != null;
+        if (!again)
+            log(TAG, "connect_ntrip set m_ntrip_conn_mgr start");
 
         if (is_trying_ntrip_connect()) {
             log(TAG, "connect_ntrip - omit as already trying ntrip_connect");
@@ -593,14 +605,32 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
         try {
             m_ntrip_conn_mgr = new ntrip_conn_mgr(host, port, first_mount_point, user, pass, this);
-            log(TAG, "connect_ntrip set m_ntrip_conn_mgr done");
+            if (!again)
+                log(TAG, "connect_ntrip set m_ntrip_conn_mgr done");
             //need new thread here else will fail network on mainthread below...
             m_ntrip_connecting_thread = new Thread() {
                 public void run() {
+                    // a retry after a failure writes only its outcome: one line per change plus a count
+                    Log.set_quiet(again);
                     try {
                         m_ntrip_conn_mgr.connect();
+                        Log.set_quiet(false);
+                        if (m_ntrip_last_fail != null) {
+                            log(TAG, "ntrip: connected after failing with: " + m_ntrip_last_fail);
+                            Log.repeat_reset(m_ntrip_last_fail);
+                            m_ntrip_last_fail = null;
+                        }
                     } catch (Exception e) {
-                        log(TAG, "m_ntrip_conn_mgr.conenct() exception: " + getStackTraceString(e));
+                        Log.set_quiet(false);
+                        final String key = fail_key(e);
+                        if (!key.equals(m_ntrip_last_fail)) {
+                            if (m_ntrip_last_fail != null)
+                                Log.repeat_reset(m_ntrip_last_fail);
+                            m_ntrip_last_fail = key;
+                        }
+                        Log.repeat(TAG, key, "m_ntrip_conn_mgr.connect() exception: " + getStackTraceString(e));
+                        if (again)
+                            return; // the person was told at the first failure
                         final Exception ex = e;
                         try {
                             m_handler.post(
@@ -661,7 +691,25 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     long m_last_gga_only_ns = 0;
     long m_session_ns = System.nanoTime();
 
+    // 0 = no RMC yet this session, 1 = no usable fix (void RMC), 2 = fixes going to Android
+    volatile int m_fix_state = 0;
+    volatile boolean m_gga_only_told = false;
+    volatile long m_fixes_sent = 0;
+
+    // logged on change only: "the receiver had no fix" and "fixes went to Android" differ in the trace
+    void note_fix_state(boolean usable) {
+        final int st = usable ? 2 : 1;
+        if (usable)
+            m_fixes_sent++;
+        if (st == m_fix_state)
+            return;
+        m_fix_state = st;
+        log(TAG, usable ? "position: valid fix, sending to Android" : "position: no valid fix from the receiver (RMC void), nothing sent");
+    }
+
     void gga_only_reset() {
+        m_fix_state = 0;
+        m_gga_only_told = false;
         m_gga_count = 0;
         m_last_rmc_ns = 0;
         m_last_gga_only_ns = 0;
@@ -987,6 +1035,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         final long now_ns = System.nanoTime();
                         if (gga_only_due(m_last_rmc_ns, m_session_ns, m_last_gga_only_ns, now_ns)) {
                             m_last_gga_only_ns = now_ns;
+                            if (!m_gga_only_told) {
+                                m_gga_only_told = true;
+                                log(TAG, "position: the receiver sends GGA but no RMC sentence: nothing can be sent to Android");
+                            }
                             final HashMap<String, Object> m = new HashMap<>();
                             m.put(object.optString("talker", "GN") + "_GGA_count", m_gga_count);
                             m.put("gga_only", true);
@@ -1125,7 +1177,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 }
             }
         } catch (Throwable tr) {
-            log(TAG, "log_bt_rx exception: "+ getStackTraceString(tr));
+            Log.repeat(TAG, "log_bt_rx " + fail_key(tr), "log_bt_rx exception: " + Log.short_stack(tr, 6));
         }
     }
 
@@ -1333,6 +1385,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 + ", rx " + (m_rx_bytes / 1024) + " KB"
                 + ", last rx " + (m_last_rx_ns == 0 ? "never" : dur(now - m_last_rx_ns) + " ago")
                 + ", auto-reconnect " + (m_auto_reconnect ? "on" : "off")
+                + ", fixes sent " + m_fixes_sent
                 + ", ntrip " + (m_ntrip_conn_mgr != null ? "on, " + m_ntrip_cb_count + " reads" : "off")
                 + ", heap " + ((rt.totalMemory() - rt.freeMemory()) >> 20) + "/" + (rt.maxMemory() >> 20) + " MB";
     }
@@ -1986,7 +2039,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         if (set_failure_needs_reactivate(tr))
                             lost_provider = provider + ": " + tr;
                         else
-                            log("WARNING: setTestProviderLocation for provider: " + provider + " exception: " + tr);
+                            Log.repeat(TAG, "setTestProviderLocation " + provider + " " + fail_key(tr), "WARNING: setTestProviderLocation for provider: " + provider + " exception: " + tr);
                     }
                 }
                 if (TextUtils.equals(provider, FUSED_PROVIDER) && m_gms_ok)
@@ -1996,7 +2049,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 if (("" + tr).contains("unknown")) {
                     // ok
                 } else {
-                    log("WARNING: setTestProviderLocation for provider: " + provider + " exception: " + tr);
+                    Log.repeat(TAG, "setTestProviderLocation " + provider + " " + fail_key(tr), "WARNING: setTestProviderLocation for provider: " + provider + " exception: " + tr);
                 }
             }
         }
@@ -2029,7 +2082,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             intent.putExtra(INTENT_EXTRA_DATA_JSON_KEY, jo.toString());
             getApplicationContext().sendBroadcast(intent);
         } catch (Throwable tr) {
-            log(TAG, "WARNING: broadcast position intent failed exception: "+ getStackTraceString(tr));
+            Log.repeat(TAG, "broadcast " + fail_key(tr), "WARNING: broadcast position intent failed exception: " + Log.short_stack(tr, 6));
         }
         out_object.put("intent_pos_broadcast_ts", intent_pos_broadcast_ts);
 
@@ -2078,14 +2131,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 m_log_bt_rx_csv_fos.write(line.getBytes());
                 m_log_bt_rx_csv_fos.flush();
             } catch (Exception e) {
-                log(TAG, "WARNING: write csv exception: "+ getStackTraceString(e));
+                Log.repeat(TAG, "write csv " + fail_key(e), "WARNING: write csv exception: " + Log.short_stack(e, 6));
             }
         }
         if (m_log_bt_rx_fos != null) {
             try {
                 m_log_bt_rx_fos.flush();
             } catch (Exception e) {
-                log(TAG, "WARNING: write bt rx file exceptionn: "+Log.getStackTraceString(e));
+                Log.repeat(TAG, "flush bt rx " + fail_key(e), "WARNING: write bt rx file exception: " + Log.short_stack(e, 6));
             }
         }
     }
@@ -2542,14 +2595,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             intent.putExtra(INTENT_EXTRA_DATA_JSON_KEY, jo.toString());
             getApplicationContext().sendBroadcast(intent);
         } catch (Throwable tr) {
-            log(TAG, "WARNING: broadcast position intent failed exception: "+ getStackTraceString(tr));
+            Log.repeat(TAG, "broadcast " + fail_key(tr), "WARNING: broadcast position intent failed exception: " + Log.short_stack(tr, 6));
         }
         try {
             fix f = fix_from_params(params_map, get_connected_device_CEP(), SATS_USED_KEYS);
+            note_fix_state(f != null);
             if (f != null)
                 setMock(f.lat, f.lon, (float) f.accuracy, (float) f.vaccuracy, f.alt, f.bearing, (float) f.speed_m_s, f.alt_is_ellipsoidal, f.n_sats, f.hdop, "", f.gnss_ts, params_map);
         } catch (Exception e) {
-            log(TAG, "bluetooth_gnss_service onPositionUpdate exception: " + getStackTraceString(e));
+            Log.repeat(TAG, "onPositionUpdate " + fail_key(e), "bluetooth_gnss_service onPositionUpdate exception: " + Log.short_stack(e, 6));
         }
 
         //log(TAG, "service: on_updated_nmea_params() act");

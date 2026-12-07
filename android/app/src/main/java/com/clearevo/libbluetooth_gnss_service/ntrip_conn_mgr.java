@@ -152,6 +152,7 @@ public class ntrip_conn_mgr {
 
             //handle the read http response headers...
             boolean resp_header_first_line_says_ok = resp_header_first_line.contains(HTTP_200_OK_STR);
+            Log.d(TAG, "caster answered: " + resp_header_first_line.trim());
             if (resp_header_first_line_says_ok) {
                 Log.d(TAG, "resp_header_first_line_says_ok");
             } else {
@@ -168,13 +169,14 @@ public class ntrip_conn_mgr {
 
                 ArrayList<String> sourcetable_lines = read_is_get_lines_until(m_sock_is, END_SOURCETABLE_STR, MAX_SOURCETABLE_LINES, SOURCETABLE_READ_TIMEOUT_MILLIS);
                 Collections.sort(sourcetable_lines);
+                Log.d(TAG, "sourcetable: " + sourcetable_lines.size() + " lines");
                 return sourcetable_lines;
 
             } else {
 
                 // casters answer an unknown/offline mountpoint with "SOURCETABLE 200 OK": that is not RTCM
                 if (resp_header_first_line.contains("SOURCETABLE"))
-                    throw new Exception("mountpoint not available on this caster (it replied with its sourcetable): " + m_mount_point);
+                    throw new Exception("mountpoint not available on this caster (it replied with its sourcetable)");
                 //follow through to start inputstream_to_queue_reader_thread which will return data buffers read via callbacks...
                 if (!resp_header_first_line.contains(HTTP_200_OK_STR))
                     throw new Exception("connect to mount_point failed as server resp_header_first_line does not contain: ["+HTTP_200_OK_STR+"] - resp_header_first_line: " + resp_header_first_line);
@@ -307,7 +309,6 @@ public class ntrip_conn_mgr {
         byte[] resp_line_bytes = null;
         while ((resp_line_bytes = bytes_readline(is, tmp_read_buf)) != null) {
             String read_line = new String(resp_line_bytes,  StandardCharsets.UTF_8);
-            Log.d(TAG, "read_is_get_lines_until: "+read_line+" end_flag: "+end_flag);
 
             if (read_line.trim().endsWith(HTTP_200_OK_STR)) {
                 lines.add(read_line);

@@ -108,6 +108,37 @@ fn clean(text: &str) -> String {
 	out.chars().take(EVENT_LEN).collect()
 }
 
+/// `text` with every run of digits as one '#'.
+pub fn digits_masked(text: &str) -> String {
+	let mut out = String::new();
+	for c in text.chars() {
+		if c.is_ascii_digit() {
+			if !out.ends_with('#') {
+				out.push('#');
+			}
+		} else {
+			out.push(c);
+		}
+	}
+	out
+}
+
+/// What a valid sentence says about the fix, for counts only: "rmc_void" (status V),
+/// "gga_no_fix" (quality 0), "gll_void", "gsv_no_sats" (0 in view); None otherwise.
+pub fn no_fix_kind(pkt: &[u8], id: &str) -> Option<&'static str> {
+	let text = std::str::from_utf8(pkt).ok()?;
+	let body = text.split('*').next()?;
+	let f: Vec<&str> = body.split(',').collect();
+	let field = |i: usize| f.get(i).map(|s| s.trim()).unwrap_or("");
+	match id {
+		"RMC" if field(2) == "V" || field(2).is_empty() => Some("rmc_void"),
+		"GGA" if field(6) == "0" || field(6).is_empty() => Some("gga_no_fix"),
+		"GLL" if field(6) == "V" || field(1).is_empty() => Some("gll_void"),
+		"GSV" if !field(3).is_empty() && field(3).bytes().all(|b| b == b'0') => Some("gsv_no_sats"),
+		_ => None,
+	}
+}
+
 /// Text of a caught panic's payload.
 pub fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
 	if let Some(s) = p.downcast_ref::<&str>() {

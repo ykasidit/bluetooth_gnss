@@ -148,6 +148,40 @@ public final class app_trace {
         return out;
     }
 
+    // ---- repeating failures: one line per change plus a count ----
+
+    /** How often each repeating line was seen; bounded (cleared past REPEAT_KEYS_MAX keys). */
+    public static final class repeats {
+        final java.util.HashMap<String, Long> n = new java.util.HashMap<>();
+    }
+
+    static final int REPEAT_KEYS_MAX = 64;
+
+    /**
+     * The line to write for the n-th time `key` happens: `text` the first time, a short
+     * "(N times) key" at the 10th, 100th, 1000th..., else null.
+     */
+    public static String repeat_line(repeats r, String key, String text) {
+        synchronized (r) {
+            if (!r.n.containsKey(key) && r.n.size() >= REPEAT_KEYS_MAX)
+                r.n.clear();
+            final long c = r.n.merge(key, 1L, Long::sum);
+            if (c == 1)
+                return text;
+            long p = 10;
+            while (p < c)
+                p *= 10;
+            return p == c ? "again (" + c + " times): " + key : null;
+        }
+    }
+
+    /** The key's count back to 0 (the failure stopped): its next occurrence is written in full. */
+    public static void repeat_reset(repeats r, String key) {
+        synchronized (r) {
+            r.n.remove(key);
+        }
+    }
+
     // ---- the watch loop (service): one step a second ----
 
     static final long STALL_NS = 5_000_000_000L;
@@ -165,6 +199,7 @@ public final class app_trace {
         long now_ns = 0;             // the current tick, for diag_add
         long junk_since_ns = 0;      // first junk with nothing parsed since (0 = none)
         long junk_bytes = 0;
+        long ubx_frames = 0;
         boolean junk_told = false;
 
         public watch(long now_ns) {
@@ -212,6 +247,7 @@ public final class app_trace {
             w.events_dropped = 0;
             w.junk_since_ns = 0;
             w.junk_bytes = 0;
+            w.ubx_frames = 0;
             w.junk_told = false;
         }
         if (now_ns - w.next_hb_ns >= 0) {
@@ -229,14 +265,19 @@ public final class app_trace {
     static List<String> junk_step(watch w, long now_ns) {
         final List<String> out = new ArrayList<>();
         if (w.junk_since_ns != 0 && !w.junk_told && now_ns - w.junk_since_ns >= JUNK_TELL_NS) {
-            out.add("parser: " + w.junk_bytes + " junk bytes and nothing parsed for " + secs(now_ns - w.junk_since_ns)
-                    + " s (wrong receiver protocol or baud rate?)");
+            if (w.ubx_frames > 0)
+                out.add("parser: " + w.ubx_frames + " UBX frames and no NMEA sentence for " + secs(now_ns - w.junk_since_ns)
+                        + " s: nothing can be sent to Android (receiver's NMEA output off?)");
+            else
+                out.add("parser: " + w.junk_bytes + " junk bytes and nothing parsed for " + secs(now_ns - w.junk_since_ns)
+                        + " s (wrong receiver protocol or baud rate?)");
             w.junk_told = true;
         }
         return out;
     }
 
-    static final String[] OK_KINDS = {"nmea_ok", "ubx_ok", "qstarz_ok"};
+    // kinds that give a position (UBX frames are read but the service uses NMEA only)
+    static final String[] OK_KINDS = {"nmea_ok", "qstarz_ok"};
 
     /** Folds one diag JSON into the totals; its events become lines now. Bad JSON is one line. */
     static List<String> diag_add(watch w, String json) {
@@ -255,16 +296,19 @@ public final class app_trace {
                 for (String k : OK_KINDS)
                     ok += c.optLong(k, 0);
                 final long junk = c.optLong("junk_bytes", 0);
+                final long ubx = c.optLong("ubx_ok", 0);
                 if (ok > 0) {
                     if (w.junk_told)
                         out.add("parser: data parsed again");
                     w.junk_since_ns = 0;
                     w.junk_bytes = 0;
+                    w.ubx_frames = 0;
                     w.junk_told = false;
-                } else if (junk > 0) {
+                } else if (junk > 0 || ubx > 0) {
                     if (w.junk_since_ns == 0)
                         w.junk_since_ns = w.now_ns;
                     w.junk_bytes += junk;
+                    w.ubx_frames += ubx;
                 }
             }
             JSONArray ev = o.optJSONArray("events");

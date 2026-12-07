@@ -19,6 +19,9 @@ final ValueNotifier<(SendState, double)> sendStateNotifier = ValueNotifier((Send
 void _setSend((SendState, double) v) {
   // the age moves every event; repaint only when the shown second or the state changes
   final o = sendStateNotifier.value;
+  if (o.$1 != v.$1) {
+    dlog("send state: ${o.$1.name} -> ${v.$1.name}"); // what other apps get, once per change
+  }
   if (o.$1 != v.$1 || o.$2.round() != v.$2.round()) {
     sendStateNotifier.value = v;
   }

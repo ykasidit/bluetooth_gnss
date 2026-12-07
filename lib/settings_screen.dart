@@ -153,6 +153,7 @@ class SettingsScreenState extends State<SettingsScreen> {
                 if (lastPosValid) {
                   //calc distance into the map in the list
                   double distanceKm = 999999;
+                  var noPos = 0; // rows without a readable position: one line for all
                   for (Map<String, String> vmap in mountPointMapList) {
                     try {
                       double lat = double.parse(vmap["lat"].toString());
@@ -160,10 +161,13 @@ class SettingsScreenState extends State<SettingsScreen> {
                       distanceKm =
                           calculateDistance(lastLat, lastLon, lat, lon);
                     } catch (e) {
-                      dlog('parse lat/lon exception: $e');
+                      noPos++;
                     }
                     vmap["distance_km"] =
                         distanceKm.truncateToDouble().toString();
+                  }
+                  if (noPos > 0) {
+                    dlog("streams without a position: $noPos of ${mountPointMapList.length}");
                   }
 
                   //sort the list according to distance: https://stackoverflow.com/questions/22177838/sort-a-list-of-maps-in-dart-second-level-sort-in-dart

@@ -65,6 +65,7 @@ fn parse_queue_get_next_object(
             let id = sentence_id(&nmea_packet);
             let blanked = shapes.blanked;
             let sat_panics = shapes.sat_panics;
+            let no_fix = crate::diag::no_fix_kind(&nmea_packet, &id);
             let res = parse_nmea_pkt(params_state, nmea_parser_state, shapes, nmea_packet);
             if shapes.sat_panics != sat_panics {
                 diag_first(diag, "satellites_over_58", &id);
@@ -72,13 +73,21 @@ fn parse_queue_get_next_object(
             match res {
                 Ok(ret) => {
                     diag_count(diag, "nmea_ok", 1);
+                    if let Some(k) = no_fix {
+                        diag_count(diag, k, 1);
+                    }
                     if shapes.blanked != blanked {
                         diag_first(diag, "field_blanked", &id);
                     }
                     Ok(ret)
                 }
                 Err(e) => {
-                    diag_first(diag, error_kind(&e.to_string()), &id);
+                    let kind = error_kind(&e.to_string());
+                    match no_fix {
+                        // a valid "no sky" sentence the nmea crate refuses is not a parse failure
+                        Some(k) if kind == "nmea_unparsed" || kind == "nmea_unsupported" => diag_count(diag, k, 1),
+                        _ => diag_first(diag, kind, &id),
+                    }
                     Err(e)
                 }
             }

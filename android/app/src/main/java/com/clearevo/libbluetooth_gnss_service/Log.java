@@ -139,8 +139,30 @@ public class Log {
             "(?<![\\w.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\w.])");
     static final java.util.regex.Pattern P_RESOLVE = java.util.regex.Pattern.compile(
             "(Unable to resolve host |UnknownHostException: (?!Unable to resolve host )|failed to connect to )\"?[^\\s\"/:]*\"?");
+    static final java.util.regex.Pattern P_IPV6 = java.util.regex.Pattern.compile(
+            "(?<![\\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:%\\w+)?(?![\\w:])");
     static final java.util.regex.Pattern P_URI = java.util.regex.Pattern.compile(
             "\\b(content|file)://[^\\s\"']*");
+
+    // an IPv6 literal has "::" or a group of 3-4 hex digits with a letter: never a time (12:34:56)
+    static String mask_ipv6(String s) {
+        if (s.indexOf(':') < 0)
+            return s;
+        final java.util.regex.Matcher m = P_IPV6.matcher(s);
+        final StringBuffer b = new StringBuffer();
+        boolean any = false;
+        while (m.find()) {
+            final String v = m.group();
+            if (v.contains("::") || v.matches("(?s).*[0-9A-Fa-f]*[A-Fa-f][0-9A-Fa-f]*.*") && v.matches("(?s).*[0-9A-Fa-f]{3,4}.*")) {
+                m.appendReplacement(b, "(ip)");
+                any = true;
+            }
+        }
+        if (!any)
+            return s;
+        m.appendTail(b);
+        return b.toString();
+    }
 
     /** A log line without positions, NMEA sentence bodies or full Bluetooth addresses. */
     public static String scrub(String msg) {
@@ -152,7 +174,8 @@ public class Log {
         s = P_URI.matcher(s).replaceAll("$1://..");
         s = P_RESOLVE.matcher(s).replaceAll("$1(host)");
         s = P_IPV4.matcher(s).replaceAll("(ip)");
-        return P_MAC.matcher(s).replaceAll("..:$1");
+        s = P_MAC.matcher(s).replaceAll("..:$1");
+        return mask_ipv6(s);
     }
 
     static volatile boolean m_crash_handler = false;
@@ -176,7 +199,44 @@ public class Log {
         });
     }
 
+    static final app_trace.repeats m_repeats = new app_trace.repeats();
+
+    /** A failure that can repeat (per read, per fix, per retry): see app_trace.repeat_line. */
+    public static void repeat(String tag, String key, String text) {
+        final String line = app_trace.repeat_line(m_repeats, key, text);
+        if (line != null)
+            d(tag, line);
+    }
+
+    /** The throwable and its first `frames` frames (and its cause's first line): for failures that repeat. */
+    public static String short_stack(Throwable t, int frames) {
+        if (t == null)
+            return "";
+        final StringBuilder b = new StringBuilder(String.valueOf(t));
+        final StackTraceElement[] st = t.getStackTrace();
+        for (int i = 0; i < Math.min(frames, st.length); i++)
+            b.append("\n\tat ").append(st[i]);
+        if (st.length > frames)
+            b.append("\n\t... ").append(st.length - frames).append(" more");
+        if (t.getCause() != null && t.getCause() != t)
+            b.append("\nCaused by: ").append(t.getCause());
+        return b.toString();
+    }
+
+    public static void repeat_reset(String key) {
+        app_trace.repeat_reset(m_repeats, key);
+    }
+
+    // a retry that failed the same way before writes only its outcome (see the NTRIP thread)
+    static final ThreadLocal<Boolean> m_quiet = ThreadLocal.withInitial(() -> false);
+
+    public static void set_quiet(boolean q) {
+        m_quiet.set(q);
+    }
+
     static void _log(String level, String tag, String msg) {
+        if (m_quiet.get())
+            return;
         Date d = new Date();
         msg = scrub(msg);
         String s = format(d)+":"+level+":" + tag + ": " + msg.trim();

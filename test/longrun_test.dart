@@ -409,7 +409,7 @@ void main() {
       // ---- the run ----
       const hTicks = 3600 * hz;
       final paramMapLen = Stat(), elements = Stat(), timerCount = Stat(), rss = Stat(), msgCache = Stat();
-      var events = 0, eventDlogs = 0, framesSteady = 0, rebuildSteady = 0, rebuildMaxPerFrame = 0;
+      var events = 0, eventDlogs = 0, sendStateLines = 0, framesSteady = 0, rebuildSteady = 0, rebuildMaxPerFrame = 0;
       var ntripChecked = false;
       final sw = Stopwatch();
       var cpuFirstUs = 0.0, cpuLastUs = 0.0;
@@ -466,8 +466,16 @@ void main() {
         sw.stop();
         events++;
         if (fp.dlogCount != dl) {
-          eventDlogs += fp.dlogCount - dl;
-          lastEventDlog = fp.dlogTail.last.split("\n").first;
+          // "send state: A -> B" is one line per change (allowed, counted); anything else per event is not
+          final added = fp.dlogTail.sublist(fp.dlogTail.length - (fp.dlogCount - dl).clamp(0, fp.dlogTail.length));
+          for (final l in added) {
+            if (l.startsWith("send state: ")) {
+              sendStateLines++;
+            } else {
+              eventDlogs++;
+              lastEventDlog = l.split("\n").first;
+            }
+          }
         }
         checkState(t, r, gnssMs, ev);
         if (tick < 60 * hz) {
@@ -550,6 +558,10 @@ void main() {
       }
       if (fp.engineListens != fp.engineCancels || fp.settingsListens != fp.settingsCancels) {
         bad.add("GROWTH", "subscriptions left: engine ${fp.engineListens}-${fp.engineCancels} settings ${fp.settingsListens}-${fp.settingsCancels}");
+      }
+      // the truth's sending / waiting changes come from the script's link drops: a few per hour
+      if (sendStateLines > 20 + events ~/ 36000 * 10) {
+        bad.add("LOG", "$sendStateLines send-state lines for $events events: logged per event, not per change");
       }
       if (eventDlogs > 0) {
         bad.add("LOG", "$eventDlogs trace lines written by event handling ($events events); the last: $lastEventDlog");

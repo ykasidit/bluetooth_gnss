@@ -87,6 +87,7 @@ fn feed_qstarz_ble_chunk_inner(ctx: &mut State, data: &[u8]) -> String {
 
             let result_json = parse_qstarz_pkt(pkt);
             if result_json.is_empty() {
+                crate::diag::diag_first(&mut ctx.diag, "qstarz_refused", "BLE");
                 return "[]".to_string();
             }
             // Wrap single Qstarz result in JSON array

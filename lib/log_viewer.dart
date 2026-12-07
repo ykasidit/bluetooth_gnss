@@ -59,26 +59,56 @@ const int issueLineMax = 300;
 
 String _issueLine(String l) => l.length <= issueLineMax ? l : "${l.substring(0, issueLineMax)}... (${l.length - issueLineMax} more chars)";
 
-/// A new-issue link: the template, the log's start header and as many of its last lines as fit.
+/// Lines before the person's mark carried with it, so the issue shows what led to it.
+const int markContext = 20;
+
+/// A new-issue link: the template, the log's start header, the last "Mark problem" with the
+/// lines before it, and as many of the log's last lines as fit.
 /// [header] is the file's own start header, for a long session whose lines no longer hold it.
 String issueUrl(String version, List<String> lines, {int maxEncoded = issueBodyMax, List<String> header = const []}) {
   var head = startHeader(lines);
   if (head.isEmpty) {
     head = header;
   }
-  String body(List<String> tail) => "**What happened?**\n\n(please describe: what you did, what you expected, what you saw)\n\n"
-      "**App** $version\n\n<details><summary>Log: start header and last ${tail.length} lines</summary>\n\n```\n"
-      "${[...head.map(_issueLine), if (head.isNotEmpty) "...", ...tail].join("\n")}\n```\n</details>\n";
+  String body(List<String> block, List<String> tail) => "**What happened?**\n\n(please describe: what you did, what you expected, what you saw)\n\n"
+      "**App** $version\n\n<details><summary>Log: start header${block.isEmpty ? "" : ", the marked moment"} and last ${tail.length} lines</summary>\n\n```\n"
+      "${[...head.map(_issueLine), if (head.isNotEmpty) "...", ...block, if (block.isNotEmpty) "...", ...tail].join("\n")}\n```\n</details>\n";
+  bool fits(List<String> block, List<String> tail) => Uri.encodeComponent(body(block, tail)).length <= maxEncoded;
+
+  final mark = lines.lastIndexWhere((l) => l.contains(markLine));
+  // the mark and the lines before it, in at most half the room
+  final block = <String>[];
+  if (mark >= 0) {
+    for (var i = mark; i >= 0 && i >= mark - markContext; i--) {
+      block.insert(0, _issueLine(lines[i]));
+      if (Uri.encodeComponent(body(block, const [])).length > maxEncoded ~/ 2) {
+        block.removeAt(0);
+        break;
+      }
+    }
+  }
   final tail = <String>[];
-  for (var i = lines.length - 1; i >= 0; i--) {
+  for (var i = lines.length - 1; i > mark; i--) {
     tail.insert(0, _issueLine(lines[i]));
-    if (Uri.encodeComponent(body(tail)).length > maxEncoded) {
+    if (!fits(block, tail)) {
+      tail.removeAt(0);
+      return _issue(version, body(block, tail));
+    }
+  }
+  // everything after the mark fits: the mark joins the tail, which goes on before it
+  tail.insertAll(0, block);
+  for (var i = mark - block.length; i >= 0; i--) {
+    tail.insert(0, _issueLine(lines[i]));
+    if (!fits(const [], tail)) {
       tail.removeAt(0);
       break;
     }
   }
-  return "$issuesNewUrl?title=${Uri.encodeComponent("Problem in $version: ")}&body=${Uri.encodeComponent(body(tail))}";
+  return _issue(version, body(const [], tail));
 }
+
+String _issue(String version, String body) =>
+    "$issuesNewUrl?title=${Uri.encodeComponent("Problem in $version: ")}&body=${Uri.encodeComponent(body)}";
 
 class LogViewerXtermPage extends StatefulWidget {
   final String filePath;
@@ -344,6 +374,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
     if (choice == "github") {
       final url = issueUrl(version, _allLines, header: _fileHeader);
       if (!await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication) && mounted) {
+        dlog("log: could not open the issue link (no app took it)");
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text("Could not open the browser. Use Send the log file instead.")));
       }

@@ -122,6 +122,9 @@ mod diag_tests;
 #[cfg(test)]
 mod review_log1_tests;
 
+#[cfg(test)]
+mod review_log2_tests;
+
 /// Runs one parse; a panic (ours or a dependency's) resets the state instead of
 /// unwinding into JNI, where it would abort the app.
 pub fn feed_guarded(ctx: &mut State, data: &[u8], hint: ProtocolHint, parse: impl FnOnce(&mut State, &[u8], ProtocolHint) -> String) -> String {
@@ -130,7 +133,8 @@ pub fn feed_guarded(ctx: &mut State, data: &[u8], hint: ProtocolHint, parse: imp
 		Err(p) => {
 			let why = diag::panic_text(p.as_ref());
 			// one line per panic text per link; the count says how often
-			let key: String = why.chars().take(60).collect();
+			// numbers in a panic text change per read ("index 61"): not part of its key
+			let key: String = diag::digits_masked(&why).chars().take(60).collect();
 			diag::diag_once(&mut ctx.diag, "panic", &key, &format!("parser panic: {why} - parser reset"));
 			ctx.reset();
 			ctx.buffer.clear();
