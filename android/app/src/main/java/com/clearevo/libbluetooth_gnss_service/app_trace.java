@@ -247,13 +247,15 @@ public final class app_trace {
                 w.stall_told = true;
                 out.add("link: no data from the receiver for " + secs(now_ns - w.stalled_since_ns) + " s (link still up), after "
                         + (w.stalls - 1) + " shorter stops");
-            } else if (w.stalled_since_ns == 0 && w.stalls > 2 && w.stall_end_ns != 0 && now_ns - w.stall_end_ns >= STALL_EPISODE_NS) {
+            } else if (w.stalled_since_ns == 0 && w.stalls > 2 && w.stall_end_ns != 0
+                    && last_rx_ns - w.stall_end_ns > STALL_EPISODE_NS) {
+                // judged by data (the last byte), as the episode test is: a stop not yet called is not "steady" (L9-J2)
                 // the episode is over: said with its count (L8-J4)
                 out.add("link: data from the receiver steady again for " + secs(now_ns - w.stall_end_ns) + " s, after " + w.stalls
                         + " stops in a row");
                 w.stalls = 0;
             } else if (w.stalled_since_ns != 0 && last_rx_ns > w.stalled_since_ns) {
-                if (w.stall_told && w.stalls <= 2)
+                if (w.stall_told) // a written stop has its end written, also inside an episode (L9-J3)
                     out.add("link: data from the receiver again after " + secs(last_rx_ns - w.stalled_since_ns) + " s");
                 w.stalled_since_ns = 0;
                 w.stall_end_ns = last_rx_ns;

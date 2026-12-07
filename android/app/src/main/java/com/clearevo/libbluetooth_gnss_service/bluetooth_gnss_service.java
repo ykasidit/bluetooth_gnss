@@ -807,6 +807,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
 
     static final long FIX_STEADY_NS = 30_000_000_000L;
+    static final long FIX_KEEP_NS = 600_000_000_000L; // 10 min
     static final String FIX_FLAP_KEY = "position: the fix comes and goes";
     volatile int m_fix_prev = 0; // the state before m_fix_state
     volatile long m_fix_state_ns = 0; // when m_fix_state began (monotonic)
@@ -856,12 +857,20 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (m_link_last_fail == null) {
             m_ntrip_last_fail = null;
             Log.repeat_clear();
+            ntrip_fail_keys_take();
+        }
+        // the told fix state is kept only for a link that came up minutes ago (one that drops every
+        // pass); after a night of retries the next link's state is news (L9-J1), and the time the
+        // link was down is not time a state held (L9-J1b)
+        final long came = m_link_came_ns;
+        if (m_link_last_fail == null || came == 0 || System.nanoTime() - came > FIX_KEEP_NS) {
             m_fix_state = 0;
             m_fix_prev = 0;
             m_fix_state_ns = 0;
             m_fix_flapping = false;
-            ntrip_fail_keys_take();
             m_gga_only_told = false;
+        } else if (m_fix_state != 0) {
+            m_fix_state_ns = System.nanoTime();
         }
         m_gga_count = 0;
         m_last_rmc_ns = 0;
