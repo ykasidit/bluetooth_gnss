@@ -204,6 +204,9 @@ public final class app_trace {
         boolean junk_told = false;
         long prev_rx_ns = 0;         // last_rx_ns at the previous tick that saw new data
         long rhythm_ns = 0;          // the receiver's usual gap between data (a 10 s fix interval is not a stall)
+        int data_ticks = 0;          // consecutive ticks that saw new data: 3 = a fast receiver, no slow rhythm
+        long stall_end_ns = 0;       // when the last stall ended (0 = none on this link)
+        long stalls = 0;             // stalls in this episode (each starting within STALL_EPISODE_NS of the last end)
 
         public watch(long now_ns) {
             next_diag_ns = now_ns + DIAG_EVERY_NS;
@@ -229,15 +232,26 @@ public final class app_trace {
             final long since = Math.max(link_up_ns, last_rx_ns);
             if (w.stalled_since_ns == 0 && now_ns - since >= stall_after(w)) {
                 w.stalled_since_ns = since;
-                out.add("link: no data from the receiver for " + secs(now_ns - since) + " s (link still up)");
+                w.stalls = w.stall_end_ns != 0 && since - w.stall_end_ns <= STALL_EPISODE_NS ? w.stalls + 1 : 1;
+                // data that keeps stopping: the first two stops in full, then a count (L7-J2)
+                if (w.stalls <= 2)
+                    out.add("link: no data from the receiver for " + secs(now_ns - since) + " s (link still up)");
+                else if (repeat_due(w.stalls))
+                    out.add("link: the receiver's data keeps stopping: " + w.stalls + " stops in a row, each over "
+                            + secs(stall_after(w)) + " s, under " + secs(STALL_EPISODE_NS) + " s apart");
             } else if (w.stalled_since_ns != 0 && last_rx_ns > w.stalled_since_ns) {
-                out.add("link: data from the receiver again after " + secs(last_rx_ns - w.stalled_since_ns) + " s");
+                if (w.stalls <= 2)
+                    out.add("link: data from the receiver again after " + secs(last_rx_ns - w.stalled_since_ns) + " s");
                 w.stalled_since_ns = 0;
+                w.stall_end_ns = last_rx_ns;
             }
         } else {
             w.stalled_since_ns = 0;
             w.prev_rx_ns = 0;
             w.rhythm_ns = 0;
+            w.data_ticks = 0;
+            w.stall_end_ns = 0;
+            w.stalls = 0;
         }
         final boolean ended = w.link_was_up && link_up_ns == 0;
         w.link_was_up = link_up_ns != 0;
@@ -266,12 +280,29 @@ public final class app_trace {
         return out;
     }
 
+    static final long STALL_EPISODE_NS = 60_000_000_000L;
+
+    static boolean repeat_due(long n) {
+        long p = 10;
+        while (p < n)
+            p *= 10;
+        return p == n;
+    }
+
     static final long RHYTHM_MAX_NS = 30_000_000_000L; // a gap up to this long can be a fix interval
 
     // learns the gap between data bursts (sampled once a tick): rises at once, falls slowly
     static void rhythm_step(watch w, long last_rx_ns) {
-        if (last_rx_ns == 0 || last_rx_ns == w.prev_rx_ns)
+        if (last_rx_ns == 0 || last_rx_ns == w.prev_rx_ns) {
+            w.data_ticks = 0;
             return;
+        }
+        // data on 3 ticks in a row: a fast receiver (a slow one's burst spans 2 at most), its gaps are stalls
+        if (++w.data_ticks >= 3) {
+            w.rhythm_ns = 0;
+            w.prev_rx_ns = last_rx_ns;
+            return;
+        }
         if (w.prev_rx_ns != 0) {
             final long gap = last_rx_ns - w.prev_rx_ns;
             if (gap > 0 && gap <= RHYTHM_MAX_NS)

@@ -290,8 +290,29 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // the last failed connect try (fail_key; null = none since the last link or the person's start):
     // a try after it runs quiet and writes only a counted line (L6-J2: a receiver off all night)
     volatile String m_link_last_fail = null;
-    // the quiet switch of a retry's connect thread: lifted when the link comes up
+    // the quiet switch of a retry's connect thread: lifted once the link holds LINK_STEADY_NS
     volatile AtomicBoolean m_link_quiet = null;
+    // when the current link came up (monotonic; not reset by close(): the connect thread reads it after)
+    volatile long m_link_came_ns = 0;
+    static final long LINK_STEADY_NS = 60_000_000_000L;
+    static final String LINK_DROP_KEY = "link: the receiver dropped the link within a minute of connecting";
+
+    // watch loop, once a second: a link that came up after failures and held a minute ends the failure
+    void link_steady(long now) {
+        final String failed = m_link_last_fail;
+        final long up = m_link_up_ns;
+        if (failed == null || up == 0 || now - up < LINK_STEADY_NS)
+            return;
+        m_link_last_fail = null;
+        final AtomicBoolean q = m_link_quiet;
+        if (q != null)
+            q.set(false);
+        log(TAG, "link: up for a minute after failing with: " + failed);
+        Log.repeat_reset(failed);
+        Log.repeat_reset(LINK_DROP_KEY);
+        Log.repeat_reset(LINK_UP_KEY);
+    }
+    static final String LINK_UP_KEY = "link: up again after failing";
 
     void connect(HashMap<String, Object> connectArgs) {
         final AtomicBoolean caller = Log.quiet_switch();
@@ -948,15 +969,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_session_ns = System.nanoTime(); // the "no RMC" wait counts from link-up, not the connect attempt
         m_link_up_ns = m_session_ns;
         m_last_rx_ns = 0;
+        m_link_came_ns = m_session_ns;
         final String failed = m_link_last_fail;
-        if (failed != null) {
-            m_link_last_fail = null;
-            final AtomicBoolean q = m_link_quiet;
-            if (q != null)
-                q.set(false);
-            log(TAG, "link: connected after failing with: " + failed);
-            Log.repeat_reset(failed);
-        }
+        if (failed != null) // counted until it holds a minute (link_steady): it may drop again at once (L7-J1)
+            Log.repeat(TAG, LINK_UP_KEY, "link: connected after failing with: " + failed + " (quiet until it holds a minute)");
         log(TAG, "on_rfcomm_connected()");
         run_record(true);
         link_wake(true);
@@ -1269,7 +1285,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                                 }
                             }
                     );
-                    if (connected.get()) {
+                    final long came = m_link_came_ns;
+                    if (connected.get() && !by_user && came != 0 && System.nanoTime() - came < LINK_STEADY_NS) {
+                        // up and down again within a minute (edge of range, a source that accepts and closes):
+                        // a failure like any other, quiet retries and a count (L7-J1)
+                        m_link_last_fail = LINK_DROP_KEY;
+                        Log.repeat(TAG, LINK_DROP_KEY, LINK_DROP_KEY + ": " + Log.short_stack(e, 6));
+                    } else if (connected.get()) {
                         log(TAG, "start_connecting_thread exception: " + getStackTraceString(e));
                     } else {
                         // a try that never connected: the same failure again is counted, not written (L6-J2)
@@ -1495,6 +1517,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             }
             try {
                 final long now = System.nanoTime();
+                link_steady(now);
                 for (String line : app_trace.watch_step(w, now, m_link_up_ns, m_last_rx_ns, bluetooth_gnss_service::parser_diag, this::hb_facts))
                     log(TAG, line);
                 if (now - next_record >= 0) {
