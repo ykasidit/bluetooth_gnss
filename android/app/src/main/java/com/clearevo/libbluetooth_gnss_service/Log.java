@@ -263,6 +263,12 @@ public class Log {
         return m_quiet.get();
     }
 
+    /** A config text (Tasker "config" extra) that did not parse: its class only. The parse message
+     *  quotes the whole input, which holds the NTRIP password, account and caster (L10-J3). */
+    public static String config_error_text(Throwable e) {
+        return (e == null ? "null" : e.getClass().getSimpleName()) + " (the config text is not shown: it may hold credentials)";
+    }
+
     /** A once-per-change line (fix state, GGA-only): written on a quiet thread too, it never repeats. */
     public static void always(String tag, String msg) {
         _write("D", tag, msg);

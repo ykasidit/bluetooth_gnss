@@ -442,7 +442,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                             try {
                                 Util.apply_connect_overrides(connectArgs, new org.json.JSONObject(configStr));
                             } catch (Exception e) {
-                                Log.d(TAG, "handleExternalIntent config override exception: " + Log.getStackTraceString(e));
+                                Log.d(TAG, "handleExternalIntent config override exception: " + Log.config_error_text(e));
                             }
                         }
                     }

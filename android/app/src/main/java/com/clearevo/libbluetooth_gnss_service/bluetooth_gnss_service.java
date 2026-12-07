@@ -671,7 +671,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     static String fail_key(Throwable e) {
         String m = e.getMessage();
         m = m == null ? "" : m.trim().split("\n")[0];
-        m = Log.scrub(e.getClass().getSimpleName() + ": " + m).replaceAll("\\d+", "#");
+        // hex first: a native pointer ("ssl=0x7e2c1a5f08") differs per try (L10-J1)
+        m = Log.scrub(e.getClass().getSimpleName() + ": " + m).replaceAll("0x[0-9a-fA-F]+", "0x#").replaceAll("\\d+", "#");
         return m.length() > 160 ? m.substring(0, 160) : m;
     }
 
@@ -2068,7 +2069,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             m_fused_failed_at = 0;
             m_fused_loc_failures = 0;
             m_fused_gen++;
-            log(TAG, "Play services fused mock: retrying");
+            Log.repeat(TAG, "fused mock: retrying", "Play services fused mock: retrying (every 30 s while it fails)"); // L10-J2
         }
         final int gen = m_fused_gen;
         try {

@@ -62,7 +62,7 @@ public class StartConnectionReceiver extends BroadcastReceiver {
             try {
                 Util.apply_connect_overrides(connectArgs, new JSONObject(overriddenOptions));
             } catch (Exception e) {
-                Log.d(TAG, "WARNING: overrideconnectionwithoptions exception: "+Log.getStackTraceString(e));
+                Log.d(TAG, "WARNING: overrideconnectionwithoptions exception: " + Log.config_error_text(e));
             }
         }
     }

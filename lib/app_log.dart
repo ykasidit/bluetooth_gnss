@@ -37,7 +37,8 @@ const int errorKindsMax = 64;
 /// one short line at the 10th, 100th, 1000th... time: the trace keeps its earlier lines.
 String? errorLogText(String text) {
   // numbers (an index, a size, a count) differ per occurrence: not part of what makes it "the same"
-  final first = text.split("\n").first.replaceAll(RegExp(r"\d+"), "#");
+  final first =
+      text.split("\n").first.replaceAll(RegExp(r"0x[0-9a-fA-F]+|#[0-9a-f]{5}\b"), "#").replaceAll(RegExp(r"\d+"), "#");
   final key = first.length > 200 ? first.substring(0, 200) : first;
   if (!_errorSeen.containsKey(key) && _errorSeen.length >= errorKindsMax) {
     _errorSeen.clear();
