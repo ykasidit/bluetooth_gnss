@@ -1481,10 +1481,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final long up = m_ntrip_up_ns;
         if (up != 0 && System.nanoTime() - up < NTRIP_STEADY_NS) {
             // accepted, then dropped: the next tries are retries of a failure (quiet, counted)
-            final String key = "ntrip: the caster dropped the stream within a minute of accepting it";
+            final ntrip_conn_mgr m = m_ntrip_conn_mgr;
+            final String key = m != null && m.m_read_timed_out
+                    ? "ntrip: no data from the caster for " + (ntrip_conn_mgr.CONNECTED_SOCKET_OPERATION_TIMEOUT_MILLIS / 1000) + " s, read timed out, stream closed"
+                    : "ntrip: the caster dropped the stream within a minute of accepting it";
             ntrip_fail(key, key);
         } else {
-            log(TAG, "on_target_tcp_disconnected()");
+            final ntrip_conn_mgr m = m_ntrip_conn_mgr;
+            log(TAG, "on_target_tcp_disconnected()" + (m != null && m.m_read_timed_out ? ": no data from the caster, read timed out" : ""));
         }
         m_ntrip_up_ns = 0;
     }

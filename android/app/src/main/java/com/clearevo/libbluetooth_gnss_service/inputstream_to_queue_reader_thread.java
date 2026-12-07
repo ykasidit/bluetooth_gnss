@@ -17,6 +17,7 @@ public class inputstream_to_queue_reader_thread extends Thread implements Closea
     final String TAG = "btgnss_istqrt";
 
     public static final int MAX_READ_BUF_SIZE = 2048;
+    volatile Exception m_end = null; // why the read loop ended, for the caller's trace line (L16-J1)
     byte[] m_read_buffer = new byte[MAX_READ_BUF_SIZE];
 
     String wk = "kasidit_yak_pai_wangkeaw_leaw_na";
@@ -72,6 +73,7 @@ public class inputstream_to_queue_reader_thread extends Thread implements Closea
                 loop++;
             }
         } catch (Exception e) {
+            m_end = e;
             Log.d(TAG, "inputstream_to_queue_reader_thread loop "+loop+" ending with exception: " + Log.getStackTraceString(e));
         } finally {
             Log.d(TAG, "inputstream_to_queue_reader_thread "+hashCode()+" done");

@@ -123,6 +123,8 @@ public class test_review_log5 {
 
     static final String OK = test_review_log4.OK;
     static final String REFUSED = test_review_log4.REFUSED;
+    // the answer and a first data byte: the blank line alone is skipped since L16-J2
+    static final String OK_DATA = OK + "X";
     static final String DROPPED = test_review_log4.DROPPED;
 
     // L5-J2  bluetooth_gnss_service.java:577-586 (ntrip_steady: when a stream proves steady
@@ -242,10 +244,10 @@ public class test_review_log5 {
     void l5_j4_body() throws Exception {
         Log.install_crash_handler();
         // control: the stream came up at the first try; its first bytes (the blank line
-        // after "ICY 200 OK") go to the receiver link, which dies
+        // after "ICY 200 OK", the blank line skipped since L16-J2) go to the receiver link, which dies
         bluetooth_gnss_service svc = test_review_log4.service();
         svc.g_rfcomm_mgr = new dying_link();
-        try (test_review_log4.caster c = new test_review_log4.caster(n -> OK)) {
+        try (test_review_log4.caster c = new test_review_log4.caster(n -> OK_DATA)) {
             test_review_log4.ntrip_try(svc, c.port());
             wait_text("CRASH: uncaught exception");
         }
@@ -254,7 +256,7 @@ public class test_review_log5 {
         // the same crash on a stream that came up on the retry after one failure
         svc = test_review_log4.service();
         svc.g_rfcomm_mgr = new dying_link();
-        try (test_review_log4.caster c = new test_review_log4.caster(n -> n == 1 ? REFUSED : OK)) {
+        try (test_review_log4.caster c = new test_review_log4.caster(n -> n == 1 ? REFUSED : OK_DATA)) {
             test_review_log4.ntrip_try(svc, c.port());
             assertNotNull("premise: the first try failed", svc.m_ntrip_last_fail);
             test_review_log4.ntrip_try(svc, c.port());

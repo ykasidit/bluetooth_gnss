@@ -128,7 +128,9 @@ public class ntrip_conn_mgr {
             //now we're connected
             m_tcp_server_sock.setSoTimeout(CONNECTED_SOCKET_OPERATION_TIMEOUT_MILLIS);
 
-            m_sock_is = m_tcp_server_sock.getInputStream();
+            // buffered for mark/reset: the CRLF that ends the caster's answer is skipped before the
+            // reader (L16-J2); not PushbackInputStream: its read(buf) blocks for more after an unread byte
+            m_sock_is = new java.io.BufferedInputStream(m_tcp_server_sock.getInputStream());
             m_sock_os = m_tcp_server_sock.getOutputStream();
             m_cleanup_closables.add(m_sock_is);
             m_cleanup_closables.add(m_sock_os);
@@ -189,6 +191,10 @@ public class ntrip_conn_mgr {
             if (closed)
                 throw new Exception("closed while connecting");
 
+            // the blank line after "ICY 200 OK" is not correction data: RTCM 3 starts with 0xD3,
+            // so leading CR / LF bytes already here are the header's end
+            skip_header_end(m_sock_is);
+
             //start thread to read from socket to incoming_buffer
             inputstream_to_queue_reader_thread incoming_thread = new inputstream_to_queue_reader_thread(m_sock_is, m_incoming_buffers);
             m_cleanup_closables.add(incoming_thread);
@@ -219,6 +225,7 @@ public class ntrip_conn_mgr {
                                 Log.d(TAG, "m_conn_state_watcher ending with signal from close()");
                             } else {
                                 Log.d(TAG, "m_conn_state_watcher ending with exception: " + Log.getStackTraceString(e));
+                                m_read_timed_out = sock_is_reader_thread.m_end instanceof java.net.SocketTimeoutException;
                                 try {
                                     if (m_cb != null) {
                                         m_cb.on_target_tcp_disconnected();
@@ -244,6 +251,22 @@ public class ntrip_conn_mgr {
         return null;
     }
 
+
+    // the stream ended on our own read timeout (the caster sent nothing), not the caster's close
+    volatile boolean m_read_timed_out = false;
+
+    static void skip_header_end(InputStream is) throws java.io.IOException {
+        while (is.available() > 0) {
+            is.mark(1);
+            final int b = is.read();
+            if (b < 0)
+                return;
+            if (b != '\r' && b != '\n') {
+                is.reset();
+                return;
+            }
+        }
+    }
 
     static String to_base64(String src) throws Exception
     {
