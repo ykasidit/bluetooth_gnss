@@ -66,6 +66,7 @@ fn parse_queue_get_next_object(
             let blanked = shapes.blanked;
             let sat_panics = shapes.sat_panics;
             let no_fix = crate::diag::no_fix_kind(&nmea_packet, &id);
+            let no_checksum = !nmea_packet.contains(&b'*');
             let res = parse_nmea_pkt(params_state, nmea_parser_state, shapes, nmea_packet);
             if shapes.sat_panics != sat_panics {
                 diag_first(diag, "satellites_over_58", &id);
@@ -82,7 +83,11 @@ fn parse_queue_get_next_object(
                     Ok(ret)
                 }
                 Err(e) => {
-                    let kind = error_kind(&e.to_string());
+                    let kind = match error_kind(&e.to_string()) {
+                        // a sender without checksums (some bridges, DIY firmware): say so
+                        "nmea_unparsed" | "nmea_unsupported" if no_checksum => "nmea_no_checksum",
+                        k => k,
+                    };
                     match no_fix {
                         // a valid "no sky" sentence the nmea crate refuses is not a parse failure
                         Some(k) if kind == "nmea_unparsed" || kind == "nmea_unsupported" => diag_count(diag, k, 1),

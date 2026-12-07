@@ -40,6 +40,9 @@ fn feed_qstarz_ble_chunk(ctx: &mut State, data: &[u8]) -> String {
     crate::diag::diag_count(&mut ctx.diag, "qstarz_chunks", 1);
     if out != "[]" {
         crate::diag::diag_count(&mut ctx.diag, "qstarz_ok", 1);
+        if out.contains("\"fix_status\":1,") || out.contains("\"fix_status\":1}") {
+            crate::diag::diag_count(&mut ctx.diag, "qstarz_no_fix", 1);
+        }
     } else if ctx.qstarz_buf.len() == 4 {
         // four chunks held and still no packet: the pattern does not match this receiver's data
         crate::diag::diag_first(&mut ctx.diag, "qstarz_no_packet", "BLE");

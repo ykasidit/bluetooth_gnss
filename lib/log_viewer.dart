@@ -70,9 +70,16 @@ String issueUrl(String version, List<String> lines, {int maxEncoded = issueBodyM
   if (head.isEmpty) {
     head = header;
   }
-  String body(List<String> block, List<String> tail) => "**What happened?**\n\n(please describe: what you did, what you expected, what you saw)\n\n"
+  String body(List<String> block, List<String> tail) =>
+      "**What happened?**\n\n(please describe: what you did, what you expected, what you saw)\n\n"
       "**App** $version\n\n<details><summary>Log: start header${block.isEmpty ? "" : ", the marked moment"} and last ${tail.length} lines</summary>\n\n```\n"
-      "${[...head.map(_issueLine), if (head.isNotEmpty) "...", ...block, if (block.isNotEmpty) "...", ...tail].join("\n")}\n```\n</details>\n";
+      "${[
+        ...head.map(_issueLine),
+        if (head.isNotEmpty) "...",
+        ...block,
+        if (block.isNotEmpty) "...",
+        ...tail
+      ].join("\n")}\n```\n</details>\n";
   bool fits(List<String> block, List<String> tail) => Uri.encodeComponent(body(block, tail)).length <= maxEncoded;
 
   final mark = lines.lastIndexWhere((l) => l.contains(markLine));
@@ -328,6 +335,11 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
     final ret = await clearTraceFile();
     await toast(ret ? "Log deleted" : "Could not delete the log");
     if (ret && mounted) {
+      // the header the page held stays for reports (Java writes it back to the file too)
+      final held = startHeader(_allLines);
+      if (held.isNotEmpty) {
+        _fileHeader = held;
+      }
       _pos = 0;
       _allLines.clear();
       _follow = true;
@@ -379,8 +391,17 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
             .showSnackBar(const SnackBar(content: Text("Could not open the browser. Use Send the log file instead.")));
       }
     } else {
-      await Share.shareXFiles([XFile(widget.filePath, mimeType: "text/plain")],
-          subject: "Bluetooth GNSS $version log", text: "Bluetooth GNSS $version log. What happened: ");
+      try {
+        await Share.shareXFiles([XFile(widget.filePath, mimeType: "text/plain")],
+            subject: "Bluetooth GNSS $version log", text: "Bluetooth GNSS $version log. What happened: ");
+      } catch (e) {
+        dlog("log: could not share the log file: $e");
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              duration: Duration(seconds: 10),
+              content: Text("Could not share the log file. Try Open a GitHub issue, or copy lines from the log.")));
+        }
+      }
     }
   }
 

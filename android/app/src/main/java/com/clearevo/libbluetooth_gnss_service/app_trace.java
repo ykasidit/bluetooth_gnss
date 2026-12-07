@@ -200,6 +200,7 @@ public final class app_trace {
         long junk_since_ns = 0;      // first junk with nothing parsed since (0 = none)
         long junk_bytes = 0;
         long ubx_frames = 0;
+        long refused = 0;            // well framed sentences none of which was taken
         boolean junk_told = false;
 
         public watch(long now_ns) {
@@ -248,6 +249,7 @@ public final class app_trace {
             w.junk_since_ns = 0;
             w.junk_bytes = 0;
             w.ubx_frames = 0;
+            w.refused = 0;
             w.junk_told = false;
         }
         if (now_ns - w.next_hb_ns >= 0) {
@@ -265,7 +267,10 @@ public final class app_trace {
     static List<String> junk_step(watch w, long now_ns) {
         final List<String> out = new ArrayList<>();
         if (w.junk_since_ns != 0 && !w.junk_told && now_ns - w.junk_since_ns >= JUNK_TELL_NS) {
-            if (w.ubx_frames > 0)
+            if (w.refused > 0 && w.junk_bytes == 0 && w.ubx_frames == 0)
+                out.add("parser: " + w.refused + " sentences and none taken for " + secs(now_ns - w.junk_since_ns)
+                        + " s (see the parser's first-failure lines for why)");
+            else if (w.ubx_frames > 0)
                 out.add("parser: " + w.ubx_frames + " UBX frames and no NMEA sentence for " + secs(now_ns - w.junk_since_ns)
                         + " s: nothing can be sent to Android (receiver's NMEA output off?)");
             else
@@ -297,18 +302,26 @@ public final class app_trace {
                     ok += c.optLong(k, 0);
                 final long junk = c.optLong("junk_bytes", 0);
                 final long ubx = c.optLong("ubx_ok", 0);
+                long bad = 0;
+                for (Iterator<String> it = c.keys(); it.hasNext(); ) {
+                    final String k = it.next();
+                    if (k.startsWith("nmea_") && !k.equals("nmea_ok"))
+                        bad += c.optLong(k, 0);
+                }
                 if (ok > 0) {
                     if (w.junk_told)
                         out.add("parser: data parsed again");
                     w.junk_since_ns = 0;
                     w.junk_bytes = 0;
                     w.ubx_frames = 0;
+                    w.refused = 0;
                     w.junk_told = false;
-                } else if (junk > 0 || ubx > 0) {
+                } else if (junk > 0 || ubx > 0 || bad > 0) {
                     if (w.junk_since_ns == 0)
                         w.junk_since_ns = w.now_ns;
                     w.junk_bytes += junk;
                     w.ubx_frames += ubx;
+                    w.refused += bad;
                 }
             }
             JSONArray ev = o.optJSONArray("events");

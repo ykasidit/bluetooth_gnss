@@ -1,6 +1,5 @@
 import 'dart:async';
 
-
 import 'package:bluetooth_gnss/connect.dart';
 import 'package:bluetooth_gnss/map_screen.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
@@ -16,12 +15,24 @@ import 'ui_logic.dart';
 /// What other apps get now, for the big status block.
 final ValueNotifier<(SendState, double)> sendStateNotifier = ValueNotifier((SendState.waiting, 0));
 
+/// The send state last written to the trace. "stale" is written only once it lasts
+/// [staleLogSecs]: a receiver with a 3-5 s fix interval goes sending / stale on every fix.
+SendState _loggedSend = SendState.waiting;
+const double staleLogSecs = 30;
+
+void _logSend((SendState, double) v) {
+  if (v.$1 == _loggedSend || (v.$1 == SendState.stale && v.$2 < staleLogSecs)) {
+    return;
+  }
+  final age = v.$1 == SendState.stale ? " (last sent ${v.$2.round()} s ago)" : "";
+  dlog("send state: ${_loggedSend.name} -> ${v.$1.name}$age"); // what other apps get, once per change
+  _loggedSend = v.$1;
+}
+
 void _setSend((SendState, double) v) {
   // the age moves every event; repaint only when the shown second or the state changes
   final o = sendStateNotifier.value;
-  if (o.$1 != v.$1) {
-    dlog("send state: ${o.$1.name} -> ${v.$1.name}"); // what other apps get, once per change
-  }
+  _logSend(v);
   if (o.$1 != v.$1 || o.$2.round() != v.$2.round()) {
     sendStateNotifier.value = v;
   }
@@ -51,6 +62,7 @@ class Message {
 List<String> MESSAGE_NAMES_CACHE = [];
 List<Message> MESSAGE_LIST_CACHE = [];
 const maxMsgListSize = 100;
+
 /// "Location sent" line for one engine event; null leaves the line as it is.
 /// The age is from the send time (mock_location_system_ts): set_ts carries the user's offset.
 String? mockStatusFor(Map<String, dynamic> ev, int nowMs) {
@@ -158,8 +170,7 @@ StreamSubscription<dynamic> initEventChannels() {
   dlog("initEventChannels()");
   return _eventChannel.receiveBroadcastStream().listen((dynamic event) {
     //dlog("eventChannel got: $event");
-    final channel_paramMap =
-        (event as Map<Object?, Object?>).cast<String, dynamic>();
+    final channel_paramMap = (event as Map<Object?, Object?>).cast<String, dynamic>();
 
     if (channel_paramMap.containsKey("is_dev_msg_map")) {
       try {
@@ -269,8 +280,7 @@ Future<String> getLogDir() async {
 Future<Map<String, String>> getBdMap() async {
   Map<String, String> ret = {};
   try {
-    var oret =
-        await methodChannel.invokeMethod<Map<dynamic, dynamic>>('get_bd_map');
+    var oret = await methodChannel.invokeMethod<Map<dynamic, dynamic>>('get_bd_map');
     ret = Map<String, String>.from(oret!);
   } catch (e, trace) {
     String status = "warning: get_bd_map exception: $e trace: $trace";
@@ -293,8 +303,7 @@ Future<bool> isBluetoothOn() async {
 Future<List<String>> checkPermissions() async {
   List<String> ret = ['failed_to_list_ungranted_permissions'];
   try {
-    var ret0 = await methodChannel
-        .invokeMethod<List<dynamic>>('check_permissions_not_granted');
+    var ret0 = await methodChannel.invokeMethod<List<dynamic>>('check_permissions_not_granted');
     ret = List<String>.from(ret0!);
   } catch (e, trace) {
     String status = "check_permissions_not_granted error: '${e}': $trace";
@@ -357,7 +366,7 @@ void dlog(String msg) {
 Future<bool> clearTraceFile() async {
   try {
     //dlog("is_location_enabled try0");
-    bool? ret =  await methodChannel.invokeMethod<bool>('clear_trace_file');
+    bool? ret = await methodChannel.invokeMethod<bool>('clear_trace_file');
     return ret ?? false;
     //dlog("is_location_enabled got ret: $ret");
   } catch (e, trace) {

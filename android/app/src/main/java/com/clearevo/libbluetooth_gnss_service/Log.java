@@ -86,6 +86,13 @@ public class Log {
                 try { m_log_operations_fos.close(); } catch (Exception e) {}
                 m_log_operations_fos = new FileOutputStream(traceFile, false);
                 m_trace_bytes = 0;
+                // the person deleted the steps, not the facts a report needs: the start header again
+                for (String h : m_start_lines) {
+                    byte[] b = (h + "\n").getBytes();
+                    m_log_operations_fos.write(b);
+                    m_trace_bytes += b.length;
+                }
+                m_log_operations_fos.flush();
                 return true;
             }
         } catch (Exception e) {
@@ -153,7 +160,7 @@ public class Log {
         boolean any = false;
         while (m.find()) {
             final String v = m.group();
-            if (v.contains("::") || v.matches("(?s).*[0-9A-Fa-f]*[A-Fa-f][0-9A-Fa-f]*.*") && v.matches("(?s).*[0-9A-Fa-f]{3,4}.*")) {
+            if (v.contains("::") || v.split(":", -1).length == 8 || v.matches("(?s).*[0-9A-Fa-f]*[A-Fa-f][0-9A-Fa-f]*.*") && v.matches("(?s).*[0-9A-Fa-f]{3,4}.*")) {
                 m.appendReplacement(b, "(ip)");
                 any = true;
             }
@@ -223,12 +230,25 @@ public class Log {
         return b.toString();
     }
 
+    /** A new session: every repeating failure is written in full again. */
+    public static void repeat_clear() {
+        synchronized (m_repeats) {
+            m_repeats.n.clear();
+        }
+    }
+
     public static void repeat_reset(String key) {
         app_trace.repeat_reset(m_repeats, key);
     }
 
     // a retry that failed the same way before writes only its outcome (see the NTRIP thread)
-    static final ThreadLocal<Boolean> m_quiet = ThreadLocal.withInitial(() -> false);
+    // inherited: the threads a quiet retry starts (the stream's watcher) are quiet too, until set_quiet(false)
+    static final InheritableThreadLocal<Boolean> m_quiet = new InheritableThreadLocal<Boolean>() {
+        @Override
+        protected Boolean initialValue() {
+            return false;
+        }
+    };
 
     public static void set_quiet(boolean q) {
         m_quiet.set(q);

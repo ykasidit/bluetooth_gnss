@@ -36,7 +36,8 @@ const int errorKindsMax = 64;
 /// An error that repeats (every frame, every event) is written in full the first time, then as
 /// one short line at the 10th, 100th, 1000th... time: the trace keeps its earlier lines.
 String? errorLogText(String text) {
-  final first = text.split("\n").first;
+  // numbers (an index, a size, a count) differ per occurrence: not part of what makes it "the same"
+  final first = text.split("\n").first.replaceAll(RegExp(r"\d+"), "#");
   final key = first.length > 200 ? first.substring(0, 200) : first;
   if (!_errorSeen.containsKey(key) && _errorSeen.length >= errorKindsMax) {
     _errorSeen.clear();
@@ -50,7 +51,7 @@ String? errorLogText(String text) {
   while (p < n) {
     p *= 10;
   }
-  return p == n ? "$key (seen $n times)" : null;
+  return p == n ? "${text.split("\n").first} (seen $n times)" : null;
 }
 
 void _logError(String text) {
@@ -79,7 +80,15 @@ void installErrorLogging() {
 /// Settings logged only as set / empty: credentials, a position, a host on the person's network
 /// (a receiver or their own caster), a mountpoint name, the receiver's address, a file location.
 const Set<String> secretSettings = {
-  "ntrip_user", "ntrip_pass", "ntrip_host", "ntrip_mountpoint", "ref_lat_lon", "tcp_host", "target_bdaddr", "log_bt_rx_log_uri", "usb_device_name",
+  "ntrip_user",
+  "ntrip_pass",
+  "ntrip_host",
+  "ntrip_mountpoint",
+  "ref_lat_lon",
+  "tcp_host",
+  "target_bdaddr",
+  "log_bt_rx_log_uri",
+  "usb_device_name",
 };
 
 String settingLogText(String key, Object? value) {
@@ -91,8 +100,20 @@ String settingLogText(String key, Object? value) {
 
 /// Keys the app stores beside appDefaults' (main.dart).
 const List<String> otherSettings = [
-  "source", "target_bdaddr", "use_ntrip", "ntrip_user", "ntrip_pass", "ntrip_mountpoint", "ref_lat_lon",
-  "tcp_host", "tcp_port", "usb_baud", "usb_device_name", "usb_product_id", "usb_product_name", "usb_vendor_id",
+  "source",
+  "target_bdaddr",
+  "use_ntrip",
+  "ntrip_user",
+  "ntrip_pass",
+  "ntrip_mountpoint",
+  "ref_lat_lon",
+  "tcp_host",
+  "tcp_port",
+  "usb_baud",
+  "usb_device_name",
+  "usb_product_id",
+  "usb_product_name",
+  "usb_vendor_id",
   "log_bt_rx_log_uri",
 ];
 
