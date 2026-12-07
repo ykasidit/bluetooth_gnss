@@ -1594,7 +1594,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 + ", last rx " + (m_last_rx_ns == 0 ? "never" : dur(now - m_last_rx_ns) + " ago")
                 + ", auto-reconnect " + (m_auto_reconnect ? "on" : "off")
                 + ", fixes sent " + m_fixes_sent
-                + ", ntrip " + (m_ntrip_conn_mgr != null ? "on, " + m_ntrip_cb_count + " reads" : "off")
+                // the session's switch and the stream's state, not a manager left from an earlier session (L15-J1)
+                + ", ntrip " + (m_disable_ntrip || m_ntrip_conn_mgr == null ? "off"
+                        : "on (" + (is_ntrip_connected() ? "up" : "down") + "), " + m_ntrip_cb_count + " reads")
                 + ", heap " + ((rt.totalMemory() - rt.freeMemory()) >> 20) + "/" + (rt.maxMemory() >> 20) + " MB";
     }
 
