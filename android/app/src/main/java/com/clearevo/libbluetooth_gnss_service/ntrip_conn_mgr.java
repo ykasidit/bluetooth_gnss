@@ -185,6 +185,10 @@ public class ntrip_conn_mgr {
 
             // if control reaches here means we are in mountpoint connect mode...
 
+            // close() ran during the lookup / connect / header read: no stream for a stopped try
+            if (closed)
+                throw new Exception("closed while connecting");
+
             //start thread to read from socket to incoming_buffer
             inputstream_to_queue_reader_thread incoming_thread = new inputstream_to_queue_reader_thread(m_sock_is, m_incoming_buffers);
             m_cleanup_closables.add(incoming_thread);
@@ -230,7 +234,10 @@ public class ntrip_conn_mgr {
             };
             m_conn_state_watcher.start();
         } catch (Exception e) {
-            Log.d(TAG, "connect() exception: "+Log.getStackTraceString(e));
+            if (closed)
+                Log.d(TAG, "connect() stopped: closed during the try"); // the person's stop, not a failure (L5-J3)
+            else
+                Log.d(TAG, "connect() exception: " + Log.short_stack(e, 6));
             close();
             throw e;
         }

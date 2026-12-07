@@ -28,7 +28,15 @@ const int sendSteadySecs = 30;
 int _sendFlaps = 0;
 
 void _logSend((SendState, double) v) {
-  if (v.$1 == _loggedSend || (v.$1 == SendState.stale && v.$2 < staleLogSecs)) {
+  if (v.$1 == _loggedSend) {
+    // after counted flips, the state it settles in is written once it holds (L5-D1)
+    if (_sendFlaps > 0 && DateTime.now().difference(_sendSince).inSeconds >= sendSteadySecs) {
+      _sendFlaps = 0;
+      dlog("send state: ${v.$1.name} (steady for $sendSteadySecs s after it came and went)");
+    }
+    return;
+  }
+  if (v.$1 == SendState.stale && v.$2 < staleLogSecs) {
     return;
   }
   final now = DateTime.now();

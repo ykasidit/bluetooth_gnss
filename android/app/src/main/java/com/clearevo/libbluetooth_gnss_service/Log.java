@@ -198,7 +198,7 @@ public class Log {
         final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
             try {
-                _log("E", "app", app_trace.crash_text(t.getName(), e));
+                _write("E", "app", app_trace.crash_text(t.getName(), e)); // a quiet thread too (L5-J4)
             } catch (Throwable ignored) {
             }
             if (prev != null)
