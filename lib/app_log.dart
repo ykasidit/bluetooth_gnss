@@ -20,7 +20,7 @@ String stackLines(StackTrace? st, int n) {
 
 /// Web addresses in an error say where the person was (a map tile's z/x/y) or what they typed.
 /// Only network schemes: file:/// stack frames name the app's own sources and stay.
-String maskUrls(String s) => s.replaceAll(RegExp(r"\b(?:https?|wss?|ntrip|ftp)://[^\s,)]+", caseSensitive: false), "(url)");
+String maskUrls(String s) => s.replaceAll(RegExp(r'''\b(?:https?|wss?|ntrip|ftp)://[^\s"'<>]+''', caseSensitive: false), "(url)");
 
 String flutterErrorText(FlutterErrorDetails d) {
   final ctx = d.context == null ? "" : ", ${d.context}";

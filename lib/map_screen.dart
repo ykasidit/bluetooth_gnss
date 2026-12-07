@@ -38,8 +38,8 @@ Widget osmAttribution() => SimpleAttributionLayer.singleLink(
 TileLayer osmTiles() => TileLayer(
       urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
       userAgentPackageName: 'com.clearevo.bluetooth_gnss',
-      // a failed tile is a blank square, never an error report: its address (z/x/y) is a position (L19-D1)
-      tileProvider: NetworkTileProvider(silenceExceptions: true),
+      // stock provider: a failed tile keeps the loaded tiles of other zooms on screen (L20-D1); its
+      // address (z/x/y, a position) is masked where errors are logged (maskUrls, L19-D1)
     );
 
 /// The receiver's puck: accuracy circle (metres), heading cone when moving, the dot.
