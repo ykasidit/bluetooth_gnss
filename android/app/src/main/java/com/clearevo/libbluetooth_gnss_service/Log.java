@@ -145,7 +145,7 @@ public class Log {
     static final java.util.regex.Pattern P_IPV4 = java.util.regex.Pattern.compile(
             "(?<![\\w.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\w.])");
     static final java.util.regex.Pattern P_RESOLVE = java.util.regex.Pattern.compile(
-            "(Unable to resolve host |UnknownHostException: (?!Unable to resolve host )|failed to connect to )\"?[^\\s\"/:]*\"?");
+            "(Unable to resolve host |UnknownHostException: (?!Unable to resolve host )|failed to connect to )\"? *[^\\s\"]*\"?");
     static final java.util.regex.Pattern P_IPV6 = java.util.regex.Pattern.compile(
             "(?<![\\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:%\\w+)?(?![\\w:])");
     static final java.util.regex.Pattern P_URI = java.util.regex.Pattern.compile(
