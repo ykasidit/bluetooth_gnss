@@ -92,7 +92,7 @@ void main() {
     await connect(); // the person's tap; Java said "connecting"
     fp.connecting = false; // the service has not started its connect thread yet
     await tick(tester);
-    expect(connectState.value, ConnectState.ReadyToConnect, reason: "premise: this check saw no session yet");
+    expect(connectState.value, ConnectState.Connecting, reason: "this check saw no session yet; the Connecting screen stays (R7-B1)");
     expect(sessionSeen, isTrue, reason: "the session the person just started is not over");
     expect(sessionReceiverName.value, "Garmin GLO 2");
 

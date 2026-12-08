@@ -104,6 +104,7 @@ int _sessionGen = 0;
 
 /// Java answers "connect" before the service has its connect thread (it is started from another
 /// thread): the first checks after a start may still read "no session" (R6-B1). 3 checks = 6 s.
+/// Over them the session's name and the Connecting screen stay (R7-B1).
 const int startGraceChecks = 3;
 int _startGrace = 0;
 
@@ -399,6 +400,7 @@ Future<void> checkConnectStateFresh() async {
 
 Future<void> _checkConnectStateOnce() async {
   final gen = _sessionGen;
+  bool held = false;
   mockStatusTick(DateTime.now().millisecondsSinceEpoch);
   await pollAlarms(); // also on the idle screen: a lost link without auto-reconnect
   final rows = <CheckRow>[];
@@ -440,8 +442,12 @@ Future<void> _checkConnectStateOnce() async {
   if (state.index > ConnectState.ReadyToConnect.index) {
     _startGrace = 0; // the service has the session: from here its word counts
   } else if (gen == _sessionGen) {
+    if (lastEnd.value.$1.isNotEmpty) {
+      _startGrace = 0; // connect() cleared it: the start was taken up, ended and said why
+    }
     if (_startGrace > 0) {
       _startGrace--; // just started: the service has no connect thread yet (R6-B1)
+      held = connectState.value == ConnectState.Connecting;
     } else {
       sessionSeen = false;
       if (sessionReceiverName.value.isNotEmpty) {
@@ -471,6 +477,9 @@ Future<void> _checkConnectStateOnce() async {
   }
   if (gen != _sessionGen && state.index <= ConnectState.ReadyToConnect.index) {
     return; // read before the Connect tap: the session it started is not "no session" (R6-A2)
+  }
+  if (held) {
+    return; // the Connecting screen connect() put up stays over the start gap (R7-B1)
   }
   if (connectState.value != state) {
     dlog("ui state: ${connectState.value.name} -> ${state.name}");
