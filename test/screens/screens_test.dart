@@ -29,6 +29,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pref/pref.dart';
 
 import '../support/fake_platform.dart';
+import 'r6a_shots.dart';
 import 'wp10_shots.dart';
 import 'wp11_shots.dart';
 import 'package:bluetooth_gnss/ntrip_settings.dart' show ensureProfiles;
@@ -424,6 +425,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await wp10Shots(tester, outDir);
+  });
+
+  testWidgets('review R6-A: the screens changed in R3-R5, English and Japanese', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await r6aShots(tester, outDir);
   });
 }
 

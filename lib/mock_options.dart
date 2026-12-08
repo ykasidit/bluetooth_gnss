@@ -8,6 +8,7 @@ import 'package:pref/pref.dart';
 import 'app_theme.dart';
 import 'channels.dart';
 import 'connect.dart';
+import 'connection_reach.dart' show demoSession;
 import 'instrument.dart';
 import 'main.dart';
 import 'mock_options_logic.dart';
@@ -189,10 +190,10 @@ class MockOptionsBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<DateTime>(
-      valueListenable: setLiveArgsTs,
-      builder: (context, _, __) {
-        final lines = mockShiftNotices(PrefService.of(context).get);
+    return ListenableBuilder(
+      listenable: Listenable.merge([setLiveArgsTs, demoSession, connectState, checklist]),
+      builder: (context, _) {
+        final lines = mockShiftNotices(PrefService.of(context).get, demo: demoForBanners());
         if (lines.isEmpty) {
           return const SizedBox.shrink();
         }

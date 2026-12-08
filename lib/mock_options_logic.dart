@@ -70,28 +70,37 @@ Map<String, Object> mockOptArgs(Object? Function(String) get) => {
 
 /// Banner lines for options that move or freeze the position other apps get; empty = no banner.
 /// With "Send positions to Android" off nothing is sent: the lines say what they still change.
-List<String> mockShiftNotices(Object? Function(String) get) {
+/// [demo] "local" = a DEMO replay shown here only: the service applies none of them (setMock
+/// returns before the offset, the antenna height and the hold), so the lines say just that.
+List<String> mockShiftNotices(Object? Function(String) get, {String demo = ""}) {
   final out = <String>[];
   final send = mockSendOf(get(prefMockSend));
   final h = antennaHOf(get(prefMockAntennaH));
   if (h > 0) {
-    out.add(send
-        ? tr("Antenna height {h} m is subtracted from the altitude sent to other apps", {"h": h.toStringAsFixed(2)})
-        : tr("Antenna height {h} m is subtracted from the altitude shown and recorded here", {"h": h.toStringAsFixed(2)}));
+    final a = {"h": h.toStringAsFixed(2)};
+    out.add(demo == "local"
+        ? tr("Antenna height {h} m is set. It is not subtracted in a DEMO replay shown here only", a)
+        : send
+            ? tr("Antenna height {h} m is subtracted from the altitude sent to other apps", a)
+            : tr("Antenna height {h} m is subtracted from the altitude shown and recorded here", a));
   }
   final k = holdKmhOf(get(prefMockHoldKmh));
   if (k > 0) {
-    out.add(send
-        ? tr("The position sent to other apps is held while slower than {k} km/h", {"k": k})
-        : tr("The position shown and recorded here is held while slower than {k} km/h", {"k": k}));
+    out.add(demo == "local"
+        ? tr("Hold below {k} km/h is set. A DEMO replay shown here only is not held", {"k": k})
+        : send
+            ? tr("The position sent to other apps is held while slower than {k} km/h", {"k": k})
+            : tr("The position shown and recorded here is held while slower than {k} km/h", {"k": k}));
   }
   return out;
 }
 
 /// The test-offset banner's text.
-String offsetNotice(Object? send) => mockSendOf(send)
-    ? tr("A test offset moves the position sent to other apps")
-    : tr("A test offset moves the position shown and recorded here");
+String offsetNotice(Object? send, {String demo = ""}) => demo == "local"
+    ? tr("A test offset is set. It does not move a DEMO replay shown here only")
+    : mockSendOf(send)
+        ? tr("A test offset moves the position sent to other apps")
+        : tr("A test offset moves the position shown and recorded here");
 
 /// Which altitude apps get, in words, from the service's alt_type and the setting.
 String altSentText(Object? altType, Object? ref) {

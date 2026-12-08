@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'channels.dart';
 import 'connect.dart';
+import 'connection_reach.dart' show demoSession;
 import 'main.dart';
 import 'mock_options_logic.dart';
 import 'ui_logic.dart';
@@ -61,9 +62,10 @@ class OffsetBanner extends StatelessWidget {
   const OffsetBanner({super.key});
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<DateTime>(
-      valueListenable: setLiveArgsTs,
-      builder: (context, _, __) {
+    // the DEMO state: the running session's, else the one Connect would start (R6-A1)
+    return ListenableBuilder(
+      listenable: Listenable.merge([setLiveArgsTs, demoSession, connectState, checklist]),
+      builder: (context, _) {
         if (!offsetsActive(offsetPrefs())) {
           return const SizedBox.shrink();
         }
@@ -72,8 +74,10 @@ class OffsetBanner extends StatelessWidget {
           color: cs.errorContainer,
           child: ListTile(
             leading: Icon(Icons.warning_amber, color: cs.onErrorContainer),
-            title: Text(offsetNotice(prefService.get(prefMockSend)), style: TextStyle(color: cs.onErrorContainer)),
-            trailing: TextButton(onPressed: removeOffsets, child: Text(tr("Remove offset"))),
+            title: Text(offsetNotice(prefService.get(prefMockSend), demo: demoForBanners()), style: TextStyle(color: cs.onErrorContainer)),
+            // under the text, not trailing: at text 1.5 on a phone the sentence was left a column
+            // that broke its words (R6-A4), as in MockOptionsBanner
+            subtitle: Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: removeOffsets, child: Text(tr("Remove offset")))),
           ),
         );
       },

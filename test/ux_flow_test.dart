@@ -131,8 +131,12 @@ void main() {
     await tester.tap(find.text("Choose receiver and connect"));
     await tester.pumpAndSettle();
     await tester.tap(find.text("Garmin GLO 2"));
-    await tester.pumpAndSettle();
+    // not pumpAndSettle: the Connecting screen (its spinner) is up at once (R6-A2)
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(fp.connectCalls, 1);
+    expect(connectState.value, ConnectState.Connecting);
     expect(fp.lastConnectArgs!["bdaddr"], glo);
     await tester.pumpWidget(const SizedBox());
   });
