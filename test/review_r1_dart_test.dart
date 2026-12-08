@@ -50,6 +50,7 @@ void main() {
     isBtConnected.value = false;
     isBtConnThreadConnecting.value = false;
     sessionReceiverName.value = "";
+    sessionSeen = false;
     demoSession.value = "";
     fp = FakePlatform()..install();
     addTearDown(fp.uninstall);

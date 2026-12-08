@@ -30,6 +30,7 @@ void resetGlobals() {
   connectSelectedDevice.value = loadingSelectedDevice;
   selectedReceiverName.value = "";
   sessionReceiverName.value = "";
+  sessionSeen = false;
   isBtConnected.value = false;
   isQstarz.value = false;
   isBtConnThreadConnecting.value = false;

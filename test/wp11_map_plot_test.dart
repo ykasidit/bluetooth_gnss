@@ -39,6 +39,7 @@ void main() {
     sessionPlotReset();
     storedPointsForget();
     sessionReceiverName.value = "";
+    sessionSeen = false;
     fp = FakePlatform()..install();
     addTearDown(fp.uninstall);
     await initPrefs({"target_bdaddr": glo, ...prefs});

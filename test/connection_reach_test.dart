@@ -114,6 +114,7 @@ void main() {
     demoSession.value = "";
     connectSelectedDevice.value = loadingSelectedDevice;
     sessionReceiverName.value = "";
+    sessionSeen = false;
     fp = FakePlatform()..install();
     addTearDown(fp.uninstall);
     await initPrefs(prefs);

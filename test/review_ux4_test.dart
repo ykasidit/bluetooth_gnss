@@ -35,6 +35,7 @@ void main() {
     mockStatusReset();
     connectSelectedDevice.value = loadingSelectedDevice;
     sessionReceiverName.value = "";
+    sessionSeen = false;
     selectedReceiverName.value = "";
     fp = FakePlatform()..install();
     addTearDown(fp.uninstall);
