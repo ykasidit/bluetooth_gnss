@@ -184,8 +184,8 @@ public class test_review_log12 {
     // covers (bluetooth_gnss_service.java:1539-1540).
     // Rounds L6-L8 made a link that comes up and drops every pass quiet and counted, and drove
     // it with a receiver that sends nothing. A Bluetooth receiver at the edge of range does send
-    // while the link is up. If it sends even one sentence kind the parser does not take (GST and
-    // ZDA here; GNS, GBS, HDT, a QZSS GSV, a vendor sentence count the same - 12 kinds in the
+    // while the link is up. If it sends even one sentence kind the parser does not take (ZDA here; GST
+    // until WP2 read it; GNS, GBS, HDT, a QZSS GSV, a vendor sentence count the same - 12 kinds in the
     // Rust test of this round), every pass tells every one of them again as "first": K lines
     // per pass on top of "link: ended", for as long as the outage lasts. With GST and ZDA that
     // is 2 x 5760 passes = 11,520 lines a day saying "first"; the Log page holds 10,000 lines.
@@ -199,7 +199,7 @@ public class test_review_log12 {
         final int passes = 8, from = 3;
         final String later = flapping_passes(passes, from);
         final String all = text();
-        assertTrue("premise: the parser's events reach the trace: " + all, all.contains("parser: first nmea_unsupported on GST"));
+        assertTrue("premise: the parser's events reach the trace: " + all, all.contains("parser: first nmea_unsupported on ZDA"));
         assertTrue("premise: the retries are the quiet, counted ones of round L7: " + all,
                 all.contains("the receiver dropped the link within a minute of connecting"));
         assertEquals("premise: one end line per pass after pass " + from + ": " + later, passes - from, count(later, "link: ended | parser:"));

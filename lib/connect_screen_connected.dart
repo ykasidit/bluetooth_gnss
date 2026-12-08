@@ -16,6 +16,7 @@ import 'banners.dart';
 import 'status_logic.dart';
 import 'status_view.dart';
 import 'connection_reach.dart';
+import 'recording_view.dart';
 import 'ui_logic.dart';
 import 'utils_ui.dart';
 
@@ -351,6 +352,7 @@ List<Widget> connectedRows(BuildContext context) {
     const OffsetBanner(),
     KeyedSubtree(key: sectionKeys["status"], child: const SendStatusBlock()),
     const SectionCard(title: "At a glance", child: GlanceGrid()),
+    const RecordingCard(),
     const PositionSection(),
     const SignalsSection(),
     const SkySection(),

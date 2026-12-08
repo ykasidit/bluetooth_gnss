@@ -87,7 +87,7 @@ public class test_longrun {
                 // setMock: accuracy floor, floats, mock time = GNSS time (mock_location_timestamp_use_system_time off)
                 float acc = bluetooth_gnss_service.mock_accuracy((float) f.accuracy);
                 String line = bluetooth_gnss_service.csv_line(f.gnss_ts, ZoneOffset.UTC, f.lat, f.lon, f.alt, f.gnss_ts, f.hdop,
-                        bluetooth_gnss_service.getDoubleOrNaN(p, "vdop"), acc, (float) f.vaccuracy, f.n_sats, (float) f.speed_m_s, f.bearing);
+                        bluetooth_gnss_service.getDoubleOrNaN(p, "vdop"), acc, (float) f.vaccuracy, f.n_sats, (float) f.speed_m_s, f.bearing, 1);
                 csv.write(line.getBytes(StandardCharsets.US_ASCII));
                 rows++;
             } catch (Exception e) {
@@ -142,7 +142,7 @@ public class test_longrun {
             String l;
             while ((l = in.readLine()) != null) {
                 String[] c = l.split(",");
-                if (c.length != 12) {
+                if (c.length != 13) {
                     fail("bad row: " + l);
                     continue;
                 }

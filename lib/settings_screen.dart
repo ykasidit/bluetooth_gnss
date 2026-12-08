@@ -17,6 +17,7 @@ import 'banners.dart';
 import 'connection_reach.dart';
 import 'main.dart';
 import 'receiver_picker.dart';
+import 'recording_view.dart';
 
 const _settingsEventChannel =
     EventChannel("com.clearevo.bluetooth_gnss/settings_events");
@@ -348,6 +349,8 @@ class SettingsScreenState extends State<SettingsScreen> {
           },
         ),
         if (prefService.get('use_ntrip') as bool? ?? false) ...ntripFields(context),
+        const PrefTitle(title: Text('Recording')),
+        const RecordingSettings(),
         PrefTitle(title: const Text('Advanced')),
         ExpansionTile(
           title: const Text("Advanced settings"),
@@ -356,11 +359,6 @@ class SettingsScreenState extends State<SettingsScreen> {
                 title: Text("Secure Bluetooth connection"),
                 subtitle: Text("Turn off only if an old receiver will not connect"),
                 pref: 'secure'),
-            PrefCheckbox(
-              title: const Text("Save a log of positions and receiver data"),
-              subtitle: Text("Saving to ${display_dir(log_dir)}"),
-              pref: 'log_bt_rx',
-            ),
             const ListTile(
               title: Text("Test offsets"),
               subtitle: Text("Move the position sent to other apps, for testing only. A banner shows while any is set."),
