@@ -23,6 +23,12 @@ pub const TALKER_GQ: &str = "GQ"; // QZSS
 pub const TALKER_GI: &str = "GI"; // NAVIC
 pub const TALKER_UBX: &str = "UBX";
 pub const TALKER_PUBX_NMEA_PREFIX: &str = "$PUBX";
+/// Most keys `params` holds before sentences of a new talker / id stop adding their own
+/// (a receiver with every system and PUBX uses about 150).
+pub const PARAMS_MAX: usize = 512;
+/// Keys (talker + id) the shape and track maps hold; real receivers use a handful. A stream
+/// that brings more (damaged talkers that keep their checksum) starts the maps again.
+pub const SHAPE_KEYS_MAX: usize = 64;
 
 static PUBX_LOCATION_PARAMS: LazyLock<HashMap<usize, String>> = LazyLock::new( || {
         let mut map = HashMap::new();
@@ -201,6 +207,15 @@ fn date_ok(f: &str) -> bool {
     f.len() == 6 && digits(f) && (1.0..=31.0).contains(&num(&f[0..2])) && (1.0..=12.0).contains(&num(&f[2..4]))
 }
 
+const GSA_MAX_PRNS: usize = 18;
+
+/// Fields from the third on that nmea 0.7 reads as satellite ids: integer or empty, each
+/// followed by a comma (so never the last field).
+fn gsa_prn_fields(f: &[&str]) -> usize {
+    let end = f.len().saturating_sub(1);
+    f.get(3..end).map_or(0, |p| p.iter().take_while(|x| x.is_empty() || digits(x)).count())
+}
+
 fn fix_fields_ok(sentence_id: &str, line: &str) -> bool {
     let body = line.rsplit_once('*').map_or(line, |(b, _)| b);
     let f: Vec<&str> = body.split(',').collect();
@@ -213,9 +228,16 @@ fn fix_fields_ok(sentence_id: &str, line: &str) -> bool {
             && coord_ok(g(2), g(3), 2, 90.0, "N", "S") && coord_ok(g(4), g(5), 3, 180.0, "E", "W")
             && g(6).len() == 1 && digits(g(6)) && opt(g(7), digits) && g(7).len() <= 2
             && opt(g(8), unsigned) && opt(g(9), signed_decimal) && opt(g(11), signed_decimal),
-        "GSA" => f.len() >= 18 && (3..=14).all(|i| g(i).is_empty() || (digits(g(i)) && g(i).len() <= 3))
+        // nmea 0.7 holds at most 18 satellite fields and panics on the 19th (gsa.rs many0)
+        "GSA" => f.len() >= 18 && gsa_prn_fields(&f) <= GSA_MAX_PRNS && (3..=14).all(|i| g(i).is_empty() || (digits(g(i)) && g(i).len() <= 3))
             && (15..=17).all(|i| opt(g(i), unsigned)),
         "GST" => crate::status_fields::gst_fields_ok(line),
+        // NMEA 0183 4.10 GNS as in u-blox UBX-13003221 and UBX-18010854: time, lat, N/S, lon, E/W,
+        // mode, satellites, HDOP, altitude, geoid separation
+        "GNS" => f.len() >= 11 && opt(g(1), time_ok)
+            && coord_ok(g(2), g(3), 2, 90.0, "N", "S") && coord_ok(g(4), g(5), 3, 180.0, "E", "W")
+            && opt(g(7), digits) && g(7).len() <= 2
+            && opt(g(8), unsigned) && opt(g(9), signed_decimal) && opt(g(10), signed_decimal),
         "VTG" => f.len() >= 9 && opt(g(1), course_ok) && opt(g(5), unsigned) && opt(g(7), unsigned),
         _ => true,
     }
@@ -257,6 +279,11 @@ pub struct Sky {
 impl Shapes {
     pub fn new() -> Self {
         Shapes { last: HashMap::new(), pending: HashMap::new(), tracks: HashMap::new(), track_time: HashMap::new(), sky: Sky::default(), blanked: 0, sat_panics: 0, fresh: Default::default() }
+    }
+
+    /// keys held by the largest of the per-key maps (tests)
+    pub fn keys(&self) -> usize {
+        self.last.len().max(self.pending.len()).max(self.tracks.len()).max(self.track_time.len())
     }
 
     pub fn clear(&mut self) {
@@ -356,6 +383,8 @@ fn tracked_fields(id: &str) -> &'static [(usize, f64, f64, bool)] {
     match id {
         "RMC" => &[(7, 1.0, 20.0, false), (8, COURSE_BASE, COURSE_RATE, true)],
         "GGA" => &[(9, 2.0, 20.0, false)],
+        // GNS altitude replaces GGA's in the parser state (nmea 0.7 merge_gns_data)
+        "GNS" => &[(9, 2.0, 20.0, false)],
         _ => &[],
     }
 }
@@ -468,6 +497,12 @@ fn shape_fits(id: &str, old: &[Option<(u8, u8)>], new: &[Option<(u8, u8)>]) -> b
 }
 
 fn shape_ok(shapes: &mut Shapes, key: &str, id: &str, line: &str) -> bool {
+    if shapes.last.len() >= SHAPE_KEYS_MAX && !shapes.last.contains_key(key) {
+        shapes.last.clear();
+        shapes.pending.clear();
+        shapes.tracks.clear();
+        shapes.track_time.clear();
+    }
     let new = shape_of(line);
     let ok = match shapes.last.get(key) {
         None => true,
@@ -523,13 +558,18 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
     ret.insert("nmea".to_string(), Value::from(nmea_str));
     let parser = parser;
     let sentence_counter = format!("{sentence_id}_count");
-    inc_param(params, talker_id.to_string(), sentence_counter);
+    // a talker / id not seen before gets its keys only while there is room (params goes out whole with every RMC)
+    let room = params.len() < PARAMS_MAX || params.contains_key(&format!("{talker_id}_{sentence_counter}"));
+    if room {
+        inc_param(params, talker_id.to_string(), sentence_counter);
+    }
     if !fix_fields_ok(sentence_id, nmea_str) {
         return Err(anyhow!("{sentence_id} field format refused"));
     }
     let mut blanked = String::new();
-    if matches!(sentence_id, "RMC" | "GGA") {
-        let key = &nmea_str[1..6.min(nmea_str.len())];
+    if matches!(sentence_id, "RMC" | "GGA" | "GNS") {
+        // get: a talker of multi-byte characters puts byte 6 inside one
+        let key = nmea_str.get(1..6).ok_or_else(|| anyhow!("{sentence_id} talker is not ASCII"))?;
         let body = nmea_str.rsplit_once('*').map_or(nmea_str, |(b, _)| b);
         let fields: Vec<&str> = body.split(',').collect();
         if !shape_ok(shapes, key, sentence_id, nmea_str) {
@@ -544,7 +584,7 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
     let nmea_str: &str = if blanked.is_empty() { nmea_str } else { &blanked };
     if sentence_id == "GST" {
         // nmea 0.7's Nmea::parse refuses GST (unsupported): read it here, the same rules as RMC/GGA
-        let key = &nmea_str[1..6.min(nmea_str.len())];
+        let key = nmea_str.get(1..6).ok_or_else(|| anyhow!("{sentence_id} talker is not ASCII"))?;
         if !shape_ok(shapes, key, sentence_id, nmea_str) {
             return Err(anyhow!("{sentence_id} field shape changed"));
         }
@@ -579,7 +619,8 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
 	    match gga.fix_type {
 		Some(ft) => {
 		    let ft_str = format!("{:?}", ft);
-		    put_param(params, talker_id.to_string(), "fix_quality".to_string(), Value::from(ft_str));
+		    let t = if room { talker_id } else { crate::utils::TALKER_ID_ANY };
+		    put_param(params, t.to_string(), "fix_quality".to_string(), Value::from(ft_str));
 		}
 		_ => {}
 	    }
@@ -615,7 +656,9 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
 		_ => -1,
             };
 	    
-	    put_param(params, talker_id.to_string(), "rmc_ts".to_string(), Value::from(rmc_ts));
+	    // Java reads the ANY_ keys: they are written also when the talker's own are not
+	    let t = if room { talker_id } else { crate::utils::TALKER_ID_ANY };
+	    put_param(params, t.to_string(), "rmc_ts".to_string(), Value::from(rmc_ts));
 	    shapes.sky.rmc_n += 1;
 	    if !matches!(format!("{:?}", rmc.status_of_fix).as_str(), "Invalid") {
 		sky_pos(&mut shapes.sky, talker_id, rmc.lat, rmc.lon);
