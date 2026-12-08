@@ -100,6 +100,12 @@ public final class status_readouts {
     /** GGA fix quality (number, or the Rust parser's nmea FixType name) as words; null if unknown. */
     public static String fix_label(Object q) {
         final String[] by_num = {"No fix", "Autonomous", "DGNSS", "PPS", "RTK fixed", "RTK float", "Dead reckoning", "Manual", "Simulation"};
+        final Integer i = fix_num(q);
+        return i != null && i >= 0 && i < by_num.length ? by_num[i] : null;
+    }
+
+    /** The GGA quality number of a fix type (number, or the parser's FixType name); null if unknown. */
+    public static Integer fix_num(Object q) {
         Integer i = null;
         if (q instanceof Number) {
             i = ((Number) q).intValue();
@@ -123,7 +129,7 @@ public final class status_readouts {
                     }
             }
         }
-        return i != null && i >= 0 && i < by_num.length ? by_num[i] : null;
+        return i;
     }
 
     /** Notification text while sending: "RTK fixed - from NAME", or "From NAME" without a fix type. */

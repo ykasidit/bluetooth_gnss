@@ -263,6 +263,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     m_auto_reconnect = arg_bool(connectArgs, BT_ARG_RECONNECT, false);
                     reach_args(connectArgs);
                     rec_args(connectArgs);
+                    nmea_out_args(connectArgs);
                     m_log_bt_rx_log_uri = (String) connectArgs.get(BT_ARG_LOG_BT_RX_URI);
                     m_disable_ntrip = arg_bool(connectArgs, NTRIP_ARG_DISABLE, false);
                     try {
@@ -521,6 +522,24 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         log(TAG, track_rules.options_text(m_rec_interval_s, m_rec_min_kmh, m_rec_max_file_mb, m_rec_space_mb));
     }
 
+    // NMEA output (WP6): started with the session, stopped where the session ends (close() without
+    // auto-reconnect, give-up, a failed link with no retry, onDestroy). A DEMO replay goes out only
+    // with demo_mock, as it reaches the mock providers.
+    void nmea_out_args(Map<String, Object> a) {
+        final nmea_out_rules.config c = nmea_out_rules.from_args(a);
+        if (!c.any()) {
+            nmea_out.stop_shared("off for this session");
+            return;
+        }
+        if (!connect_reach.demo_may_mock(m_source, m_demo_mock)) {
+            nmea_out.stop_shared("DEMO replay");
+            log(TAG, "output: off for a DEMO replay (its sending to other apps is off)");
+            return;
+        }
+        log(TAG, nmea_out_rules.for_log(c));
+        nmea_out.start_shared(c);
+    }
+
     // one fix -> one location CSV row, if the recording takes it (paused, interval, minimum speed)
     void rec_row(long mock_ts, double lat, double lon, double alt, long gnss_ts, double hdop, double vdop, double acc, double vacc,
                  int n_sats, double speed_m_s, double bearing) {
@@ -769,6 +788,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_auto_reconnect_thread = null;
         log(TAG, "auto-reconnect: gave up after " + tries + " tries");
         close_log_files(); // kept open over the lost link (track_rules.keep_files_on_close)
+        nmea_out.stop_shared("gave up reconnecting");
         final String why = connect_reach.gave_up_text(tries, dev_label());
         set_last_end(why);
         updateNotification("Not connected", why, "");
@@ -1411,8 +1431,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_connect_thread = null;
 
         // a stop or a loss without auto-reconnect ends the session in the record too
-        if (!is_auto_reconnecting())
+        if (!is_auto_reconnecting()) {
             run_record(false);
+            nmea_out.stop_shared("session ended"); // kept over a lost link while auto-reconnect retries
+            g_last_extras = java.util.Collections.emptyMap();
+        }
         return was_connected;
     }
 
@@ -1763,6 +1786,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         return;
                     }
                     m_link_up_ns = 0; // this try's link is gone (it may have reported connected first, L8-J2)
+                    if (!is_auto_reconnecting())
+                        nmea_out.stop_shared("link ended"); // no retry follows: the session is over
                     // read now: the next start resets them
                     final boolean lost = m_link_lost;
                     final boolean by_user = closing && !lost;
@@ -1826,6 +1851,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_last_rx_ns = System.nanoTime();
         m_rx_bytes += n; // read thread only
         log_bt_rx(n == buf.length ? buf : java.util.Arrays.copyOf(buf, n));
+        nmea_out.offer(nmea_out.current(), buf, n); // never blocks: a slow client drops, counted
     }
 
     public void log_bt_rx(byte[] read_buf)
@@ -2355,7 +2381,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (m.containsKey(NTRIP_ARG_PASS))
             m.put(NTRIP_ARG_PASS, "***");
         // users share the trace: no account, position, caster or home network host, mountpoint or file path (Log.scrub shortens addresses)
-        for (String k : new String[]{NTRIP_ARG_USER, NTRIP_ARG_HOST, NTRIP_ARG_MOUNTPOINT, "ref_lat_lon", ntrip_cfg.K_GGA_POS, BT_ARG_TCP_HOST, BT_ARG_LOG_BT_RX_URI, "usb_device_name"}) {
+        for (String k : new String[]{NTRIP_ARG_USER, NTRIP_ARG_HOST, NTRIP_ARG_MOUNTPOINT, "ref_lat_lon", ntrip_cfg.K_GGA_POS, BT_ARG_TCP_HOST, BT_ARG_LOG_BT_RX_URI, "usb_device_name", nmea_out_rules.ARG_CLIENT_HOST}) {
             Object v = m.get(k);
             if (v != null)
                 m.put(k, v.toString().isEmpty() ? "(empty)" : "(set)");
@@ -2651,6 +2677,30 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     String[] providers_to_mock = new String[] {FUSED_PROVIDER, GPS_PROVIDER, NETWORK_PROVIDER};
     Set<String> registered_test_providers = new HashSet<>();
 
+    // the extras of the last mocked fix, for the Output settings (screen only, never logged)
+    public static volatile Map<String, Object> g_last_extras = java.util.Collections.emptyMap();
+
+    // location_extras' map as a Bundle (Integer -> putInt, the rest as strings); null if empty or failed
+    static Bundle extras_bundle(Map<String, Object> p, int n_sats, double cep) {
+        try {
+            final Map<String, Object> x = location_extras.of(p, n_sats, status_readouts.pick(p, cep));
+            g_last_extras = java.util.Collections.unmodifiableMap(x);
+            if (x.isEmpty())
+                return null;
+            final Bundle b = new Bundle();
+            for (Map.Entry<String, Object> e : x.entrySet()) {
+                if (e.getValue() instanceof Integer)
+                    b.putInt(e.getKey(), (Integer) e.getValue());
+                else
+                    b.putString(e.getKey(), String.valueOf(e.getValue()));
+            }
+            return b;
+        } catch (Throwable tr) {
+            Log.repeat(TAG, "extras_bundle " + fail_key(tr), "location extras failed: " + Log.short_stack(tr, 6)); // per fix
+            return null;
+        }
+    }
+
     private void setMock(double latitude, double longitude, float accuracy, float vaccuracy, double altitude, double bearing_degrees, float speed_m_s, boolean alt_is_elipsoidal, int n_sats, double hdop, String talker, long gnss_ts, HashMap<String, Object> out_object) throws Exception
     {
         if (closing) {
@@ -2720,6 +2770,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         out_object.put("mock_location_set_bearing", null);
         /// ////// modern way
         double mock_bearing = Double.NaN;
+        final Bundle extras = extras_bundle(out_object, n_sats, get_connected_device_CEP());
 
         synchronized (m_mock_lock) {
         if (closing)
@@ -2754,11 +2805,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 if (mock_speed_valid(speed_m_s))
                     newLocation.setSpeed(speed_m_s);
 
-                if (n_sats > 0) {
-                    Bundle bundle = new Bundle();
-                    bundle.putInt("satellites", n_sats);
-                    newLocation.setExtras(bundle);
-                }
+                if (extras != null)
+                    newLocation.setExtras(extras); // copied by setExtras
 
 
                 newLocation.setElapsedRealtimeNanos(system_ts_nanos);
@@ -3412,6 +3460,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             curInstance = null; // MainActivity reads state from it while unbound
         stop_auto_reconnect_thread();
         close_log_files(); // close() kept them if it ran while auto-reconnect was still on
+        nmea_out.stop_shared("service stopped");
         log(TAG, "Stopped Bluetooth GNSS Service");
     }
 }

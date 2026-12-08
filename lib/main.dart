@@ -54,6 +54,19 @@ const Map<String, Object> appDefaults = {
     'coord_format': "dd",
     'len_unit': "metric",
     'time_ref': "utc",
+    // output to other apps (output_settings.dart): all off, every sentence kind on
+    'nmea_out_server': false,
+    'nmea_out_lan': false,
+    'nmea_out_port': "10110",
+    'nmea_out_client': false,
+    'nmea_out_client_port': "10110",
+    'nmea_out_s_gga': true,
+    'nmea_out_s_rmc': true,
+    'nmea_out_s_vtg': true,
+    'nmea_out_s_gsa': true,
+    'nmea_out_s_gsv': true,
+    'nmea_out_s_gll': true,
+    'nmea_out_s_other': true,
 };
 
 final PageLogger pageLogger = PageLogger();
