@@ -1,3 +1,4 @@
+import 'l10n.dart';
 // Pure decisions for the screens: no widgets, no channels, no clock (inputs only), so
 // tests run them from plain values.
 
@@ -8,15 +9,15 @@ String permissionLabel(String p) {
     case "android.permission.BLUETOOTH_SCAN":
     case "android.permission.BLUETOOTH":
     case "android.permission.BLUETOOTH_ADMIN":
-      return "Nearby devices";
+      return tr("Nearby devices");
     case "android.permission.ACCESS_FINE_LOCATION":
     case "android.permission.ACCESS_COARSE_LOCATION":
     case "android.permission.ACCESS_BACKGROUND_LOCATION":
-      return "Location";
+      return tr("Location");
     case "android.permission.POST_NOTIFICATIONS":
-      return "Notifications";
+      return tr("Notifications");
     case "android.permission.NEARBY_WIFI_DEVICES":
-      return "Nearby devices";
+      return tr("Nearby devices");
   }
   final i = p.lastIndexOf('.');
   final s = i >= 0 ? p.substring(i + 1) : p;
@@ -143,44 +144,44 @@ enum SendState { waiting, sending, stale, noFix, notSent, noRmc, demoLocal, off 
 String sendStateTitle(SendState s) {
   switch (s) {
     case SendState.sending:
-      return "Sending location to your apps";
+      return tr("Sending location to your apps");
     case SendState.noFix:
-      return "Receiver has no fix - nothing is sent";
+      return tr("Receiver has no fix - nothing is sent");
     case SendState.stale:
-      return "No new position from the receiver";
+      return tr("No new position from the receiver");
     case SendState.notSent:
-      return "No valid position yet - nothing is sent";
+      return tr("No valid position yet - nothing is sent");
     case SendState.waiting:
-      return "Waiting for data from the receiver";
+      return tr("Waiting for data from the receiver");
     case SendState.noRmc:
-      return "The receiver sends no RMC sentence - nothing is sent";
+      return tr("The receiver sends no RMC sentence - nothing is sent");
     case SendState.demoLocal:
-      return "DEMO - shown here only, nothing is sent";
+      return tr("DEMO - shown here only, nothing is sent");
     case SendState.off:
-      return "Not sending to Android - turned off in Settings";
+      return tr("Not sending to Android - turned off in Settings");
   }
 }
 
 String sendStateDetail(SendState s, double ageSecs, {String source = "bt"}) {
   switch (s) {
     case SendState.sending:
-      return ageSecs < 1.5 ? "Last position sent just now" : "Last position sent ${ageSecs.toStringAsFixed(0)} s ago";
+      return ageSecs < 1.5 ? tr("Last position sent just now") : tr("Last position sent {ageSecs} s ago", {"ageSecs": ageSecs.toStringAsFixed(0)});
     case SendState.stale:
-      return "Last position sent ${ageSecs.toStringAsFixed(0)} s ago";
+      return tr("Last position sent {ageSecs} s ago", {"ageSecs": ageSecs.toStringAsFixed(0)});
     case SendState.noFix:
-      return "Give the receiver a clear view of the sky. A cold start can take a few minutes.";
+      return tr("Give the receiver a clear view of the sky. A cold start can take a few minutes.");
     case SendState.notSent:
-      return "Android did not take the position yet. Check that Bluetooth GNSS is the mock location app.";
+      return tr("Android did not take the position yet. Check that Bluetooth GNSS is the mock location app.");
     case SendState.waiting:
       return source == "usb"
-          ? "If this stays, the receiver may not be sending NMEA data. Check the baud rate (Change > USB)."
-          : "If this stays, the receiver may not be sending NMEA data.";
+          ? tr("If this stays, the receiver may not be sending NMEA data. Check the baud rate (Change > USB).")
+          : tr("If this stays, the receiver may not be sending NMEA data.");
     case SendState.noRmc:
-      return "Position data (GGA) arrives, but Android needs the RMC sentence. Turn on RMC output in the receiver's settings if it has one.";
+      return tr("Position data (GGA) arrives, but Android needs the RMC sentence. Turn on RMC output in the receiver's settings if it has one.");
     case SendState.demoLocal:
-      return "The positions come from a recorded file. Other apps get nothing unless you turn that on in Settings > DEMO replay.";
+      return tr("The positions come from a recorded file. Other apps get nothing unless you turn that on in Settings > DEMO replay.");
     case SendState.off:
-      return "The receiver is connected and shown here. Apps that use Android's location get nothing until you turn on Settings > Sent to Android > Send positions to Android.";
+      return tr("The receiver is connected and shown here. Apps that use Android's location get nothing until you turn on Settings > Sent to Android > Send positions to Android.");
   }
 }
 
@@ -232,7 +233,7 @@ String fixQualityText(Object? q) {
   // GGA quality as a number, or the Rust parser's nmea FixType name (Debug: "Gps", "FloatRtk", ...);
   // words as NMEA 0183 4.x and u-blox tools use them
   final v = q is int ? q : (q is String ? int.tryParse(q) : null);
-  const byNum = ["No fix", "Autonomous", "DGNSS", "PPS", "RTK fixed", "RTK float", "Dead reckoning", "Manual", "Simulation"];
+  final byNum = [tr("No fix"), tr("Autonomous"), "DGNSS", "PPS", tr("RTK fixed"), tr("RTK float"), tr("Dead reckoning"), tr("Manual"), tr("Simulation")];
   if (v != null) {
     return v >= 0 && v < byNum.length ? byNum[v] : "-";
   }
@@ -250,15 +251,15 @@ String fixQualityText(Object? q) {
 String ntripLine({required bool configured, required bool enabled, required bool connected, required int packets}) {
   // the service's word first: the settings can change while a session runs
   if (connected) {
-    return packets > 0 ? "Connected, $packets packets received" : "Connected, waiting for data";
+    return packets > 0 ? tr("Connected, {packets} packets received", {"packets": packets}) : tr("Connected, waiting for data");
   }
   if (!enabled) {
-    return "Off";
+    return tr("Off");
   }
   if (!configured) {
-    return "Not set up";
+    return tr("Not set up");
   }
-  return "Not connected";
+  return tr("Not connected");
 }
 
 /// Test offsets that move the position every app receives; any non-zero one is shown as a banner.
@@ -277,9 +278,9 @@ String offsetText(double latM, double lonM) {
   String one(double m, String pos, String neg) {
     final a = m.abs();
     final d = a >= 1000 ? "${(a / 1000).toStringAsFixed(1)} km" : "${a.toStringAsFixed(0)} m";
-    return "$d ${m >= 0 ? pos : neg}";
+    return tr(m >= 0 ? pos : neg, {"d": d});
   }
-  return "${one(latM, "north", "south")}, ${one(lonM, "east", "west")}";
+  return "${one(latM, "{d} north", "{d} south")}${tr(", ")}${one(lonM, "{d} east", "{d} west")}";
 }
 
 /// Garmin's GLO manual tips apply when the chosen receiver is a GLO.
@@ -290,7 +291,7 @@ bool isGarminGlo(String name) => name.toLowerCase().startsWith("garmin glo");
 // source "bt"|"usb"|"tcp", usb_device_name, usb_vendor_id, usb_product_id, usb_baud, tcp_host, tcp_port.
 
 const sourceIds = ["bt", "usb", "tcp"];
-const sourceLabels = {"bt": "Bluetooth", "usb": "USB", "tcp": "Network"};
+Map<String, String> get sourceLabels => {"bt": "Bluetooth", "usb": "USB", "tcp": tr("Network")};
 const betaSources = {"usb", "tcp"};
 const usbBauds = [4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
 const defaultUsbBaud = 9600;
@@ -304,10 +305,10 @@ String sourceOf(Object? pref) => pref is String && (sourceIds.contains(pref) || 
 String demoName(Object? uri, Object? name) {
   final u = (uri ?? "").toString().trim();
   if (u.isEmpty) {
-    return "DEMO replay (bundled track)";
+    return tr("DEMO replay (bundled track)");
   }
   final n = (name ?? "").toString().trim();
-  return n.isEmpty ? "DEMO replay (a file you chose)" : "DEMO replay ($n)";
+  return n.isEmpty ? tr("DEMO replay (a file you chose)") : tr("DEMO replay ({n})", {"n": n});
 }
 
 /// Null when the host and port are usable, else why not (same rules as the service's tcp_conn
@@ -315,14 +316,14 @@ String demoName(Object? uri, Object? name) {
 String? tcpError(String host, String port) {
   final h = host.trim();
   if (h.isEmpty) {
-    return "Enter the receiver's address";
+    return tr("Enter the receiver's address");
   }
   if (h.contains(" ") || h.contains("/") || (h.contains(":") && !h.contains("::") && h.split(":").length == 2)) {
-    return "Enter the address without a port or path";
+    return tr("Enter the address without a port or path");
   }
   final p = int.tryParse(port.trim());
   if (p == null || p < 1 || p > 65535) {
-    return "Port must be 1 to 65535";
+    return tr("Port must be 1 to 65535");
   }
   return null;
 }
@@ -335,7 +336,7 @@ String streamName(String source, Map<String, Object?> p) {
       if (s("usb_device_name").isEmpty && s("usb_vendor_id").isEmpty) {
         return "";
       }
-      return s("usb_product_name").isNotEmpty ? s("usb_product_name") : "USB receiver";
+      return s("usb_product_name").isNotEmpty ? s("usb_product_name") : tr("USB receiver");
     case "tcp":
       return tcpError(s("tcp_host"), s("tcp_port")) == null ? "${s("tcp_host")}:${s("tcp_port")}" : "";
     case demoSourceId:
@@ -346,10 +347,10 @@ String streamName(String source, Map<String, Object?> p) {
 
 /// The advice under "Connecting": what matters for this kind of link.
 String connectingAdvice(String source) => switch (source) {
-      "usb" => "Make sure the receiver is switched on and its USB cable is plugged in.",
-      "tcp" => "Make sure the receiver is switched on and this device is on its network.",
-      demoSourceId => "DEMO: replaying a recorded file, no receiver is needed.",
-      _ => "Make sure the receiver is switched on and near this device.",
+      "usb" => tr("Make sure the receiver is switched on and its USB cable is plugged in."),
+      "tcp" => tr("Make sure the receiver is switched on and this device is on its network."),
+      demoSourceId => tr("DEMO: replaying a recorded file, no receiver is needed."),
+      _ => tr("Make sure the receiver is switched on and near this device."),
     };
 
 /// The source part of the connect args. Bluetooth sends only source "bt" (the rest as before).

@@ -18,6 +18,7 @@ import 'package:bluetooth_gnss/ui_logic.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 import 'package:pref/pref.dart';
+import 'l10n.dart';
 
 /// The tap, as the card uses it: open, poll, close. Tests pass their own.
 class UbxIo {
@@ -108,22 +109,22 @@ class _UbloxCardState extends State<UbloxCard> {
               content: SingleChildScrollView(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 // the bytes first: on a small screen with large text the explanation scrolls
-                const Text("Bytes sent to the receiver:"),
+                Text(tr("Bytes sent to the receiver:")),
                 for (final cmd in plan.cmds)
                   SelectableText("${cmd.name}: ${ubxHex(cmd.bytes)}", style: const TextStyle(fontFamily: "monospace", fontSize: 12)),
                 const SizedBox(height: 10),
                 Text(plan.detail),
               ])),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(c, false), child: const Text("Cancel")),
-                FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text("Send")),
+                TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr("Cancel"))),
+                FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr("Send"))),
               ],
             ));
     if (ok != true || !mounted) {
       return;
     }
     setState(() => _busy = true);
-    _result.value = "${plan.title}: sent, waiting for the receiver's answer...";
+    _result.value = tr("{title}: sent, waiting for the receiver's answer...", {"title": plan.title});
     final o = await ubxRun(plan, widget.io ?? ubxTapIo);
     dlog(ubxLogText(plan, o));
     if (!mounted) {
@@ -155,13 +156,13 @@ class _UbloxCardState extends State<UbloxCard> {
       final t = Theme.of(context).textTheme;
       final port = _portFor(context);
       String? txt(String k) => v[k] is String && (v[k] as String).isNotEmpty ? v[k] as String : null;
-      final model = txt("rx_model") ?? "model not reported";
-      final pv = txt("rx_protver") == null ? "no protocol version reported" : "protocol ${txt("rx_protver")}";
+      final model = txt("rx_model") ?? tr("model not reported");
+      final pv = txt("rx_protver") == null ? tr("no protocol version reported") : "protocol ${txt("rx_protver")}";
       Widget btn(String label, UbxPlan? p) => OutlinedButton(onPressed: _busy || p == null ? null : () => _apply(p), child: Text(label));
       final children = <Widget>[
-        Readout("Receiver", "$model, $pv"),
+        Readout(tr("Receiver"), "$model, $pv"),
         Readout(
-            "Configured with",
+            tr("Configured with"),
             switch (gen) {
               UbxGen.legacy => "CFG-RATE / CFG-MSG",
               UbxGen.valset => "CFG-VALSET",
@@ -169,15 +170,14 @@ class _UbloxCardState extends State<UbloxCard> {
             }),
       ];
       if (gen == UbxGen.unknown) {
-        children.add(Text("The protocol version is not one the app knows, so it offers no settings for this receiver.", style: t.bodySmall));
+        children.add(Text(tr("The protocol version is not one the app knows, so it offers no settings for this receiver."), style: t.bodySmall));
       } else {
         children.addAll([
-          Text("Each change is shown with its exact bytes before it is sent. Changes last until the receiver is powered off "
-              "unless you save them to its flash.", style: t.bodySmall),
+          Text(tr("Each change is shown with its exact bytes before it is sent. Changes last until the receiver is powered off unless you save them to its flash."), style: t.bodySmall),
           if (gen == UbxGen.valset) ...[
             const SizedBox(height: 8),
-            Text("Receiver port the phone is connected to", style: t.titleSmall),
-            Text("Generation 9 receivers set messages per port; the app cannot tell which one this link uses.", style: t.bodySmall),
+            Text(tr("Receiver port the phone is connected to"), style: t.titleSmall),
+            Text(tr("Generation 9 receivers set messages per port; the app cannot tell which one this link uses."), style: t.bodySmall),
             const SizedBox(height: 4),
             SegmentedButton<UbxPort>(
               segments: [for (final p in UbxPort.values) ButtonSegment(value: p, label: Text(ubxPortLabels[p]!))],
@@ -185,22 +185,22 @@ class _UbloxCardState extends State<UbloxCard> {
               onSelectionChanged: _busy ? null : (s) => setState(() => _port = s.first),
             ),
           ],
-          _row(context, "Output rate", "", [for (final hz in ubxRatesHz) btn("$hz Hz", ubxPlanRate(gen, hz))]),
+          _row(context, tr("Output rate"), "", [for (final hz in ubxRatesHz) btn("$hz Hz", ubxPlanRate(gen, hz))]),
           // its own builder: the measured rate changes every second, the buttons do not
-          liveParams(["rx_rate_hz"], (context, r, live) => Readout("Measured rate", rateText(r["rx_rate_hz"]), unit: "Hz", dim: !live)),
+          liveParams(["rx_rate_hz"], (context, r, live) => Readout(tr("Measured rate"), rateText(r["rx_rate_hz"]), unit: "Hz", dim: !live)),
           for (final m in ubxMsgs)
-            _row(context, m.name, m.id == "pubx" ? "${m.what}. The app also asks for it at each connection (CFG-MSG)." : m.what, [
-              btn("On", ubxPlanMsg(gen, m.id, true, port)),
-              btn("Off", ubxPlanMsg(gen, m.id, false, port)),
+            _row(context, m.name, m.id == "pubx" ? tr("{what}. The app also asks for it at each connection (CFG-MSG).", {"what": m.what}) : m.what, [
+              btn(tr("On"), ubxPlanMsg(gen, m.id, true, port)),
+              btn(tr("Off"), ubxPlanMsg(gen, m.id, false, port)),
             ]),
-          _row(context, "Keep after power off", "Writes the receiver's current configuration to its flash.",
-              [btn("Save to flash", ubxPlanSave(gen))]),
+          _row(context, tr("Keep after power off"), tr("Writes the receiver's current configuration to its flash."),
+              [btn(tr("Save to flash"), ubxPlanSave(gen))]),
         ]);
       }
       children.add(ValueListenableBuilder<String>(
           valueListenable: _result,
           builder: (context, s, _) => s.isEmpty ? const SizedBox.shrink() : Padding(padding: const EdgeInsets.only(top: 6), child: Text(s, style: t.bodyMedium))));
-      return SectionCard(title: "u-blox receiver", child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children));
+      return SectionCard(title: tr("u-blox receiver"), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children));
     });
   }
 }

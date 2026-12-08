@@ -1,6 +1,7 @@
 // How positions, lengths and times are shown (Settings > Look): coordinate format, UTM,
 // metric or feet, UTC or local time. Pure: no Flutter widgets, no IO.
 import 'dart:math' as math;
+import 'l10n.dart';
 
 enum CoordFormat { dd, dm, dms }
 
@@ -11,10 +12,10 @@ CoordFormat coordFormatOf(Object? pref) => switch (pref) {
       _ => CoordFormat.dd,
     };
 
-const coordFormatLabels = {
-  "dd": "Degrees (48.11730)",
-  "dm": "Deg min (48\u00b0 07.038')",
-  "dms": "Deg min sec (48\u00b0 07' 02.3\")",
+Map<String, String> get coordFormatLabels => {
+  "dd": tr("Degrees (48.11730)"),
+  "dm": tr("Deg min (48\u00b0 07.038')"),
+  "dms": tr("Deg min sec (48\u00b0 07' 02.3\")"),
 };
 
 /// Latitude in [f] and "N"/"S"; ("-", "") when unknown.
@@ -149,7 +150,7 @@ enum LenUnit { metric, feet }
 
 LenUnit lenUnitOf(Object? pref) => pref == "feet" ? LenUnit.feet : LenUnit.metric;
 
-const lenUnitLabels = {"metric": "Metres", "feet": "Feet"};
+Map<String, String> get lenUnitLabels => {"metric": tr("Metres"), "feet": tr("Feet")};
 
 /// International foot.
 const metresPerFoot = 0.3048;
@@ -168,7 +169,7 @@ enum TimeRef { utc, local }
 
 TimeRef timeRefOf(Object? pref) => pref == "local" ? TimeRef.local : TimeRef.utc;
 
-const timeRefLabels = {"utc": "UTC", "local": "This device's time zone"};
+Map<String, String> get timeRefLabels => {"utc": "UTC", "local": tr("This device's time zone")};
 
 DateTime? _at(Object? ms, TimeRef r) {
   if (ms is! int || ms <= 0) {
@@ -196,5 +197,5 @@ String dateText(Object? ms, TimeRef r) {
 }
 
 /// Row labels for the time rows.
-String timeLabel(TimeRef r) => r == TimeRef.utc ? "UTC time" : "Local time";
-String dateLabel(TimeRef r) => r == TimeRef.utc ? "UTC date" : "Local date";
+String timeLabel(TimeRef r) => r == TimeRef.utc ? tr("UTC time") : tr("Local time");
+String dateLabel(TimeRef r) => r == TimeRef.utc ? tr("UTC date") : tr("Local date");

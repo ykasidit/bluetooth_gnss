@@ -18,9 +18,9 @@ import 'package:path/path.dart' as path;
 import 'package:share_plus/share_plus.dart';
 
 import 'app_theme.dart';
+import 'l10n.dart';
 
-const String rxPurpose = "What the receiver sends, as it arrives. Kept in this phone's memory only while this page is open "
-    "(the last $rxLinesMax lines); Save writes the receiver's data to a file.";
+String get rxPurpose => tr("What the receiver sends, as it arrives. Kept in this phone's memory only while this page is open (the last {rxLinesMax} lines); Save writes the receiver's data to a file.", {"rxLinesMax": rxLinesMax});
 
 /// One send through the receiver link's write queue (rx_tap.java); returns the rx_tap status.
 /// [kind] is text, hex, file or preset: only the kind and the length reach the trace.
@@ -205,7 +205,7 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
   Future<void> _copy() async {
     await Clipboard.setData(ClipboardData(text: rxShareText(_visible())));
     if (mounted) {
-      snackbar(context, "Copied ${_visible().length} lines");
+      snackbar(context, tr("Copied {visible} lines", {"visible": _visible().length}));
     }
   }
 
@@ -222,12 +222,12 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
       if (!mounted) {
         return;
       }
-      await Share.shareXFiles([XFile(f.path, mimeType: "text/plain", name: name)], subject: "Receiver data (${lines.length} lines)");
+      await Share.shareXFiles([XFile(f.path, mimeType: "text/plain", name: name)], subject: tr("Receiver data ({lines} lines)", {"lines": lines.length}));
     } catch (e) {
       final t = errorLogText("receiver data: could not share the lines: ${shareFailText(e)}");
       if (t != null) dlog(t);
       if (mounted) {
-        snackbar(context, "Could not share the lines. Copy them instead.");
+        snackbar(context, tr("Could not share the lines. Copy them instead."));
       }
     } finally {
       await clearShareDir(log_dir);
@@ -253,7 +253,7 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
     try {
       final ok = await methodChannel.invokeMethod<Object?>("rx_log_set", {"on": on});
       if (on && ok != true && mounted) {
-        snackbar(context, "Could not start saving. See the Log page.");
+        snackbar(context, tr("Could not start saving. See the Log page."));
       }
     } catch (_) {
       // the setting stays: it applies at the next connect
@@ -293,18 +293,18 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
     }
     final err = r["error"];
     if (err is String) {
-      _sendNote.value = err == "too_big" ? "Not sent: the file is larger than 64 KB." : "Not sent: the file could not be read.";
+      _sendNote.value = err == "too_big" ? tr("Not sent: the file is larger than 64 KB.") : tr("Not sent: the file could not be read.");
       return;
     }
     final data = r["data"];
     final name = r["name"] is String ? r["name"] as String : "";
     if (data is! Uint8List) {
-      _sendNote.value = "Not sent: the file could not be read.";
+      _sendNote.value = tr("Not sent: the file could not be read.");
       return;
     }
     final plan = rxPlanFile(data);
     if (plan.plan == null) {
-      _sendNote.value = "Not sent: ${plan.error}";
+      _sendNote.value = tr("Not sent: {error}", {"error": plan.error});
       return;
     }
     if (!mounted) {
@@ -313,14 +313,12 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
     final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-              title: Text(name.isEmpty ? "Send this file?" : "Send $name?"),
+              title: Text(name.isEmpty ? tr("Send this file?") : tr("Send {name}?", {"name": name})),
               content: SingleChildScrollView(
-                  child: Text("To the receiver: ${plan.plan!.what}.\n\n"
-                      "Commands change how the receiver works, and some are kept in it after a restart. "
-                      "Send only a file you know.")),
+                  child: Text(tr("To the receiver: {what}.\n\nCommands change how the receiver works, and some are kept in it after a restart. Send only a file you know.", {"what": plan.plan!.what}))),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(c, false), child: const Text("Cancel")),
-                FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text("Send")),
+                TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr("Cancel"))),
+                FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr("Send"))),
               ],
             ));
     if (ok != true || _disposed) {
@@ -331,9 +329,9 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
       _sendingFile = true;
       _stopFile = false;
     });
-    _sendNote.value = "Sending 0 of ${parts.length}...";
+    _sendNote.value = tr("Sending 0 of {parts}...", {"parts": parts.length});
     final (done, st) = await rxSendParts(parts, "file",
-        stopped: () => _stopFile || _disposed, onProgress: (d) => _sendNote.value = "Sending $d of ${parts.length}...");
+        stopped: () => _stopFile || _disposed, onProgress: (d) => _sendNote.value = tr("Sending {d} of {parts}...", {"d": d, "parts": parts.length}));
     // one line for the whole file: kind and sizes only
     dlog(st == "sent"
         ? "receiver data: sent a file to the receiver (${parts.length} parts, ${plan.plan!.bytes} bytes)"
@@ -342,10 +340,10 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
       return;
     }
     _sendNote.value = st == "sent"
-        ? "Sent the file: ${parts.length} parts, ${plan.plan!.bytes} bytes."
+        ? tr("Sent the file: {parts} parts, {bytes} bytes.", {"parts": parts.length, "bytes": plan.plan!.bytes})
         : st == "stopped"
-            ? "Stopped after $done of ${parts.length} parts."
-            : "${rxSendStatusText(st, 0)} $done of ${parts.length} parts were sent.";
+            ? tr("Stopped after {done} of {parts} parts.", {"done": done, "parts": parts.length})
+            : tr("{st} {done} of {parts} parts were sent.", {"st": rxSendStatusText(st, 0), "done": done, "parts": parts.length});
     setState(() => _sendingFile = false);
   }
 
@@ -373,9 +371,9 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
       builder: (context, s, _) {
         final small = Theme.of(context).textTheme.bodySmall;
         final parts = <String>[
-          s.connected ? "Connected." : "Not connected: no data comes in.",
+          s.connected ? "Connected." : tr("Not connected: no data comes in."),
           if (s.droppedBytes > 0 || s.droppedLines > 0)
-            "Not shown because the page could not keep up: ${s.droppedBytes} bytes, ${s.droppedLines} lines.",
+            tr("Not shown because the page could not keep up: {droppedBytes} bytes, {droppedLines} lines.", {"droppedBytes": s.droppedBytes, "droppedLines": s.droppedLines}),
         ];
         return Text(parts.join(" "), style: small);
       });
@@ -398,7 +396,7 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
               visualDensity: VisualDensity.compact,
               label: Text("${c.id}  ${c.count}  ${c.rate.toStringAsFixed(1)}/s", style: tab),
               selected: _filter.contains(c.id),
-              tooltip: "Show only these (tap again to show all)",
+              tooltip: tr("Show only these (tap again to show all)"),
               onSelected: (on) {
                 setState(() => on ? _filter.add(c.id) : _filter.remove(c.id));
                 _rev.value++;
@@ -414,8 +412,8 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
       SwitchListTile(
         dense: true,
         contentPadding: EdgeInsets.zero,
-        title: const Text("Save to a file"),
-        subtitle: const Text("The same log as Settings > Save a log of positions and receiver data"),
+        title: Text(tr("Save to a file")),
+        subtitle: Text(tr("The same log as Settings > Save a log of positions and receiver data")),
         value: _save,
         onChanged: _setSave,
       ),
@@ -427,11 +425,11 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
                 final n = name.value, b = size.value;
                 final String t;
                 if (!_save) {
-                  t = "Off: nothing is saved.";
+                  t = tr("Off: nothing is saved.");
                 } else if (s.connected && n is String && n.isNotEmpty) {
-                  t = "Saving to $n${b is int ? " (${b ~/ 1000} kB)" : ""} in ${display_dir(log_dir)}";
+                  t = tr("Saving to {n}{kB} in {log_dir}", {"n": n, "kB": b is int ? " (${b ~/ 1000} kB)" : "", "log_dir": display_dir(log_dir)});
                 } else {
-                  t = "Saving starts with the next connection, in ${display_dir(log_dir)}";
+                  t = tr("Saving starts with the next connection, in {log_dir}", {"log_dir": display_dir(log_dir)});
                 }
                 return Text(t, style: small);
               })),
@@ -446,12 +444,12 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
           final can = s.connected && s.writable && !_sendingFile;
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (!s.connected)
-              Text("Connect the receiver to send to it.", style: small)
+              Text(tr("Connect the receiver to send to it."), style: small)
             else if (!s.writable)
-              Text("This connection only reads: the app does not write to a Bluetooth LE receiver.", style: small),
+              Text(tr("This connection only reads: the app does not write to a Bluetooth LE receiver."), style: small),
             const SizedBox(height: 6),
             SegmentedButton<String>(
-              segments: const [ButtonSegment(value: "text", label: Text("Text")), ButtonSegment(value: "hex", label: Text("Hex"))],
+              segments: [ButtonSegment(value: "text", label: Text(tr("Text"))), ButtonSegment(value: "hex", label: Text(tr("Hex")))],
               selected: {_mode},
               onSelectionChanged: (v) => setState(() => _mode = v.first),
             ),
@@ -462,7 +460,7 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
               decoration: InputDecoration(
                 isDense: true,
                 border: const OutlineInputBorder(),
-                labelText: _mode == "hex" ? "Bytes in hex" : "Line to send",
+                labelText: _mode == "hex" ? tr("Bytes in hex") : tr("Line to send"),
                 hintText: _mode == "hex" ? "B5 62 0A 04 00 00" : r"$PUBX,00",
               ),
               onChanged: (_) => setState(() {}),
@@ -472,34 +470,34 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
               CheckboxListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: const Text("Add NMEA checksum (*hh)"),
+                  title: Text(tr("Add NMEA checksum (*hh)")),
                   value: _nmeaCs,
                   onChanged: (v) => setState(() => _nmeaCs = v == true)),
               CheckboxListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: const Text("End with CR LF"),
+                  title: Text(tr("End with CR LF")),
                   value: _crlf,
                   onChanged: (v) => setState(() => _crlf = v == true)),
             ] else
               CheckboxListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: const Text("Add u-blox checksum"),
-                  subtitle: const Text("Type B5 62, class, id, length and payload"),
+                  title: Text(tr("Add u-blox checksum")),
+                  subtitle: Text(tr("Type B5 62, class, id, length and payload")),
                   value: _ubxCs,
                   onChanged: (v) => setState(() => _ubxCs = v == true)),
             Builder(builder: (context) {
               final b = _built();
-              final t = _input.text.trim().isEmpty ? "" : (b.bytes != null ? "Sends: ${rxPreview(b.bytes!)}" : b.error!);
+              final t = _input.text.trim().isEmpty ? "" : (b.bytes != null ? tr("Sends: {bytes}", {"bytes": rxPreview(b.bytes!)}) : b.error!);
               return t.isEmpty ? const SizedBox.shrink() : Text(t, style: small?.copyWith(fontFamily: "monospace"));
             }),
             const SizedBox(height: 6),
             Wrap(spacing: 8, runSpacing: 4, children: [
-              FilledButton.icon(onPressed: can ? _send : null, icon: const Icon(Icons.send), label: const Text("Send")),
-              OutlinedButton.icon(onPressed: can ? _sendFile : null, icon: const Icon(Icons.upload_file), label: const Text("Send a file")),
+              FilledButton.icon(onPressed: can ? _send : null, icon: const Icon(Icons.send), label: Text(tr("Send"))),
+              OutlinedButton.icon(onPressed: can ? _sendFile : null, icon: const Icon(Icons.upload_file), label: Text(tr("Send a file"))),
               if (_sendingFile)
-                TextButton(onPressed: () => _stopFile = true, child: const Text("Stop")),
+                TextButton(onPressed: () => _stopFile = true, child: Text(tr("Stop"))),
             ]),
             ValueListenableBuilder<String>(
                 valueListenable: _sendNote, builder: (context, t, _) => t.isEmpty ? const SizedBox.shrink() : Text(t, style: small)),
@@ -512,7 +510,7 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
     final small = Theme.of(context).textTheme.bodySmall;
     final held = _paused || _scrolledUp;
     return Scaffold(
-      appBar: AppBar(title: const Text("Receiver data")),
+      appBar: AppBar(title: Text(tr("Receiver data"))),
       body: LayoutBuilder(
           builder: (context, box) => Column(children: [
                 // the controls scroll in at most half the height (a phone on its side, large text)
@@ -529,12 +527,12 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
                               isSelected: _paused,
                               icon: const Icon(Icons.pause),
                               selectedIcon: const Icon(Icons.play_arrow),
-                              tooltip: _paused ? "Paused (tap to show new lines)" : "Pause",
+                              tooltip: _paused ? tr("Paused (tap to show new lines)") : tr("Pause"),
                               onPressed: () => _paused ? _follow() : _hold(true, _scrolledUp),
                             ),
-                            IconButton(icon: const Icon(Icons.copy), tooltip: "Copy the shown lines", onPressed: _copy),
-                            IconButton(icon: const Icon(Icons.share), tooltip: "Share the shown lines as a text file", onPressed: _share),
-                            IconButton(icon: const Icon(Icons.delete_sweep_outlined), tooltip: "Clear", onPressed: _clear),
+                            IconButton(icon: const Icon(Icons.copy), tooltip: tr("Copy the shown lines"), onPressed: _copy),
+                            IconButton(icon: const Icon(Icons.share), tooltip: tr("Share the shown lines as a text file"), onPressed: _share),
+                            IconButton(icon: const Icon(Icons.delete_sweep_outlined), tooltip: tr("Clear"), onPressed: _clear),
                           ]),
                           _chips(context),
                           _saveRow(context),
@@ -542,7 +540,7 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
                           // height left the box outside this scroll view.
                           ListTile(
                             contentPadding: EdgeInsets.zero,
-                            title: const Text("Send to the receiver"),
+                            title: Text(tr("Send to the receiver")),
                             trailing: Icon(_sendOpen ? Icons.expand_less : Icons.expand_more),
                             onTap: () => setState(() => _sendOpen = !_sendOpen),
                           ),
@@ -559,7 +557,7 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
                           builder: (context, _, __) {
                             final v = _visible();
                             if (v.isEmpty) {
-                              return Center(child: Text(_ring.total == 0 ? "No data from the receiver yet." : "No lines match the filter.", style: small));
+                              return Center(child: Text(_ring.total == 0 ? tr("No data from the receiver yet.") : tr("No lines match the filter."), style: small));
                             }
                             return ListView.builder(
                               controller: _scroll,
@@ -578,7 +576,7 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
                             builder: (context, _, __) => FilledButton.tonalIcon(
                                   onPressed: _follow,
                                   icon: const Icon(Icons.vertical_align_bottom),
-                                  label: Text("Show new lines (${_ring.total - _frozenTotal})"),
+                                  label: Text(tr("Show new lines ({frozenTotal})", {"frozenTotal": _ring.total - _frozenTotal})),
                                 )),
                       ),
                   ]),

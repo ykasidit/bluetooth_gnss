@@ -18,6 +18,8 @@ import 'mock_options_logic.dart';
 import 'session_plot.dart';
 import 'ntrip_profiles.dart';
 import 'ui_logic.dart';
+import 'l10n.dart';
+import 'lang_settings.dart' show screenOnWanted, prefKeepScreenOn;
 
 enum ConnectState {
   Loading,
@@ -372,11 +374,11 @@ Future<void> _checkConnectStateOnce() async {
   ConnectState state = await _checkUpdateSelectedDev(rows);
   if (state.index <= ConnectState.ReadyToConnect.index) {
     // the rows not reached yet, so the list always shows all four steps
-    const all = [
-      (CheckId.permissions, "Permissions"),
-      (CheckId.bluetooth, "Bluetooth on"),
-      (CheckId.receiver, "Receiver"),
-      (CheckId.mock, "Mock location app"),
+    final all = [
+      (CheckId.permissions, tr("Permissions")),
+      (CheckId.bluetooth, tr("Bluetooth on")),
+      (CheckId.receiver, tr("Receiver")),
+      (CheckId.mock, tr("Mock location app")),
       (CheckId.battery, batteryRowTitle),
     ];
     final source = sourceOf(prefService.get('source'));
@@ -507,7 +509,7 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
     ntripPacketsCount.value =
         (await methodChannel.invokeMethod('get_ntrip_cb_count')) as int? ?? 0;
     await _pollNtrip();
-    if (isBtConnected.value) {
+    if (screenOnWanted(isBtConnected.value, prefService.get(prefKeepScreenOn))) {
       await wakelockEnable();
     } else {
       await wakelockDisable();
@@ -564,15 +566,15 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
       permissionsMissing.value = v;
     }
     if (missing.isNotEmpty) {
-      rows.add(CheckRow(CheckId.permissions, CheckMark.todo, "Permissions", "Needed: ${labels.join(", ")}", blocked));
+      rows.add(CheckRow(CheckId.permissions, CheckMark.todo, tr("Permissions"), tr("Needed: {labels}", {"labels": labels.join(", ")}), blocked));
       connectStatus.value = blocked
-          ? "Android no longer shows the permission request. Open the app settings and allow ${labels.join(" and ")}."
-          : "Allow ${labels.join(" and ")} to continue.";
+          ? tr("Android no longer shows the permission request. Open the app settings and allow {and}.", {"and": labels.join(tr(" and "))})
+          : tr("Allow {and} to continue.", {"and": labels.join(tr(" and "))});
       return ret;
     }
     granted_perm = true;
   }
-  rows.add(const CheckRow(CheckId.permissions, CheckMark.done, "Permissions"));
+  rows.add(CheckRow(CheckId.permissions, CheckMark.done, tr("Permissions")));
 
   final source = sourceOf(prefService.get('source'));
   if (source != "bt") {
@@ -580,32 +582,32 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
     final name = streamName(source, sourcePrefs(prefService));
     final selected = await getSelectedBdSummary(prefService);
     if (name.isEmpty) {
-      rows.add(CheckRow(CheckId.receiver, CheckMark.todo, "Receiver",
-          source == "usb" ? "Plug in the receiver and choose it" : "Enter the receiver's network address"));
+      rows.add(CheckRow(CheckId.receiver, CheckMark.todo, tr("Receiver"),
+          source == "usb" ? tr("Plug in the receiver and choose it") : tr("Enter the receiver's network address")));
       connectSelectedDevice.value = selected;
-      connectStatus.value = "Choose your receiver.";
+      connectStatus.value = tr("Choose your receiver.");
       return ret;
     }
     if (source == demoSourceId) {
-      rows.add(CheckRow(CheckId.receiver, CheckMark.done, "Receiver: $name"));
+      rows.add(CheckRow(CheckId.receiver, CheckMark.done, tr("Receiver: {name}", {"name": name})));
       if (prefService.get('demo_mock') != true) {
         // shown here only: Android's mock location setting is not needed
-        connectStatus.value = "Ready to connect";
+        connectStatus.value = tr("Ready to connect");
         connectSelectedDevice.value = selected;
         return ConnectState.ReadyToConnect;
       }
       return _checkMock(rows, selected);
     }
-    rows.add(CheckRow(CheckId.receiver, CheckMark.done, "Receiver: $name (${sourceLabels[source]}, beta)"));
+    rows.add(CheckRow(CheckId.receiver, CheckMark.done, tr("Receiver: {name} ({source}, beta)", {"name": name, "source": sourceLabels[source]})));
     return _checkMock(rows, selected);
   }
 
   if (!(await isBluetoothOn())) {
-    rows.add(const CheckRow(CheckId.bluetooth, CheckMark.todo, "Bluetooth is off"));
-    connectStatus.value = "Turn on Bluetooth to continue.";
+    rows.add(CheckRow(CheckId.bluetooth, CheckMark.todo, tr("Bluetooth is off")));
+    connectStatus.value = tr("Turn on Bluetooth to continue.");
     return ret;
   }
-  rows.add(const CheckRow(CheckId.bluetooth, CheckMark.done, "Bluetooth on"));
+  rows.add(CheckRow(CheckId.bluetooth, CheckMark.done, tr("Bluetooth on")));
 
   final paired = await getPairedDevices();
   if (!listEquals(pairedDevices.value.map((d) => "${d.addr}|${d.name}|${d.spp}").toList(),
@@ -618,21 +620,21 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
 
   bool gapMode = prefService.get('ble_gap_scan_mode') ?? false;
   if (gapMode) {
-    rows.add(const CheckRow(CheckId.receiver, CheckMark.done, "Receiver: EcoDroidGPS broadcast mode"));
+    rows.add(CheckRow(CheckId.receiver, CheckMark.done, tr("Receiver: EcoDroidGPS broadcast mode")));
   } else {
     final addr = getSelectedBdaddr(prefService);
     final name = bdMap[addr] ?? scannedNameFor(addr, prefService); // a Bluetooth LE receiver from the scan
     if (addr.isEmpty || name.isEmpty) {
-      rows.add(CheckRow(CheckId.receiver, CheckMark.todo, "Receiver",
+      rows.add(CheckRow(CheckId.receiver, CheckMark.todo, tr("Receiver"),
           paired.isEmpty
-              ? "Nothing is paired yet. Pair your receiver in Android's Bluetooth settings."
-              : (addr.isEmpty ? "Choose your receiver" : "The chosen receiver is no longer paired. Choose again."),
+              ? tr("Nothing is paired yet. Pair your receiver in Android's Bluetooth settings.")
+              : (addr.isEmpty ? tr("Choose your receiver") : tr("The chosen receiver is no longer paired. Choose again.")),
           paired.isEmpty));
       connectSelectedDevice.value = selected_dev_sum;
-      connectStatus.value = paired.isEmpty ? "Pair your receiver to continue." : "Choose your receiver.";
+      connectStatus.value = paired.isEmpty ? tr("Pair your receiver to continue.") : tr("Choose your receiver.");
       return ret;
     }
-    rows.add(CheckRow(CheckId.receiver, CheckMark.done, "Receiver: $name"));
+    rows.add(CheckRow(CheckId.receiver, CheckMark.done, tr("Receiver: {name}", {"name": name})));
   }
 
   return _checkMock(rows, selected_dev_sum);
@@ -641,23 +643,23 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
 Future<ConnectState> _checkMock(List<CheckRow> rows, String selected) async {
   // "Send positions to Android" off: nothing to mock, Android's setting is not needed (WP7)
   if (mockSendOf(prefService.get(prefMockSend)) && !(await isMockLocationEnabled())) {
-    rows.add(const CheckRow(CheckId.mock, CheckMark.todo, "Mock location app",
-        "Android must be told to accept positions from Bluetooth GNSS (once per phone)."));
-    connectStatus.value = "Set Bluetooth GNSS as the mock location app.";
+    rows.add(CheckRow(CheckId.mock, CheckMark.todo, tr("Mock location app"),
+        tr("Android must be told to accept positions from Bluetooth GNSS (once per phone).")));
+    connectStatus.value = tr("Set Bluetooth GNSS as the mock location app.");
     return ConnectState.PendingRequirements;
   }
 
   if (mockSendOf(prefService.get(prefMockSend))) {
-    rows.add(const CheckRow(CheckId.mock, CheckMark.done, "Mock location app: Bluetooth GNSS"));
+    rows.add(CheckRow(CheckId.mock, CheckMark.done, tr("Mock location app: Bluetooth GNSS")));
   }
   rows.add(await _batteryRow());
-  connectStatus.value = "Ready to connect";
+  connectStatus.value = tr("Ready to connect");
   connectSelectedDevice.value = selected;
 
   return ConnectState.ReadyToConnect;
 }
 
-const batteryRowTitle = "Battery optimization (recommended)";
+String get batteryRowTitle => tr("Battery optimization (recommended)");
 
 /// Optional step: never blocks Connect. A restricted app is the usual reason a session dies in
 /// the background; the button opens Android's list (open_battery_optimization_settings).
@@ -674,9 +676,9 @@ Future<CheckRow> _batteryRow() async {
 
 /// The row for what Android answered (null = unknown).
 CheckRow batteryRow(bool? ignored) => ignored == true
-    ? const CheckRow(CheckId.battery, CheckMark.done, "Battery optimization: off for Bluetooth GNSS")
-    : const CheckRow(CheckId.battery, CheckMark.todo, batteryRowTitle,
-        "Android may stop the connection while the screen is off. In the list, show all apps, choose Bluetooth GNSS and turn its optimization off (the words differ between phones). Connect works without it.");
+    ? CheckRow(CheckId.battery, CheckMark.done, tr("Battery optimization: off for Bluetooth GNSS"))
+    : CheckRow(CheckId.battery, CheckMark.todo, batteryRowTitle,
+        tr("Android may stop the connection while the screen is off. In the list, show all apps, choose Bluetooth GNSS and turn its optimization off (the words differ between phones). Connect works without it."));
 
 Future<void> setLiveArgs() async {
   await methodChannel.invokeMethod('setLiveArgs', {

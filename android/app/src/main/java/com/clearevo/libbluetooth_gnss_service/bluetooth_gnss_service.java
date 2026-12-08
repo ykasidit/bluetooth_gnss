@@ -1487,7 +1487,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         //dont toast if running in background
         if (m_is_bound) {
             try {
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, ui_text.t(msg), Toast.LENGTH_SHORT).show();
             } catch (Throwable e) {
                 log(TAG, "toast() exception: "+ getStackTraceString(e));
             }
@@ -1504,7 +1504,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         //dont toast if running in background
         if (m_is_bound) {
             try {
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                Toast.makeText(this, ui_text.t(msg), Toast.LENGTH_LONG).show();
             } catch (Exception e) {
                 log(TAG, "toast() exception: "+ getStackTraceString(e));
             }
@@ -2076,6 +2076,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public void onCreate() {
         // started without the activity (boot, Tasker, auto-reconnect after a kill): open the trace here too
         trace_shell.start(getApplicationContext(), "service");
+        ui_text.load(getApplicationContext()); // notifications in the language chosen in the app
         log(TAG, "onCreate()");
         super.onCreate();
         logfile_folder = Log.getLogsDir(getApplicationContext());
@@ -2290,8 +2291,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, notification_channel_id)
                 .setSmallIcon(m_icon_id)
-                .setContentTitle(title)
-                .setContentText(text)
+                .setContentTitle(ui_text.t(title))
+                .setContentText(ui_text.t(text))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true);
@@ -2300,7 +2301,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             Intent stop = new Intent(this.getApplicationContext(), m_target_activity_class);
             stop.setAction("bluetooth.DISCONNECT"); // the same path Tasker uses
             PendingIntent stopPi = PendingIntent.getActivity(this.getApplicationContext(), 1, stop, FLAG_IMMUTABLE);
-            builder.addAction(0, "Disconnect", stopPi);
+            builder.addAction(0, ui_text.t("Disconnect"), stopPi);
         }
 
         notification = builder.build();

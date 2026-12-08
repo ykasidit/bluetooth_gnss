@@ -11,6 +11,7 @@ import 'connect.dart';
 import 'instrument.dart';
 import 'main.dart';
 import 'mock_options_logic.dart';
+import 'l10n.dart';
 
 /// The speed below which the last event's position was held; 0 = not held.
 final ValueNotifier<int> mockHeldKmh = ValueNotifier(0);
@@ -41,7 +42,7 @@ Future<bool> _confirm(BuildContext context, String title, String text, String ye
       title: Text(title),
       content: SingleChildScrollView(child: Text(text)),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Cancel")),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr("Cancel"))),
         FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(yes)),
       ],
     ),
@@ -76,9 +77,9 @@ class _MockOptionsSettingsState extends State<MockOptionsSettings> {
     }
     final h = antennaHOf(typed);
     if (h > 0 &&
-        !await _confirm(context, "Subtract ${h.toStringAsFixed(2)} m?",
-            "Every altitude sent to other apps will be ${h.toStringAsFixed(2)} m lower than the receiver's, until you remove it. A banner shows while it is set.",
-            "Subtract")) {
+        !await _confirm(context, tr("Subtract {h} m?", {"h": h.toStringAsFixed(2)}),
+            tr("Every altitude sent to other apps will be {h} m lower than the receiver's, until you remove it. A banner shows while it is set.", {"h": h.toStringAsFixed(2)}),
+            tr("Subtract"))) {
       return;
     }
     await _set(prefMockAntennaH, h == 0 ? "0.0" : "$h");
@@ -90,12 +91,12 @@ class _MockOptionsSettingsState extends State<MockOptionsSettings> {
     final k = await showDialog<int>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text("Hold the position while stopped"),
+        title: Text(tr("Hold the position while stopped")),
         children: [
           for (final c in holdKmhChoices)
             ListTile(
               leading: Icon(c == now ? Icons.radio_button_checked : Icons.radio_button_unchecked),
-              title: Text(c == 0 ? "Off" : "Below $c km/h"),
+              title: Text(c == 0 ? tr("Off") : tr("Below {c} km/h", {"c": c})),
               onTap: () => Navigator.pop(context, c),
             ),
         ],
@@ -105,10 +106,9 @@ class _MockOptionsSettingsState extends State<MockOptionsSettings> {
       return;
     }
     if (k > 0 &&
-        !await _confirm(context, "Hold the position below $k km/h?",
-            "While the receiver is slower than $k km/h, other apps get the position where it slowed down, not the live one. "
-                "It moves on above that speed, or after 10 m of slow drift. The status block says when it is held.",
-            "Hold")) {
+        !await _confirm(context, tr("Hold the position below {k} km/h?", {"k": k}),
+            tr("While the receiver is slower than {k} km/h, other apps get the position where it slowed down, not the live one. It moves on above that speed, or after 10 m of slow drift. The status block says when it is held.", {"k": k}),
+            tr("Hold"))) {
       return;
     }
     await _set(prefMockHoldKmh, k);
@@ -125,19 +125,19 @@ class _MockOptionsSettingsState extends State<MockOptionsSettings> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SwitchListTile(
         key: const ValueKey("mock_send_switch"),
-        title: const Text("Send positions to Android"),
+        title: Text(tr("Send positions to Android")),
         subtitle: Text(send
-            ? "Apps that use Android's location get the receiver's position."
-            : "Off: the receiver is connected and shown here only; apps that use Android's location do not get it."),
+            ? tr("Apps that use Android's location get the receiver's position.")
+            : tr("Off: the receiver is connected and shown here only; apps that use Android's location do not get it.")),
         value: send,
         onChanged: (v) => _set(prefMockSend, v),
       ),
       ListTile(
-        title: const Text("Altitude sent"),
+        title: Text(tr("Altitude sent")),
         subtitle: Text("${altRefLabels[ref]}. ${altRefHelp(ref)}"),
         trailing: PopupMenuButton<String>(
           key: const ValueKey("mock_alt_ref_menu"),
-          tooltip: "Altitude sent",
+          tooltip: tr("Altitude sent"),
           initialValue: ref,
           onSelected: (v) => _set(prefMockAltRef, v),
           itemBuilder: (context) => [for (final e in altRefLabels.entries) PopupMenuItem(value: e.key, child: Text(e.value))],
@@ -146,31 +146,30 @@ class _MockOptionsSettingsState extends State<MockOptionsSettings> {
       ),
       ListTile(
         key: const ValueKey("mock_antenna_tile"),
-        title: const Text("Antenna or pole height"),
-        subtitle: Text(h > 0 ? "${h.toStringAsFixed(2)} m subtracted from the altitude sent" : "None"),
-        trailing: TextButton(onPressed: _antennaDialog, child: Text(h > 0 ? "Change" : "Set")),
+        title: Text(tr("Antenna or pole height")),
+        subtitle: Text(h > 0 ? tr("{h} m subtracted from the altitude sent", {"h": h.toStringAsFixed(2)}) : tr("None")),
+        trailing: TextButton(onPressed: _antennaDialog, child: Text(h > 0 ? tr("Change") : tr("Set"))),
         onTap: _antennaDialog,
       ),
       SwitchListTile(
-        title: const Text("Time from the phone's clock"),
+        title: Text(tr("Time from the phone's clock")),
         subtitle: Text(sysTime
-            ? "Each position carries the phone's time when it was sent."
-            : "Off: each position carries the receiver's GNSS time. Some apps ignore positions whose time differs from the phone's clock."),
+            ? tr("Each position carries the phone's time when it was sent.")
+            : tr("Off: each position carries the receiver's GNSS time. Some apps ignore positions whose time differs from the phone's clock.")),
         value: sysTime,
         onChanged: (v) => _set(prefMockSystemTime, v),
       ),
       ListTile(
         key: const ValueKey("mock_hold_tile"),
-        title: const Text("Hold the position while stopped"),
-        subtitle: Text(k > 0 ? "Below $k km/h the stop position is sent" : "Off: every position is sent as the receiver reports it"),
-        trailing: TextButton(onPressed: _holdDialog, child: const Text("Change")),
+        title: Text(tr("Hold the position while stopped")),
+        subtitle: Text(k > 0 ? tr("Below {k} km/h the stop position is sent", {"k": k}) : tr("Off: every position is sent as the receiver reports it")),
+        trailing: TextButton(onPressed: _holdDialog, child: Text(tr("Change"))),
         onTap: _holdDialog,
       ),
       SwitchListTile(
-        title: const Text("Bearing from the phone's compass when stopped"),
-        subtitle: const Text(
-            "Below 5.4 km/h the receiver's course is not sent. With this on, the phone's compass gives the bearing instead. "
-            "Right only when the phone is fixed in the vehicle facing forward, or lies flat with its top forward."),
+        title: Text(tr("Bearing from the phone's compass when stopped")),
+        subtitle: Text(
+            tr("Below 5.4 km/h the receiver's course is not sent. With this on, the phone's compass gives the bearing instead. Right only when the phone is fixed in the vehicle facing forward, or lies flat with its top forward.")),
         value: compass,
         onChanged: (v) => _set(prefMockCompass, v),
       ),
@@ -204,7 +203,7 @@ class MockOptionsBanner extends StatelessWidget {
             leading: Icon(Icons.warning_amber, color: cs.onErrorContainer),
             title: Text(lines.join(".\n"), style: TextStyle(color: cs.onErrorContainer)),
             // under the text, not trailing: two notices at text 1.5 on a phone left a one-word column
-            subtitle: Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: _remove, child: const Text("Turn off"))),
+            subtitle: Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: _remove, child: Text(tr("Turn off")))),
           ),
         );
       },
@@ -213,10 +212,10 @@ class MockOptionsBanner extends StatelessWidget {
 }
 
 /// Sent to Android (advanced): the raw values the service reports for these options.
-const List<List<String>> mockStatRows = [
-  ["Antenna height subtracted (m)", "mock_antenna_height_m"],
-  ["Held while stopped", "mock_held"],
-  ["Hold below (km/h, 0 = off)", "mock_hold_kmh"],
+List<List<String>> get mockStatRows => [
+  [tr("Antenna height subtracted (m)"), "mock_antenna_height_m"],
+  [tr("Held while stopped"), "mock_held"],
+  [tr("Hold below (km/h, 0 = off)"), "mock_hold_kmh"],
 ];
 
 /// Which altitude other apps get, in words (alt_type from the service and the setting).
@@ -227,7 +226,7 @@ class AltSentReadout extends StatelessWidget {
     paramMapSubscribe("alt_type");
     return ValueListenableBuilder<dynamic>(
       valueListenable: paramMap["alt_type"]!,
-      builder: (context, v, _) => Readout("Altitude sent", altSentText(v, PrefService.of(context).get(prefMockAltRef))),
+      builder: (context, v, _) => Readout(tr("Altitude sent"), altSentText(v, PrefService.of(context).get(prefMockAltRef))),
     );
   }
 }
@@ -240,7 +239,7 @@ class BearingSrcReadout extends StatelessWidget {
     paramMapSubscribe("mock_location_bearing_src");
     return ValueListenableBuilder<dynamic>(
       valueListenable: paramMap["mock_location_bearing_src"]!,
-      builder: (context, v, _) => Readout("Bearing sent from", bearingSrcText(v)),
+      builder: (context, v, _) => Readout(tr("Bearing sent from"), bearingSrcText(v)),
     );
   }
 }
@@ -291,7 +290,7 @@ class _AntennaDialogState extends State<_AntennaDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text("Antenna or pole height"),
+      title: Text(tr("Antenna or pole height")),
       content: SingleChildScrollView(
         child: TextField(
           key: const ValueKey("antenna_height_field"),
@@ -299,8 +298,8 @@ class _AntennaDialogState extends State<_AntennaDialog> {
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
-            labelText: "Height in metres",
-            helperText: "From the ground to the antenna's reference point. Empty or 0 = none.",
+            labelText: tr("Height in metres"),
+            helperText: tr("From the ground to the antenna's reference point. Empty or 0 = none."),
             helperMaxLines: 3,
             errorText: err,
           ),
@@ -308,7 +307,7 @@ class _AntennaDialogState extends State<_AntennaDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel")),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr("Cancel"))),
         FilledButton(
             onPressed: () {
               final e = antennaHError(ctl.text);
@@ -318,7 +317,7 @@ class _AntennaDialogState extends State<_AntennaDialog> {
               }
               Navigator.pop(context, ctl.text.trim());
             },
-            child: const Text("Apply")),
+            child: Text(tr("Apply"))),
       ],
     );
   }

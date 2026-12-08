@@ -19,6 +19,7 @@ import 'main.dart';
 import 'recording_logic.dart';
 import 'track_export.dart';
 import 'utils_ui.dart';
+import 'l10n.dart';
 
 const _recKeys = ["logfile_location", "logfile_location_n_bytes", "logfile_rx", "logfile_rx_n_bytes", "logfile_paused"];
 
@@ -44,7 +45,7 @@ Future<void> setRecording(BuildContext context, bool on) async {
     }
   }
   if (on && !ok && context.mounted) {
-    snackbar(context, "Could not start recording. See the Log page.");
+    snackbar(context, tr("Could not start recording. See the Log page."));
   }
 }
 
@@ -97,24 +98,24 @@ class RecordingCard extends StatelessWidget {
                   FilledButton.tonalIcon(
                       style: FilledButton.styleFrom(minimumSize: size),
                       icon: const Icon(Icons.fiber_manual_record),
-                      label: const Text("Record"),
+                      label: Text(tr("Record")),
                       onPressed: () => setRecording(context, true)),
                 if (s != RecState.off)
                   OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(minimumSize: size),
                       icon: Icon(s == RecState.on ? Icons.pause : Icons.play_arrow),
-                      label: Text(s == RecState.on ? "Pause" : "Resume"),
+                      label: Text(s == RecState.on ? tr("Pause") : tr("Resume")),
                       onPressed: () => pauseRecording(s == RecState.on)),
                 if (s != RecState.off)
                   OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(minimumSize: size),
                       icon: const Icon(Icons.stop),
-                      label: const Text("Stop"),
+                      label: Text(tr("Stop")),
                       onPressed: () => setRecording(context, false)),
                 TextButton.icon(
                     style: TextButton.styleFrom(minimumSize: size),
                     icon: const Icon(Icons.folder_open),
-                    label: const Text("Recorded files"),
+                    label: Text(tr("Recorded files")),
                     onPressed: () => openRecordedFiles(context)),
               ]),
             ]),
@@ -132,40 +133,40 @@ class RecordingSettings extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       PrefCheckbox(
-        title: const Text("Save a log of positions and receiver data"),
-        subtitle: Text("Saving to ${display_dir(log_dir)}. Also switched on and off on the main screen."),
+        title: Text(tr("Save a log of positions and receiver data")),
+        subtitle: Text(tr("Saving to {log_dir}. Also switched on and off on the main screen.", {"log_dir": display_dir(log_dir)})),
         pref: 'log_bt_rx',
       ),
       PrefDropdown<int>(
-        title: const Text("Position every"),
+        title: Text(tr("Position every")),
         pref: 'rec_interval_s',
         items: [for (final s in recIntervals) DropdownMenuItem(value: s, child: Text(intervalLabel(s)))],
       ),
       PrefDropdown<int>(
-        title: const Text("Only when moving faster than"),
+        title: Text(tr("Only when moving faster than")),
         pref: 'rec_min_speed_kmh',
         items: [for (final k in recMinSpeeds) DropdownMenuItem(value: k, child: Text(minSpeedLabel(k)))],
       ),
       PrefDropdown<int>(
-        title: const Text("Largest file"),
+        title: Text(tr("Largest file")),
         pref: 'rec_max_file_mb',
         items: [for (final m in recMaxFileMbs) DropdownMenuItem(value: m, child: Text(maxFileLabel(m)))],
       ),
       PrefDropdown<int>(
-        title: const Text("Space for recordings"),
+        title: Text(tr("Space for recordings")),
         pref: 'rec_space_mb',
         items: [for (final m in recSpaceMbs) DropdownMenuItem(value: m, child: Text(spaceLabel(m)))],
       ),
-      const ListTile(
+      ListTile(
         dense: true,
-        title: Text("These apply from the next connection. The receiver data log is not filtered by the position interval or speed."),
+        title: Text(tr("These apply from the next connection. The receiver data log is not filtered by the position interval or speed.")),
       ),
-      const PrefSwitch(title: Text("GPX: include speed and course"), pref: 'track_speed'),
-      const PrefSwitch(title: Text("GPX: include satellites, DOP and accuracy"), pref: 'track_accuracy'),
+      PrefSwitch(title: Text(tr("GPX: include speed and course")), pref: 'track_speed'),
+      PrefSwitch(title: Text(tr("GPX: include satellites, DOP and accuracy")), pref: 'track_accuracy'),
       ListTile(
         leading: const Icon(Icons.folder_open),
-        title: const Text("Recorded files"),
-        subtitle: const Text("Share as CSV, GPX or KML, or delete"),
+        title: Text(tr("Recorded files")),
+        subtitle: Text(tr("Share as CSV, GPX or KML, or delete")),
         onTap: () => openRecordedFiles(context),
       ),
     ]);
@@ -249,18 +250,18 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                child: Text(n == 1 ? "Share the positions as" : "Share $n position files as one file", style: Theme.of(c).textTheme.titleMedium),
+                child: Text(n == 1 ? tr("Share the positions as") : tr("Share {n} position files as one file", {"n": n}), style: Theme.of(c).textTheme.titleMedium),
               ),
-              const PrefSwitch(title: Text("GPX: include speed and course"), pref: 'track_speed'),
-              const PrefSwitch(title: Text("GPX: include satellites, DOP and accuracy"), pref: 'track_accuracy'),
+              PrefSwitch(title: Text(tr("GPX: include speed and course")), pref: 'track_speed'),
+              PrefSwitch(title: Text(tr("GPX: include satellites, DOP and accuracy")), pref: 'track_accuracy'),
               for (final f in TrackFormat.values)
                 ListTile(
-                  title: Text(trackFormatLabel(f)),
+                  title: Text(tr(trackFormatLabel(f))),
                   subtitle: Text(switch (f) {
-                    TrackFormat.gpx11 => "Most map and GIS apps; speed and course as Garmin's track point extension",
-                    TrackFormat.gpx10 => "Older apps; speed and course in each point",
-                    TrackFormat.kml => "Google Earth; the path only (no time, speed or accuracy per point)",
-                    TrackFormat.csv => "The recorded file unchanged, one file each",
+                    TrackFormat.gpx11 => tr("Most map and GIS apps; speed and course as Garmin's track point extension"),
+                    TrackFormat.gpx10 => tr("Older apps; speed and course in each point"),
+                    TrackFormat.kml => tr("Google Earth; the path only (no time, speed or accuracy per point)"),
+                    TrackFormat.csv => tr("The recorded file unchanged, one file each"),
                   }),
                   onTap: () => Navigator.of(c).pop(f),
                 ),
@@ -296,7 +297,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
         stage = "space";
         final free = await usableBytes(log_dir);
         if (free >= 0 && free < 3 * total + 1000000) {
-          if (mounted) snackbar(context, "Not enough free space to make the file (about ${sizeText(3 * total)} needed).");
+          if (mounted) snackbar(context, tr("Not enough free space to make the file (about {total} needed).", {"total": sizeText(3 * total)}));
           return;
         }
         stage = "export";
@@ -320,15 +321,15 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
                       if (!didPop) job.cancel();
                     },
                     child: AlertDialog(
-                      title: Text("Making the ${trackFormatLabel(format)} file"),
+                      title: Text(tr("Making the {format} file", {"format": tr(trackFormatLabel(format))})),
                       content: ValueListenableBuilder<int>(
                           valueListenable: progress,
                           builder: (c, d, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                Text("${sizeText(d)} of ${sizeText(total)} read"),
+                                Text(tr("{d} of {total} read", {"d": sizeText(d), "total": sizeText(total)})),
                                 const SizedBox(height: 12),
                                 LinearProgressIndicator(value: total > 0 ? (d / total).clamp(0.0, 1.0) : null),
                               ])),
-                      actions: [TextButton(onPressed: job.cancel, child: const Text("Cancel"))],
+                      actions: [TextButton(onPressed: job.cancel, child: Text(tr("Cancel")))],
                     ),
                   )).whenComplete(() => dialogUp = false));
         }
@@ -350,16 +351,16 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
         return;
       }
       stage = "share";
-      await Share.shareXFiles(files, subject: "Bluetooth GNSS recording");
+      await Share.shareXFiles(files, subject: tr("Bluetooth GNSS recording"));
       if (result != null && mounted) {
-        snackbar(context, "Shared: $result");
+        snackbar(context, tr("Shared: {result}", {"result": result}));
       }
     } on TrackExportCancelled {
       dlog("recorded files: making the file cancelled");
     } catch (e) {
       final t = errorLogText("recorded files: could not share at $stage: ${shareFailText(e)}");
       if (t != null) dlog(t);
-      if (mounted) snackbar(context, "Could not share. See the Log page.");
+      if (mounted) snackbar(context, tr("Could not share. See the Log page."));
     } finally {
       cancel?.call();
       await clearShareDir(log_dir);
@@ -370,19 +371,18 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
     final open = _open;
     final del = [for (final f in fs) if (!open.contains(f.name)) f];
     if (del.isEmpty) {
-      snackbar(context, "A file being recorded cannot be deleted. Stop recording first.");
+      snackbar(context, tr("A file being recorded cannot be deleted. Stop recording first."));
       return;
     }
     final total = del.fold<int>(0, (a, f) => a + f.bytes);
     final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-              title: Text(del.length == 1 ? "Delete this file?" : "Delete ${del.length} files?"),
-              content: Text("${sizeText(total)}. This cannot be undone."
-                  "${del.length < fs.length ? " The file being recorded is kept." : ""}"),
+              title: Text(del.length == 1 ? tr("Delete this file?") : tr("Delete {del} files?", {"del": del.length})),
+              content: Text(tr("{total}. This cannot be undone.{kept}", {"total": sizeText(total), "kept": del.length < fs.length ? tr(" The file being recorded is kept.") : ""})),
               actions: [
-                TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text("Cancel")),
-                TextButton(onPressed: () => Navigator.of(c).pop(true), child: const Text("Delete")),
+                TextButton(onPressed: () => Navigator.of(c).pop(false), child: Text(tr("Cancel"))),
+                TextButton(onPressed: () => Navigator.of(c).pop(true), child: Text(tr("Delete"))),
               ],
             ));
     if (ok != true) {
@@ -410,19 +410,19 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
     final small = Theme.of(context).textTheme.bodySmall;
     return Scaffold(
       appBar: AppBar(
-        title: Text(sel.isEmpty ? "Recorded files" : "${sel.length} selected"),
+        title: Text(sel.isEmpty ? tr("Recorded files") : "${sel.length} selected"),
         actions: [
           if (sel.isNotEmpty) ...[
-            IconButton(icon: const Icon(Icons.share), tooltip: "Share selected", onPressed: () => _share(sel)),
-            IconButton(icon: const Icon(Icons.delete_outline), tooltip: "Delete selected", onPressed: () => _delete(sel)),
-            IconButton(icon: const Icon(Icons.close), tooltip: "Clear selection", onPressed: () => setState(_sel.clear)),
+            IconButton(icon: const Icon(Icons.share), tooltip: tr("Share selected"), onPressed: () => _share(sel)),
+            IconButton(icon: const Icon(Icons.delete_outline), tooltip: tr("Delete selected"), onPressed: () => _delete(sel)),
+            IconButton(icon: const Icon(Icons.close), tooltip: tr("Clear selection"), onPressed: () => setState(_sel.clear)),
           ] else ...[
             if (files != null && files.isNotEmpty)
               IconButton(
                   icon: const Icon(Icons.select_all),
-                  tooltip: "Select all",
+                  tooltip: tr("Select all"),
                   onPressed: () => setState(() => _sel.addAll(files.map((f) => f.name)))),
-            IconButton(icon: const Icon(Icons.refresh), tooltip: "Refresh", onPressed: _load),
+            IconButton(icon: const Icon(Icons.refresh), tooltip: tr("Refresh"), onPressed: _load),
           ],
         ],
       ),
@@ -438,10 +438,8 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                     child: Text(
                         files.isEmpty
-                            ? "No recordings yet. Tap Record on the main screen while connected, or switch it on in Settings > Recording."
-                            : "${files.length} file${files.length == 1 ? "" : "s"}, ${sizeText(total)}."
-                                "${_free >= 0 ? " Free on this device: ${sizeText(_free)}." : ""}"
-                                " Saved in ${display_dir(log_dir)}.",
+                            ? tr("No recordings yet. Tap Record on the main screen while connected, or switch it on in Settings > Recording.")
+                            : tr("{files} file{s}, {total}.{free} Saved in {log_dir}.", {"files": files.length, "s": files.length == 1 ? "" : "s", "total": sizeText(total), "free": _free >= 0 ? tr(" Free on this device: {f}.", {"f": sizeText(_free)}) : "", "log_dir": display_dir(log_dir)}),
                         style: small),
                   ),
                   for (final f in files)
@@ -455,10 +453,10 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
                           "${open.contains(f.name) ? ", recording now" : ""}"),
                       onTap: () => _toggle(f.name),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                        IconButton(icon: const Icon(Icons.share), tooltip: "Share", onPressed: () => _share([f])),
+                        IconButton(icon: const Icon(Icons.share), tooltip: tr("Share"), onPressed: () => _share([f])),
                         IconButton(
                             icon: const Icon(Icons.delete_outline),
-                            tooltip: "Delete",
+                            tooltip: tr("Delete"),
                             onPressed: open.contains(f.name) ? null : () => _delete([f])),
                       ]),
                     ),

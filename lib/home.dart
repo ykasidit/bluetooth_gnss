@@ -21,6 +21,7 @@ import 'app_theme.dart';
 import 'connect_screen_connected.dart';
 import 'utils_ui.dart';
 import 'package:path/path.dart' as path;
+import 'l10n.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -58,7 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _launchUrl(String url) async {
     final uri = Uri.parse(url);
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
-      snackbar(context, "No app on this phone opened $url");
+      snackbar(context, tr("No app on this phone opened {url}", {"url": url}));
     }
   }
 
@@ -73,18 +74,18 @@ class _HomeScreenState extends State<HomeScreen> {
       applicationVersion: info.version,
       applicationLegalese: "Copyright (C) Kasidit Yusuf. GPL v2.",
       children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(top: 16),
-          child: Text('Bluetooth GNSS connects an external GPS/GNSS receiver and gives its position to your other apps through Android\'s mock location. Free and open source (GPL v2).'),
+          child: Text(tr("Bluetooth GNSS connects an external GPS/GNSS receiver and gives its position to your other apps through Android's mock location. Free and open source (GPL v2).")),
         ),
         const SizedBox(height: 10),
-        const Text('Fonts: B612 (Airbus / The B612 Project Authors) and IBM Plex, SIL Open Font License 1.1; see View licenses.'),
+        Text(tr("Fonts: B612 (Airbus / The B612 Project Authors) and IBM Plex, SIL Open Font License 1.1; see View licenses.")),
         const SizedBox(height: 10),
-        const Text('For app developers: position JSON is also broadcast with the intent "com.clearevo.libbluetooth_gnss_service.POSITION_UPDATE".'),
+        Text(tr("For app developers: position JSON is also broadcast with the intent \"com.clearevo.libbluetooth_gnss_service.POSITION_UPDATE\".")),
         const SizedBox(height: 10),
         InkWell(
           onTap: () => _launchUrl('https://github.com/ykasidit/bluetooth_gnss'),
-          child: Text('Project homepage', style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+          child: Text(tr("Project homepage"), style: TextStyle(color: Theme.of(context).colorScheme.primary)),
         ),
       ],
     );
@@ -94,13 +95,13 @@ class _HomeScreenState extends State<HomeScreen> {
       .push(MaterialPageRoute<void>(builder: (_) => page, settings: RouteSettings(name: name ?? page.runtimeType.toString())));
 
   /// Menu entries: sections of the main screen (scroll to), then pages.
-  static const _sections = [
-    ("status", "Status", Icons.speed),
-    ("position", "Position", Icons.my_location),
-    ("signals", "Signal levels", Icons.bar_chart),
-    ("sky", "Sky view", Icons.radar),
-    ("map", "Map", Icons.map_outlined),
-    ("corrections", "Corrections (NTRIP)", Icons.cell_tower),
+  static List<(String, String, IconData)> get _sections => [
+    ("status", tr("Status"), Icons.speed),
+    ("position", tr("Position"), Icons.my_location),
+    ("signals", tr("Signal levels"), Icons.bar_chart),
+    ("sky", tr("Sky view"), Icons.radar),
+    ("map", tr("Map"), Icons.map_outlined),
+    ("corrections", tr("Corrections (NTRIP)"), Icons.cell_tower),
   ];
 
   Future<void> _go(String id, bool wide) async {
@@ -112,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
         await openMap(context);
       case "console":
         await _push(Scaffold(
-            appBar: AppBar(title: const Text("Log")),
+            appBar: AppBar(title: Text(tr("Log"))),
             body: LogViewerXtermPage(filePath: path.join(log_dir, "app_trace.txt"))), "LogPage");
       case "scatter":
         await openPlot(context);
@@ -121,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case "recorded":
         await openRecordedFiles(context);
       case "settings":
-        await _push(Scaffold(appBar: AppBar(title: const Text("Settings")), body: const SettingsScreen()), "SettingsPage");
+        await _push(Scaffold(appBar: AppBar(title: Text(tr("Settings"))), body: const SettingsScreen()), "SettingsPage");
       case "guide":
         await _push(const MockGuideScreen());
       case "help":
@@ -164,21 +165,21 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Text("Bluetooth GNSS", style: t.titleLarge),
             ),
           ),
-          head("Receiver"),
+          head(tr("Receiver")),
           for (final (id, label, icon) in _sections) item(id, label, icon, enabled: id == "status" || live),
           const Divider(indent: 16, endIndent: 16),
-          head("Tools"),
-          item("fullmap", "Full-screen map", Icons.map),
-          item("scatter", "Position scatter", Icons.scatter_plot_outlined),
-          item("rxdata", "Receiver data", Icons.data_object),
-          item("recorded", "Recorded files", Icons.folder_open),
-          item("console", "Log", Icons.terminal),
-          item("settings", "Settings", Icons.settings),
+          head(tr("Tools")),
+          item("fullmap", tr("Full-screen map"), Icons.map),
+          item("scatter", tr("Position scatter"), Icons.scatter_plot_outlined),
+          item("rxdata", tr("Receiver data"), Icons.data_object),
+          item("recorded", tr("Recorded files"), Icons.folder_open),
+          item("console", tr("Log"), Icons.terminal),
+          item("settings", tr("Settings"), Icons.settings),
           const Divider(indent: 16, endIndent: 16),
-          item("guide", "Mock location setup", Icons.developer_mode),
-          item("help", "Help", Icons.help_outline),
-          item("issue", "Report an issue", Icons.open_in_new),
-          item("about", "About", Icons.info_outline),
+          item("guide", tr("Mock location setup"), Icons.developer_mode),
+          item("help", tr("Help"), Icons.help_outline),
+          item("issue", tr("Report an issue"), Icons.open_in_new),
+          item("about", tr("About"), Icons.info_outline),
         ]);
       },
     );
@@ -201,14 +202,14 @@ class _HomeScreenState extends State<HomeScreen> {
               builder: (context, st, _) => (st == ConnectState.Connected || st == ConnectState.Connecting)
                   ? IconButton(
                       icon: const Icon(Icons.link_off),
-                      tooltip: "Disconnect",
+                      tooltip: tr("Disconnect"),
                       onPressed: () async {
                         await disconnect();
                       },
                     )
                   : const SizedBox.shrink(),
             ),
-            IconButton(icon: const Icon(Icons.map_outlined), tooltip: "Map", onPressed: () => openMap(context)),
+            IconButton(icon: const Icon(Icons.map_outlined), tooltip: tr("Map"), onPressed: () => openMap(context)),
           ],
         ),
         body: wide

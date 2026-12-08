@@ -12,6 +12,7 @@ import 'channels.dart';
 import 'connect.dart';
 import 'main.dart';
 import 'ui_logic.dart';
+import 'l10n.dart';
 
 // ---- auto-reconnect ----
 
@@ -38,10 +39,10 @@ int giveUpOf(Object? v) {
 String reconnectLostText(int secs) => "Link lost. Trying again every $secs seconds.";
 
 String reconnectSubtitle(int secs, int giveUp) => giveUp == 0
-    ? "Tries again every $secs seconds until you disconnect"
-    : "Tries again every $secs seconds, gives up after $giveUp tries in a row";
+    ? tr("Tries again every {secs} seconds until you disconnect", {"secs": secs})
+    : tr("Tries again every {secs} seconds, gives up after {giveUp} tries in a row", {"secs": secs, "giveUp": giveUp});
 
-String giveUpLabel(int n) => n == 0 ? "Never" : "After $n tries";
+String giveUpLabel(int n) => n == 0 ? tr("Never") : tr("After {n} tries", {"n": n});
 
 /// The reach part of the connect args.
 Map<String, Object?> reachArgs(BasePrefService p) {
@@ -64,11 +65,10 @@ String demoSessionOf(String source, Object? demoMock) =>
     source != demoSourceId ? "" : (demoMock == true ? "sent" : "local");
 
 String demoBannerText(String s) => s == "sent"
-    ? "DEMO - positions from a recorded file, SENT to other apps"
-    : "DEMO - positions from a recorded file, shown here only";
+    ? tr("DEMO - positions from a recorded file, SENT to other apps")
+    : tr("DEMO - positions from a recorded file, shown here only");
 
-const demoMockWarning = "Other apps (maps, navigation, Tasker) will get the recorded positions as if they were "
-    "your real location, until you disconnect. Use this only to test those apps.";
+String get demoMockWarning => tr("Other apps (maps, navigation, Tasker) will get the recorded positions as if they were your real location, until you disconnect. Use this only to test those apps.");
 
 // ---- Bluetooth LE scan ----
 
@@ -83,7 +83,7 @@ class BleFound {
 /// service (Qstarz and other BLE receivers use it) or named like a GNSS receiver. Strongest first.
 (List<BleFound>, String?) bleScanResult(Object? r, Set<String> paired) {
   if (r is! Map) {
-    return (const [], "The scan gave no answer.");
+    return (const [], tr("The scan gave no answer."));
   }
   final p = r["problem"];
   final out = <BleFound>[];
@@ -129,7 +129,7 @@ Future<(List<BleFound>, String?)> runBleScan(Set<String> paired) async {
     return bleScanResult(r, paired);
   } catch (e) {
     dlog("ble_scan failed: ${e.runtimeType}");
-    return (const <BleFound>[], "The scan could not run.");
+    return (const <BleFound>[], tr("The scan could not run."));
   }
 }
 
@@ -150,10 +150,10 @@ String usbDeviceSubtitle(Map<String, Object?> d) {
   final name = _chipNames[chip];
   if (name == null) {
     return ports == 0
-        ? "Not a USB serial device Bluetooth GNSS can drive"
-        : "USB serial, may not work: not a standard CDC device or a known chip";
+        ? tr("Not a USB serial device Bluetooth GNSS can drive")
+        : tr("USB serial, may not work: not a standard CDC device or a known chip");
   }
-  return "USB serial ($name)${ports > 1 ? ", $ports ports" : ""}";
+  return tr("USB serial ({name}){ports}", {"name": name, "ports": ports > 1 ? tr(", {n} ports", {"n": ports}) : ""});
 }
 
 /// A device with several serial ports (GNSS Master style dual receivers, CP2105, FT2232):
@@ -161,14 +161,14 @@ String usbDeviceSubtitle(Map<String, Object?> d) {
 Future<int?> askUsbPort(BuildContext context, int ports, int current) => showDialog<int>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text("Which port sends the NMEA data?"),
+        title: Text(tr("Which port sends the NMEA data?")),
         children: [
           for (var i = 0; i < ports; i++)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(context, i),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text("Port ${i + 1}${i == current ? " (last used)" : ""}"),
+                child: Text(tr("Port {i}{used}", {"i": i + 1, "used": i == current ? tr(" (last used)") : ""})),
               ),
             ),
         ],
@@ -220,7 +220,7 @@ class ReachSettings extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       PrefSwitch(
-        title: const Text("Reconnect if the link drops"),
+        title: Text(tr("Reconnect if the link drops")),
         subtitle: PrefListen(
           keys: const ['reconnect_interval_secs', 'reconnect_max_tries'],
           builder: (context, p) => Text(reconnectSubtitle(
@@ -229,12 +229,12 @@ class ReachSettings extends StatelessWidget {
         pref: 'reconnect',
       ),
       PrefDropdown<int>(
-        title: const Text("Try again every"),
+        title: Text(tr("Try again every")),
         pref: 'reconnect_interval_secs',
-        items: [for (final s in reconnectIntervals) DropdownMenuItem(value: s, child: Text("$s seconds"))],
+        items: [for (final s in reconnectIntervals) DropdownMenuItem(value: s, child: Text(tr("{n} seconds", {"n": s})))],
       ),
       PrefDropdown<int>(
-        title: const Text("Give up"),
+        title: Text(tr("Give up")),
         pref: 'reconnect_max_tries',
         items: [for (final n in giveUpChoices) DropdownMenuItem(value: n, child: Text(giveUpLabel(n)))],
       ),
@@ -261,14 +261,14 @@ class OpenAppTile extends StatelessWidget {
     final picked = await showDialog<Map<String, Object?>>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text("Open an app after connecting"),
+        title: Text(tr("Open an app after connecting")),
         children: [
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, const <String, Object?>{"package": "", "label": ""}),
-            child: const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text("None")),
+            child: Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text(tr("None"))),
           ),
           if (apps.isEmpty)
-            const Padding(padding: EdgeInsets.all(16), child: Text("No apps found.")),
+            Padding(padding: EdgeInsets.all(16), child: Text(tr("No apps found."))),
           for (final a in apps)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(context, a),
@@ -292,14 +292,11 @@ class OpenAppTile extends StatelessWidget {
         final pkg = (p.get<Object>('open_app') ?? "").toString();
         final label = (p.get<Object>('open_app_label') ?? "").toString();
         return ListTile(
-          title: const Text("Open an app after connecting"),
+          title: Text(tr("Open an app after connecting")),
           subtitle: Text(pkg.isEmpty
-              ? "None. Opens the app you choose once, when a connection you started comes up "
-                  "(not after a reconnect). If Bluetooth GNSS is not on screen then, Android does not "
-                  "allow it: a notification offers the app instead."
-              : "${label.isEmpty ? pkg : label}. Opened once when a connection you started comes up; "
-                  "if Bluetooth GNSS is not on screen then, a notification offers it."),
-          trailing: TextButton(onPressed: () => _choose(context), child: const Text("Choose")),
+              ? tr("None. Opens the app you choose once, when a connection you started comes up (not after a reconnect). If Bluetooth GNSS is not on screen then, Android does not allow it: a notification offers the app instead.")
+              : tr("{label}. Opened once when a connection you started comes up; if Bluetooth GNSS is not on screen then, a notification offers it.", {"label": label.isEmpty ? pkg : label})),
+          trailing: TextButton(onPressed: () => _choose(context), child: Text(tr("Choose"))),
           onTap: () => _choose(context),
         );
       },
@@ -315,15 +312,15 @@ class DemoSettings extends StatelessWidget {
     final which = await showDialog<String>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text("DEMO track"),
+        title: Text(tr("DEMO track")),
         children: [
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, "bundled"),
-            child: const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text("The bundled track (made up, not recorded)")),
+            child: Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text(tr("The bundled track (made up, not recorded)"))),
           ),
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, "file"),
-            child: const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text("An NMEA file on this device...")),
+            child: Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text(tr("An NMEA file on this device..."))),
           ),
         ],
       ),
@@ -352,11 +349,11 @@ class DemoSettings extends StatelessWidget {
       final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text("Send DEMO positions to other apps?"),
-          content: const Text(demoMockWarning),
+          title: Text(tr("Send DEMO positions to other apps?")),
+          content: Text(demoMockWarning),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Cancel")),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text("Send them")),
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr("Cancel"))),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr("Send them"))),
           ],
         ),
       );
@@ -375,17 +372,16 @@ class DemoSettings extends StatelessWidget {
         final mock = p.get<Object>('demo_mock') == true;
         return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           ListTile(
-            title: const Text("DEMO track"),
-            subtitle: Text("${demoName(p.get<Object>('demo_uri'), p.get<Object>('demo_name'))}. "
-                "Try the app without a receiver: choose DEMO in the receiver list."),
-            trailing: TextButton(onPressed: () => _chooseFile(context), child: const Text("Change")),
+            title: Text(tr("DEMO track")),
+            subtitle: Text(tr("{demo_name}. Try the app without a receiver: choose DEMO in the receiver list.", {"demo_name": demoName(p.get<Object>('demo_uri'), p.get<Object>('demo_name'))})),
+            trailing: TextButton(onPressed: () => _chooseFile(context), child: Text(tr("Change"))),
             onTap: () => _chooseFile(context),
           ),
           SwitchListTile(
-            title: const Text("Send DEMO positions to other apps"),
+            title: Text(tr("Send DEMO positions to other apps")),
             subtitle: Text(mock
-                ? "On: other apps get the recorded positions as your location while the DEMO runs."
-                : "Off: the DEMO is shown in Bluetooth GNSS only."),
+                ? tr("On: other apps get the recorded positions as your location while the DEMO runs.")
+                : tr("Off: the DEMO is shown in Bluetooth GNSS only.")),
             value: mock,
             onChanged: (v) => _setMock(context, v),
           ),
@@ -401,8 +397,8 @@ class DemoPickerTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
         leading: const Icon(Icons.play_circle_outline),
-        title: const Text("Try a DEMO (no receiver)"),
-        subtitle: const Text("Replays a recorded track, labelled DEMO. Not sent to other apps unless you turn that on in Settings."),
+        title: Text(tr("Try a DEMO (no receiver)")),
+        subtitle: Text(tr("Replays a recorded track, labelled DEMO. Not sent to other apps unless you turn that on in Settings.")),
         onTap: () async {
           await prefService.set('source', demoSourceId);
           if (context.mounted) {
@@ -462,8 +458,8 @@ class _BleScanSectionState extends State<BleScanSection> {
         leading: _running
             ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 3))
             : const Icon(Icons.bluetooth_searching),
-        title: Text(_running ? "Scanning for 10 seconds..." : "Scan for Bluetooth LE receivers"),
-        subtitle: const Text("For receivers that connect without pairing (Bluetooth LE)."),
+        title: Text(_running ? tr("Scanning for 10 seconds...") : tr("Scan for Bluetooth LE receivers")),
+        subtitle: Text(tr("For receivers that connect without pairing (Bluetooth LE).")),
         onTap: _running ? null : _scan,
       ),
       if (_problem != null)
@@ -471,13 +467,13 @@ class _BleScanSectionState extends State<BleScanSection> {
       if (found != null && found.isEmpty && !_running)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Text("No Bluetooth LE receiver found. Switch it on, keep it close, and scan again.", style: t.bodyMedium),
+          child: Text(tr("No Bluetooth LE receiver found. Switch it on, keep it close, and scan again."), style: t.bodyMedium),
         ),
       for (final d in found ?? const <BleFound>[])
         ListTile(
           leading: const Icon(Icons.satellite_alt),
           title: Text(d.name),
-          subtitle: Text("Bluetooth LE${d.nus ? ", UART service" : ""} - ${shortAddr(d.addr)}"),
+          subtitle: Text(tr("Bluetooth LE{service} - {addr}", {"service": d.nus ? tr(", UART service") : "", "addr": shortAddr(d.addr)})),
           onTap: () => _choose(d),
         ),
     ]);

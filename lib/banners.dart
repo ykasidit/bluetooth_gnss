@@ -7,6 +7,7 @@ import 'channels.dart';
 import 'connect.dart';
 import 'main.dart';
 import 'ui_logic.dart';
+import 'l10n.dart';
 
 String clockText(int ms) {
   final d = DateTime.fromMillisecondsSinceEpoch(ms);
@@ -29,8 +30,8 @@ class LastEndBanner extends StatelessWidget {
           color: cs.errorContainer,
           child: ListTile(
             leading: Icon(Icons.link_off, color: cs.onErrorContainer),
-            title: Text(reason, style: TextStyle(color: cs.onErrorContainer)),
-            subtitle: ts > 0 ? Text("at ${clockText(ts)}", style: TextStyle(color: cs.onErrorContainer)) : null,
+            title: Text(trFrom(reason), style: TextStyle(color: cs.onErrorContainer)),
+            subtitle: ts > 0 ? Text(tr("at {time}", {"time": clockText(ts)}), style: TextStyle(color: cs.onErrorContainer)) : null,
           ),
         );
       },
@@ -70,8 +71,8 @@ class OffsetBanner extends StatelessWidget {
           color: cs.errorContainer,
           child: ListTile(
             leading: Icon(Icons.warning_amber, color: cs.onErrorContainer),
-            title: Text("A test offset moves the position sent to other apps", style: TextStyle(color: cs.onErrorContainer)),
-            trailing: TextButton(onPressed: removeOffsets, child: const Text("Remove offset")),
+            title: Text(tr("A test offset moves the position sent to other apps"), style: TextStyle(color: cs.onErrorContainer)),
+            trailing: TextButton(onPressed: removeOffsets, child: Text(tr("Remove offset"))),
           ),
         );
       },

@@ -5,9 +5,10 @@
 // Pure: no prefs, no IO.
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
+import 'l10n.dart';
 
 const themeIds = ["navy", "light"];
-const themeLabels = {"navy": "Dark navy (default)", "light": "Light"};
+Map<String, String> get themeLabels => {"navy": tr("Dark navy (default)"), "light": tr("Light")};
 const defaultThemeId = "navy";
 
 const fontIds = ["b612", "plex", "roboto"];
@@ -57,11 +58,11 @@ InstrumentText _instrumentFor(ThemeData th, String? fontId) {
   const tab = [FontFeature.tabularFigures()];
   final lf = fontFamilyFor(fontId);
   return InstrumentText(
-    label: TextStyle(fontFamily: lf, fontSize: 13, color: cs.onSurfaceVariant, letterSpacing: 0.2),
-    value: TextStyle(fontFamily: vf, fontSize: 16, color: cs.onSurface, fontFeatures: tab),
-    valueLarge: TextStyle(fontFamily: vf, fontSize: 24, color: cs.onSurface, fontFeatures: tab, height: 1.15),
-    unit: TextStyle(fontFamily: lf, fontSize: 12, color: cs.onSurfaceVariant),
-    section: TextStyle(fontFamily: lf, fontSize: 12, fontWeight: FontWeight.w700, color: cs.primary, letterSpacing: 1.2),
+    label: TextStyle(fontFamily: lf, fontFamilyFallback: cjkFallback, fontSize: 13, color: cs.onSurfaceVariant, letterSpacing: 0.2),
+    value: TextStyle(fontFamily: vf, fontFamilyFallback: cjkFallback, fontSize: 16, color: cs.onSurface, fontFeatures: tab),
+    valueLarge: TextStyle(fontFamily: vf, fontFamilyFallback: cjkFallback, fontSize: 24, color: cs.onSurface, fontFeatures: tab, height: 1.15),
+    unit: TextStyle(fontFamily: lf, fontFamilyFallback: cjkFallback, fontSize: 12, color: cs.onSurfaceVariant),
+    section: TextStyle(fontFamily: lf, fontFamilyFallback: cjkFallback, fontSize: 12, fontWeight: FontWeight.w700, color: cs.primary, letterSpacing: 1.2),
   );
 }
 
@@ -98,7 +99,7 @@ const _lightSys = SystemColors({
 SystemColors systemColors(BuildContext context) => Theme.of(context).extension<SystemColors>() ?? _lightSys;
 
 /// Names shown for talker ids.
-const systemNames = {"GP": "GPS", "GL": "GLONASS", "GA": "Galileo", "GB": "BeiDou", "GQ": "QZSS", "GI": "NavIC", "GN": "Combined"};
+Map<String, String> get systemNames => {"GP": "GPS", "GL": "GLONASS", "GA": "Galileo", "GB": "BeiDou", "GQ": "QZSS", "GI": "NavIC", "GN": tr("Combined")};
 
 /// Colours for states that are not errors: "sending", "done", "waiting on something".
 class StatusColors extends ThemeExtension<StatusColors> {
@@ -231,8 +232,8 @@ ThemeData themeFor(String? id, [String? fontId]) {
   final f = fontIds.contains(fontId) ? fontId : defaultFontId;
   final family = fontFamilyFor(f);
   final withFont = th.copyWith(
-    textTheme: th.textTheme.apply(fontFamily: family),
-    primaryTextTheme: th.primaryTextTheme.apply(fontFamily: family),
+    textTheme: th.textTheme.apply(fontFamily: family, fontFamilyFallback: cjkFallback),
+    primaryTextTheme: th.primaryTextTheme.apply(fontFamily: family, fontFamilyFallback: cjkFallback),
   );
   return withFont.copyWith(extensions: [...withFont.extensions.values, _instrumentFor(withFont, f)]);
 }

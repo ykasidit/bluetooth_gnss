@@ -30,6 +30,7 @@ import androidx.core.content.ContextCompat;
 import com.clearevo.libbluetooth_gnss_service.alarm_rules;
 import com.clearevo.libbluetooth_gnss_service.alarm_shell;
 import com.clearevo.libbluetooth_gnss_service.Log;
+import com.clearevo.libbluetooth_gnss_service.ui_text;
 import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
 import com.clearevo.libbluetooth_gnss_service.ntrip_cfg;
 import com.clearevo.libbluetooth_gnss_service.ntrip_conn_mgr;
@@ -164,6 +165,11 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                             msg.sendToTarget();
                                         }
                                     }.start();
+                                    return_success_val = 0;
+                                } else if (call.method.equals("set_app_lang")) {
+                                    // the language of notifications and toasts (Settings > Look)
+                                    final Object lang = call.argument("lang");
+                                    ui_text.save(getApplicationContext(), lang == null ? ui_text.AUTO : lang.toString());
                                     return_success_val = 0;
                                 } else if (call.method.equals("toast")) {
                                     String msg = call.argument("msg");
@@ -397,7 +403,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                         return_success_val = true;
                                     } else {
                                         Log.d(TAG, "is_write_enabled check write permission not granted yet so requesting permission now");
-                                        Toast.makeText(getApplicationContext(), "BluetoothGNSS needs external storage write permissions to log data - please allow...", Toast.LENGTH_LONG).show();
+                                        Toast.makeText(getApplicationContext(), ui_text.t("BluetoothGNSS needs external storage write permissions to log data - please allow..."), Toast.LENGTH_LONG).show();
                                         new Thread() {
                                             public void run() {
                                                 try {
@@ -437,7 +443,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                         }
                                     } else {
                                         Log.d(TAG, "is_location_enabled check locaiton permission not granted yet so requesting permission now");
-                                        Toast.makeText(getApplicationContext(), "BluetoothGNSS needs to check location settings - please allow...", Toast.LENGTH_LONG).show();
+                                        Toast.makeText(getApplicationContext(), ui_text.t("BluetoothGNSS needs to check location settings - please allow..."), Toast.LENGTH_LONG).show();
 
                                         new Thread() {
                                             public void run() {
@@ -471,7 +477,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                         return_success_val = true;
                                     } else {
                                         Log.d(TAG, "is_coarse_location_enabled check locaiton permission not granted yet so requesting permission now");
-                                        Toast.makeText(getApplicationContext(), "BluetoothGNSS needs to check coarse location settings - please allow...", Toast.LENGTH_LONG).show();
+                                        Toast.makeText(getApplicationContext(), ui_text.t("BluetoothGNSS needs to check coarse location settings - please allow..."), Toast.LENGTH_LONG).show();
 
                                         new Thread() {
                                             public void run() {
@@ -813,7 +819,7 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
                     @Override
                     public void run() {
                         try {
-                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show();
+                            Toast.makeText(context, ui_text.t(msg), Toast.LENGTH_LONG).show();
                         } catch (Exception e) {
                             Log.d(TAG, "toast exception: " + Log.getStackTraceString(e));
                         }

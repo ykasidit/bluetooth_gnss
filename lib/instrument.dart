@@ -6,6 +6,7 @@ import 'dart:math' as math;
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 
+import 'a11y_text.dart';
 import 'app_theme.dart';
 import 'gnss_view.dart';
 
@@ -147,60 +148,63 @@ class SignalBars extends StatelessWidget {
     const barW = 22.0, gap = 4.0, h = 140.0;
     // PRN and C/N0 under each bar: two 10 px lines, grown with the text size (44 at 1.0)
     final under = 10 + 2 * MediaQuery.textScalerOf(context).scale(10) * 1.7;
-    return SizedBox(
-      height: h + under,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 8), // room for the "60" label above the top line
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SizedBox(
-          width: 26,
-          height: h,
-          child: Stack(clipBehavior: Clip.none, children: [
-            for (final v in const [0, 20, 40, 60])
-              Positioned(
-                top: h - h * v / cn0Max - 7,
-                right: 2,
-                child: Text("$v", style: it.unit.copyWith(fontSize: 10)),
-              ),
-          ]),
-        ),
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: CustomPaint(
-              painter: _GridPainter(h, cs.outlineVariant),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                for (final s in sats)
-                  Semantics(
-                    label: "${systemNames[s.sys] ?? s.sys} ${s.prn}: ${s.cn0 == null ? "no signal" : "${s.cn0!.round()} dB-Hz"}${s.used ? ", used" : ""}",
-                    child: Container(
-                      width: barW,
-                      margin: const EdgeInsets.only(right: gap),
-                      child: Column(children: [
-                        SizedBox(
-                          height: h,
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Container(
-                              height: s.cn0 == null ? 0 : (s.cn0!.clamp(0, cn0Max) / cn0Max) * h,
-                              decoration: BoxDecoration(
-                                color: s.used ? sc.of(s.sys) : Colors.transparent,
-                                border: Border.all(color: sc.of(s.sys), width: 1.5),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text("${s.prn}", style: it.unit.copyWith(fontSize: 10, fontFeatures: const [FontFeature.tabularFigures()])),
-                        Text(s.cn0 == null ? "-" : "${s.cn0!.round()}", style: it.unit.copyWith(fontSize: 10, color: cs.onSurface)),
-                      ]),
-                    ),
+    // TalkBack: one summary; the satellite table below has every satellite
+    return Semantics(
+      container: true,
+      label: signalSummary(sats),
+      excludeSemantics: true,
+      child: SizedBox(
+        height: h + under,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 8), // room for the "60" label above the top line
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(
+              width: 26,
+              height: h,
+              child: Stack(clipBehavior: Clip.none, children: [
+                for (final v in const [0, 20, 40, 60])
+                  Positioned(
+                    top: h - h * v / cn0Max - 7,
+                    right: 2,
+                    child: Text("$v", style: it.unit.copyWith(fontSize: 10)),
                   ),
               ]),
             ),
-          ),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: CustomPaint(
+                  painter: _GridPainter(h, cs.outlineVariant),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    for (final s in sats)
+                      Container(
+                        width: barW,
+                        margin: const EdgeInsets.only(right: gap),
+                        child: Column(children: [
+                          SizedBox(
+                            height: h,
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: Container(
+                                height: s.cn0 == null ? 0 : (s.cn0!.clamp(0, cn0Max) / cn0Max) * h,
+                                decoration: BoxDecoration(
+                                  color: s.used ? sc.of(s.sys) : Colors.transparent,
+                                  border: Border.all(color: sc.of(s.sys), width: 1.5),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text("${s.prn}", style: it.unit.copyWith(fontSize: 10, fontFeatures: const [FontFeature.tabularFigures()])),
+                          Text(s.cn0 == null ? "-" : "${s.cn0!.round()}", style: it.unit.copyWith(fontSize: 10, color: cs.onSurface)),
+                        ]),
+                      ),
+                  ]),
+                ),
+              ),
+            ),
+          ]),
         ),
-      ]),
       ),
     );
   }
@@ -240,23 +244,25 @@ class SkyPlot extends StatelessWidget {
       final d = math.min(c.maxWidth, 320.0);
       final r = d / 2 - 16;
       return Center(
-        child: SizedBox(
-          width: d,
-          height: d,
-          child: Stack(children: [
-            Positioned.fill(child: CustomPaint(painter: _SkyPainter(cs.outlineVariant, cs.outline))),
-            for (final (t, x, y) in [("N", 0.0, -1.0), ("E", 1.0, 0.0), ("S", 0.0, 1.0), ("W", -1.0, 0.0)])
-              Positioned(
-                left: d / 2 + x * (r + 9) - 6,
-                top: d / 2 + y * (r + 9) - 8,
-                child: Text(t, style: it.label.copyWith(fontSize: 12)),
-              ),
-            for (final (s, xy) in placed)
-              Positioned(
-                left: d / 2 + xy!.$1 * r - 11,
-                top: d / 2 - xy.$2 * r - 11,
-                child: Semantics(
-                  label: "${systemNames[s.sys] ?? s.sys} ${s.prn}, elevation ${s.el!.round()}, azimuth ${s.az!.round()}${s.used ? ", used" : ""}",
+        child: Semantics(
+          container: true,
+          label: skySummary(sats),
+          excludeSemantics: true,
+          child: SizedBox(
+            width: d,
+            height: d,
+            child: Stack(children: [
+              Positioned.fill(child: CustomPaint(painter: _SkyPainter(cs.outlineVariant, cs.outline))),
+              for (final (t, x, y) in [("N", 0.0, -1.0), ("E", 1.0, 0.0), ("S", 0.0, 1.0), ("W", -1.0, 0.0)])
+                Positioned(
+                  left: d / 2 + x * (r + 9) - 6,
+                  top: d / 2 + y * (r + 9) - 8,
+                  child: Text(t, style: it.label.copyWith(fontSize: 12)),
+                ),
+              for (final (s, xy) in placed)
+                Positioned(
+                  left: d / 2 + xy!.$1 * r - 11,
+                  top: d / 2 - xy.$2 * r - 11,
                   child: Container(
                     width: 22,
                     height: 22,
@@ -266,12 +272,11 @@ class SkyPlot extends StatelessWidget {
                       color: s.used ? sc.of(s.sys) : cs.surface,
                       border: Border.all(color: sc.of(s.sys), width: 1.5),
                     ),
-                    child: Text("${s.prn}",
-                        style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: s.used ? cs.surface : cs.onSurface)),
+                    child: Text("${s.prn}", style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: s.used ? cs.surface : cs.onSurface)),
                   ),
                 ),
-              ),
-          ]),
+            ]),
+          ),
         ),
       );
     });

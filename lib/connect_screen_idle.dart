@@ -11,6 +11,8 @@ import 'mock_guide.dart';
 import 'mock_options.dart' show MockOptionsBanner;
 import 'receiver_picker.dart';
 import 'ui_logic.dart';
+import 'l10n.dart';
+import 'a11y_text.dart';
 
 class ConnectScreenIdle extends StatelessWidget {
   const ConnectScreenIdle({super.key});
@@ -58,18 +60,18 @@ class ConnectCard extends StatelessWidget {
             final receiverOpen = checklist.value.any((r) => r.id == CheckId.receiver && r.mark == CheckMark.todo);
             String? label;
             if (state == ConnectState.ReadyToConnect) {
-              label = name.isEmpty ? "Connect" : "Connect to $name";
+              label = name.isEmpty ? tr("Connect") : tr("Connect to {name}", {"name": name});
             } else if (state == ConnectState.PendingRequirements && receiverOpen) {
-              label = "Choose receiver and connect";
+              label = tr("Choose receiver and connect");
             }
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(connectStatus.value, style: t.titleMedium),
+                Text(trFrom(connectStatus.value), style: t.titleMedium),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   icon: const Icon(Icons.link),
-                  label: Text(label ?? "Connect"),
+                  label: Text(label ?? tr("Connect")),
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                   onPressed: label == null
                       ? null
@@ -103,20 +105,18 @@ class MockWarning extends StatelessWidget {
     return ExpansionTile(
       tilePadding: EdgeInsets.zero,
       leading: Icon(Icons.info_outline, color: Theme.of(context).colorScheme.tertiary),
-      title: Text("Other apps get a position only while this app is connected.", style: t.bodyMedium),
-      subtitle: Text("Why?", style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
+      title: Text(tr("Other apps get a position only while this app is connected."), style: t.bodyMedium),
+      subtitle: Text(tr("Why?"), style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
       children: [
         Text(
-          "• While Bluetooth GNSS is the mock location app, most apps get location only while it is connected to your receiver.\n"
-          "• When disconnected, the internal GPS won't work for most apps.\n"
-          "• To restore normal GPS, open Developer options > Select mock location app > None.",
+          tr("• While Bluetooth GNSS is the mock location app, most apps get location only while it is connected to your receiver.\n• When disconnected, the internal GPS won't work for most apps.\n• To restore normal GPS, open Developer options > Select mock location app > None."),
           style: t.bodyMedium,
         ),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
             onPressed: () => openSystem('open_phone_developer_settings'),
-            child: const Text("Open Developer options"),
+            child: Text(tr("Open Developer options")),
           ),
         ),
       ],
@@ -143,7 +143,7 @@ class ChecklistCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text("Setup", style: t.titleMedium),
+                Text(tr("Setup"), style: t.titleMedium),
                 const SizedBox(height: 4),
                 for (var i = 0; i < rows.length; i++) _row(context, i + 1, rows[i]),
               ],
@@ -158,9 +158,9 @@ class ChecklistCard extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final (IconData icon, Color color, String word) = switch (r.mark) {
-      CheckMark.done => (Icons.check_circle, statusColors(context).ok, "done"),
-      CheckMark.todo => (Icons.error, cs.error, "to do"),
-      CheckMark.notYet => (Icons.radio_button_unchecked, cs.outline, "next"),
+      CheckMark.done => (Icons.check_circle, statusColors(context).ok, tr("done")),
+      CheckMark.todo => (Icons.error, cs.error, tr("to do")),
+      CheckMark.notYet => (Icons.radio_button_unchecked, cs.outline, tr("not yet")),
     };
     final actions = r.mark == CheckMark.todo ? _actions(context, r) : _doneActions(context, r);
     return Padding(
@@ -168,14 +168,22 @@ class ChecklistCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Semantics(label: word, child: Icon(icon, color: color, size: 28)),
+          ExcludeSemantics(child: Icon(icon, color: color, size: 28)),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text("$n. ${r.title}", style: t.bodyLarge),
-                if (r.detail.isNotEmpty) Text(r.detail, style: t.bodyMedium),
+                // TalkBack: one node with the step's state, then its own buttons
+                Semantics(
+                  container: true,
+                  label: checkRowSpoken(n, r.title, word, r.detail),
+                  excludeSemantics: true,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text("$n. ${r.title}", style: t.bodyLarge),
+                    if (r.detail.isNotEmpty) Text(r.detail, style: t.bodyMedium),
+                  ]),
+                ),
                 if (r.id == CheckId.permissions && r.mark == CheckMark.todo) const PermissionExplainer(),
                 if (actions.isNotEmpty) Wrap(spacing: 8, children: actions),
               ],
@@ -192,8 +200,8 @@ class ChecklistCard extends StatelessWidget {
         final blocked = r.blocked;
         return [
           if (!blocked)
-            FilledButton(onPressed: () => requestPermissions(), child: const Text("Allow")),
-          OutlinedButton(onPressed: () => openSystem('open_app_settings'), child: const Text("Open app settings")),
+            FilledButton(onPressed: () => requestPermissions(), child: Text(tr("Allow"))),
+          OutlinedButton(onPressed: () => openSystem('open_app_settings'), child: Text(tr("Open app settings"))),
         ];
       case CheckId.bluetooth:
         return [
@@ -203,35 +211,35 @@ class ChecklistCard extends StatelessWidget {
                   await openSystem('open_phone_blueooth_settings');
                 }
               },
-              child: const Text("Turn on")),
-          OutlinedButton(onPressed: () => pickReceiver(context), child: const Text("Use USB or network")),
+              child: Text(tr("Turn on"))),
+          OutlinedButton(onPressed: () => pickReceiver(context), child: Text(tr("Use USB or network"))),
         ];
       case CheckId.receiver:
         final none = r.blocked;
         final bt = sourceOf(prefService.get('source')) == "bt";
         return [
-          FilledButton(onPressed: () => pickReceiver(context), child: const Text("Choose")),
+          FilledButton(onPressed: () => pickReceiver(context), child: Text(tr("Choose"))),
           if (bt && none)
-            FilledButton(onPressed: () => openSystem('open_phone_blueooth_settings'), child: const Text("Pair a receiver"))
+            FilledButton(onPressed: () => openSystem('open_phone_blueooth_settings'), child: Text(tr("Pair a receiver")))
           else if (bt)
-            OutlinedButton(onPressed: () => openSystem('open_phone_blueooth_settings'), child: const Text("Pair a receiver")),
+            OutlinedButton(onPressed: () => openSystem('open_phone_blueooth_settings'), child: Text(tr("Pair a receiver"))),
         ];
       case CheckId.mock:
         return [
           FilledButton(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MockGuideScreen(), settings: const RouteSettings(name: "MockGuideScreen"))),
-              child: const Text("Show me how")),
+              child: Text(tr("Show me how"))),
         ];
       case CheckId.battery:
         return [
-          OutlinedButton(onPressed: () => openSystem('open_battery_optimization_settings'), child: const Text("Open battery settings")),
+          OutlinedButton(onPressed: () => openSystem('open_battery_optimization_settings'), child: Text(tr("Open battery settings"))),
         ];
     }
   }
 
   List<Widget> _doneActions(BuildContext context, CheckRow r) {
     if (r.mark == CheckMark.done && r.id == CheckId.receiver && !r.title.contains("broadcast")) {
-      return [TextButton(onPressed: () => pickReceiver(context), child: const Text("Change"))];
+      return [TextButton(onPressed: () => pickReceiver(context), child: Text(tr("Change")))];
     }
     return const [];
   }
@@ -246,9 +254,7 @@ class PermissionExplainer extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Text(
-        "• Nearby devices: to talk to a Bluetooth receiver.\n"
-        "• Location: Android requires it for an app that provides location to other apps. This app does not read your phone's own position.\n"
-        "• Notifications (optional): to show the connection status.",
+        tr("• Nearby devices: to talk to a Bluetooth receiver.\n• Location: Android requires it for an app that provides location to other apps. This app does not read your phone's own position.\n• Notifications (optional): to show the connection status."),
         style: t.bodyMedium,
       ),
     );
@@ -265,13 +271,10 @@ class GarminGloTips extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text("Garmin GLO tips", style: t.titleMedium),
+          Text(tr("Garmin GLO tips"), style: t.titleMedium),
           const SizedBox(height: 6),
           Text(
-            "• Blue light flashing slowly: waiting for this device. Solid blue: connected.\n"
-            "• Green light flashing: searching for satellites. Solid green: position fix.\n"
-            "• The GLO switches itself off after several minutes without a connection. Switch it on just before you tap Connect.\n"
-            "(From Garmin's GLO 2 manual.)",
+            tr("• Blue light flashing slowly: waiting for this device. Solid blue: connected.\n• Green light flashing: searching for satellites. Solid green: position fix.\n• The GLO switches itself off after several minutes without a connection. Switch it on just before you tap Connect.\n(From Garmin's GLO 2 manual.)"),
             style: t.bodyMedium,
           ),
         ]),

@@ -20,9 +20,10 @@ import 'coord_format.dart';
 import 'instrument.dart';
 import 'plot_logic.dart';
 import 'session_plot.dart';
+import 'l10n.dart';
 
 /// Window choices: seconds of fix time back from the newest sample, 0 = every sample kept.
-const plotWindows = [(60, "1 min"), (300, "5 min"), (900, "15 min"), (3600, "1 h"), (0, "All")];
+List<(int, String)> get plotWindows => [(60, "1 min"), (300, "5 min"), (900, "15 min"), (3600, "1 h"), (0, tr("All"))];
 
 /// The person's window and filter (kept for the run).
 final ValueNotifier<int> plotWindowS = ValueNotifier(300);
@@ -37,7 +38,7 @@ Future<void> openPlot(BuildContext context) => Navigator.of(context)
 class PlotPage extends StatelessWidget {
   const PlotPage({super.key});
   @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text("Position scatter")), body: const PlotScreen());
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: Text(tr("Position scatter"))), body: const PlotScreen());
 }
 
 /// Colour of a sample by fix type: RTK fixed / float in the state colours, others the theme's.
@@ -81,8 +82,8 @@ class _PlotScreenState extends State<PlotScreen> {
     }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(ok
-            ? "Stored as point ${storedPoints.value.length}: the mean of ${s.n} samples."
-            : "$storedPointsMax points are stored already. Delete some to store more.")));
+            ? tr("Stored as point {storedPoints}: the mean of {n} samples.", {"storedPoints": storedPoints.value.length, "n": s.n})
+            : tr("{storedPointsMax} points are stored already. Delete some to store more.", {"storedPointsMax": storedPointsMax}))));
   }
 
   Widget _controls(BuildContext context) {
@@ -96,7 +97,7 @@ class _PlotScreenState extends State<PlotScreen> {
             onSelected: (_) => plotWindowS.value = secs,
           ),
         FilterChip(
-          label: const Text("RTK fixed only"),
+          label: Text(tr("RTK fixed only")),
           selected: plotFixedOnly.value,
           onSelected: (v) => plotFixedOnly.value = v,
         ),
@@ -117,15 +118,14 @@ class _PlotScreenState extends State<PlotScreen> {
           final wide = c.maxWidth >= 900;
           final plotSide = math.max(200.0, math.min(math.min(wide ? c.maxWidth * 0.5 - 40 : c.maxWidth - 40, 480.0), c.maxHeight - 60));
           final scatter = SectionCard(
-            title: "Scatter around the mean",
+            title: tr("Scatter around the mean"),
             child: s == null
                 ? Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
                     child: Text(
                         sessionSamples.length == 0
-                            ? "No positions yet. Samples are the receiver's valid fixes in this session (up to $samplesMax, "
-                                "an hour at 10 Hz); they are kept in memory only."
-                            : "No samples in this window${plotFixedOnly.value ? ' with an RTK fixed solution' : ''}.",
+                            ? tr("No positions yet. Samples are the receiver's valid fixes in this session (up to {samplesMax}, an hour at 10 Hz); they are kept in memory only.", {"samplesMax": samplesMax})
+                            : tr("No samples in this window{solution}.", {"solution": plotFixedOnly.value ? tr(" with an RTK fixed solution") : ''}),
                         style: instrumentText(context).label),
                   )
                 : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -133,7 +133,7 @@ class _PlotScreenState extends State<PlotScreen> {
                       child: SizedBox.square(
                         dimension: plotSide,
                         child: Semantics(
-                          label: "Scatter plot of ${s.n} positions around their mean",
+                          label: tr("Scatter plot of {n} positions around their mean", {"n": s.n}),
                           child: CustomPaint(painter: ScatterPainter(s, u, Theme.of(context), statusColors(context))),
                         ),
                       ),
@@ -146,12 +146,12 @@ class _PlotScreenState extends State<PlotScreen> {
           final chart = s == null || s.n < 2
               ? const SizedBox.shrink()
               : SectionCard(
-                  title: "Deviation from the mean over time",
+                  title: tr("Deviation from the mean over time"),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     SizedBox(
                       height: 180,
                       child: Semantics(
-                        label: "East, north and up deviation over ${(s.spanMs / 1000).round()} seconds",
+                        label: tr("East, north and up deviation over {spanMs} seconds", {"spanMs": (s.spanMs / 1000).round()}),
                         child: CustomPaint(painter: DeviationPainter(s, u, Theme.of(context))),
                       ),
                     ),
@@ -162,12 +162,12 @@ class _PlotScreenState extends State<PlotScreen> {
           final actions = Wrap(spacing: 8, runSpacing: 8, children: [
             FilledButton.icon(
               icon: const Icon(Icons.push_pin_outlined),
-              label: const Text("Store point"),
+              label: Text(tr("Store point")),
               onPressed: s == null ? null : () => _store(s),
             ),
             OutlinedButton.icon(
               icon: const Icon(Icons.restart_alt),
-              label: const Text("Restart samples"),
+              label: Text(tr("Restart samples")),
               onPressed: sessionSamples.length == 0 ? null : sessionSamplesClear,
             ),
           ]);
@@ -208,15 +208,15 @@ class _Legend extends StatelessWidget {
         Container(width: 14, height: 14, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: c, width: dashed ? 1 : 2)));
     final fixes = <Widget>[
       for (var i = 0; i < fixNames.length; i++)
-        if (s.byFix[i] > 0) key(dot(fixColor(context, i)), "${fixNames[i]} ${(100 * s.byFix[i] / s.n).toStringAsFixed(0)} %"),
-      if (s.byFix[fixNames.length] > 0) key(dot(fixColor(context, -1)), "Fix type not sent ${(100 * s.byFix[fixNames.length] / s.n).toStringAsFixed(0)} %"),
+        if (s.byFix[i] > 0) key(dot(fixColor(context, i)), "${tr(fixNames[i])} ${(100 * s.byFix[i] / s.n).toStringAsFixed(0)} %"),
+      if (s.byFix[fixNames.length] > 0) key(dot(fixColor(context, -1)), tr("Fix type not sent {n} %", {"n": (100 * s.byFix[fixNames.length] / s.n).toStringAsFixed(0)})),
     ];
     return Wrap(spacing: 14, runSpacing: 4, children: [
       ...fixes,
       key(ring(cs.onSurface), "CEP50"),
       key(ring(cs.onSurface, dashed: true), "CEP95"),
       key(ring(cs.tertiary), "95 % ellipse"),
-      key(Icon(Icons.add, size: 14, color: cs.onSurface), "Mean"),
+      key(Icon(Icons.add, size: 14, color: cs.onSurface), tr("Mean")),
     ]);
   }
 }
@@ -228,7 +228,7 @@ class _ChartLegend extends StatelessWidget {
     final it = instrumentText(context);
     final c = deviationColors(Theme.of(context));
     return Wrap(spacing: 14, children: [
-      for (final (i, name) in const ["East", "North", "Up"].indexed)
+      for (final (i, name) in [tr("East"), tr("North"), tr("Up")].indexed)
         Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 14, height: 3, color: c[i]), const SizedBox(width: 4), Text(name, style: it.label)]),
     ]);
   }
@@ -252,23 +252,23 @@ class _StatsCard extends StatelessWidget {
     final span = s.spanMs / 1000;
     final ell = s.ellA == null ? "-" : "${lenFine(s.ellA! * ellipse95, u).$1} x ${lenFine(s.ellB! * ellipse95, u).$1}";
     return SectionCard(
-      title: "Statistics",
+      title: tr("Statistics"),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Readout("Samples", "${s.n}", unit: ""),
-        Readout("Over", span < 120 ? span.toStringAsFixed(0) : (span / 60).toStringAsFixed(1), unit: span < 120 ? "s" : "min"),
-        Readout("Mean latitude", la, unit: ns),
-        Readout("Mean longitude", lo, unit: ew),
-        len("Mean height${s.nAlt < s.n && s.nAlt > 0 ? ' (${s.nAlt} with height)' : ''}", s.meanAlt),
-        len("Std. dev. east", s.sdE),
-        len("Std. dev. north", s.sdN),
-        len("Std. dev. up", s.sdU),
+        Readout(tr("Samples"), "${s.n}", unit: ""),
+        Readout(tr("Over"), span < 120 ? span.toStringAsFixed(0) : (span / 60).toStringAsFixed(1), unit: span < 120 ? "s" : "min"),
+        Readout(tr("Mean latitude"), la, unit: ns),
+        Readout(tr("Mean longitude"), lo, unit: ew),
+        len(tr("Mean height{height}", {"height": s.nAlt < s.n && s.nAlt > 0 ? tr(" ({n} with height)", {"n": s.nAlt}) : ''}), s.meanAlt),
+        len(tr("Std. dev. east"), s.sdE),
+        len(tr("Std. dev. north"), s.sdN),
+        len(tr("Std. dev. up"), s.sdU),
         len("DRMS", s.drms),
         len("2DRMS", s.drms == null ? null : 2 * s.drms!),
-        len("CEP50 (half the points within)", s.cep50),
+        len(tr("CEP50 (half the points within)"), s.cep50),
         len("CEP95 (95 % within)", s.cep95),
-        len("Farthest from the mean", s.n < 2 ? null : s.maxH),
+        len(tr("Farthest from the mean"), s.n < 2 ? null : s.maxH),
         Readout("95 % ellipse", ell, unit: s.ellA == null ? "" : (u == LenUnit.feet ? "ft" : "m")),
-        Readout("Ellipse major axis", s.ellDeg == null ? "-" : s.ellDeg!.toStringAsFixed(0), unit: s.ellDeg == null ? "" : "deg"),
+        Readout(tr("Ellipse major axis"), s.ellDeg == null ? "-" : s.ellDeg!.toStringAsFixed(0), unit: s.ellDeg == null ? "" : "deg"),
       ]),
     );
   }
@@ -283,11 +283,11 @@ class _StoredCard extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text("Delete every stored point?"),
-        content: Text("${storedPoints.value.length} points will be deleted. Share them first to keep a copy."),
+        title: Text(tr("Delete every stored point?")),
+        content: Text(tr("{storedPoints} points will be deleted. Share them first to keep a copy.", {"storedPoints": storedPoints.value.length})),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Cancel")),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text("Delete all")),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr("Cancel"))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr("Delete all"))),
         ],
       ),
     );
@@ -304,24 +304,23 @@ class _StoredCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final it = instrumentText(context);
-    final tr = timeRefOf(PrefService.of(context).get('time_ref'));
+    final tref = timeRefOf(PrefService.of(context).get('time_ref'));
     return ValueListenableBuilder<List<StoredPoint>>(
       valueListenable: storedPoints,
       builder: (context, l, _) => SectionCard(
-        title: "Stored points",
+        title: tr("Stored points"),
         trailing: l.isEmpty
             ? null
             : Row(mainAxisSize: MainAxisSize.min, children: [
                 IconButton(
-                  tooltip: "Share all as CSV",
+                  tooltip: tr("Share all as CSV"),
                   icon: const Icon(Icons.share),
-                  onPressed: () => unawaited(Share.share(storedCsv(l), subject: "Bluetooth GNSS stored points")),
+                  onPressed: () => unawaited(Share.share(storedCsv(l), subject: tr("Bluetooth GNSS stored points"))),
                 ),
-                IconButton(tooltip: "Delete all", icon: const Icon(Icons.delete_sweep_outlined), onPressed: () => _clearAll(context)),
+                IconButton(tooltip: tr("Delete all"), icon: const Icon(Icons.delete_sweep_outlined), onPressed: () => _clearAll(context)),
               ]),
         child: l.isEmpty
-            ? Text("None yet. \"Store point\" keeps the mean of the samples shown above, with its spread, on this device "
-                "(up to $storedPointsMax points); they show on the map, numbered.",
+            ? Text(tr("None yet. \"Store point\" keeps the mean of the samples shown above, with its spread, on this device (up to {storedPointsMax} points); they show on the map, numbered.", {"storedPointsMax": storedPointsMax}),
                 style: it.label)
             : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 for (final (i, p) in l.indexed)
@@ -337,26 +336,26 @@ class _StoredCard extends StatelessWidget {
                           Text(
                             [
                               if (p.alt != null) "height ${lenFine(p.alt, u).$1} ${lenFine(p.alt, u).$2}",
-                              "${p.n} samples over ${p.spanS} s",
+                              tr("{n} samples over {spanS} s", {"n": p.n, "spanS": p.spanS}),
                               if (p.cep95 != null) "CEP95 ${lenFine(p.cep95, u).$1} ${lenFine(p.cep95, u).$2}",
                               p.fix,
-                              "${dateText(p.atMs, tr)} ${timeOfDayText(p.atMs, tr)} ${tr == TimeRef.utc ? 'UTC' : ''}".trim(),
+                              "${dateText(p.atMs, tref)} ${timeOfDayText(p.atMs, tref)} ${tref == TimeRef.utc ? 'UTC' : ''}".trim(),
                             ].join(" | "),
                             style: it.label,
                           ),
                         ]),
                       ),
                       IconButton(
-                        tooltip: "Copy point ${i + 1}",
+                        tooltip: tr("Copy point {i}", {"i": i + 1}),
                         icon: const Icon(Icons.copy),
                         onPressed: () async {
                           await Clipboard.setData(ClipboardData(text: _copyText(p)));
                           if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Point ${i + 1} copied")));
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr("Point {i} copied", {"i": i + 1}))));
                           }
                         },
                       ),
-                      IconButton(tooltip: "Delete point ${i + 1}", icon: const Icon(Icons.delete_outline), onPressed: () => storedPointsDelete(prefService, i)),
+                      IconButton(tooltip: tr("Delete point {i}", {"i": i + 1}), icon: const Icon(Icons.delete_outline), onPressed: () => storedPointsDelete(prefService, i)),
                     ]),
                   ),
               ]),

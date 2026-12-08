@@ -12,6 +12,7 @@ import 'connect.dart';
 import 'connection_reach.dart';
 import 'main.dart';
 import 'ui_logic.dart';
+import 'l10n.dart';
 
 /// Shows the picker; saves the choice and returns it (a Bluetooth address, or "usb" / "tcp"
 /// after those were saved by the picker), null when dismissed.
@@ -61,7 +62,7 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
                   Text(sourceLabels[id]!, maxLines: 1),
                   if (betaSources.contains(id)) ...[
                     const SizedBox(width: 4),
-                    Text("BETA", maxLines: 1, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.tertiary)),
+                    Text(tr("BETA"), maxLines: 1, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.tertiary)),
                   ],
                 ])),
               ),
@@ -86,7 +87,7 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
         child: SingleChildScrollView(
           padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-            Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text("Choose your receiver", style: t.titleLarge)),
+            Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text(tr("Choose your receiver"), style: t.titleLarge)),
             _sourceChoice(),
             const BetaNote(),
             if (_source == "usb") const UsbPicker() else const TcpPicker(),
@@ -103,7 +104,7 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
         Widget tile(PairedDevice d, bool receiver) => ListTile(
               leading: Icon(receiver ? Icons.satellite_alt : Icons.bluetooth),
               title: Text(d.name),
-              subtitle: Text(d.addr == last ? "Last used - ${shortAddr(d.addr)}" : shortAddr(d.addr)),
+              subtitle: Text(d.addr == last ? tr("Last used - {addr}", {"addr": shortAddr(d.addr)}) : shortAddr(d.addr)),
               onTap: () => Navigator.pop(context, d.addr),
             );
         return SafeArea(
@@ -114,34 +115,34 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: Text("Choose your receiver", style: t.titleLarge),
+                  child: Text(tr("Choose your receiver"), style: t.titleLarge),
                 ),
                 _sourceChoice(),
                 if (all.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: Text("No paired Bluetooth devices yet. Switch the receiver on, then pair it in Android's Bluetooth settings."),
+                    child: Text(tr("No paired Bluetooth devices yet. Switch the receiver on, then pair it in Android's Bluetooth settings.")),
                   ),
                 if (likely.isNotEmpty) ...[
-                  _header(context, "Likely GPS receivers"),
+                  _header(context, tr("Likely GPS receivers")),
                   for (final d in likely) tile(d, true),
                 ],
                 if (other.isNotEmpty) ...[
-                  _header(context, "Other paired devices"),
+                  _header(context, tr("Other paired devices")),
                   for (final d in other) tile(d, false),
                 ],
                 const Divider(),
                 ListTile(
                   leading: const Icon(Icons.add),
-                  title: const Text("Not listed? Pair a new receiver"),
-                  subtitle: const Text("Opens Android's Bluetooth settings. Come back here when it is paired."),
+                  title: Text(tr("Not listed? Pair a new receiver")),
+                  subtitle: Text(tr("Opens Android's Bluetooth settings. Come back here when it is paired.")),
                   onTap: () async {
                     await openSystem('open_phone_blueooth_settings');
                   },
                 ),
                 ListTile(
                   leading: const Icon(Icons.refresh),
-                  title: const Text("Refresh the list"),
+                  title: Text(tr("Refresh the list")),
                   onTap: _refresh,
                 ),
                 const Divider(),
@@ -169,8 +170,7 @@ class BetaNote extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
         child: Text(
-          "Beta: new in this version and not yet tested with many receivers. "
-          "If it does not work with yours, please report it (Menu > Report an issue).",
+          tr("Beta: new in this version and not yet tested with many receivers. If it does not work with yours, please report it (Menu > Report an issue)."),
           style: Theme.of(context).textTheme.bodySmall,
         ),
       );
@@ -219,13 +219,13 @@ class _UsbPickerState extends State<UsbPicker> {
       port = p;
     }
     if (d["has_permission"] != true) {
-      setState(() => _msg = "Allow access in Android's dialog...");
+      setState(() => _msg = tr("Allow access in Android's dialog..."));
       final ok = await requestUsbPermission(name);
       if (!mounted) {
         return;
       }
       if (!ok) {
-        setState(() => _msg = "Android did not allow access to this device.");
+        setState(() => _msg = tr("Android did not allow access to this device."));
         return;
       }
     }
@@ -249,19 +249,19 @@ class _UsbPickerState extends State<UsbPicker> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: DropdownButtonFormField<String>(
           initialValue: usbBauds.map((b) => "$b").contains(_baud) ? _baud : "$defaultUsbBaud",
-          decoration: const InputDecoration(labelText: "Baud rate", helperText: "From the receiver's manual (often 9600 or 115200)"),
+          decoration: InputDecoration(labelText: tr("Baud rate"), helperText: tr("From the receiver's manual (often 9600 or 115200)")),
           items: [for (final b in usbBauds) DropdownMenuItem(value: "$b", child: Text("$b"))],
           onChanged: (v) => setState(() => _baud = v ?? "$defaultUsbBaud"),
         ),
       ),
       const SizedBox(height: 8),
       if (devs == null)
-        const ListTile(title: Text("Looking for USB devices..."))
+        ListTile(title: Text(tr("Looking for USB devices...")))
       else if (devs.isEmpty)
-        const ListTile(
+        ListTile(
           leading: Icon(Icons.usb_off),
-          title: Text("No USB device found"),
-          subtitle: Text("Plug the receiver in (a USB OTG adapter may be needed), then refresh."),
+          title: Text(tr("No USB device found")),
+          subtitle: Text(tr("Plug the receiver in (a USB OTG adapter may be needed), then refresh.")),
         ),
       for (final d in devs ?? const <Map<String, dynamic>>[])
         ListTile(
@@ -271,7 +271,7 @@ class _UsbPickerState extends State<UsbPicker> {
           onTap: () => _choose(d),
         ),
       if (_msg.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: Text(_msg)),
-      ListTile(leading: const Icon(Icons.refresh), title: const Text("Refresh the list"), onTap: _refresh),
+      ListTile(leading: const Icon(Icons.refresh), title: Text(tr("Refresh the list")), onTap: _refresh),
     ]);
   }
 }
@@ -314,20 +314,20 @@ class _TcpPickerState extends State<TcpPicker> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        const Text("A receiver or bridge that sends NMEA over TCP on your network."),
+        Text(tr("A receiver or bridge that sends NMEA over TCP on your network.")),
         TextField(
           controller: _host,
-          decoration: const InputDecoration(labelText: "Address", hintText: "192.168.4.1"),
+          decoration: InputDecoration(labelText: tr("Address"), hintText: "192.168.4.1"),
           keyboardType: TextInputType.url,
           autocorrect: false,
         ),
         TextField(
           controller: _port,
-          decoration: InputDecoration(labelText: "Port", errorText: _err),
+          decoration: InputDecoration(labelText: tr("Port"), errorText: _err),
           keyboardType: TextInputType.number,
         ),
         const SizedBox(height: 12),
-        FilledButton(onPressed: _use, child: const Text("Use this receiver")),
+        FilledButton(onPressed: _use, child: Text(tr("Use this receiver"))),
       ]),
     );
   }

@@ -11,19 +11,20 @@ import 'app_log.dart';
 import 'channels.dart';
 import 'connection_reach.dart' show PrefListen;
 import 'instrument.dart';
+import 'l10n.dart';
 
 const int nmeaOutDefaultPort = 10110; // IANA "nmea-0183"
 const int nmeaOutPortMin = 1024; // lower ports need root on Android
 
 /// Sentence switches as Java nmea_out_rules.KINDS; "OTHER" = every other sentence.
-const List<(String, String)> nmeaOutKinds = [
-  ("GGA", "GGA - position, fix quality"),
-  ("RMC", "RMC - position, speed, course, date"),
-  ("VTG", "VTG - speed and course"),
-  ("GSA", "GSA - satellites used, DOP"),
-  ("GSV", "GSV - satellites in view"),
+List<(String, String)> get nmeaOutKinds => [
+  ("GGA", tr("GGA - position, fix quality")),
+  ("RMC", tr("RMC - position, speed, course, date")),
+  ("VTG", tr("VTG - speed and course")),
+  ("GSA", tr("GSA - satellites used, DOP")),
+  ("GSV", tr("GSV - satellites in view")),
   ("GLL", "GLL - position"),
-  ("OTHER", "Other sentences (GST, ZDA, proprietary ones)"),
+  ("OTHER", tr("Other sentences (GST, ZDA, proprietary ones)")),
 ];
 
 /// The switch of one kind; defaults (on) in main.dart appDefaults.
@@ -36,7 +37,7 @@ int? nmeaOutPort(Object? v) {
 }
 
 String? validateNmeaOutPort(String? v) =>
-    nmeaOutPort(v) == null ? "A port from $nmeaOutPortMin to 65535" : null;
+    nmeaOutPort(v) == null ? tr("A port from {nmeaOutPortMin} to 65535", {"nmeaOutPortMin": nmeaOutPortMin}) : null;
 
 /// A host name or address, not a URL (as Java nmea_out_rules.host).
 String? validateNmeaOutHost(String? v) {
@@ -45,7 +46,7 @@ String? validateNmeaOutHost(String? v) {
     return null; // the client stays off
   }
   if (s.length > 253 || RegExp(r"[\s/@]").hasMatch(s)) {
-    return "A host name or address only, like 192.168.1.20";
+    return tr("A host name or address only, like 192.168.1.20");
   }
   return null;
 }
@@ -75,33 +76,33 @@ List<(String, String)> outputStatusRows(Map<Object?, Object?> s) {
   final client = s["client"] is String ? s["client"] as String : "off";
   final rows = <(String, String)>[];
   if (server == "off") {
-    rows.add(("TCP server", "Off"));
+    rows.add((tr("TCP server"), tr("Off")));
   } else {
-    final where = s["lan"] == true ? "this device and the network" : "this device only";
+    final where = s["lan"] == true ? tr("this device and the network") : tr("this device only");
     final st = switch (server) {
-      "listening" => "Listening on port ${_num(s["port"])} ($where)",
-      "port in use" => "Port ${_num(s["port"])} is in use by another app - trying again",
-      "starting" => "Starting",
-      _ => "Could not listen on port ${_num(s["port"])} - trying again",
+      "listening" => tr("Listening on port {port} ({where})", {"port": _num(s["port"]), "where": where}),
+      "port in use" => tr("Port {port} is in use by another app - trying again", {"port": _num(s["port"])}),
+      "starting" => tr("Starting"),
+      _ => tr("Could not listen on port {port} - trying again", {"port": _num(s["port"])}),
     };
-    rows.add(("TCP server", st));
-    rows.add(("Apps connected", _num(s["clients"])));
+    rows.add((tr("TCP server"), st));
+    rows.add((tr("Apps connected"), _num(s["clients"])));
     if (s["refused"] is num && (s["refused"] as num) > 0) {
-      rows.add(("Refused (8 connected)", _num(s["refused"])));
+      rows.add((tr("Refused (8 connected)"), _num(s["refused"])));
     }
   }
   final cst = switch (client) {
-    "off" => "Off",
-    "connecting" => "Connecting to port ${_num(s["client_port"])}",
-    "connected" => "Connected, port ${_num(s["client_port"])}",
-    "retrying" => "Not connected - trying again every 5 s",
+    "off" => tr("Off"),
+    "connecting" => tr("Connecting to port {client_port}", {"client_port": _num(s["client_port"])}),
+    "connected" => tr("Connected, port {client_port}", {"client_port": _num(s["client_port"])}),
+    "retrying" => tr("Not connected - trying again every 5 s"),
     _ => "-",
   };
-  rows.add(("TCP client", cst));
+  rows.add((tr("TCP client"), cst));
   if (server != "off" || client != "off") {
-    rows.add(("Sentences sent", _num(s["sentences"])));
+    rows.add((tr("Sentences sent"), _num(s["sentences"])));
     if (s["dropped_bytes"] is num && (s["dropped_bytes"] as num) > 0) {
-      rows.add(("Dropped for slow apps (bytes)", _num(s["dropped_bytes"])));
+      rows.add((tr("Dropped for slow apps (bytes)"), _num(s["dropped_bytes"])));
     }
   }
   return rows;
@@ -132,42 +133,40 @@ class OutputSettings extends StatelessWidget {
         final server = p.get<Object>('nmea_out_server') == true;
         final client = p.get<Object>('nmea_out_client') == true;
         return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const ListTile(
+          ListTile(
             dense: true,
-            title: Text("The receiver's own NMEA sentences, as they arrive, for apps that read NMEA over TCP. "
-                "Test offsets are not applied; binary data (UBX, RTCM) is not sent. "
-                "Every position sent to Android also carries extras for GIS apps (DOP, accuracy, RTK status, satellites)."),
+            title: Text(tr("The receiver's own NMEA sentences, as they arrive, for apps that read NMEA over TCP. Test offsets are not applied; binary data (UBX, RTCM) is not sent. Every position sent to Android also carries extras for GIS apps (DOP, accuracy, RTK status, satellites).")),
           ),
-          const PrefSwitch(
-            title: Text("NMEA TCP server"),
-            subtitle: Text("Apps on this phone connect to localhost (127.0.0.1) at the port below. Up to 8 at once."),
+          PrefSwitch(
+            title: Text(tr("NMEA TCP server")),
+            subtitle: Text(tr("Apps on this phone connect to localhost (127.0.0.1) at the port below. Up to 8 at once.")),
             pref: 'nmea_out_server',
           ),
           if (server) ...[
             PrefText(
               key: const ValueKey('nmea_out_port'),
               pref: 'nmea_out_port',
-              decoration: const InputDecoration(labelText: "Server port", hintText: "10110"),
+              decoration: InputDecoration(labelText: tr("Server port"), hintText: "10110"),
               hintText: "10110",
               validator: validateNmeaOutPort,
               keyboardType: TextInputType.number,
             ),
-            const PrefSwitch(
-              title: Text("Allow other devices on the network"),
-              subtitle: Text("Anyone on the same network can then read your position at this phone's address. There is no password."),
+            PrefSwitch(
+              title: Text(tr("Allow other devices on the network")),
+              subtitle: Text(tr("Anyone on the same network can then read your position at this phone's address. There is no password.")),
               pref: 'nmea_out_lan',
             ),
           ],
-          const PrefSwitch(
-            title: Text("NMEA TCP client"),
-            subtitle: Text("Sends the sentences to an app or device that listens on a host and port."),
+          PrefSwitch(
+            title: Text(tr("NMEA TCP client")),
+            subtitle: Text(tr("Sends the sentences to an app or device that listens on a host and port.")),
             pref: 'nmea_out_client',
           ),
           if (client) ...[
             PrefText(
               key: const ValueKey('nmea_out_client_host'),
               pref: 'nmea_out_client_host',
-              decoration: const InputDecoration(labelText: "Host", hintText: "192.168.1.20"),
+              decoration: InputDecoration(labelText: tr("Host"), hintText: "192.168.1.20"),
               hintText: "192.168.1.20",
               validator: validateNmeaOutHost,
               keyboardType: TextInputType.url,
@@ -175,7 +174,7 @@ class OutputSettings extends StatelessWidget {
             PrefText(
               key: const ValueKey('nmea_out_client_port'),
               pref: 'nmea_out_client_port',
-              decoration: const InputDecoration(labelText: "Port", hintText: "10110"),
+              decoration: InputDecoration(labelText: tr("Port"), hintText: "10110"),
               hintText: "10110",
               validator: validateNmeaOutPort,
               keyboardType: TextInputType.number,
@@ -183,19 +182,19 @@ class OutputSettings extends StatelessWidget {
           ],
           if (server || client)
             ExpansionTile(
-              title: const Text("Sentences to send"),
+              title: Text(tr("Sentences to send")),
               children: [
                 for (final (k, label) in nmeaOutKinds) PrefCheckbox(title: Text(label), pref: nmeaOutKindPref(k)),
               ],
             ),
-          const ListTile(
+          ListTile(
             dense: true,
-            title: Text("These apply from the next connection. A DEMO replay is sent only when Send DEMO positions to other apps is on."),
+            title: Text(tr("These apply from the next connection. A DEMO replay is sent only when Send DEMO positions to other apps is on.")),
           ),
           ListTile(
             leading: const Icon(Icons.lan_outlined),
-            title: const Text("Output status"),
-            subtitle: const Text("Apps connected and the extras of the last position"),
+            title: Text(tr("Output status")),
+            subtitle: Text(tr("Apps connected and the extras of the last position")),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OutputStatusPage())),
           ),
         ]);
@@ -254,7 +253,7 @@ class _OutputStatusPageState extends State<OutputStatusPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Output status")),
+      appBar: AppBar(title: Text(tr("Output status"))),
       body: ValueListenableBuilder<Map<Object?, Object?>>(
         valueListenable: _status,
         builder: (context, s, _) {
@@ -262,15 +261,14 @@ class _OutputStatusPageState extends State<OutputStatusPage> {
           return ListView(padding: const EdgeInsets.all(16), children: [
             for (final (l, v) in outputStatusRows(s)) Readout(l, v),
             const SizedBox(height: 16),
-            Text("Location extras of the last position", style: Theme.of(context).textTheme.titleMedium),
+            Text(tr("Location extras of the last position"), style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(
-              "Key names as other GNSS receiver apps publish them; apps read them from the Location's extras. "
-              "A value the receiver did not send is left out.",
+              tr("Key names as other GNSS receiver apps publish them; apps read them from the Location's extras. A value the receiver did not send is left out."),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 8),
-            if (extras.isEmpty) const Readout("Extras", "-"),
+            if (extras.isEmpty) Readout(tr("Extras"), "-"),
             for (final (k, v) in extras) Readout(k, v),
           ]);
         },

@@ -108,6 +108,7 @@ class FakePlatform {
   Map<String, Object?> bleScanAnswer = {"devices": <Object?>[]}; // ble_scan's {devices, problem}
   List<Map<String, Object?>> launchableApps = []; // list_launchable_apps: {package, label}
   Map<String, Object?>? demoPick; // pick_demo_file's answer ({uri, name}), null = cancelled
+  String? appLang; // the last set_app_lang
 
   int get methodCalls => calls.values.fold(0, (a, b) => a + b);
 
@@ -320,6 +321,9 @@ class FakePlatform {
         return [for (final a in launchableApps) Map<String, Object?>.from(a)];
       case "pick_demo_file":
         return demoPick;
+      case "set_app_lang": // Java keeps it for notifications and toasts (ui_text)
+        appLang = (call.arguments as Map<Object?, Object?>)["lang"] as String?;
+        return 0;
     }
     return null;
   }

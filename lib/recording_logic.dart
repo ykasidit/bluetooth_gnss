@@ -4,6 +4,7 @@
 import 'package:pref/pref.dart';
 
 import 'track_export.dart';
+import 'l10n.dart';
 
 /// "Every fix" and the offered intervals in seconds (Java track_rules.INTERVALS_S).
 const List<int> recIntervals = [0, 1, 2, 5, 10, 30, 60];
@@ -24,10 +25,10 @@ Map<String, Object?> recArgs(BasePrefService p) => {
       "rec_space_mb": _pick(p.get<Object>('rec_space_mb'), recSpaceMbs),
     };
 
-String intervalLabel(int s) => s == 0 ? "Every fix" : "Every $s s";
-String minSpeedLabel(int k) => k == 0 ? "Off" : "$k km/h";
-String maxFileLabel(int mb) => mb == 0 ? "No limit" : "$mb MB, then a new file";
-String spaceLabel(int mb) => mb == 0 ? "No limit (stops under 200 MB free)" : "${mb >= 1000 ? "${mb ~/ 1000} GB" : "$mb MB"}, oldest deleted first";
+String intervalLabel(int s) => s == 0 ? tr("Every fix") : tr("Every {s} s", {"s": s});
+String minSpeedLabel(int k) => k == 0 ? tr("Off") : "$k km/h";
+String maxFileLabel(int mb) => mb == 0 ? tr("No limit") : tr("{mb} MB, then a new file", {"mb": mb});
+String spaceLabel(int mb) => mb == 0 ? tr("No limit (stops under 200 MB free)") : tr("{MB}, oldest deleted first", {"MB": mb >= 1000 ? "${mb ~/ 1000} GB" : "$mb MB"});
 
 enum RecKind { positions, raw }
 
@@ -43,7 +44,7 @@ RecKind? recordedKind(String name) {
   return m.group(2) == "location.csv" ? RecKind.positions : RecKind.raw;
 }
 
-String recKindLabel(RecKind k) => k == RecKind.positions ? "Positions (CSV)" : "Receiver data (raw)";
+String recKindLabel(RecKind k) => k == RecKind.positions ? tr("Positions (CSV)") : tr("Receiver data (raw)");
 
 class RecFile {
   final String name, path;
@@ -106,18 +107,18 @@ RecState recState(Object? location, Object? paused) {
 }
 
 String recTitle(RecState s) => switch (s) {
-      RecState.off => "Not recording",
-      RecState.on => "Recording",
-      RecState.paused => "Recording paused",
+      RecState.off => tr("Not recording"),
+      RecState.on => tr("Recording"),
+      RecState.paused => tr("Recording paused"),
     };
 
 String recDetail(RecState s, Object? locBytes, Object? rxBytes) {
   if (s == RecState.off) {
-    return "Positions and receiver data are saved only while recording is on.";
+    return tr("Positions and receiver data are saved only while recording is on.");
   }
   final loc = locBytes is int ? sizeText(locBytes) : "-";
   final rx = rxBytes is int ? sizeText(rxBytes) : "-";
-  return "Positions $loc, receiver data $rx${s == RecState.paused ? ". Nothing is saved until you resume." : ""}";
+  return tr("Positions {loc}, receiver data {rx}{resume}", {"loc": loc, "rx": rx, "resume": s == RecState.paused ? tr(". Nothing is saved until you resume.") : ""});
 }
 
 /// The shared file's name: the recording's own name with the format's extension; several
@@ -130,6 +131,6 @@ String exportName(List<String> srcNames, TrackFormat f) {
 
 /// The result told after a share.
 String exportResultText(int points, int segments, int skipped) {
-  final p = "$points point${points == 1 ? "" : "s"} in $segments segment${segments == 1 ? "" : "s"}";
-  return skipped > 0 ? "$p; $skipped damaged row${skipped == 1 ? "" : "s"} skipped" : p;
+  final p = tr("{points} point{s} in {segments} segment{s2}", {"points": points, "s": points == 1 ? "" : "s", "segments": segments, "s2": segments == 1 ? "" : "s"});
+  return skipped > 0 ? tr("{p}; {skipped} damaged row{s} skipped", {"p": p, "skipped": skipped, "s": skipped == 1 ? "" : "s"}) : p;
 }

@@ -11,6 +11,7 @@ import 'gnss_view.dart';
 import 'instrument.dart';
 import 'status_logic.dart';
 import 'ui_logic.dart';
+import 'l10n.dart';
 
 /// "Fix RTK fixed   Rate 10.0 Hz   Data 1234 B/s" under the status verdict, always there.
 class FixRateLine extends StatelessWidget {
@@ -28,9 +29,9 @@ class FixRateLine extends StatelessWidget {
             ]),
           );
       return Wrap(spacing: 16, runSpacing: 2, children: [
-        pair("Fix", fixQualityText(fixQualityOf(v)), ""),
-        pair("Rate", rateText(v["rx_rate_hz"]), "Hz"),
-        pair("Data", dataRateText(v["rx_bytes_per_s"]), "B/s"),
+        pair(tr("Fix"), fixQualityText(fixQualityOf(v)), ""),
+        pair(tr("Rate"), rateText(v["rx_rate_hz"]), "Hz"),
+        pair(tr("Data"), dataRateText(v["rx_bytes_per_s"]), "B/s"),
       ]);
     });
   }
@@ -49,10 +50,10 @@ class AccuracyRows extends StatelessWidget {
       }
 
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        row("Accuracy H", "accuracy_h_m"),
-        row("Accuracy V", "accuracy_v_m"),
-        row("Accuracy 3D", "accuracy_3d_m"),
-        Readout("Accuracy from", accuracySourceText(v["accuracy_h_src"], v["accuracy_v_src"]), dim: !live),
+        row(tr("Accuracy H"), "accuracy_h_m"),
+        row(tr("Accuracy V"), "accuracy_v_m"),
+        row(tr("Accuracy 3D"), "accuracy_3d_m"),
+        Readout(tr("Accuracy from"), accuracySourceText(v["accuracy_h_src"], v["accuracy_v_src"]), dim: !live),
       ]);
     });
   }
@@ -95,12 +96,12 @@ class SatTable extends StatelessWidget {
       },
       children: [
         TableRow(children: [
-          Padding(padding: const EdgeInsets.only(bottom: 4), child: Text("System", style: it.label)),
+          Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(tr("System"), style: it.label)),
           h("No."),
-          h("Elev"),
-          h("Azim"),
+          h(tr("Elev")),
+          h(tr("Azim")),
           h("C/N0"),
-          h("Used"),
+          h(tr("Used")),
         ]),
         for (final s in sats)
           TableRow(children: [

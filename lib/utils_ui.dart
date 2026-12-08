@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'channels.dart';
 import 'connect.dart';
+import 'l10n.dart';
 
 const double defaultChecklistIconSize = 35;
 const double defaultConnectStateIconSize = 60;
@@ -45,7 +46,7 @@ String tsToDateTimeStr(int ts_millis) {
 String? validateDouble(String? newValue) {
   double? tsoffset = double.tryParse(newValue ?? "");
   if (tsoffset == null) {
-    return "Numbers with fractions only";
+    return tr("Numbers with fractions only");
   }
   return null;
 }
@@ -53,10 +54,10 @@ String? validateDouble(String? newValue) {
 String? validateDoublePositive(String? newValue) {
   double? tsoffset = double.tryParse(newValue ?? "");
   if (tsoffset == null) {
-    return "Numbers with fractions only";
+    return tr("Numbers with fractions only");
   }
   if (tsoffset <= 0) {
-    return "Greater than 0 only";
+    return tr("Greater than 0 only");
   }
   return null;
 }
@@ -95,7 +96,7 @@ Row paramRow(BuildContext context, String param,
           //dlog("paramRow updated - param: $param value: $value");
           return Expanded(
               child: Text(
-                value == null ? 'No data':'$value',
+                value == null ? tr("No data"):'$value',
                 textAlign: TextAlign.end,
                 style: style,
                 softWrap: true,
@@ -114,11 +115,12 @@ Widget reactiveText(
   TextStyle? style,
   TextAlign? textAlign,
   int? maxLines,
+  String Function(String)? map, // e.g. trFrom: the state keeps English, the screen shows the language
 }) {
   return ValueListenableBuilder<dynamic>(
     valueListenable: value,
     builder: (_, val, __) => Text(
-      "$val",
+      map == null ? "$val" : map("$val"),
       style: style,
       textAlign: textAlign,
       maxLines: maxLines,
@@ -139,5 +141,5 @@ Widget reactiveVisibility(
 
 String display_dir(String dir)
 {
-     return dir.replaceFirst("/storage/emulated/0/", "Internal storage: ");
+     return dir.replaceFirst("/storage/emulated/0/", tr("Internal storage: "));
 }

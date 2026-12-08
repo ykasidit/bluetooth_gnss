@@ -25,6 +25,8 @@ import 'receiver_picker.dart';
 import 'recording_view.dart';
 import 'output_settings.dart';
 import 'alarm_view.dart' show AlarmSettings;
+import 'l10n.dart';
+import 'lang_settings.dart';
 
 const _settingsEventChannel =
     EventChannel("com.clearevo.bluetooth_gnss/settings_events");
@@ -90,8 +92,8 @@ class SettingsScreenState extends State<SettingsScreen> {
             _testOnly = false;
             dlog("got mpl: ${oriMpl.length} rows");
             if (oriMpl.isEmpty) {
-              final why = err is String && err.isNotEmpty ? err : "the caster sent no stream list";
-              _setTestResult("Could not get the stream list: $why");
+              final why = err is String && err.isNotEmpty ? trFrom(err) : tr("the caster sent no stream list");
+              _setTestResult(tr("Could not get the stream list: {why}", {"why": why}));
               return;
             }
 
@@ -100,7 +102,7 @@ class SettingsScreenState extends State<SettingsScreen> {
             final rows = parseStreamRows(oriMpl,
                 ref: ref, nearestFirst: prefService.get('list_nearest_streams_first') as bool? ?? true);
             dlog("mount_point_str_list: ${rows.length} streams, distance ${ref == null ? 'unknown' : 'known'}");
-            _setTestResult(rows.isEmpty ? "The caster answered but lists no streams" : "OK, the caster lists ${rows.length} streams");
+            _setTestResult(rows.isEmpty ? tr("The caster answered but lists no streams") : tr("OK, the caster lists {rows} streams", {"rows": rows.length}));
             if (testOnly) {
               return;
             }
@@ -148,33 +150,33 @@ class SettingsScreenState extends State<SettingsScreen> {
     return ModalProgressHUD(
       inAsyncCall: loading,
       child: PrefPage(children: [
-        const PrefTitle(title: Text('Receiver')),
+        PrefTitle(title: Text(tr("Receiver"))),
         ValueListenableBuilder<String>(
           valueListenable: connectSelectedDevice,
           builder: (context, sum, _) => ListTile(
-            title: const Text("Receiver"),
-            subtitle: Text(receiverChosen(prefService) ? sum : "None chosen"),
-            trailing: TextButton(onPressed: () => pickReceiver(context), child: const Text("Change")),
+            title: Text(tr("Receiver")),
+            subtitle: Text(receiverChosen(prefService) ? trFrom(sum) : tr("None chosen")),
+            trailing: TextButton(onPressed: () => pickReceiver(context), child: Text(tr("Change"))),
             onTap: () => pickReceiver(context),
           ),
         ),
         const ReachSettings(),
-        const PrefSwitch(
-            title: Text("Connect when the device starts"),
-            subtitle: Text("On Android 14 and later Android may refuse this after a restart; a notification then offers Tap to connect."),
+        PrefSwitch(
+            title: Text(tr("Connect when the device starts")),
+            subtitle: Text(tr("On Android 14 and later Android may refuse this after a restart; a notification then offers Tap to connect.")),
             pref: 'autostart'),
         PrefDropdown<String>(
-          title: const Text("Speed unit"),
+          title: Text(tr("Speed unit")),
           pref: 'speed_unit',
-          items: const [
-            DropdownMenuItem(value: "auto", child: Text("Automatic")),
+          items: [
+            DropdownMenuItem(value: "auto", child: Text(tr("Automatic"))),
             DropdownMenuItem(value: "kmh", child: Text("km/h")),
             DropdownMenuItem(value: "mph", child: Text("mph")),
-            DropdownMenuItem(value: "knots", child: Text("knots")),
+            DropdownMenuItem(value: "knots", child: Text(tr("knots"))),
           ],
         ),
         PrefDropdown<String>(
-          title: const Text("Look"),
+          title: Text(tr("Look")),
           pref: 'app_theme',
           items: [
             for (final id in themeIds) DropdownMenuItem(value: id, child: Text(themeLabels[id]!)),
@@ -182,62 +184,63 @@ class SettingsScreenState extends State<SettingsScreen> {
           onChange: (String? v) => themeId.value = v ?? defaultThemeId,
         ),
         PrefDropdown<String>(
-          title: const Text("Font"),
-          subtitle: const Text("B612 was made for aircraft cockpit displays"),
+          title: Text(tr("Font")),
+          subtitle: Text(tr("B612 was made for aircraft cockpit displays")),
           pref: 'app_font',
           items: [
             for (final id in fontIds) DropdownMenuItem(value: id, child: Text(fontLabels[id]!)),
           ],
           onChange: (String? v) => fontId.value = v ?? defaultFontId,
         ),
+        const LanguageSettings(), // WP10: language, keep the screen on
         PrefDropdown<String>(
-          title: const Text("Coordinate format"),
-          subtitle: const Text("Latitude / longitude on screen and in Copy"),
+          title: Text(tr("Coordinate format")),
+          subtitle: Text(tr("Latitude / longitude on screen and in Copy")),
           pref: 'coord_format',
           items: [
             for (final e in coordFormatLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
           ],
         ),
         PrefDropdown<String>(
-          title: const Text("Heights and accuracy in"),
+          title: Text(tr("Heights and accuracy in")),
           pref: 'len_unit',
           items: [
             for (final e in lenUnitLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
           ],
         ),
         PrefDropdown<String>(
-          title: const Text("Time shown in"),
+          title: Text(tr("Time shown in")),
           pref: 'time_ref',
           items: [
             for (final e in timeRefLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
           ],
         ),
-        const PrefTitle(title: Text('DEMO replay')),
+        PrefTitle(title: Text(tr("DEMO replay"))),
         const DemoSettings(),
-        const PrefTitle(title: Text('Sent to Android')),
+        PrefTitle(title: Text(tr("Sent to Android"))),
         const MockOptionsSettings(),
-        const PrefTitle(title: Text('Accuracy shown to apps')),
+        PrefTitle(title: Text(tr("Accuracy shown to apps"))),
         PrefText(
           key: const ValueKey('device_cep'),
           pref: 'device_cep',
-          decoration: const InputDecoration(
-            labelText: 'Receiver accuracy, CEP (m)',
-            helperText: "From the receiver's spec sheet. Used with HDOP when the receiver does not report its accuracy (NMEA GST or u-blox PUBX).",
+          decoration: InputDecoration(
+            labelText: tr("Receiver accuracy, CEP (m)"),
+            helperText: tr("From the receiver's spec sheet. Used with HDOP when the receiver does not report its accuracy (NMEA GST or u-blox PUBX)."),
             helperMaxLines: 3,
-            hintText: "Example: 5",
+            hintText: tr("Example: 5"),
           ),
-          hintText: "Example: 5",
+          hintText: tr("Example: 5"),
           validator: validateDoublePositive,
           keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: false),
         ),
         PrefTitle(
-            title: const Text('Corrections (RTK / NTRIP)'),
+            title: Text(tr("Corrections (RTK / NTRIP)")),
             subtitle: Text(
-              "Only for receivers that accept RTK corrections, such as u-blox F9P based ones.",
+              tr("Only for receivers that accept RTK corrections, such as u-blox F9P based ones."),
               style: Theme.of(context).textTheme.bodySmall,
             )),
         PrefSwitch(
-          title: const Text("Use RTK corrections (NTRIP)"),
+          title: Text(tr("Use RTK corrections (NTRIP)")),
           pref: 'use_ntrip',
           onChange: (bool? v) async {
             await prefService.set('disable_ntrip', !(v ?? false)); // what the service reads
@@ -255,29 +258,29 @@ class SettingsScreenState extends State<SettingsScreen> {
               children: [const NtripProfileBar(), ...ntripSourceFields(context, _changed), ...ntripFields(context), ...ntripGgaFields(context, _changed)],
             ),
           ),
-        const PrefTitle(title: Text('Recording')),
+        PrefTitle(title: Text(tr("Recording"))),
         const RecordingSettings(),
-        const PrefTitle(title: Text('Output to other apps')),
+        PrefTitle(title: Text(tr("Output to other apps"))),
         const OutputSettings(),
-        const PrefTitle(title: Text('Alarms')),
+        PrefTitle(title: Text(tr("Alarms"))),
         const AlarmSettings(),
-        PrefTitle(title: const Text('Advanced')),
+        PrefTitle(title: Text(tr("Advanced"))),
         ExpansionTile(
-          title: const Text("Advanced settings"),
+          title: Text(tr("Advanced settings")),
           children: [
-            const PrefCheckbox(
-                title: Text("Secure Bluetooth connection"),
-                subtitle: Text("Turn off only if an old receiver will not connect"),
+            PrefCheckbox(
+                title: Text(tr("Secure Bluetooth connection")),
+                subtitle: Text(tr("Turn off only if an old receiver will not connect")),
                 pref: 'secure'),
-            const ListTile(
-              title: Text("Test offsets"),
-              subtitle: Text("Move the position sent to other apps, for testing only. A banner shows while any is set."),
+            ListTile(
+              title: Text(tr("Test offsets")),
+              subtitle: Text(tr("Move the position sent to other apps, for testing only. A banner shows while any is set.")),
             ),
-            for (final (key, label, hint) in const [
-              ('mock_timestamp_offset_secs', 'Time offset (seconds)', "Example: -1.5"),
-              ('mock_lat_offset_meters', 'Latitude offset (meters)', "Example: -2.5"),
-              ('mock_lon_offset_meters', 'Longitude offset (meters)', "Example: 3.5"),
-              ('mock_alt_offset_meters', 'Altitude offset (meters)', "Example: -10.5"),
+            for (final (key, label, hint) in [
+              ('mock_timestamp_offset_secs', tr("Time offset (seconds)"), tr("Example: -1.5")),
+              ('mock_lat_offset_meters', tr("Latitude offset (meters)"), tr("Example: -2.5")),
+              ('mock_lon_offset_meters', tr("Longitude offset (meters)"), tr("Example: 3.5")),
+              ('mock_alt_offset_meters', tr("Altitude offset (meters)"), tr("Example: -10.5")),
             ])
               ValueListenableBuilder<DateTime>(
                   valueListenable: setLiveArgsTs,
@@ -288,7 +291,7 @@ class SettingsScreenState extends State<SettingsScreen> {
                       decoration: InputDecoration(
                         labelText: label,
                         suffixIcon: IconButton(
-                            tooltip: "Clear",
+                            tooltip: tr("Clear"),
                             icon: const Icon(Icons.clear),
                             onPressed: () async {
                               await prefService.set(key, '0.0');
@@ -305,7 +308,7 @@ class SettingsScreenState extends State<SettingsScreen> {
               padding: const EdgeInsets.all(8),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: OutlinedButton(onPressed: removeOffsets, child: const Text("Reset all position offsets")),
+                child: OutlinedButton(onPressed: removeOffsets, child: Text(tr("Reset all position offsets"))),
               ),
             ),
           ],
@@ -319,15 +322,15 @@ class SettingsScreenState extends State<SettingsScreen> {
     String host = "${args['ntrip_host'] ?? ''}";
     String port = "${args['ntrip_port'] ?? ''}";
     if (args['ntrip_type'] == typeTcp) {
-      _setTestResult("A TCP stream has no stream list: connect to try it");
+      _setTestResult(tr("A TCP stream has no stream list: connect to try it"));
       return;
     }
     if (host.isEmpty || port.isEmpty) {
-      _setTestResult("Enter the caster host and port first");
+      _setTestResult(tr("Enter the caster host and port first"));
       return;
     }
     _testOnly = testOnly;
-    testResult.value = "Asking the caster...";
+    testResult.value = tr("Asking the caster...");
     setState(() {
       loading = !testOnly;
     });
@@ -341,7 +344,7 @@ class SettingsScreenState extends State<SettingsScreen> {
           loading = false;
         });
       }
-      _setTestResult("Could not ask the caster: $e");
+      _setTestResult(tr("Could not ask the caster: {e}", {"e": e}));
     }
   }
 
@@ -355,39 +358,39 @@ class SettingsScreenState extends State<SettingsScreen> {
     final tcp = prefService.get('ntrip_type') == typeTcp;
     return [
       PrefText(
-          label: 'Caster host',
+          label: tr("Caster host"),
           pref: 'ntrip_host',
           validator: (str) {
             str = str.toString();
             if (str == "") {
-              return "Invalid Host domain/IP";
+              return tr("Invalid Host domain/IP");
             }
             return null;
           }),
       PrefText(
-          label: 'Port',
+          label: tr("Port"),
           pref: 'ntrip_port',
           validator: (str) {
             str = str.toString();
             int? port = intParse(str);
             if (port == null || !(port >= 0 && port <= 65535)) {
-              return "Invalid port";
+              return tr("Invalid port");
             }
             return null;
           }),
       if (!tcp) ...[
-      PrefText(label: 'User', pref: 'ntrip_user', validator: (str) => null),
-      PrefText(label: 'Password', pref: 'ntrip_pass', obscureText: true, validator: (str) => null),
+      PrefText(label: tr("User"), pref: 'ntrip_user', validator: (str) => null),
+      PrefText(label: tr("Password"), pref: 'ntrip_pass', obscureText: true, validator: (str) => null),
       ValueListenableBuilder<DateTime>(
           valueListenable: setMountpointTs,
           builder: (BuildContext context, DateTime setTs, Widget? child) {
             return PrefText(
                 key: ValueKey('mountpoint_${setTs.millisecondsSinceEpoch}'),
-                label: "Stream (mount point)",
+                label: tr("Stream (mount point)"),
                 pref: 'ntrip_mountpoint',
                 validator: (str) {
                   if (str == null) {
-                    return "Invalid mount point";
+                    return tr("Invalid mount point");
                   }
                   return null;
                 });
@@ -396,11 +399,11 @@ class SettingsScreenState extends State<SettingsScreen> {
         padding: const EdgeInsets.all(5.0),
         child: Wrap(spacing: 8, children: [
           ElevatedButton(
-            child: const Text('Choose stream...'),
+            child: Text(tr("Choose stream...")),
             onPressed: () => _listStreams(testOnly: false),
           ),
           OutlinedButton(
-            child: const Text('Test'),
+            child: Text(tr("Test")),
             onPressed: () => _listStreams(testOnly: true),
           ),
         ]),
@@ -413,18 +416,18 @@ class SettingsScreenState extends State<SettingsScreen> {
       ),
       ],
       if (!tcp) ...[
-      const PrefCheckbox(
-          title: Text("Nearest streams first"),
-          subtitle: Text("Uses the receiver's position from this session, or the reference below"),
+      PrefCheckbox(
+          title: Text(tr("Nearest streams first")),
+          subtitle: Text(tr("Uses the receiver's position from this session, or the reference below")),
           pref: 'list_nearest_streams_first'),
       ValueListenableBuilder<DateTime>(
           valueListenable: setLiveArgsTs,
           builder: (BuildContext context, DateTime setTs, Widget? child) {
             return PrefText(
                 key: ValueKey('ref_lat_lon_${setTs.millisecondsSinceEpoch}'),
-                label: "Reference position (lat, lon)",
+                label: tr("Reference position (lat, lon)"),
                 pref: 'ref_lat_lon',
-                hintText: "Example: 6.691289,101.674621",
+                hintText: tr("Example: 6.691289,101.674621"),
                 validator: (String? t) {
                   if (t != null && t.contains(",")) {
                     List<String> parts = t.split(",");
@@ -434,7 +437,7 @@ class SettingsScreenState extends State<SettingsScreen> {
                       }
                     }
                   }
-                  return "Please enter a valid location: latitude, longitude";
+                  return tr("Please enter a valid location: latitude, longitude");
                 });
           }),
       ],

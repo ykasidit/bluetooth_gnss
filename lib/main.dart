@@ -11,6 +11,9 @@ import 'app_log.dart';
 import 'app_theme.dart';
 import 'channels.dart';
 import 'home.dart';
+import 'l10n.dart';
+import 'lang_settings.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 const String bleUartModeKey = 'ble_uart_mode';
 const String bleQstarzModeKey = 'ble_qstarz_mode';
@@ -58,6 +61,8 @@ const Map<String, Object> appDefaults = {
     "mock_compass_bearing": false,
     'app_theme': defaultThemeId,
     'app_font': defaultFontId,
+    prefAppLang: langAuto, // follows the phone's language
+    prefKeepScreenOn: true, // as before the setting: on while connected
     'coord_format': "dd",
     'len_unit': "metric",
     'time_ref': "utc",
@@ -104,13 +109,17 @@ Future<void> main() async {
   await ensureProfiles(prefService); // the caster set up before becomes profile 1
   themeId.value = (prefService.get('app_theme') ?? defaultThemeId).toString();
   fontId.value = (prefService.get('app_font') ?? defaultFontId).toString();
+  langPref.value = langPrefOf(prefService.get(prefAppLang));
+  applyLang();
   registerFontLicenses();
   installPrintMask();
   installErrorLogging();
   WidgetsBinding.instance.addObserver(LifecycleLogger());
+  WidgetsBinding.instance.addObserver(LangObserver());
   logSettingChanges(prefService, appDefaults.keys);
   log_dir = await getLogDir();
   runApp(App());
+  unawaited(tellServiceLang());
   WidgetsBinding.instance.addPostFrameCallback((_) {
     final v = WidgetsBinding.instance.platformDispatcher.views.firstOrNull;
     if (v != null) {
@@ -129,12 +138,20 @@ class App extends StatelessWidget {
           valueListenable: themeId,
           builder: (context, id, _) => ValueListenableBuilder<String>(
             valueListenable: fontId,
-            builder: (context, font, _) => MaterialApp(
+            builder: (context, font, _) => ValueListenableBuilder<String>(
+              valueListenable: langActive,
+              builder: (context, lang, _) => MaterialApp(
               title: 'Bluetooth GNSS',
               debugShowCheckedModeBanner: false,
               theme: themeFor(id, font),
+              // Material's own words (Back, menu, OK) in the app's language
+              locale: Locale(lang),
+              supportedLocales: appLocales,
+              // ignore: deprecated_member_use -- the material_ui delegates do not localise package:flutter/material widgets, which this app uses
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
               home: const HomeScreen(),
               navigatorObservers: [pageLogger],
+            ),
             ),
           ),
         ));
@@ -152,4 +169,17 @@ Future<void> migrateNtripSwitch(BasePrefService p) async {
   final use = !disabled && mount.isNotEmpty;
   await p.set('use_ntrip', use);
   await p.set('disable_ntrip', !use);
+}
+
+/// "Automatic" follows a change of the phone's language while the app runs.
+class LangObserver with WidgetsBindingObserver {
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    final before = langActive.value;
+    applyLang(locales?.map((l) => l.languageCode).toList());
+    if (langActive.value != before) {
+      rebuildAllForLang();
+      unawaited(tellServiceLang());
+    }
+  }
 }

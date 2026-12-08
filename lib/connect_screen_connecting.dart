@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:pref/pref.dart';
 
 import 'ui_logic.dart';
+import 'l10n.dart';
 
 class ConnectScreenConnecting extends StatelessWidget {
   const ConnectScreenConnecting({super.key});
@@ -22,7 +23,7 @@ class ConnectScreenConnecting extends StatelessWidget {
             ValueListenableBuilder<String>(
               valueListenable: sessionReceiverName,
               builder: (context, name, _) => Text(
-                name.isEmpty ? "Connecting to your receiver..." : "Connecting to $name...",
+                name.isEmpty ? tr("Connecting to your receiver...") : tr("Connecting to {name}...", {"name": name}),
                 style: t.headlineSmall,
                 textAlign: TextAlign.center,
               ),
@@ -30,7 +31,7 @@ class ConnectScreenConnecting extends StatelessWidget {
             ValueListenableBuilder<String>(
               valueListenable: connectStatus,
               builder: (context, st, _) => st.startsWith("Link lost")
-                  ? Padding(padding: const EdgeInsets.only(top: 12), child: Text(st, style: t.bodyLarge, textAlign: TextAlign.center))
+                  ? Padding(padding: const EdgeInsets.only(top: 12), child: Text(trFrom(st), style: t.bodyLarge, textAlign: TextAlign.center))
                   : const SizedBox.shrink(),
             ),
             const SizedBox(height: 12),
@@ -38,7 +39,7 @@ class ConnectScreenConnecting extends StatelessWidget {
             const SizedBox(height: 24),
             OutlinedButton.icon(
               icon: const Icon(Icons.close),
-              label: const Text("Cancel"),
+              label: Text(tr("Cancel")),
               style: OutlinedButton.styleFrom(minimumSize: const Size(200, 48)),
               onPressed: () => disconnect(),
             ),

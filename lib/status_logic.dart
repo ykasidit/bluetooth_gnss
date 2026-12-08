@@ -1,6 +1,7 @@
 // Accuracy, rate and receiver-info texts for the connected screen, from the keys the service
 // sends (Java status_readouts, Rust status_fields.rs). Pure: no Flutter widgets, no IO.
 import 'gnss_view.dart';
+import 'l10n.dart';
 
 /// Keys whose absence from a fix event means "no longer known": the parser and the service
 /// leave them out instead of sending 0 or NaN, and paramMap would otherwise keep an old value.
@@ -49,17 +50,17 @@ String packetsText(Object? pkts, Object? bad) {
     return "-";
   }
   final b = bad is int && bad >= 0 ? bad : 0;
-  return "$b damaged of $pkts";
+  return tr("{b} damaged of {pkts}", {"b": b, "pkts": pkts});
 }
 
 /// The receiver's own model / firmware rows that are known: (label, value).
 List<(String, String)> receiverInfoRows(Map<String, dynamic> v) {
   final out = <(String, String)>[];
-  for (final (label, key) in const [
-    ("Receiver model", "rx_model"),
-    ("Firmware", "rx_fw"),
-    ("Hardware version", "rx_hw"),
-    ("Protocol version", "rx_protver"),
+  for (final (label, key) in [
+    (tr("Receiver model"), "rx_model"),
+    (tr("Firmware"), "rx_fw"),
+    (tr("Hardware version"), "rx_hw"),
+    (tr("Protocol version"), "rx_protver"),
   ]) {
     final x = v[key];
     if (x is String && x.trim().isNotEmpty) {

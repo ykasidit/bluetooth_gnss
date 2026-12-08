@@ -11,6 +11,7 @@ import 'alarm_logic.dart';
 import 'app_log.dart';
 import 'channels.dart';
 import 'coord_format.dart';
+import 'l10n.dart';
 
 /// What the service shows now; set by [pollAlarms].
 final ValueNotifier<AlarmStatus> alarmStatus = ValueNotifier(AlarmStatus.none);
@@ -83,7 +84,7 @@ class AlarmRow extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text("ALARM - ${a.text}", style: t.titleMedium?.merge(on)),
+                        Text(tr("ALARM - {text}", {"text": trFrom(a.text)}), style: t.titleMedium?.merge(on)),
                         Text(alarmDetail(a, now, r), style: t.bodyMedium?.merge(on)),
                       ]),
                     ),
@@ -91,12 +92,12 @@ class AlarmRow extends StatelessWidget {
                 ),
               Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 if (st.silenced)
-                  Text("Silenced until a new alarm starts", style: t.bodyMedium?.merge(on))
+                  Text(tr("Silenced until a new alarm starts"), style: t.bodyMedium?.merge(on))
                 else
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(minimumSize: const Size(120, 48), foregroundColor: cs.onErrorContainer),
                     icon: const Icon(Icons.volume_off),
-                    label: const Text("Silence"),
+                    label: Text(tr("Silence")),
                     onPressed: () => unawaited(silenceAlarms()),
                   ),
               ]),
@@ -188,9 +189,8 @@ class _AlarmSettingsState extends State<AlarmSettings> {
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ListTile(
         dense: true,
-        title: Text(n == 0 ? "No alarm is on." : "$n ${n == 1 ? "alarm is" : "alarms are"} on."),
-        subtitle: const Text("Checked every second while a session runs, also with this app in the background. "
-            "Shown on the main screen with the time it started."),
+        title: Text(n == 0 ? tr("No alarm is on.") : "$n ${n == 1 ? "alarm is" : "alarms are"} on."),
+        subtitle: Text(tr("Checked every second while a session runs, also with this app in the background. Shown on the main screen with the time it started.")),
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -207,58 +207,57 @@ class _AlarmSettingsState extends State<AlarmSettings> {
       ),
       if (current != null)
         ListTile(dense: true, title: Text(alarmPresets.firstWhere((x) => x.id == current).detail)),
-      const PrefSwitch(title: Text("Receiver link lost"), subtitle: Text("Also says when it is back"), pref: 'alarm_link'),
+      PrefSwitch(title: Text(tr("Receiver link lost")), subtitle: Text(tr("Also says when it is back")), pref: 'alarm_link'),
       PrefDropdown<int>(
-        title: const Text("No position sent for"),
+        title: Text(tr("No position sent for")),
         pref: 'alarm_nofix_s',
         items: [for (final s in alarmNoFixSecs) DropdownMenuItem(value: s, child: Text(secsLabel(s)))],
       ),
-      const PrefSwitch(
-          title: Text("RTK fixed lost"), subtitle: Text("After RTK fixed, the fix becomes float or worse"), pref: 'alarm_rtk_lost'),
+      PrefSwitch(
+          title: Text(tr("RTK fixed lost")), subtitle: Text(tr("After RTK fixed, the fix becomes float or worse")), pref: 'alarm_rtk_lost'),
       PrefDropdown<int>(
-        title: const Text("Not RTK fixed for"),
+        title: Text(tr("Not RTK fixed for")),
         pref: 'alarm_rtk_notfixed_s',
         items: [for (final s in alarmRtkNotFixedSecs) DropdownMenuItem(value: s, child: Text(secsLabel(s)))],
       ),
       PrefDropdown<int>(
-        title: const Text("Corrections stream down for"),
+        title: Text(tr("Corrections stream down for")),
         pref: 'alarm_ntrip_down_s',
         items: [for (final s in alarmNtripDownSecs) DropdownMenuItem(value: s, child: Text(secsLabel(s)))],
       ),
       PrefDropdown<int>(
-        title: const Text("Corrections older than"),
+        title: Text(tr("Corrections older than")),
         pref: 'alarm_corr_age_s',
         items: [for (final s in alarmCorrAgeSecs) DropdownMenuItem(value: s, child: Text(secsLabel(s)))],
       ),
       PrefDropdown<int>(
-        title: const Text("Accuracy worse than"),
+        title: Text(tr("Accuracy worse than")),
         pref: 'alarm_acc_cm',
         items: [for (final c in alarmAccCm) DropdownMenuItem(value: c, child: Text(accLabel(c, u)))],
       ),
       PrefDropdown<int>(
-        title: const Text("PDOP above"),
+        title: Text(tr("PDOP above")),
         pref: 'alarm_pdop',
         items: [for (final d in alarmPdops) DropdownMenuItem(value: d, child: Text(countLabel(d)))],
       ),
       PrefDropdown<int>(
-        title: const Text("Satellites used fewer than"),
+        title: Text(tr("Satellites used fewer than")),
         pref: 'alarm_sats_min',
         items: [for (final s in alarmSatsMin) DropdownMenuItem(value: s, child: Text(countLabel(s)))],
       ),
-      const ListTile(
+      ListTile(
         dense: true,
-        title: Text("Accuracy is the one sent to other apps (GST, else u-blox PUBX, else DOP x the receiver's CEP). "
-            "Correction age is the receiver's own (GGA), else the time since the stream's last data."),
+        title: Text(tr("Accuracy is the one sent to other apps (GST, else u-blox PUBX, else DOP x the receiver's CEP). Correction age is the receiver's own (GGA), else the time since the stream's last data.")),
       ),
-      const PrefSwitch(title: Text("Sound"), subtitle: Text("A tone at the alarm volume"), pref: 'alarm_sound'),
-      const PrefSwitch(title: Text("Vibrate"), pref: 'alarm_vibrate'),
-      const PrefSwitch(
-          title: Text("Notification"),
-          subtitle: Text("When an alarm starts and clears, on the \"Alarms\" channel you can change in Android's settings"),
+      PrefSwitch(title: Text(tr("Sound")), subtitle: Text(tr("A tone at the alarm volume")), pref: 'alarm_sound'),
+      PrefSwitch(title: Text(tr("Vibrate")), pref: 'alarm_vibrate'),
+      PrefSwitch(
+          title: Text(tr("Notification")),
+          subtitle: Text(tr("When an alarm starts and clears, on the \"Alarms\" channel you can change in Android's settings")),
           pref: 'alarm_notify'),
-      const PrefSwitch(
-          title: Text("Repeat while it lasts"),
-          subtitle: Text("Sound and vibration every 15 s until it clears or you press Silence; off = once"),
+      PrefSwitch(
+          title: Text(tr("Repeat while it lasts")),
+          subtitle: Text(tr("Sound and vibration every 15 s until it clears or you press Silence; off = once")),
           pref: 'alarm_repeat'),
     ]);
   }

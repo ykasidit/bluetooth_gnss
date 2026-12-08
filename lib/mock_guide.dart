@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'channels.dart';
 import 'connect.dart';
 import 'oem_guides.dart';
+import 'l10n.dart';
 
 class MockGuideScreen extends StatefulWidget {
   const MockGuideScreen({super.key});
@@ -100,7 +101,7 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
       ..showSnackBar(SnackBar(
         duration: const Duration(seconds: 20),
         showCloseIcon: true,
-        content: SelectableText("No app on this phone opened the link. Open it on another device: $url"),
+        content: SelectableText(tr("No app on this phone opened the link. Open it on another device: {url}", {"url": url})),
       ));
   }
 
@@ -109,48 +110,47 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text("Let Android use your receiver")),
+      appBar: AppBar(title: Text(tr("Let Android use your receiver"))),
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
           Text(
-            "Android takes positions from another app only when you choose that app in Developer options. "
-            "This is done once per phone, and only you can do it: no app can change this setting itself.",
+            tr("Android takes positions from another app only when you choose that app in Developer options. This is done once per phone, and only you can do it: no app can change this setting itself."),
             style: t.bodyLarge,
           ),
           const SizedBox(height: 8),
           Card(
             child: ListTile(
               leading: const Icon(Icons.smartphone),
-              title: Text(_facts.displayName.isEmpty ? "This phone" : _facts.displayName),
-              subtitle: Text(_detected ? "Steps for ${_guide.name}" : "Steps for most Android phones"),
-              trailing: TextButton(onPressed: _chooseOther, child: const Text("Other phone")),
+              title: Text(_facts.displayName.isEmpty ? tr("This phone") : _facts.displayName),
+              subtitle: Text(_detected ? tr("Steps for {name}", {"name": tr(_guide.name)}) : tr("Steps for most Android phones")),
+              trailing: TextButton(onPressed: _chooseOther, child: Text(tr("Other phone"))),
             ),
           ),
           _step(
             context,
             n: 1,
             done: _devOn,
-            title: "Unlock Developer options",
-            doneText: "Developer options are on.",
-            body: "${_guide.unlockText}.\nAndroid may ask for your PIN. A message then says Developer options are on.",
+            title: tr("Unlock Developer options"),
+            doneText: tr("Developer options are on."),
+            body: tr("{unlockText}.\nAndroid may ask for your PIN. A message then says Developer options are on.", {"unlockText": _path(_guide.unlock)}),
             extra: _extras(context, 1),
             buttons: [
-              FilledButton(onPressed: () => openSystem('open_device_info_settings'), child: const Text("Open About phone")),
+              FilledButton(onPressed: () => openSystem('open_device_info_settings'), child: Text(tr("Open About phone"))),
             ],
           ),
           _step(
             context,
             n: 2,
             done: _mockOn,
-            title: "Choose Bluetooth GNSS",
-            doneText: "Bluetooth GNSS is the mock location app.",
-            body: "${_guide.devoptsText} > $mockLabel > Bluetooth GNSS.\n${mockWhere(_facts.sdk)}",
+            title: tr("Choose Bluetooth GNSS"),
+            doneText: tr("Bluetooth GNSS is the mock location app."),
+            body: tr("{devoptsText} > {mockLabel} > Bluetooth GNSS.\n{sdk}", {"devoptsText": _path(_guide.devopts), "mockLabel": _menu(mockLabel), "sdk": trFrom(mockWhere(_facts.sdk))}),
             extra: _extras(context, 2),
             buttons: [
               FilledButton(
                   onPressed: _devOn ? () => openSystem('open_phone_developer_settings') : null,
-                  child: const Text("Open Developer options")),
+                  child: Text(tr("Open Developer options"))),
             ],
           ),
           Card(
@@ -159,21 +159,25 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
               leading: Icon(_mockOn ? Icons.check_circle : Icons.hourglass_empty,
                   color: _mockOn ? statusColors(context).onOkContainer : cs.onSurface),
               title: Text(
-                _mockOn ? "Done. Go back and connect." : "Waiting for you to choose Bluetooth GNSS...",
+                _mockOn ? tr("Done. Go back and connect.") : tr("Waiting for you to choose Bluetooth GNSS..."),
                 style: TextStyle(color: _mockOn ? statusColors(context).onOkContainer : cs.onSurface),
               ),
-              trailing: _mockOn ? FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text("Back")) : null,
+              trailing: _mockOn ? FilledButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr("Back"))) : null,
             ),
           ),
           for (final n in [..._guide.alsoTry, ..._guide.notes])
-            Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text("• $n", style: t.bodyMedium)),
+            Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text("• ${tr(n)}", style: t.bodyMedium)),
+          if (langActive.value == langJa && !_guide.unlock.every((x) => _aosp(x.label)) || langActive.value == langJa && !_guide.devopts.every((x) => _aosp(x.label)))
+            Padding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                child: Text(tr("Menu names not checked in this language are shown in English."), style: t.bodyMedium)),
           if (_guide.ja.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text(_guide.ja, style: t.bodyMedium)),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
             child: Text(
                 _guide.fromMaker
-                    ? "These steps are from the maker's own help pages. Your phone's version may differ."
-                    : "These steps could not be confirmed on the maker's own pages. If your phone differs, search the web below.",
+                    ? tr("These steps are from the maker's own help pages. Your phone's version may differ.")
+                    : tr("These steps could not be confirmed on the maker's own pages. If your phone differs, search the web below."),
                 style: t.bodySmall),
           ),
           const SizedBox(height: 12),
@@ -181,11 +185,11 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
             icon: const Icon(Icons.search),
             onPressed: _search,
             label: Text(_facts.displayName.isEmpty
-                ? "Steps look different? Search the web"
-                : "Steps look different? Search the web for ${_facts.displayName}"),
+                ? tr("Steps look different? Search the web")
+                : tr("Steps look different? Search the web for {displayName}", {"displayName": _facts.displayName})),
           ),
           const SizedBox(height: 4),
-          Text("Opens your browser with a search for this phone's model.", style: t.bodySmall),
+          Text(tr("Opens your browser with a search for this phone's model."), style: t.bodySmall),
         ],
       ),
     );
@@ -248,13 +252,20 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
               icon: Icon(l.kind == LinkKind.video ? Icons.smart_display_outlined : Icons.menu_book_outlined),
               style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft, minimumSize: const Size.fromHeight(44)),
               onPressed: () => unawaited(_open(l)),
-              label: Text("${l.kind == LinkKind.video ? "Video" : "Guide"}: ${l.title} (${l.by})"),
+              label: Text(tr("{kind}: {title} ({by})", {"kind": l.kind == LinkKind.video ? tr("Video") : tr("Guide"), "title": l.title, "by": l.by})),
             ),
           ),
-        Text("Opens outside the app.", style: t.bodySmall),
+        Text(tr("Opens outside the app.") /* ja adds: link titles stay in their own language */, style: t.bodySmall),
       ],
     ];
   }
+
+  /// AOSP's own names apply on near-stock phones (and the generic steps); a maker's skin may
+  /// rename them, so its labels stay as its English guide gives them.
+  bool _aosp(String label) => aospGuideIds.contains(_guide.id) && menuNameKnown(label);
+  String _menu(String label) => _aosp(label) ? menuName(label) : label;
+  String _path(List<Tap> p) =>
+      p.map((x) => x.taps > 1 ? tr("tap {label} {n} times", {"label": _menu(x.label), "n": x.taps}) : _menu(x.label)).join(" > ");
 
   Future<void> _open(GuideLink l) => _launch(l.url, l.kind.name);
 
@@ -264,7 +275,7 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
       showDragHandle: true,
       builder: (context) => SafeArea(
         child: ListView(shrinkWrap: true, children: [
-          for (final g in oemGuides) ListTile(title: Text(g.name), onTap: () => Navigator.pop(context, g.id)),
+          for (final g in oemGuides) ListTile(title: Text(tr(g.name)), onTap: () => Navigator.pop(context, g.id)),
         ]),
       ),
     );

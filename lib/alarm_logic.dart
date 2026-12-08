@@ -3,6 +3,7 @@
 // decides every alarm in its 1 s watch loop, so they also fire with this screen closed.
 // No widgets, no IO.
 import 'coord_format.dart';
+import 'l10n.dart';
 
 /// Offered thresholds; 0 = that alarm is off. Seconds, centimetres, PDOP, satellites.
 const List<int> alarmNoFixSecs = [0, 5, 10, 30, 60, 120];
@@ -88,9 +89,9 @@ const Map<String, Object> _allOff = {
   'alarm_sats_min': 0,
 };
 
-final List<AlarmPreset> alarmPresets = List.unmodifiable(<AlarmPreset>[
-  AlarmPreset("nav", "Navigation", "Receiver link lost only", {..._allOff, 'alarm_link': true}),
-  AlarmPreset("submetre", "Sub-metre", "Link lost, no position for 10 s, accuracy worse than 1 m, PDOP above 4, fewer than 6 satellites", {
+List<AlarmPreset> get alarmPresets => List.unmodifiable(<AlarmPreset>[
+  AlarmPreset("nav", tr("Navigation"), tr("Receiver link lost only"), {..._allOff, 'alarm_link': true}),
+  AlarmPreset("submetre", tr("Sub-metre"), tr("Link lost, no position for 10 s, accuracy worse than 1 m, PDOP above 4, fewer than 6 satellites"), {
     ..._allOff,
     'alarm_link': true,
     'alarm_nofix_s': 10,
@@ -98,7 +99,7 @@ final List<AlarmPreset> alarmPresets = List.unmodifiable(<AlarmPreset>[
     'alarm_pdop': 4,
     'alarm_sats_min': 6,
   }),
-  AlarmPreset("rtk", "RTK", "Link lost, no position for 10 s, RTK fixed lost, corrections down for 30 s or older than 10 s, accuracy worse than 5 cm", {
+  AlarmPreset("rtk", "RTK", tr("Link lost, no position for 10 s, RTK fixed lost, corrections down for 30 s or older than 10 s, accuracy worse than 5 cm"), {
     ..._allOff,
     'alarm_link': true,
     'alarm_nofix_s': 10,
@@ -107,7 +108,7 @@ final List<AlarmPreset> alarmPresets = List.unmodifiable(<AlarmPreset>[
     'alarm_corr_age_s': 10,
     'alarm_acc_cm': 5,
   }),
-  const AlarmPreset("off", "All off", "No alarms", _allOff),
+  AlarmPreset("off", tr("All off"), tr("No alarms"), _allOff),
 ]);
 
 /// The preset the settings match now, or null (changed by hand).
@@ -134,12 +135,12 @@ bool _sameRules(Map<String, Object> a, Map<String, Object> b) {
   return true;
 }
 
-String secsLabel(int s) => s == 0 ? "Off" : (s >= 60 && s % 60 == 0 ? "${s ~/ 60} min" : "$s s");
+String secsLabel(int s) => s == 0 ? tr("Off") : (s >= 60 && s % 60 == 0 ? "${s ~/ 60} min" : "$s s");
 
 /// A centimetre threshold in the chosen length unit ("5 cm", "1 m", "0.16 ft").
 String accLabel(int cm, LenUnit u) {
   if (cm == 0) {
-    return "Off";
+    return tr("Off");
   }
   if (u == LenUnit.feet) {
     final ft = cm / 100 / metresPerFoot;
@@ -148,7 +149,7 @@ String accLabel(int cm, LenUnit u) {
   return cm < 100 ? "$cm cm" : "${cm / 100 == (cm ~/ 100) ? cm ~/ 100 : cm / 100} m";
 }
 
-String countLabel(int n) => n == 0 ? "Off" : "$n";
+String countLabel(int n) => n == 0 ? tr("Off") : "$n";
 
 /// One alarm shown now, from the service.
 class ActiveAlarm {
@@ -221,12 +222,12 @@ String sinceText(int sinceMs, int nowMs, TimeRef r) {
   final t = DateTime.fromMillisecondsSinceEpoch(sinceMs, isUtc: r == TimeRef.utc);
   String two(int x) => x.toString().padLeft(2, "0");
   final s = ((nowMs - sinceMs) / 1000).round().clamp(0, 1 << 31);
-  final dur = s < 60 ? "$s s" : (s < 3600 ? "${s ~/ 60} min ${s % 60} s" : "${s ~/ 3600} h ${s % 3600 ~/ 60} min");
-  return "since ${two(t.hour)}:${two(t.minute)}:${two(t.second)}${r == TimeRef.utc ? " UTC" : ""} ($dur)";
+  final dur = s < 60 ? "$s s" : (s < 3600 ? tr("{s} min {s2} s", {"s": s ~/ 60, "s2": s % 60}) : "${s ~/ 3600} h ${s % 3600 ~/ 60} min");
+  return tr("since {hour}:{minute}:{second}{UTC} ({dur})", {"hour": two(t.hour), "minute": two(t.minute), "second": two(t.second), "UTC": r == TimeRef.utc ? " UTC" : "", "dur": dur});
 }
 
 /// The row's detail for one alarm.
 String alarmDetail(ActiveAlarm a, int nowMs, TimeRef r) {
   final since = sinceText(a.sinceMs, nowMs, r);
-  return a.flapping ? "$since, comes and goes (${a.flaps} times)" : since;
+  return a.flapping ? tr("{since}, comes and goes ({flaps} times)", {"since": since, "flaps": a.flaps}) : since;
 }

@@ -1,3 +1,4 @@
+import 'l10n.dart';
 // Mock location options (WP7): what goes to Android and how. Pure: prefs in, args / texts out.
 // The service applies them (mock_opts.java); the widgets are in mock_options.dart.
 
@@ -12,9 +13,9 @@ const prefMockSystemTime = "mock_timestamp_use_system_time";
 const altEllipsoidal = "ellipsoidal";
 const altMsl = "msl";
 
-const Map<String, String> altRefLabels = {
-  altEllipsoidal: "Ellipsoidal (WGS84)",
-  altMsl: "Mean sea level, as the receiver reports",
+Map<String, String> get altRefLabels => {
+  altEllipsoidal: tr("Ellipsoidal (WGS84)"),
+  altMsl: tr("Mean sea level, as the receiver reports"),
 };
 
 /// Offered hold speeds in km/h; 0 = off (mock_opts.HOLD_KMH).
@@ -49,10 +50,10 @@ String? antennaHError(String? s) {
   }
   final d = double.tryParse(t);
   if (d == null || d.isNaN || d.isInfinite) {
-    return "A number of metres, for example 1.8";
+    return tr("A number of metres, for example 1.8");
   }
   if (d < 0 || d > antennaHMax) {
-    return "Between 0 and ${antennaHMax.toStringAsFixed(0)} m";
+    return tr("Between 0 and {antennaHMax} m", {"antennaHMax": antennaHMax.toStringAsFixed(0)});
   }
   return null;
 }
@@ -72,11 +73,11 @@ List<String> mockShiftNotices(Object? Function(String) get) {
   final out = <String>[];
   final h = antennaHOf(get(prefMockAntennaH));
   if (h > 0) {
-    out.add("Antenna height ${h.toStringAsFixed(2)} m is subtracted from the altitude sent to other apps");
+    out.add(tr("Antenna height {h} m is subtracted from the altitude sent to other apps", {"h": h.toStringAsFixed(2)}));
   }
   final k = holdKmhOf(get(prefMockHoldKmh));
   if (k > 0) {
-    out.add("The position sent to other apps is held while slower than $k km/h");
+    out.add(tr("The position sent to other apps is held while slower than {k} km/h", {"k": k}));
   }
   return out;
 }
@@ -84,25 +85,25 @@ List<String> mockShiftNotices(Object? Function(String) get) {
 /// Which altitude apps get, in words, from the service's alt_type and the setting.
 String altSentText(Object? altType, Object? ref) {
   if (altType == "ellipsoidal") {
-    return "Ellipsoidal (WGS84)";
+    return tr("Ellipsoidal (WGS84)");
   }
   if (altType != "orthometric") {
     return "-";
   }
-  return altRefOf(ref) == altEllipsoidal ? "Mean sea level (the receiver sent no geoid separation)" : "Mean sea level";
+  return altRefOf(ref) == altEllipsoidal ? tr("Mean sea level (the receiver sent no geoid separation)") : tr("Mean sea level");
 }
 
 /// The setting's subtitle: what Android apps expect and what they get.
 String altRefHelp(String ref) => ref == altMsl
-    ? "Apps get the receiver's mean-sea-level height. Android documents Location altitude as WGS84 ellipsoidal, so apps that convert it themselves will be off by the geoid separation."
-    : "Android's convention. Sent when the receiver reports its geoid separation (NMEA GGA); otherwise the mean-sea-level height is sent and Sent to Android says so.";
+    ? tr("Apps get the receiver's mean-sea-level height. Android documents Location altitude as WGS84 ellipsoidal, so apps that convert it themselves will be off by the geoid separation.")
+    : tr("Android's convention. Sent when the receiver reports its geoid separation (NMEA GGA); otherwise the mean-sea-level height is sent and Sent to Android says so.");
 
 String bearingSrcText(Object? src) {
   switch (src) {
     case "course":
-      return "Receiver's course (moving)";
+      return tr("Receiver's course (moving)");
     case "compass":
-      return "Phone compass (stopped)";
+      return tr("Phone compass (stopped)");
   }
   return "-";
 }
@@ -110,5 +111,5 @@ String bearingSrcText(Object? src) {
 /// The status block's line while a position is held.
 String heldText(Object? kmh) {
   final k = holdKmhOf(kmh);
-  return "Held while stopped${k > 0 ? " (below $k km/h)" : ""}: other apps get the stop position, not the live one.";
+  return tr("Held while stopped{h}: other apps get the stop position, not the live one.", {"h": k > 0 ? tr(" (below {k} km/h)", {"k": k}) : ""});
 }

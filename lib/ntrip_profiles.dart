@@ -2,6 +2,7 @@
 // The flat ntrip_* prefs are the ACTIVE profile (what the service and Tasker read, unchanged);
 // the list in `ntrip_profiles` (JSON) keeps every saved one, passwords included, like ntrip_pass.
 import 'dart:convert';
+import 'l10n.dart';
 
 const profilesKey = 'ntrip_profiles';
 const activeKey = 'ntrip_profile_active';
@@ -24,9 +25,9 @@ const Map<String, String> profilePrefs = {
 
 const typeNtrip = 'ntrip', typeTcp = 'tcp';
 const versions = ['auto', '1', '2'];
-const versionLabels = {'auto': 'Automatic (2.0, else 1.0)', '1': 'NTRIP 1.0', '2': 'NTRIP 2.0'};
+Map<String, String> get versionLabels => {'auto': tr("Automatic (2.0, else 1.0)"), '1': 'NTRIP 1.0', '2': 'NTRIP 2.0'};
 const ggaSources = ['receiver', 'fixed'];
-const ggaSourceLabels = {'receiver': "The receiver's position", 'fixed': 'A position I type'};
+Map<String, String> get ggaSourceLabels => {'receiver': tr("The receiver's position"), 'fixed': tr("A position I type")};
 const ggaIntervals = [1, 5, 10, 29];
 const profilesMax = 50;
 const nameMax = 40;
@@ -154,7 +155,7 @@ String profileLabel(NtripProfile p) {
     return p.name;
   }
   if (p.host.isEmpty) {
-    return 'Caster ${p.id}';
+    return tr("Caster {id}", {"id": p.id});
   }
   return p.type == typeTcp ? '${p.host}:${p.port}' : (p.mount.isEmpty ? p.host : '${p.host} / ${p.mount}');
 }

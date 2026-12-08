@@ -42,6 +42,7 @@ void main() {
     await tester.pumpWidget(inApp(const SettingsScreen()));
     await tester.pump();
     await tester.ensureVisible(find.widgetWithText(OutlinedButton, "Test"));
+    await tester.pump(); // the Look section grew (WP10): lay out the scrolled list before the tap
     await tester.tap(find.widgetWithText(OutlinedButton, "Test"));
     await tester.pump();
     expect(fp.calls["get_mountpoint_list"], 1);

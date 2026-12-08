@@ -5,6 +5,7 @@
 // The lines hold positions. They live in memory only and are never written to the trace
 // (no dlog of a line, a command or a file name).
 import 'dart:typed_data';
+import 'l10n.dart';
 
 /// Lines the page keeps (the oldest go first).
 const int rxLinesMax = 2000;
@@ -187,7 +188,7 @@ String rxTime(int ms) {
 /// summary after it.
 String rxLineText(RxLine l) {
   final body = switch (l.kind) {
-    "nmea" => l.cs < 0 ? "${l.text}  (wrong checksum)" : l.text,
+    "nmea" => l.cs < 0 ? tr("{text}  (wrong checksum)", {"text": l.text}) : l.text,
     "text" => l.text,
     "decoded" => "${l.id}: ${l.text}",
     _ => "${l.id}  ${l.text}",
@@ -236,13 +237,13 @@ final RegExp _endsWithChecksum = RegExp(r'\*[0-9A-Fa-f]{2}$');
 RxBytes rxTextBytes(String input, {required bool checksum, required bool crlf}) {
   var s = input.trimRight();
   if (s.isEmpty) {
-    return const RxBytes.no("Type a line to send.");
+    return RxBytes.no(tr("Type a line to send."));
   }
   if (s.length > rxTextMax) {
-    return const RxBytes.no("The line is longer than $rxTextMax characters.");
+    return RxBytes.no(tr("The line is longer than {rxTextMax} characters.", {"rxTextMax": rxTextMax}));
   }
   if (s.codeUnits.any((c) => c < 0x20 || c > 0x7e)) {
-    return const RxBytes.no("Only plain ASCII characters can be sent as text.");
+    return RxBytes.no(tr("Only plain ASCII characters can be sent as text."));
   }
   if (checksum) {
     if (!s.startsWith(r"$") && !s.startsWith("!")) {
@@ -250,7 +251,7 @@ RxBytes rxTextBytes(String input, {required bool checksum, required bool crlf}) 
     }
     if (!_endsWithChecksum.hasMatch(s)) {
       if (s.contains("*")) {
-        return const RxBytes.no("The line has a * but no two-digit checksum after it.");
+        return RxBytes.no(tr("The line has a * but no two-digit checksum after it."));
       }
       s = "$s*${nmeaChecksum(s)}";
     }
@@ -285,25 +286,25 @@ final RegExp _hexOnly = RegExp(r'^[0-9A-Fa-f]*$');
 RxBytes rxHexBytes(String input, {bool ubx = false}) {
   final s = input.replaceAll(_hexJunk, "");
   if (s.isEmpty) {
-    return const RxBytes.no("Type the bytes to send, in hex.");
+    return RxBytes.no(tr("Type the bytes to send, in hex."));
   }
   if (!_hexOnly.hasMatch(s)) {
-    return const RxBytes.no("Only hex digits (0-9, A-F) and spaces can be sent as hex.");
+    return RxBytes.no(tr("Only hex digits (0-9, A-F) and spaces can be sent as hex."));
   }
   if (s.length.isOdd) {
-    return const RxBytes.no("Hex needs two digits per byte.");
+    return RxBytes.no(tr("Hex needs two digits per byte."));
   }
   final b = <int>[for (var i = 0; i < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16)];
   if (b.length > rxHexMax) {
-    return const RxBytes.no("More than $rxHexMax bytes.");
+    return RxBytes.no(tr("More than {rxHexMax} bytes.", {"rxHexMax": rxHexMax}));
   }
   if (ubx) {
     if (b.length < 6 || b[0] != 0xb5 || b[1] != 0x62) {
-      return const RxBytes.no("A u-blox message starts B5 62, then class, id and two length bytes.");
+      return RxBytes.no(tr("A u-blox message starts B5 62, then class, id and two length bytes."));
     }
     final len = b[4] | (b[5] << 8);
     if (len != b.length - 6) {
-      return RxBytes.no("The length bytes say $len payload bytes; there are ${b.length - 6}.");
+      return RxBytes.no(tr("The length bytes say {len} payload bytes; there are {b}.", {"len": len, "b": b.length - 6}));
     }
     return RxBytes.ok(Uint8List.fromList([...b, ...ubxChecksum(b.sublist(2))]));
   }
@@ -346,24 +347,23 @@ final RegExp _ucenterLine = RegExp(r'^([A-Z0-9]+-[A-Z0-9_-]+)\s+-\s+([0-9A-Fa-f]
 /// goes as it is, in [rxFilePartBytes] parts.
 RxPlanOrError rxPlanFile(Uint8List data) {
   if (data.isEmpty) {
-    return const RxPlanOrError.no("The file is empty.");
+    return RxPlanOrError.no(tr("The file is empty."));
   }
   if (data.length > rxSendFileMax) {
-    return const RxPlanOrError.no("The file is larger than 64 KB.");
+    return RxPlanOrError.no(tr("The file is larger than 64 KB."));
   }
   final textual = data.every((c) => (c >= 0x20 && c <= 0x7e) || c == 9 || c == 10 || c == 13);
   if (textual) {
     final lines = String.fromCharCodes(data).split("\n").map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
     if (lines.isNotEmpty && lines.first.startsWith("[")) {
-      return const RxPlanOrError.no("This looks like a u-center Generation 9 configuration file ([set] / [del] sections). "
-          "That format is not supported here yet.");
+      return RxPlanOrError.no(tr("This looks like a u-center Generation 9 configuration file ([set] / [del] sections). That format is not supported here yet."));
     }
     final matched = [for (final l in lines) _ucenterLine.firstMatch(l)];
     final n = matched.where((m) => m != null).length;
     if (n > 0) {
       final bad = matched.indexWhere((m) => m == null);
       if (bad >= 0) {
-        return RxPlanOrError.no("Line ${bad + 1} is not a u-center message line (NAME - hex bytes).");
+        return RxPlanOrError.no(tr("Line {bad} is not a u-center message line (NAME - hex bytes).", {"bad": bad + 1}));
       }
       final parts = <Uint8List>[];
       var skipped = 0;
@@ -375,34 +375,34 @@ RxPlanOrError rxPlanFile(Uint8List data) {
         }
         final b = [for (final h in m.group(2)!.split(RegExp(r'\s+'))) int.parse(h, radix: 16)];
         if (b.length < 4) {
-          return RxPlanOrError.no("Line ${i + 1}: too short for a u-blox message.");
+          return RxPlanOrError.no(tr("Line {i}: too short for a u-blox message.", {"i": i + 1}));
         }
         final len = b[2] | (b[3] << 8);
         if (len != b.length - 4) {
-          return RxPlanOrError.no("Line ${i + 1}: the length bytes say $len, the line has ${b.length - 4} payload bytes.");
+          return RxPlanOrError.no(tr("Line {i}: the length bytes say {len}, the line has {b} payload bytes.", {"i": i + 1, "len": len, "b": b.length - 4}));
         }
         parts.add(ubxFrame(b[0], b[1], b.sublist(4)));
       }
       if (parts.isEmpty) {
-        return const RxPlanOrError.no("The file has no CFG messages to send.");
+        return RxPlanOrError.no(tr("The file has no CFG messages to send."));
       }
       final bytes = parts.fold<int>(0, (a, p) => a + p.length);
       return RxPlanOrError.ok(RxSendPlan(parts, bytes,
-          "${parts.length} u-blox CFG messages from a u-center configuration file, $bytes bytes${skipped > 0 ? " ($skipped other lines are not sent)" : ""}"));
+          tr("{parts} u-blox CFG messages from a u-center configuration file, {bytes} bytes{sent}", {"parts": parts.length, "bytes": bytes, "sent": skipped > 0 ? tr(" ({n} other lines are not sent)", {"n": skipped}) : ""})));
     }
   }
   final parts = <Uint8List>[
     for (var i = 0; i < data.length; i += rxFilePartBytes)
       Uint8List.sublistView(data, i, i + rxFilePartBytes < data.length ? i + rxFilePartBytes : data.length)
   ];
-  return RxPlanOrError.ok(RxSendPlan(parts, data.length, "the file as it is, ${data.length} bytes"));
+  return RxPlanOrError.ok(RxSendPlan(parts, data.length, tr("the file as it is, {data} bytes", {"data": data.length})));
 }
 
 /// The rx_send answer (rx_tap.java) in words for the page.
 String rxSendStatusText(String status, int n) => switch (status) {
-      "sent" => "Sent $n bytes.",
-      "not_connected" => "Not sent: the receiver is not connected.",
-      "no_writes" => "Not sent: the app only reads from a Bluetooth LE receiver.",
-      "bad_size" => "Not sent: nothing to send, or more than 64 KB.",
-      _ => "Not sent.",
+      "sent" => tr("Sent {n} bytes.", {"n": n}),
+      "not_connected" => tr("Not sent: the receiver is not connected."),
+      "no_writes" => tr("Not sent: the app only reads from a Bluetooth LE receiver."),
+      "bad_size" => tr("Not sent: nothing to send, or more than 64 KB."),
+      _ => tr("Not sent."),
     };

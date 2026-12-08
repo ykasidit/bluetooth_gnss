@@ -20,6 +20,7 @@
 import 'dart:typed_data';
 
 import 'rx_data_logic.dart';
+import 'l10n.dart';
 
 /// Which set of configuration messages a receiver takes.
 enum UbxGen { legacy, valset, unknown }
@@ -168,14 +169,14 @@ class UbxMsg {
   const UbxMsg(this.id, this.name, this.what, this.cls, this.msgId, this.keys);
 }
 
-const List<UbxMsg> ubxMsgs = [
-  UbxMsg("gst", "GST", "accuracy estimate (sent to Android as the accuracy)", 0xf0, 0x07,
+List<UbxMsg> get ubxMsgs => [
+  UbxMsg("gst", "GST", tr("accuracy estimate (sent to Android as the accuracy)"), 0xf0, 0x07,
       {UbxPort.uart1: 0x209100d4, UbxPort.uart2: 0x209100d5, UbxPort.usb: 0x209100d6}),
-  UbxMsg("gsv", "GSV", "satellites in view (signal levels, sky view)", 0xf0, 0x03,
+  UbxMsg("gsv", "GSV", tr("satellites in view (signal levels, sky view)"), 0xf0, 0x03,
       {UbxPort.uart1: 0x209100c5, UbxPort.uart2: 0x209100c6, UbxPort.usb: 0x209100c7}),
-  UbxMsg("gsa", "GSA", "satellites used and DOP", 0xf0, 0x02,
+  UbxMsg("gsa", "GSA", tr("satellites used and DOP"), 0xf0, 0x02,
       {UbxPort.uart1: 0x209100c0, UbxPort.uart2: 0x209100c1, UbxPort.usb: 0x209100c2}),
-  UbxMsg("pubx", "PUBX,00", "u-blox position with horizontal and vertical accuracy", 0xf1, 0x00,
+  UbxMsg("pubx", "PUBX,00", tr("u-blox position with horizontal and vertical accuracy"), 0xf1, 0x00,
       {UbxPort.uart1: 0x209100ed, UbxPort.uart2: 0x209100ee, UbxPort.usb: 0x209100ef}),
 ];
 
@@ -204,21 +205,20 @@ class UbxPlan {
   const UbxPlan(this.title, this.detail, this.cmds);
 }
 
-const String _ramNote = "The change is made in the receiver's working memory: it is lost at power off unless you "
-    "save to the receiver's flash.";
+String get _ramNote => tr("The change is made in the receiver's working memory: it is lost at power off unless you save to the receiver's flash.");
 
 UbxPlan? ubxPlanRate(UbxGen gen, int hz) {
   if (!ubxRatesHz.contains(hz)) {
     return null;
   }
-  final title = "Output rate $hz Hz";
+  final title = tr("Output rate {hz} Hz", {"hz": hz});
   switch (gen) {
     case UbxGen.legacy:
-      return UbxPlan(title, "UBX-CFG-RATE: one position every ${1000 ~/ hz} ms. $_ramNote",
+      return UbxPlan(title, tr("UBX-CFG-RATE: one position every {hz} ms. {ramNote}", {"hz": 1000 ~/ hz, "ramNote": _ramNote}),
           [UbxCmd("CFG-RATE", cfgRateLegacy(hz)!, clsCfg, idCfgRate)]);
     case UbxGen.valset:
       final b = cfgValset(layerRam, [UbxKv(keyRateMeas, 1000 ~/ hz), const UbxKv(keyRateNav, 1)])!;
-      return UbxPlan(title, "UBX-CFG-VALSET (RAM): CFG-RATE-MEAS ${1000 ~/ hz} ms, CFG-RATE-NAV 1. $_ramNote",
+      return UbxPlan(title, tr("UBX-CFG-VALSET (RAM): CFG-RATE-MEAS {hz} ms, CFG-RATE-NAV 1. {ramNote}", {"hz": 1000 ~/ hz, "ramNote": _ramNote}),
           [UbxCmd("CFG-VALSET", b, clsCfg, idCfgValset)]);
     case UbxGen.unknown:
       return null;
@@ -230,19 +230,18 @@ UbxPlan? ubxPlanMsg(UbxGen gen, String msgId, bool on, UbxPort port) {
   if (m == null) {
     return null;
   }
-  final title = "${m.name} ${on ? "on" : "off"}";
+  final title = on ? tr("{name} on", {"name": m.name}) : tr("{name} off", {"name": m.name});
   switch (gen) {
     case UbxGen.legacy:
       return UbxPlan(
           title,
-          "UBX-CFG-MSG: ${m.name} (${m.what}) ${on ? "every position" : "off"}, on the port the phone is connected to. $_ramNote",
+          tr("UBX-CFG-MSG: {name} ({what}) {off}, on the port the phone is connected to. {ramNote}", {"name": m.name, "what": m.what, "off": on ? tr("every position") : tr("off"), "ramNote": _ramNote}),
           [UbxCmd("CFG-MSG", cfgMsgLegacy(m.cls, m.msgId, on ? 1 : 0)!, clsCfg, idCfgMsg)]);
     case UbxGen.valset:
       final key = m.keys[port]!;
       return UbxPlan(
           title,
-          "UBX-CFG-VALSET (RAM): ${m.name} (${m.what}) ${on ? "every position" : "off"} on ${ubxPortLabels[port]} "
-          "(key 0x${key.toRadixString(16).toUpperCase().padLeft(8, "0")}). $_ramNote",
+          tr("UBX-CFG-VALSET (RAM): {name} ({what}) {off} on {port} (key 0x{padLeft}). {ramNote}", {"name": m.name, "what": m.what, "off": on ? tr("every position") : tr("off"), "port": ubxPortLabels[port], "padLeft": key.toRadixString(16).toUpperCase().padLeft(8, "0"), "ramNote": _ramNote}),
           [UbxCmd("CFG-VALSET", cfgValset(layerRam, [UbxKv(key, on ? 1 : 0)])!, clsCfg, idCfgValset)]);
     case UbxGen.unknown:
       return null;
@@ -259,10 +258,8 @@ UbxPlan? ubxPlanSave(UbxGen gen) {
     return null;
   }
   return UbxPlan(
-      "Save to the receiver's flash",
-      "UBX-CFG-CFG: the receiver's whole current configuration is written to its battery-backed memory and flash, "
-      "so it is kept after power off. That includes settings made by other apps. A receiver without flash "
-      "keeps it only while its backup battery lasts, or refuses.",
+      tr("Save to the receiver's flash"),
+      tr("UBX-CFG-CFG: the receiver's whole current configuration is written to its battery-backed memory and flash, so it is kept after power off. That includes settings made by other apps. A receiver without flash keeps it only while its backup battery lasts, or refuses."),
       [UbxCmd("CFG-CFG", cfgCfgSave(dev), clsCfg, idCfgCfg)]);
 }
 
@@ -329,9 +326,9 @@ class UbxOutcome {
 
 /// The card's result line.
 String ubxOutcomeText(String title, UbxOutcome o) => switch (o.result) {
-      UbxResult.accepted => "$title: accepted by the receiver (ACK).",
-      UbxResult.refused => "$title: refused by the receiver (NAK). It does not take this setting.",
-      UbxResult.noAnswer => "$title: sent, no answer within ${ubxAckWaitMs ~/ 1000} s. The receiver may not take it.",
+      UbxResult.accepted => tr("{title}: accepted by the receiver (ACK).", {"title": title}),
+      UbxResult.refused => tr("{title}: refused by the receiver (NAK). It does not take this setting.", {"title": title}),
+      UbxResult.noAnswer => tr("{title}: sent, no answer within {ubxAckWaitMs} s. The receiver may not take it.", {"title": title, "ubxAckWaitMs": ubxAckWaitMs ~/ 1000}),
       UbxResult.notSent => "$title: ${rxSendStatusText(o.sendStatus, 0)}",
     };
 

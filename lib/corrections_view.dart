@@ -11,6 +11,7 @@ import 'connect_screen_connected.dart' show liveParams;
 import 'instrument.dart';
 import 'ntrip_logic.dart';
 import 'ntrip_profiles.dart';
+import 'l10n.dart';
 
 bool correctionsOn(BasePrefService p) => p.get('use_ntrip') as bool? ?? false;
 
@@ -69,11 +70,11 @@ class CorrectionsDetails extends StatelessWidget {
           final types = rtcmTypeLines(s['types']);
           final reason = s['reason'];
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (!connected && reason is String && reason.isNotEmpty) Readout("Why", reason),
+            if (!connected && reason is String && reason.isNotEmpty) Readout(tr("Why"), reason),
             for (final (l, v) in correctionsRows(s, connected: connected)) Readout(l, v),
             if (types.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text("RTCM messages received", style: it.label),
+              Text(tr("RTCM messages received"), style: it.label),
               for (final t in types) Text(t, style: it.value),
             ],
           ]);
@@ -82,8 +83,8 @@ class CorrectionsDetails extends StatelessWidget {
       liveParams(const ["diff_age_s", "diff_station"], (context, v, live) {
         final age = v["diff_age_s"], st = v["diff_station"];
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Readout("Age of corrections (receiver)", age is num ? age.toStringAsFixed(1) : "-", unit: age is num ? "s" : "", dim: !live),
-          Readout("Reference station (receiver)", st == null || "$st".isEmpty ? "-" : "$st", dim: !live),
+          Readout(tr("Age of corrections (receiver)"), age is num ? age.toStringAsFixed(1) : "-", unit: age is num ? "s" : "", dim: !live),
+          Readout(tr("Reference station (receiver)"), st == null || "$st".isEmpty ? "-" : "$st", dim: !live),
         ]);
       }),
     ]);

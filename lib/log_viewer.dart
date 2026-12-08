@@ -14,6 +14,7 @@ import 'package:path/path.dart' as path;
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:xterm/xterm.dart';
+import 'l10n.dart';
 
 /// Where to read from next: the service restarts the trace file at its size cap,
 /// after which the old offset is past the end.
@@ -24,11 +25,9 @@ int nextReadStart(int len, int pos) => len < pos ? 0 : pos;
 const int logTailBytes = 1 << 20;
 int firstReadStart(int len) => len > logTailBytes ? len - logTailBytes : 0;
 
-const String logPurpose = "The app's steps, as they happen: connecting, the receiver's data, settings, errors. "
-    "Kept on this phone and sent only when you tap Report. When something goes wrong, tap Mark problem, then Report.";
+String get logPurpose => tr("The app's steps, as they happen: connecting, the receiver's data, settings, errors. Kept on this phone and sent only when you tap Report. When something goes wrong, tap Mark problem, then Report.");
 
-const String logPrivacyNote = "The log holds no positions, passwords or Bluetooth addresses. "
-    "It names your phone model and your receiver.";
+String get logPrivacyNote => tr("The log holds no positions, passwords or Bluetooth addresses. It names your phone model and your receiver.");
 
 /// The line Mark problem writes, easy to find in a long log.
 const String markLine = "=== MARKED BY THE PERSON: problem seen here ===";
@@ -397,8 +396,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
       final free = await usableBytes(logDir);
       if (!gzipRoomOk(free, len)) {
         dlog("log: not enough free space to pack the log (${free >> 20} MB free, about ${gzipEstimate(len) >> 20} MB needed)");
-        fail("Not enough free space on this phone to pack the log (about ${(2 * gzipEstimate(len) >> 20) + 1} MB needed). "
-            "Free some space, or use Open a GitHub issue.");
+        fail(tr("Not enough free space on this phone to pack the log (about {len} MB needed). Free some space, or use Open a GitHub issue.", {"len": (2 * gzipEstimate(len) >> 20) + 1}));
         return;
       }
       stage = "pack";
@@ -420,15 +418,15 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
                     if (!didPop) job.cancel();
                   },
                   child: AlertDialog(
-                    title: const Text("Preparing the log file"),
+                    title: Text(tr("Preparing the log file")),
                     content: ValueListenableBuilder<int>(
                         valueListenable: progress,
                         builder: (c, d, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text("Compressing the log: ${d >> 20} of ${len >> 20} MB"),
+                              Text(tr("Compressing the log: {d} of {len} MB", {"d": d >> 20, "len": len >> 20})),
                               const SizedBox(height: 12),
                               LinearProgressIndicator(value: len > 0 ? d / len : null),
                             ])),
-                    actions: [TextButton(onPressed: job.cancel, child: const Text("Cancel"))],
+                    actions: [TextButton(onPressed: job.cancel, child: Text(tr("Cancel")))],
                   ),
                 )).whenComplete(() => dialogUp = false));
       }
@@ -451,7 +449,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
     } catch (e) {
       final t = errorLogText("log: could not send the log file at $stage: ${shareFailText(e)}");
       if (t != null) dlog(t);
-      fail("Could not send the log file. Try Open a GitHub issue, or copy lines from the log.");
+      fail(tr("Could not send the log file. Try Open a GitHub issue, or copy lines from the log."));
     } finally {
       // progress is not disposed: the dialog's exit animation may still listen to it
       await clearShareDir(logDir);
@@ -460,26 +458,26 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
 
   Future<void> _mark() async {
     dlog(markLine);
-    await toast("Marked. Now tap Report to send the log.");
+    await toast(tr("Marked. Now tap Report to send the log."));
   }
 
   Future<void> _confirmClear() async {
     final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-              title: const Text("Delete the log?"),
+              title: Text(tr("Delete the log?")),
               content:
-                  const Text("The steps recorded so far are deleted from this phone. Send the log first if you want to report a problem."),
+                  Text(tr("The steps recorded so far are deleted from this phone. Send the log first if you want to report a problem.")),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(c, false), child: const Text("Cancel")),
-                TextButton(onPressed: () => Navigator.pop(c, true), child: const Text("Delete")),
+                TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr("Cancel"))),
+                TextButton(onPressed: () => Navigator.pop(c, true), child: Text(tr("Delete"))),
               ],
             ));
     if (ok != true || !mounted) {
       return;
     }
     final ret = await clearTraceFile();
-    await toast(ret ? "Log deleted" : "Could not delete the log");
+    await toast(ret ? tr("Log deleted") : tr("Could not delete the log"));
     if (ret && mounted) {
       // the header the page held stays for reports (Java writes it back to the file too)
       final held = startHeader(_allLines);
@@ -502,24 +500,24 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
         builder: (c) => SafeArea(
                 child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Padding(
+                Padding(
                   padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Text("Report a problem", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                  child: Text(tr("Report a problem"), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
                 ),
                 ListTile(
                   leading: const Icon(Icons.bug_report_outlined),
-                  title: const Text("Open a GitHub issue"),
-                  subtitle: const Text("Needs a GitHub account. The end of the log is filled in; you see it before sending."),
+                  title: Text(tr("Open a GitHub issue")),
+                  subtitle: Text(tr("Needs a GitHub account. The end of the log is filled in; you see it before sending.")),
                   onTap: () => Navigator.pop(c, "github"),
                 ),
                 ListTile(
                   leading: const Icon(Icons.share_outlined),
-                  title: const Text("Send the log file"),
-                  subtitle: const Text("By email or any other app on this phone. The whole log, compressed (.txt.gz)."),
+                  title: Text(tr("Send the log file")),
+                  subtitle: Text(tr("By email or any other app on this phone. The whole log, compressed (.txt.gz).")),
                   onTap: () => Navigator.pop(c, "file"),
                 ),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   child: Text(logPrivacyNote),
                 ),
               ]),
@@ -534,7 +532,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
       if (!await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication) && mounted) {
         dlog("log: could not open the issue link (no app took it)");
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text("Could not open the browser. Use Send the log file instead.")));
+            .showSnackBar(SnackBar(content: Text(tr("Could not open the browser. Use Send the log file instead."))));
       }
     } else {
       await _sendFile(version);
@@ -561,9 +559,9 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
                       child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                        FilledButton.icon(onPressed: _report, icon: const Icon(Icons.send_outlined), label: const Text("Report")),
-                        OutlinedButton.icon(onPressed: _mark, icon: const Icon(Icons.flag_outlined), label: const Text("Mark problem")),
-                        IconButton(icon: const Icon(Icons.delete_outline), tooltip: "Delete the log", onPressed: _confirmClear),
+                        FilledButton.icon(onPressed: _report, icon: const Icon(Icons.send_outlined), label: Text(tr("Report"))),
+                        OutlinedButton.icon(onPressed: _mark, icon: const Icon(Icons.flag_outlined), label: Text(tr("Mark problem"))),
+                        IconButton(icon: const Icon(Icons.delete_outline), tooltip: tr("Delete the log"), onPressed: _confirmClear),
                       ]),
                     ),
                     // ---------- SEARCH / VIEW ----------
@@ -573,8 +571,8 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
                         children: [
                           Expanded(
                             child: TextField(
-                              decoration: const InputDecoration(
-                                labelText: "Search",
+                              decoration: InputDecoration(
+                                labelText: tr("Search"),
                                 isDense: true,
                                 border: OutlineInputBorder(),
                               ),
@@ -589,7 +587,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
                             isSelected: _filterOnly,
                             icon: const Icon(Icons.filter_alt_outlined),
                             selectedIcon: const Icon(Icons.filter_alt),
-                            tooltip: _filterOnly ? "Showing matching lines only" : "Show matching lines only",
+                            tooltip: _filterOnly ? tr("Showing matching lines only") : tr("Show matching lines only"),
                             onPressed: () {
                               _filterOnly = !_filterOnly;
                               _rebuildVisible();
@@ -600,7 +598,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
                             isSelected: _follow,
                             icon: const Icon(Icons.pause_outlined),
                             selectedIcon: const Icon(Icons.vertical_align_bottom),
-                            tooltip: _follow ? "Following new lines (tap to pause)" : "Paused (tap to follow new lines)",
+                            tooltip: _follow ? tr("Following new lines (tap to pause)") : tr("Paused (tap to follow new lines)"),
                             onPressed: () {
                               final v = !_follow;
                               setState(() => _follow = v);
@@ -618,12 +616,12 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
                                 IconButton(
                                   icon: const Icon(Icons.copy),
                                   onPressed: hasSelection ? _copySelection : null,
-                                  tooltip: "Copy selection",
+                                  tooltip: tr("Copy selection"),
                                 ),
                                 IconButton(
                                   icon: const Icon(Icons.share),
                                   onPressed: hasSelection ? _shareSelection : null,
-                                  tooltip: "Share selection",
+                                  tooltip: tr("Share selection"),
                                 ),
                               ]);
                             },

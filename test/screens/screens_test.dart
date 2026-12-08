@@ -29,6 +29,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pref/pref.dart';
 
 import '../support/fake_platform.dart';
+import 'wp10_shots.dart';
 import 'wp11_shots.dart';
 import 'ntrip_shots.dart';
 import 'wp2_shots.dart';
@@ -411,6 +412,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await wp7Shots(tester, outDir);
+  });
+
+  testWidgets('language (WP10): Japanese at three sizes, text 1.5', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await wp10Shots(tester, outDir);
   });
 }
 

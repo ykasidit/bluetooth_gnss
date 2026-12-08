@@ -341,6 +341,8 @@ void main() {
     big(tester);
     await tester.pumpWidget(inApp(const SettingsScreen()));
     await tester.pump();
+    await tester.ensureVisible(find.text('Choose stream...'));
+    await tester.pump(); // the Look section grew (WP10)
     await tester.tap(find.text('Choose stream...'));
     await tester.pump();
     final args = fp.lastArgs['get_mountpoint_list'] as Map<Object?, Object?>;

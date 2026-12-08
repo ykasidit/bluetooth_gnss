@@ -1,5 +1,6 @@
 // Corrections (NTRIP) logic for the screens (WP1, Dec 2026): pure functions, no Flutter, no IO.
 import 'dart:math' show asin, cos, sqrt;
+import 'l10n.dart';
 
 /// One stream from a caster's sourcetable STR row (https://software.rtcm-ntrip.org/wiki/STR):
 /// 1 mountpoint, 2 identifier, 3 format, 4 format details, 5 carrier, 6 nav systems,
@@ -170,29 +171,29 @@ String? correctionsLine({required bool on, required bool ready, required bool co
     return null;
   }
   if (!ready) {
-    return 'Corrections: not set up - choose a caster and stream in Settings';
+    return tr("Corrections: not set up - choose a caster and stream in Settings");
   }
   final reason = status['reason'];
   if (connected) {
     final last = _int(status['last_data_s']);
     if (last != null && last >= 10) {
-      return 'Corrections: connected, no data for ${durationText(last)}';
+      return tr("Corrections: connected, no data for {durationText}", {"durationText": durationText(last)});
     }
     return null;
   }
   if (reason is String && reason.isNotEmpty) {
-    return 'Corrections: not connected - $reason';
+    return tr("Corrections: not connected - {reason}", {"reason": trFrom(reason)});
   }
-  return 'Corrections: not connected yet';
+  return tr("Corrections: not connected yet");
 }
 
 /// The detail rows of the Corrections section: label and value, unknown as "-".
 List<(String, String)> correctionsRows(Map<Object?, Object?> s, {required bool connected}) {
   final bytes = _int(s['bytes']), rate = _int(s['rate_bps']), up = _int(s['up_s']), last = _int(s['last_data_s']);
   return [
-    ('Received', bytes == null ? '-' : bytesText(bytes)),
-    ('Rate', connected && rate != null ? '$rate B/s' : '-'),
-    ('Connected for', connected && up != null ? durationText(up) : '-'),
-    ('Last data', last == null ? '-' : '${durationText(last)} ago'),
+    (tr("Received"), bytes == null ? '-' : bytesText(bytes)),
+    (tr("Rate"), connected && rate != null ? '$rate B/s' : '-'),
+    (tr("Connected for"), connected && up != null ? durationText(up) : '-'),
+    (tr("Last data"), last == null ? '-' : '${durationText(last)} ago'),
   ];
 }

@@ -119,8 +119,8 @@ public final class alarm_shell {
 
     static NotificationManager channel(Context ctx) {
         final NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        final NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Alarms", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("Alarms set in Settings > Alarms. Sound and vibration are played by the app as set there.");
+        final NotificationChannel ch = new NotificationChannel(CHANNEL_ID, ui_text.t("Alarms"), NotificationManager.IMPORTANCE_HIGH);
+        ch.setDescription(ui_text.t("Alarms set in Settings > Alarms. Sound and vibration are played by the app as set there."));
         ch.setSound(null, null); // the app plays its own tone, so "repeat while it lasts" works
         ch.enableVibration(false);
         nm.createNotificationChannel(ch);
@@ -145,9 +145,9 @@ public final class alarm_shell {
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setAutoCancel(true);
             if (n != null) {
-                b.setContentTitle(n[0]).setContentText(n[1]).setOnlyAlertOnce(!o.alert);
+                b.setContentTitle(ui_text.t(n[0])).setContentText(ui_text.alarm_text(n[1])).setOnlyAlertOnce(!o.alert);
             } else {
-                b.setContentTitle("Alarm cleared").setContentText(o.ended).setOnlyAlertOnce(true).setTimeoutAfter(CLEARED_SHOWN_MS);
+                b.setContentTitle(ui_text.t("Alarm cleared")).setContentText(ui_text.t(o.ended)).setOnlyAlertOnce(true).setTimeoutAfter(CLEARED_SHOWN_MS);
             }
             channel(ctx).notify(NOTIF_ID, b.build());
         } catch (Throwable tr) {

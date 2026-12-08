@@ -26,6 +26,7 @@ import 'plot_logic.dart';
 import 'plot_screen.dart';
 import 'session_plot.dart';
 import 'ui_logic.dart';
+import 'l10n.dart';
 
 final ValueNotifier<LatLng?> mapInternalDevPos = ValueNotifier(null);
 final ValueNotifier<LatLng?> mapExternalDevPos = ValueNotifier(null);
@@ -94,7 +95,7 @@ List<Widget> puckLayers(BuildContext context, {bool withAccuracy = true}) {
             height: 48,
             rotate: false,
             child: Semantics(
-              label: !live ? "Last known receiver position" : (hd == null ? "Receiver position" : "Receiver position, course ${hd.round()} degrees"),
+              label: !live ? tr("Last known receiver position") : (hd == null ? tr("Receiver position") : tr("Receiver position, course {hd} degrees", {"hd": hd.round()})),
               child: CustomPaint(painter: PuckPainter(live ? cs.primary : Colors.grey.shade600, Colors.white, hd)),
             ),
           ),
@@ -188,7 +189,7 @@ Widget systemPositionsLayer(BuildContext context) {
             height: 56,
             rotate: true,
             child: Semantics(
-              label: "${systemNames[e.key] ?? e.key} position",
+              label: tr("{system} position", {"system": systemNames[e.key] ?? e.key}),
               child: Stack(children: [
                 Center(
                   child: Container(width: 10, height: 10, decoration: BoxDecoration(color: sc.of(e.key), border: Border.all(color: Colors.white, width: 1.5))),
@@ -242,7 +243,7 @@ Widget storedPointsLayer() => ListenableBuilder(
               height: 28,
               rotate: true,
               child: Semantics(
-                label: "Stored point ${i + 1}",
+                label: tr("Stored point {i}", {"i": i + 1}),
                 child: Container(
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: Colors.black87, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5)),
@@ -260,11 +261,11 @@ class MapPreviewSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SectionCard(
-      title: "Map",
+      title: tr("Map"),
       padding: EdgeInsets.zero,
       trailing: TextButton.icon(
         icon: const Icon(Icons.open_in_full, size: 18),
-        label: const Text("Open map"),
+        label: Text(tr("Open map")),
         onPressed: () => openMap(context),
       ),
       child: SizedBox(
@@ -273,7 +274,7 @@ class MapPreviewSection extends StatelessWidget {
           valueListenable: mapExternalDevPos,
           builder: (context, p, _) {
             if (p == null) {
-              return Center(child: Text("No position yet", style: instrumentText(context).label));
+              return Center(child: Text(tr("No position yet"), style: instrumentText(context).label));
             }
             return Stack(children: [
               FlutterMap(
@@ -328,7 +329,7 @@ class MapPage extends StatelessWidget {
   const MapPage({super.key});
   @override
   Widget build(BuildContext context) {
-    return Scaffold(appBar: AppBar(title: const Text("Map")), body: const MapScreen());
+    return Scaffold(appBar: AppBar(title: Text(tr("Map"))), body: const MapScreen());
   }
 }
 
@@ -399,12 +400,11 @@ class MapScreenState extends State<MapScreen> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text("Move the position for testing?"),
-          content: Text("Every app will get a position ${offsetText(latM, lonM)} of the receiver, until you remove the offset. "
-              "Use this only to check that your map app follows."),
+          title: Text(tr("Move the position for testing?")),
+          content: Text(tr("Every app will get a position {lonM} of the receiver, until you remove the offset. Use this only to check that your map app follows.", {"lonM": offsetText(latM, lonM)})),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Cancel")),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text("Move it")),
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr("Cancel"))),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr("Move it"))),
           ],
         ),
       );
@@ -415,8 +415,8 @@ class MapScreenState extends State<MapScreen> {
       await prefService.set("mock_lon_offset_meters", lonM.toString());
       await setLiveArgs();
       dlog("map: test offset set"); // no position in the trace
-    } catch (e, tr) {
-      dlog("set new lat/lon offset exception: $e $tr");
+    } catch (e, st) {
+      dlog("set new lat/lon offset exception: $e $st");
     }
   }
 
@@ -431,25 +431,24 @@ class MapScreenState extends State<MapScreen> {
             final systems = posBySys.value.keys.where((k) => k != "GN").map((k) => systemNames[k] ?? k).toList();
             // scrolls: five rows do not fit under a 360 px tall landscape screen at text 1.5
             return SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text("Map layers", style: Theme.of(context).textTheme.titleMedium)),
+              Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text(tr("Map layers"), style: Theme.of(context).textTheme.titleMedium)),
               SwitchListTile(
-                title: const Text("Accuracy circle"),
-                subtitle: const Text("Radius = the accuracy sent to Android"),
+                title: Text(tr("Accuracy circle")),
+                subtitle: Text(tr("Radius = the accuracy sent to Android")),
                 value: showAccuracy.value,
                 onChanged: (v) => showAccuracy.value = v,
               ),
               SwitchListTile(
-                title: const Text("Positions by system"),
+                title: Text(tr("Positions by system")),
                 subtitle: Text(systems.isEmpty
-                    ? "This receiver sends one combined position. Some receivers also send GPS-only, GLONASS-only, ... positions; they appear here when it does."
-                    : "Sent by the receiver: ${systems.join(", ")}. Apps still get the receiver's combined position."),
+                    ? tr("This receiver sends one combined position. Some receivers also send GPS-only, GLONASS-only, ... positions; they appear here when it does.")
+                    : tr("Sent by the receiver: {systems}. Apps still get the receiver's combined position.", {"systems": systems.join(", ")})),
                 value: showSystemPositions.value,
                 onChanged: (v) => showSystemPositions.value = v,
               ),
               SwitchListTile(
-                title: const Text("Track"),
-                subtitle: Text("This session's path: up to $trackMax points, at most one a second; "
-                    "${sessionTrack.pts.length} now. Kept in memory only."),
+                title: Text(tr("Track")),
+                subtitle: Text(tr("This session's path: up to {trackMax} points, at most one a second; {pts} now. Kept in memory only.", {"trackMax": trackMax, "pts": sessionTrack.pts.length})),
                 value: showTrack.value,
                 onChanged: (v) => showTrack.value = v,
               ),
@@ -458,12 +457,12 @@ class MapScreenState extends State<MapScreen> {
                 child: Wrap(spacing: 8, runSpacing: 4, children: [
                   OutlinedButton.icon(
                     icon: const Icon(Icons.delete_sweep_outlined),
-                    label: const Text("Clear track"),
+                    label: Text(tr("Clear track")),
                     onPressed: sessionTrack.pts.isEmpty ? null : sessionTrackClear,
                   ),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.scatter_plot_outlined),
-                    label: const Text("Position scatter"),
+                    label: Text(tr("Position scatter")),
                     onPressed: () {
                       Navigator.pop(context);
                       unawaited(openPlot(this.context));
@@ -472,10 +471,10 @@ class MapScreenState extends State<MapScreen> {
                 ]),
               ),
               SwitchListTile(
-                title: const Text("Stored points"),
+                title: Text(tr("Stored points")),
                 subtitle: Text(storedPoints.value.isEmpty
-                    ? "None yet. Store the averaged position from the Position scatter page."
-                    : "${storedPoints.value.length} stored, numbered as in their list."),
+                    ? tr("None yet. Store the averaged position from the Position scatter page.")
+                    : tr("{storedPoints} stored, numbered as in their list.", {"storedPoints": storedPoints.value.length})),
                 value: showStoredPoints.value,
                 onChanged: (v) => showStoredPoints.value = v,
               ),
@@ -549,12 +548,12 @@ class MapScreenState extends State<MapScreen> {
                   decoration: BoxDecoration(color: cs.surface.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
                   child: Text(
                     !isBtConnected.value
-                        ? "Not connected"
+                        ? tr("Not connected")
                         : (mapExternalDevPos.value == null
-                            ? "Waiting for the receiver's position"
+                            ? tr("Waiting for the receiver's position")
                             : (!positionIsLive()
-                                ? "Last known position: no new fix is being sent"
-                                : "Long press the map to move the position for a test")),
+                                ? tr("Last known position: no new fix is being sent")
+                                : tr("Long press the map to move the position for a test"))),
                     style: Theme.of(context).textTheme.bodySmall,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -564,13 +563,13 @@ class MapScreenState extends State<MapScreen> {
             ),
           ]),
         ),
-        Positioned(top: 12, right: 12, child: fab("Map layers", Icons.layers_outlined, _layers)),
+        Positioned(top: 12, right: 12, child: fab(tr("Map layers"), Icons.layers_outlined, _layers)),
         // left side, as map apps put their compass: never under the zoom column on a short screen
         if (rotation % 360 != 0)
           Positioned(
             bottom: 72,
             left: 12,
-            child: fab("North up", Icons.navigation, () {
+            child: fab(tr("North up"), Icons.navigation, () {
               mapController.rotate(0);
               setState(() => rotation = 0);
             }),
@@ -579,9 +578,9 @@ class MapScreenState extends State<MapScreen> {
           bottom: 72,
           right: 12,
           child: Column(children: [
-            fab("Zoom in", Icons.add, () => mapController.move(mapController.camera.center, mapController.camera.zoom + 1)),
-            fab("Zoom out", Icons.remove, () => mapController.move(mapController.camera.center, mapController.camera.zoom - 1)),
-            fab(follow ? "Following the receiver" : "Follow the receiver", follow ? Icons.my_location : Icons.location_searching, () {
+            fab(tr("Zoom in"), Icons.add, () => mapController.move(mapController.camera.center, mapController.camera.zoom + 1)),
+            fab(tr("Zoom out"), Icons.remove, () => mapController.move(mapController.camera.center, mapController.camera.zoom - 1)),
+            fab(follow ? tr("Following the receiver") : tr("Follow the receiver"), follow ? Icons.my_location : Icons.location_searching, () {
               setState(() => follow = true);
               _onPos();
             }, on: follow),
