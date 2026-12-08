@@ -262,8 +262,11 @@ void main() {
     final check = checkConnectState();
     await tester.pump();
     expect(held, 1, reason: "premise");
-    await disconnect(); // Cancel
+    // Cancel; disconnect() waits for the check in flight (R8-A3), so the held answer comes after the tap.
+    final cancel = disconnect();
+    await tester.pump();
     late.complete();
+    await cancel;
     await check;
     await tester.pump();
     await tick(tester);
