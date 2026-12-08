@@ -99,6 +99,7 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
     super.initState();
     paramMapSubscribe("logfile_rx");
     paramMapSubscribe("logfile_rx_n_bytes");
+    paramMapSubscribe("logfile_paused");
     _save = prefService.get('log_bt_rx') == true;
     unawaited(_open());
   }
@@ -407,7 +408,7 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
 
   Widget _saveRow(BuildContext context) {
     final small = Theme.of(context).textTheme.bodySmall;
-    final name = paramMap["logfile_rx"]!, size = paramMap["logfile_rx_n_bytes"]!;
+    final name = paramMap["logfile_rx"]!, size = paramMap["logfile_rx_n_bytes"]!, paused = paramMap["logfile_paused"]!;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       SwitchListTile(
         dense: true,
@@ -420,12 +421,15 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
       ValueListenableBuilder<_RxStatus>(
           valueListenable: _status,
           builder: (context, s, _) => AnimatedBuilder(
-              animation: Listenable.merge([name, size]),
+              animation: Listenable.merge([name, size, paused]),
               builder: (context, _) {
                 final n = name.value, b = size.value;
                 final String t;
                 if (!_save) {
                   t = tr("Off: nothing is saved.");
+                } else if (s.connected && n is String && n.isNotEmpty && paused.value == true) {
+                  // Pause on the main screen's recording card stops this log as well (R11-A3)
+                  t = tr("Paused: nothing is saved to {n} until you resume the recording on the main screen.", {"n": n});
                 } else if (s.connected && n is String && n.isNotEmpty) {
                   t = tr("Saving to {n}{kB} in {log_dir}", {"n": n, "kB": b is int ? " (${b ~/ 1000} kB)" : "", "log_dir": display_dir(log_dir)});
                 } else {

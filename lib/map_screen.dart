@@ -22,6 +22,7 @@ import 'const.dart';
 import 'gnss_view.dart';
 import 'instrument.dart';
 import 'mock_options.dart' show MockOptionsBanner;
+import 'mock_options_logic.dart' show mapOffsetQuestion, prefMockSend;
 import 'plot_logic.dart';
 import 'plot_screen.dart';
 import 'session_plot.dart';
@@ -400,12 +401,17 @@ class MapScreenState extends State<MapScreen> {
       final latM = (latlng.latitude - ori.latitude) * latlonDegtoMetersMultiplier;
       // true metres east at the receiver's latitude, as the service applies it (offset_lon_deg)
       final lonM = (latlng.longitude - ori.longitude) * latlonDegtoMetersMultiplier * math.cos(ori.latitude * math.pi / 180);
+      // what the offset moves in this session: other apps' position, only ours, or nothing (R11-A2)
+      final question = mapOffsetQuestion(prefService.get(prefMockSend), offsetText(latM, lonM), demo: demoForBanners());
+      if (question == null) {
+        return;
+      }
       final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(tr("Move the position for testing?")),
           scrollable: true, // a small landscape screen with large text: the whole text stays reachable
-          content: Text(tr("Every app will get a position {lonM} of the receiver, until you remove the offset. Use this only to check that your map app follows.", {"lonM": offsetText(latM, lonM)})),
+          content: Text(question),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr("Cancel"))),
             FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr("Move it"))),
@@ -546,7 +552,7 @@ class MapScreenState extends State<MapScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 0, 0),
               child: ListenableBuilder(
-                listenable: Listenable.merge([isBtConnected, sendStateNotifier, mapExternalDevPos]),
+                listenable: Listenable.merge([isBtConnected, sendStateNotifier, mapExternalDevPos, demoSession]),
                 builder: (context, _) => Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(color: cs.surface.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
@@ -557,7 +563,9 @@ class MapScreenState extends State<MapScreen> {
                             ? tr("Waiting for the receiver's position")
                             : (!positionIsLive()
                                 ? tr("Last known position: no new fix is being sent")
-                                : tr("Long press the map to move the position for a test"))),
+                                : (demoForBanners() == "local"
+                                    ? tr("DEMO replay shown here only: a test offset does not move it")
+                                    : tr("Long press the map to move the position for a test")))),
                     style: Theme.of(context).textTheme.bodySmall,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

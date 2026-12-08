@@ -360,7 +360,8 @@ NtripProfile? parseNtripUrl(String s) {
     type: tcp ? typeTcp : typeNtrip,
     host: u.host, // an IPv6 literal without its brackets, as typed in Settings
     port: '$port',
-    tls: q['tls'] == '1' || q['tls'] == 'true' || port == 443,
+    // 443 means TLS unless the link says no (R11-A4)
+    tls: q['tls'] == '1' || q['tls'] == 'true' || (port == 443 && q['tls'] != '0' && q['tls'] != 'false'),
     version: versions.contains(v) ? v! : 'auto',
     user: tcp ? '' : user,
     pass: tcp ? '' : pass,
@@ -372,12 +373,16 @@ NtripProfile? parseNtripUrl(String s) {
 String ntripUrlOf(NtripProfile p, {bool withPassword = false}) {
   String enc(String x) => Uri.encodeComponent(x);
   final host = p.host.contains(':') && !p.host.startsWith('[') ? '[${p.host}]' : p.host;
+  // tls=0 only where the reader would otherwise take TLS from the port
+  final tls = p.tls ? 'tls=1' : (p.port.trim() == '443' ? 'tls=0' : null);
   if (p.type == typeTcp) {
-    return 'tcp://$host:${p.port}';
+    // TLS and the name go with a raw stream too: the service uses TLS for it (R11-A4)
+    final q = <String>[if (tls != null) tls, if (p.name.isNotEmpty) 'name=${enc(p.name)}'];
+    return 'tcp://$host:${p.port}${q.isEmpty ? '' : '?${q.join('&')}'}';
   }
   final cred = p.user.isEmpty ? '' : (withPassword && p.pass.isNotEmpty ? '${enc(p.user)}:${enc(p.pass)}@' : '${enc(p.user)}@');
   final q = <String>[
-    if (p.tls) 'tls=1',
+    if (tls != null) tls,
     if (p.version != 'auto') 'version=${p.version}',
     if (p.name.isNotEmpty) 'name=${enc(p.name)}',
   ];

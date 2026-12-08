@@ -31,6 +31,7 @@ import 'package:pref/pref.dart';
 import '../support/fake_platform.dart';
 import 'r6a_shots.dart';
 import 'r10a_shots.dart';
+import 'r11a_shots.dart';
 import 'r8a_shots.dart';
 import 'wp10_shots.dart';
 import 'wp11_shots.dart';
@@ -457,6 +458,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await r10aShots(tester, outDir);
+  });
+
+  testWidgets('review R11-A: a refused offset cleared, the map question with sending off, DEMO hint, Receiver data paused', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await r11aShots(tester, outDir);
   });
 }
 

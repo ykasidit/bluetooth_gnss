@@ -119,6 +119,14 @@ String offsetNotice(Object? send, {String demo = ""}) => demo == "local"
         ? tr("A test offset moves the position sent to other apps")
         : tr("A test offset moves the position shown and recorded here");
 
+/// The map's long-press question for an offset [where] ("12 m north, 3 m east") of the receiver,
+/// or null when a long press sets none: the service moves no DEMO replay shown here only (R11-A2).
+String? mapOffsetQuestion(Object? send, String where, {String demo = ""}) => demo == "local"
+    ? null
+    : mockSendOf(send)
+        ? tr("Every app will get a position {lonM} of the receiver, until you remove the offset. Use this only to check that your map app follows.", {"lonM": where})
+        : tr("The position shown and recorded here will be {where} of the receiver, until you remove the offset. Other apps get no position: Send positions to Android is off.", {"where": where});
+
 /// Which altitude apps get, in words, from the service's alt_type and the setting.
 String altSentText(Object? altType, Object? ref) {
   if (altType == "ellipsoidal") {
