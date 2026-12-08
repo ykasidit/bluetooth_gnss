@@ -70,8 +70,10 @@ void main() {
     }
     expect(sendStateNotifier.value.$1, SendState.noRmc, reason: "premise: the screen shows the no-RMC verdict");
     final lines = dlogs().skip(before).toList();
-    expect(lines.any((l) => l.contains("RMC") || l.toLowerCase().contains("send state") || l.contains("noRmc")), isTrue,
-        reason: "the screen says \"${sendStateTitle(SendState.noRmc)}\"; the trace lines since: $lines");
+    // L23: the service writes this verdict (GGA without RMC, once per change: Java test_review_log2);
+    // Dart writing it again was the same change twice in the trace.
+    expect(lines.where((l) => l.startsWith("send state:")), isEmpty,
+        reason: "the screen says \"${sendStateTitle(SendState.noRmc)}\"; Java tells it, the Dart lines since: $lines");
   });
 
   // L2-D2  the same code, the other verdicts: lib/ui_logic.dart:115-133 (sendState) ->
@@ -102,7 +104,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(seen.toSet().length, greaterThanOrEqualTo(2), reason: "premise: the screen's send state changed: $seen");
     final lines = dlogs().skip(before).toList();
-    expect(lines, isNotEmpty, reason: "the screen went through $seen and the trace has no line for any of it");
+    // L23: no fix / not taken / sent are written by the service (note_fix_state); Dart does not repeat them
+    expect(lines.where((l) => l.startsWith("send state:")), isEmpty, reason: "the screen went through $seen; Java tells it: $lines");
   });
 
   // L2-D3  lib/log_viewer.dart:62-82 (issueUrl: the start header, then as many of the LAST

@@ -58,7 +58,7 @@ void main() {
       }
       for (final l in f.readAsLinesSync()) {
         final t = l.trim();
-        if (t.startsWith("//") || !(t.contains("dlog(") || t.contains("toast("))) {
+        if (t.startsWith("//") || !(t.contains("dlog(") || t.contains("logError(") || t.contains("toast("))) { // L23: counted failures are trace lines too
           continue;
         }
         seen++;

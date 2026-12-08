@@ -196,6 +196,7 @@ public final class app_trace {
         final TreeMap<String, Long> counts = new TreeMap<>(); // parser counts since the last heartbeat
         long events_dropped = 0;
         boolean link_was_up = false;
+        long link_up_ns = 0;         // when the current (or last) link came up
         long now_ns = 0;             // the current tick, for diag_add
         long junk_since_ns = 0;      // first junk with nothing parsed since (0 = none)
         long junk_bytes = 0;
@@ -274,6 +275,8 @@ public final class app_trace {
         }
         final boolean ended = w.link_was_up && link_up_ns == 0;
         w.link_was_up = link_up_ns != 0;
+        if (link_up_ns != 0)
+            w.link_up_ns = link_up_ns;
         if (ended || now_ns - w.next_diag_ns >= 0) {
             w.next_diag_ns = now_ns + DIAG_EVERY_NS;
             out.addAll(diag_add(w, diag == null ? null : diag.get()));
@@ -281,7 +284,8 @@ public final class app_trace {
         }
         if (ended) {
             // a session's numbers belong to it: written at its end, not with the next link's
-            out.add("link: ended | parser: " + counts_text(w));
+            // how long it held: a link that keeps dropping is one such line per drop (L23-J1)
+            out.add("link: ended | parser: " + counts_text(w) + " | up " + secs(now_ns - w.link_up_ns) + " s");
             w.counts.clear();
             w.events_dropped = 0;
             w.junk_since_ns = 0;

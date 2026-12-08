@@ -406,7 +406,7 @@ public class test_review_log9 {
         from = text().length();
         svc.note_fix_state(true, true);
         s = text().substring(from);
-        assertTrue("(a) counted, with the state it is in now: [" + s + "]", s.contains(bluetooth_gnss_service.FIX_FLAP_KEY) && s.contains("now: position: valid fix, sent to Android"));
+        assertTrue("(a) counted, with the state it is in now: [" + s + "]", s.contains(bluetooth_gnss_service.FIX_FLAP_KEY) && s.contains("now: sent")); // L23: the flap line names the state in one word
 
         // (b) the next start
         svc.m_link_last_fail = null; // onStartCommand, not busy

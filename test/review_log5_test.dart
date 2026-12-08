@@ -82,9 +82,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(sendStateNotifier.value.$1, SendState.notSent, reason: "premise: the screen shows that nothing is sent");
     final lines = dlogs().skip(before).where((x) => x.contains("send state:")).map((x) => x.trim()).toList();
-    expect(lines.any((x) => x.contains("comes and goes")), isTrue, reason: "premise: the flapping was counted: $lines");
-    expect(lines.any((x) => x.contains(SendState.notSent.name)), isTrue,
-        reason: "$holdSecs s in 'notSent' (it goes on for the whole drive) and no trace line names it; the 'send state' lines: $lines");
+    // L23: the service writes the flaps and the state they settle in (Java test_review_log5 l5_j1,
+    // test_log_spam l23_j3); Dart no longer writes the same changes a second time.
+    expect(lines, isEmpty, reason: "Java tells the send state; the Dart 'send state' lines: $lines");
   });
 
   // Checked and found right on a73d317 (PASSES): a link coming or going is never counted
@@ -108,8 +108,7 @@ void main() {
     fix(i++, valid: true);
     await tester.pump(const Duration(milliseconds: 100));
     final lines = dlogs().skip(before).where((x) => x.contains("send state:")).map((x) => x.trim()).toList();
-    expect(lines.where((x) => x.contains("noFix -> waiting")).length, 1, reason: "$lines");
-    expect(lines.where((x) => x.startsWith("send state: waiting -> noFix")).length, 1, reason: "$lines");
-    expect(lines.where((x) => x.startsWith("send state: noFix -> sending")).length, 1, reason: "$lines");
+    // L23: link changes and fix states are written by the service (ui state + Java position lines)
+    expect(lines, isEmpty, reason: "$lines");
   });
 }

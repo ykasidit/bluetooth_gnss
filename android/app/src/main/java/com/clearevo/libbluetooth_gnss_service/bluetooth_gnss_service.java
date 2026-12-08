@@ -196,6 +196,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (!busy) {
             m_link_gen++; // with the flags below: an older connect thread no longer reads them as its own
             m_link_last_fail = null; // the person's (or another app's) start: its story is written in full
+            m_link_drop_ns = 0;
+            m_link_drops = 0;
             closing = false;
             m_link_lost = false;
             gga_only_reset();
@@ -295,19 +297,41 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // when the current link came up (monotonic; not reset by close(): the connect thread reads it after)
     volatile long m_link_came_ns = 0;
     static final long LINK_STEADY_NS = 60_000_000_000L;
-    static final String LINK_DROP_KEY = "link: the receiver dropped the link within a minute of connecting";
+    static final String LINK_DROP_KEY = "link: the receiver keeps dropping the link";
+    // a receiver link that keeps dropping (edge of range, a flaky adapter): drops under this apart
+    // are one episode - counted, quiet retries - which ends only when a link holds this long
+    static final long LINK_EPISODE_NS = 600_000_000_000L; // 10 min
+    volatile long m_link_drop_ns = 0; // the last unexpected loss of a connected link (0 = none in this episode)
+    volatile int m_link_drops = 0;    // losses in this episode
 
-    // watch loop, once a second: a link that came up after failures and held a minute ends the failure
+    // the drop just seen is part of an episode: the link held under a minute, or the last drop was recent
+    static boolean drop_in_episode(long came_ns, long last_drop_ns, long now_ns) {
+        return (came_ns != 0 && now_ns - came_ns < LINK_STEADY_NS) || (last_drop_ns != 0 && now_ns - last_drop_ns < LINK_EPISODE_NS);
+    }
+
+    // how long a link must hold to end the failure: a minute, LINK_EPISODE_NS once it dropped twice
+    static long steady_needed_ns(String failed, int drops) {
+        return LINK_DROP_KEY.equals(failed) && drops >= 2 ? LINK_EPISODE_NS : LINK_STEADY_NS;
+    }
+
+    // watch loop, once a second: a link that came up after failures and held long enough ends the failure
     void link_steady(long now) {
         final String failed = m_link_last_fail;
         final long up = m_link_up_ns;
-        if (failed == null || up == 0 || now - up < LINK_STEADY_NS)
+        final int drops = m_link_drops;
+        if (failed == null || up == 0 || now - up < steady_needed_ns(failed, drops))
             return;
         m_link_last_fail = null;
+        m_link_drop_ns = 0;
+        m_link_drops = 0;
         final AtomicBoolean q = m_link_quiet;
         if (q != null)
             q.set(false);
-        log(TAG, "link: up for a minute after failing with: " + failed);
+        if (steady_needed_ns(failed, drops) == LINK_EPISODE_NS)
+            log(TAG, "link: up for " + (LINK_EPISODE_NS / 60_000_000_000L) + " min after failing with: " + failed + " (" + drops
+                    + " drops, " + Log.repeat_count(LINK_UP_KEY) + " reconnects in this episode)");
+        else
+            log(TAG, "link: up for a minute after failing with: " + failed);
         Log.repeat_reset(failed);
         Log.repeat_reset(LINK_DROP_KEY);
         Log.repeat_reset(LINK_UP_KEY);
@@ -673,6 +697,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         Log.set_quiet(false);
     }
 
+    /** A failure on a per-event / per-poll path: its full text once, then counted (L23-J4). */
+    public static void event_fail(String tag, String where, Throwable e) {
+        Log.repeat(tag, where + ": " + fail_key(e), where + " exception: " + Log.short_stack(e, 6));
+    }
+
     // what makes two failures "the same": scrubbed first, numbers masked (ports, counts, timings), then cut
     static String fail_key(Throwable e) {
         String m = e.getMessage();
@@ -783,7 +812,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             g_rfcomm_mgr.add_send_buffer(read_buff);
             m_ntrip_cb_count_added_to_send_buffer += 1;
         } catch (Exception e) {
-            log(TAG, "ntrip callback on_readline exception: " + getStackTraceString(e));
+            event_fail(TAG, "ntrip callback on_readline", e); // per read
         }
     }
 
@@ -819,6 +848,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     volatile int m_fix_prev = 0; // the state before m_fix_state
     volatile long m_fix_state_ns = 0; // when m_fix_state began (monotonic)
     volatile boolean m_fix_flapping = false; // changes are being counted: the state it settles in is written (L5-J1)
+    // the last counted change (0 = none): changes within FIX_FLAP_EPISODE_NS of it stay counted,
+    // also after a settle, so a fix at the edge for hours is one count, not 4 lines a minute (L23-J3)
+    volatile long m_fix_flap_ns = 0;
+    static final long FIX_FLAP_EPISODE_NS = FIX_KEEP_NS;
 
     // logged on change only: "no fix", "fix not taken by Android" and "fixes sent" differ in the trace.
     // A receiver at the edge of a fix flips every few seconds: a change away from a state that held
@@ -829,26 +862,33 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             m_fixes_sent++;
         if (st == m_fix_state) {
             if (m_fix_flapping && System.nanoTime() - m_fix_state_ns >= FIX_STEADY_NS) {
-                m_fix_flapping = false;
-                Log.repeat_reset(FIX_FLAP_KEY);
-                Log.always(TAG, fix_state_line(st) + " (steady for 30 s after the fix came and went)");
+                m_fix_flapping = false; // the count goes on through the episode
+                Log.always(TAG, fix_state_line(st) + " (steady for 30 s)");
             }
             return;
         }
         final long now = System.nanoTime();
-        final boolean flap = m_fix_prev != 0 && now - m_fix_state_ns < FIX_STEADY_NS;
+        final long last_flap = m_fix_flap_ns;
+        final boolean flap = (m_fix_prev != 0 && now - m_fix_state_ns < FIX_STEADY_NS)
+                || (last_flap != 0 && now - last_flap < FIX_FLAP_EPISODE_NS);
         m_fix_prev = m_fix_state;
         m_fix_state = st;
         m_fix_state_ns = now;
         final String line = fix_state_line(st);
         if (flap) {
             m_fix_flapping = true;
-            Log.repeat(TAG, FIX_FLAP_KEY, FIX_FLAP_KEY + " (each state under 30 s), counted from here; now: " + line);
+            m_fix_flap_ns = now;
+            Log.repeat(TAG, FIX_FLAP_KEY, FIX_FLAP_KEY + ", counted until it holds 30 s; now: " + fix_state_word(st));
             return;
         }
         m_fix_flapping = false;
+        m_fix_flap_ns = 0;
         Log.repeat_reset(FIX_FLAP_KEY);
         Log.always(TAG, line); // once per change: also on a link that came up on a quiet retry (L8-J1)
+    }
+
+    static String fix_state_word(int st) {
+        return st == 1 ? "no fix" : st == 2 ? "sent" : "not taken";
     }
 
     static String fix_state_line(int st) {
@@ -876,6 +916,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             m_fix_prev = 0;
             m_fix_state_ns = 0;
             m_fix_flapping = false;
+            m_fix_flap_ns = 0;
             m_gga_only_told = false;
         } else if (m_fix_state != 0) {
             m_fix_state_ns = System.nanoTime();
@@ -900,7 +941,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     //return true if was connected
     public boolean close() {
         closing = true;
-        log(TAG, "close()0");
+        log(TAG, "close()0"); // the only breadcrumb of a close (L23: 4 lines per drop before)
         m_link_up_ns = 0;
         link_wake(false);
         deactivate_mock_location();
@@ -909,13 +950,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         boolean was_connected = false;
 
         if (g_rfcomm_mgr != null) {
-            log(TAG, "close()3");
             was_connected = g_rfcomm_mgr.is_connected();
             g_rfcomm_mgr.close();
-            log(TAG, "close()4");
         }
 
-        log(TAG, "close() m_ntrip_conn_mgr: "+m_ntrip_conn_mgr);
         NTRIP_GEN.incrementAndGet(this); // a try in flight reports nothing after this
         m_ntrip_up_ns = 0; // our own close is not "the caster dropped it"
         if (m_ntrip_conn_mgr != null) {
@@ -996,7 +1034,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_link_came_ns = m_session_ns;
         final String failed = m_link_last_fail;
         if (failed != null) // counted until it holds a minute (link_steady): it may drop again at once (L7-J1)
-            Log.repeat(TAG, LINK_UP_KEY, "link: connected after failing with: " + failed + " (quiet until it holds a minute)");
+            Log.repeat(TAG, LINK_UP_KEY, "link: connected after failing with: " + failed + " (quiet until it holds "
+                    + (steady_needed_ns(failed, m_link_drops) == LINK_EPISODE_NS ? (LINK_EPISODE_NS / 60_000_000_000L) + " min)" : "a minute)"));
         log(TAG, "on_rfcomm_connected()");
         run_record(true);
         link_wake(true);
@@ -1048,9 +1087,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     }
                 }
         );
-        deactivate_mock_location();
         m_link_lost = true;
-        close();
+        close(); // deactivates the mock providers too
     }
 
     public static HashMap<String, Object> jsonToMap(JSONObject jsonObj) throws Exception {
@@ -1120,10 +1158,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     @Override
     public void on_read_object(JSONObject object) {
-        if (closing) {
-            d(TAG, "on_read_object ignore as already closing");
-            return;
-        }
+        if (closing)
+            return; // the rest of a read after close(): 10-20 objects per loss at 10 Hz, nothing to tell
 
         if (object == null)
             return;
@@ -1196,11 +1232,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         mainActivity.onPositionUpdate(qstarz_param_map);
                     }
                 } catch (Exception e) {
-                    log(TAG, "bluetooth_gnss_service call callback in m_activity_for_nmea_param_callbacks exception: " + getStackTraceString(e));
+                    event_fail(TAG, "qstarz fix to activity", e); // per fix
                 }
                 //d(TAG, "on_read_object ondevicemessage success");
             } catch (Exception e) {
-                log(TAG, "WARNING: on_read_object m_ble_qstarz_mode exception: "+Log.getStackTraceString(e));
+                event_fail(TAG, "on_read_object qstarz", e); // per packet
             }
         } else {
             // handle nmea parsed pkt
@@ -1255,7 +1291,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     // no per-sentence message to the UI: Dart cached them and never read them
                 }
             } catch (Exception e) {
-                log(TAG, "bluetooth_gnss_service on_readline parse exception: "+ getStackTraceString(e));
+                event_fail(TAG, "on_readline parse", e); // per sentence
             }
         }
     }
@@ -1311,11 +1347,24 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             }
                     );
                     final long came = m_link_came_ns;
-                    if (connected.get() && !by_user && came != 0 && System.nanoTime() - came < LINK_STEADY_NS) {
-                        // up and down again within a minute (edge of range, a source that accepts and closes):
-                        // a failure like any other, quiet retries and a count (L7-J1)
+                    final long now = System.nanoTime();
+                    final boolean dropped = connected.get() && !by_user;
+                    final long last_drop = m_link_drop_ns;
+                    final boolean episode = dropped && drop_in_episode(came, last_drop, now);
+                    if (dropped) {
+                        m_link_drops = episode && last_drop != 0 ? m_link_drops + 1 : 1;
+                        m_link_drop_ns = now;
+                    }
+                    if (episode) {
+                        // up and down again within a minute, or a link that keeps dropping (edge of
+                        // range, a source that accepts and closes): a failure like any other, quiet
+                        // retries and one count for the episode (L7-J1); the watch loop's "link: ended"
+                        // line says how long each link held
                         m_link_last_fail = LINK_DROP_KEY;
-                        Log.repeat(TAG, LINK_DROP_KEY, LINK_DROP_KEY + ": " + Log.short_stack(e, 6));
+                        final String what = came != 0 && now - came < LINK_STEADY_NS
+                                ? "link: the receiver dropped the link within a minute of connecting"
+                                : "link: the receiver dropped the link again, " + (now - last_drop) / 1_000_000_000L + " s after the last drop";
+                        Log.repeat(TAG, LINK_DROP_KEY, what + ": " + Log.short_stack(e, 6));
                     } else if (connected.get()) {
                         log(TAG, "start_connecting_thread exception: " + getStackTraceString(e));
                     } else {
@@ -1557,7 +1606,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             } catch (Throwable tr) {
                 String e = String.valueOf(tr);
                 if (!e.equals(last_err))
-                    log(TAG, "watch loop: " + getStackTraceString(tr));
+                    event_fail(TAG, "watch loop", tr); // once a second while it fails
                 last_err = e;
             }
         }
@@ -1724,7 +1773,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         try {
             gps_enabled = gps_enabled && lm.isProviderEnabled(GPS_PROVIDER);
         } catch(Exception e) {
-            log(TAG, "check gps_enabled exception: "+ getStackTraceString(e));
+            event_fail(TAG, "check gps_enabled", e); // the app asks every 2 s
         }
         return gps_enabled;
     }
@@ -1741,7 +1790,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             if (e instanceof java.lang.SecurityException) {
                 //no need to print - expected
             } else {
-                log(TAG, "check mock_enabled exception: " + getStackTraceString(e));
+                event_fail(TAG, "check mock_enabled", e); // the app asks every 2 s
             }
             mock_enabled = false;
         }
@@ -2364,7 +2413,6 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
 
     private void deactivate_mock_location_locked() {
-        log(TAG, "deactivate_mock_location0");
         //close_sensors();
         if (fusedClient != null) {
             try {
@@ -2420,7 +2468,6 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 log(TAG, "deactivate_mock_location exception: " + getStackTraceString(e));
             }
         }
-        log(TAG, "deactivate_mock_location return");
     }
 
     //TODO: tell user must set to none if want to use app again
@@ -2779,10 +2826,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     public void onPositionUpdate(HashMap<String, Object> params_map) {
 
-        if (closing) {
-            d(TAG, "onPositionUpdate ignore as already closing");
-            return;
-        }
+        if (closing)
+            return; // as on_read_object: per event, nothing to tell
 
         if (Boolean.TRUE.equals(params_map.get("gga_only"))) {
             // counts only: no position broadcast, nothing to mock
@@ -2790,7 +2835,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 if (mainActivity != null)
                     mainActivity.onPositionUpdate(params_map);
             } catch (Exception e) {
-                log(TAG, "gga-only event to activity exception: " + getStackTraceString(e));
+                event_fail(TAG, "gga-only event to activity", e); // once a second
             }
             return;
         }
@@ -2829,7 +2874,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 mainActivity.onPositionUpdate(params_map);
             }
         } catch (Exception e) {
-            log(TAG, "bluetooth_gnss_service call callback in m_activity_for_nmea_param_callbacks exception: "+ getStackTraceString(e));
+            event_fail(TAG, "fix to activity", e); // per fix
         }
     }
 

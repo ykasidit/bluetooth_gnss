@@ -72,14 +72,9 @@ void main() {
     }
     expect(sendStateNotifier.value.$1, SendState.sending, reason: "premise: the flapping ends on a sent fix");
     await tester.pump(const Duration(milliseconds: 100));
+    // L23: the flips are the service's lines (note_fix_state); Dart writes none of them
     var lines = sendLines();
-    expect(lines.where((x) => x.startsWith("send state: waiting -> sending")).length, 1, reason: "$lines");
-    expect(lines.where((x) => x.startsWith("send state: sending -> noFix")).length, 1, reason: "$lines");
-    final counted = lines.where((x) => x.contains("comes and goes")).toList();
-    expect(counted.length, 2, reason: "25 flips are the 1st and the 10th line only: $lines");
-    expect(counted[1], contains("changes so far: 10"));
-    expect(lines.length, 4, reason: "$lines");
-    expect(lines.any((x) => x.contains("48.1") || x.contains("11.5")), isFalse, reason: "no position: $lines");
+    expect(lines, isEmpty, reason: "(a) $lines");
 
     // (b) a steady fix Android does not take, 1 Hz, with the app's 2 s clock tick
     const holdSecs = 36;
@@ -93,9 +88,7 @@ void main() {
     }
     await tester.pump(const Duration(milliseconds: 100));
     lines = sendLines();
-    final settled = lines.where((x) => x.startsWith("send state: notSent (steady for")).toList();
-    expect(settled.length, 1, reason: "the settled state, once: $lines");
-    expect(lines.length, 5, reason: "nothing else in $holdSecs steady seconds: $lines");
+    expect(lines, isEmpty, reason: "(b) the settle is Java's line: $lines");
 
     // (c) the link is lost; auto-reconnect keeps trying
     mockStatusReset();
@@ -107,7 +100,6 @@ void main() {
     }
     await tester.pump(const Duration(milliseconds: 100));
     lines = sendLines();
-    expect(lines.where((x) => x.startsWith("send state: notSent -> waiting")).length, 1, reason: "$lines");
-    expect(lines.length, 6, reason: "the tries after the loss add nothing: $lines");
+    expect(lines, isEmpty, reason: "(c) the loss is the ui state and Java's link lines: $lines");
   });
 }

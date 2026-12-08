@@ -23,7 +23,9 @@ public class queue_to_outputstream_writer_thread extends Thread implements Close
 
     public void close()
     {
-        Log.d(TAG,"close()");
+        // called twice per link (its manager, then run()'s try-with-resources): one line
+        if (!closed)
+            Log.d(TAG, "close()");
         closed = true;
         try {
             m_os.close();
@@ -61,6 +63,5 @@ public class queue_to_outputstream_writer_thread extends Thread implements Close
         } finally {
             Log.d(TAG, "queue_to_outputstream_writer_thread "+hashCode()+" done");
         }
-        Log.d(TAG, "inputstream_to_queue_reader_thread "+hashCode()+" end");
     }
 }

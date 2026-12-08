@@ -66,6 +66,13 @@ void _logError(String text) {
   }
 }
 
+/// A failure on a path that runs per event or per poll (the 2 s check, every engine event):
+/// written in full with its stack once, then counted like any repeating error.
+void logError(String text, [StackTrace? st]) {
+  final stack = stackLines(st, 6);
+  _logError(stack.isEmpty ? text : "$text\n$stack");
+}
+
 /// Framework errors (a build or layout that threw) and async errors nobody handled go to the
 /// trace; the framework's own handler still runs after.
 /// flutter_map prints each failed tile's URL (a position) with debugPrint, which reaches logcat

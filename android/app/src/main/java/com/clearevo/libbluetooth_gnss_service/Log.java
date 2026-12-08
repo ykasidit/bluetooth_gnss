@@ -241,6 +241,14 @@ public class Log {
         app_trace.repeat_reset(m_repeats, key);
     }
 
+    /** How often `key` was seen since its last reset. */
+    public static long repeat_count(String key) {
+        synchronized (m_repeats) {
+            final Long n = m_repeats.n.get(key);
+            return n == null ? 0 : n;
+        }
+    }
+
     // a retry that failed the same way before writes only its outcome (see the NTRIP thread).
     // The flag is a shared switch: the threads a quiet retry starts (the stream's watcher and
     // reader) inherit the same one, so lift_quiet() un-quiets all of them at once (L4-J1).

@@ -79,6 +79,7 @@ class FakePlatform {
   bool usbAllow = true; // the answer to Android's USB permission dialog
   int freeBytes = 64 << 30; // usable_bytes: free space where the log share file goes
   Map<Object?, Object?>? lastLiveArgs; // the last setLiveArgs from Dart
+  final Set<String> failing = {}; // methods that throw PlatformException, as a stuck Java side would
 
   int get methodCalls => calls.values.fold(0, (a, b) => a + b);
 
@@ -121,6 +122,9 @@ class FakePlatform {
 
   Future<Object?> _onCall(MethodCall call) async {
     calls[call.method] = (calls[call.method] ?? 0) + 1;
+    if (failing.contains(call.method)) {
+      throw PlatformException(code: "error", message: "${call.method} failed in a fake, attempt ${calls[call.method]}");
+    }
     switch (call.method) {
       case "dlog":
         dlogCount++;

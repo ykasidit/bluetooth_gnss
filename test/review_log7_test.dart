@@ -100,10 +100,9 @@ void main() {
       lastPass = dlogs().skip(before).toList();
       perPass.add(lastPass.length);
     }
-    expect(perPass.skip(10).every((n) => n == 4), isTrue, reason: "(a) four changes a pass, no more: $perPass; the last: $lastPass");
-    expect(lastPass[0], "ui state: Connecting -> Connected");
-    expect(lastPass[1], "send state: waiting -> sending");
-    expect(lastPass.sublist(2).toSet(), {"send state: sending -> waiting", "ui state: Connected -> Connecting"});
+    // L23: the send state is the service's line; Dart keeps the two ui state changes
+    expect(perPass.skip(10).every((n) => n == 2), isTrue, reason: "(a) two changes a pass, no more: $perPass; the last: $lastPass");
+    expect(lastPass, ["ui state: Connecting -> Connected", "ui state: Connected -> Connecting"]);
     expect(dlogs().any((x) => x.contains("48.1") || x.contains("11.5")), isFalse, reason: "(a) no position");
 
     // (b) off for good
@@ -131,7 +130,7 @@ void main() {
     expect(dlogs().skip(up).toList(), isEmpty, reason: "(c) a 20 s hole writes nothing on the Dart side");
     mockStatusTick(t0 + 40 * 1000);
     await tester.pump(const Duration(milliseconds: 10));
-    expect(dlogs().skip(up).where((x) => x.startsWith("send state: sending -> stale")).length, 1,
+    expect(dlogs().skip(up).where((x) => x.startsWith("send state: no location reached the screen for")).length, 1,
         reason: "(c) guard: 40 s without a fix is written once: ${dlogs().skip(up).toList()}");
     mockStatusReset();
     await tester.pump(const Duration(milliseconds: 10));
