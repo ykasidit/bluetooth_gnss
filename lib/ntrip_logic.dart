@@ -187,6 +187,39 @@ String? correctionsLine({required bool on, required bool ready, required bool co
   return tr("Corrections: not connected yet");
 }
 
+/// The corrections source the running session uses, as the service's ntrip_status says it.
+class SessionSource {
+  final bool on, tls;
+  final String type, host, mount;
+  final int port;
+  const SessionSource({required this.on, this.type = 'ntrip', this.host = '', this.port = -1, this.mount = '', this.tls = false});
+}
+
+/// null when the service did not say (no session yet, an older service).
+SessionSource? sessionSource(Map<Object?, Object?> s) {
+  final on = s['session_on'];
+  if (on is! bool) {
+    return null;
+  }
+  final type = s['type'], host = s['host'], port = s['port'], mount = s['mount'];
+  if (!on || host is! String || port is! int) {
+    return const SessionSource(on: false);
+  }
+  return SessionSource(on: true, type: type == 'tcp' ? 'tcp' : 'ntrip', host: host, port: port, mount: mount is String ? mount : '', tls: s['tls'] == true);
+}
+
+/// The settings no longer describe what the session streams: they were changed after it started
+/// (they are read once, at the start), or it was started with other values (Tasker).
+bool sourceDiffers(SessionSource s, {required bool on, required String type, required String host, required String port, required String mount, required bool tls}) {
+  if (s.on != on) {
+    return true;
+  }
+  if (!on) {
+    return false;
+  }
+  return s.type != type || s.host != host.trim() || s.port != int.tryParse(port.trim()) || s.tls != tls || (type != 'tcp' && s.mount != mount.trim());
+}
+
 /// The detail rows of the Corrections section: label and value, unknown as "-".
 List<(String, String)> correctionsRows(Map<Object?, Object?> s, {required bool connected}) {
   final bytes = _int(s['bytes']), rate = _int(s['rate_bps']), up = _int(s['up_s']), last = _int(s['last_data_s']);

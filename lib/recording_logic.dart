@@ -106,6 +106,21 @@ RecState recState(Object? location, Object? paused) {
   return paused == true ? RecState.paused : RecState.on;
 }
 
+/// From the service's session_info while not connected: the recording kept over a lost link.
+RecState sessionRecOf(Object? info) {
+  if (info is! Map || info["recording"] != true) {
+    return RecState.off;
+  }
+  return info["rec_paused"] == true ? RecState.paused : RecState.on;
+}
+
+/// The Connecting screen's line; null = nothing to say.
+String? connectingRecText(RecState s) => switch (s) {
+      RecState.off => null,
+      RecState.on => tr("Recording is on. Positions are saved again when the receiver is connected."),
+      RecState.paused => tr("Recording is paused."),
+    };
+
 String recTitle(RecState s) => switch (s) {
       RecState.off => tr("Not recording"),
       RecState.on => tr("Recording"),

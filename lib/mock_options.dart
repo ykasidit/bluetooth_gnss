@@ -249,9 +249,11 @@ class HeldLine extends StatelessWidget {
   const HeldLine({super.key});
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(
-      valueListenable: mockHeldKmh,
-      builder: (context, k, _) {
+    // the send switch changes the words: setLiveArgsTs moves when it is switched
+    return ListenableBuilder(
+      listenable: Listenable.merge([mockHeldKmh, setLiveArgsTs]),
+      builder: (context, _) {
+        final k = mockHeldKmh.value;
         if (k == 0) {
           return const SizedBox.shrink();
         }
@@ -260,7 +262,7 @@ class HeldLine extends StatelessWidget {
           child: Row(children: [
             Icon(Icons.pause_circle_outline, color: statusColors(context).warn),
             const SizedBox(width: 8),
-            Expanded(child: Text(heldText(k), style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: statusColors(context).warn))),
+            Expanded(child: Text(heldText(k, send: prefService.get(prefMockSend)), style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: statusColors(context).warn))),
           ]),
         );
       },
