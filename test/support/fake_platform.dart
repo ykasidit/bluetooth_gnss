@@ -81,6 +81,20 @@ class FakePlatform {
   Map<Object?, Object?>? lastLiveArgs; // the last setLiveArgs from Dart
   final Set<String> failing = {}; // methods that throw PlatformException, as a stuck Java side would
 
+  // the Receiver data page's tap (rx_tap.java): lines waiting for the next poll
+  bool rxTapOpen = false;
+  int rxTapOpens = 0, rxTapCloses = 0, rxPolls = 0;
+  final List<Map<String, Object?>> rxPending = [];
+  int rxDroppedBytes = 0;
+  bool rxWritable = true; // false = a Bluetooth LE link
+  final List<(Uint8List, String)> rxSent = [];
+  Object? rxPickReply; // rx_pick_file's answer: null = cancelled
+  bool? rxLogOn; // the last rx_log_set
+
+  /// One line from the receiver, as rx_tap.poll_map hands it over.
+  void rxLine(String kind, String id, String text, {String info = "", int cs = 0, int ts = 0}) =>
+      rxPending.add({"k": kind, "id": id, "t": text, "i": info, "ts": ts, "cs": cs, "n": text.length});
+
   int get methodCalls => calls.values.fold(0, (a, b) => a + b);
 
   void install() {
@@ -223,6 +237,36 @@ class FakePlatform {
       case "clear_trace_file":
         traceFile?.writeAsStringSync("", flush: true);
         return true;
+      case "rx_tap_open":
+        rxTapOpen = true;
+        rxTapOpens++;
+        return true;
+      case "rx_tap_close":
+        rxTapOpen = false;
+        rxTapCloses++;
+        rxPending.clear();
+        return true;
+      case "rx_tap_poll":
+        rxPolls++;
+        rxTapOpen = true;
+        final lines = List.of(rxPending);
+        rxPending.clear();
+        final d = rxDroppedBytes;
+        rxDroppedBytes = 0;
+        return {"lines": lines, "dropped_bytes": d, "dropped_lines": 0, "connected": btConnected, "writable": btConnected && rxWritable};
+      case "rx_send":
+        final a = call.arguments as Map<Object?, Object?>;
+        final data = a["data"] as Uint8List;
+        if (!btConnected) return "not_connected";
+        if (!rxWritable) return "no_writes";
+        if (data.isEmpty || data.length > 64 * 1024) return "bad_size";
+        rxSent.add((data, a["kind"] as String));
+        return "sent";
+      case "rx_log_set":
+        rxLogOn = (call.arguments as Map<Object?, Object?>)["on"] as bool;
+        return btConnected;
+      case "rx_pick_file":
+        return rxPickReply;
       case "setLiveArgs":
         lastLiveArgs = call.arguments as Map<Object?, Object?>;
         return 0;

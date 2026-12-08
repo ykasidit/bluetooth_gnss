@@ -13,6 +13,7 @@ import 'connect.dart';
 import 'help_screen.dart';
 import 'map_screen.dart';
 import 'mock_guide.dart';
+import 'rx_data_screen.dart';
 import 'app_theme.dart';
 import 'connect_screen_connected.dart';
 import 'utils_ui.dart';
@@ -110,6 +111,8 @@ class _HomeScreenState extends State<HomeScreen> {
         await _push(Scaffold(
             appBar: AppBar(title: const Text("Log")),
             body: LogViewerXtermPage(filePath: path.join(log_dir, "app_trace.txt"))), "LogPage");
+      case "rxdata":
+        await _push(const ReceiverDataScreen(), "ReceiverDataPage");
       case "settings":
         await _push(Scaffold(appBar: AppBar(title: const Text("Settings")), body: const SettingsScreen()), "SettingsPage");
       case "guide":
@@ -159,6 +162,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const Divider(indent: 16, endIndent: 16),
           head("Tools"),
           item("fullmap", "Full-screen map", Icons.map),
+          item("rxdata", "Receiver data", Icons.data_object),
           item("console", "Log", Icons.terminal),
           item("settings", "Settings", Icons.settings),
           const Divider(indent: 16, endIndent: 16),

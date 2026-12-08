@@ -525,12 +525,26 @@ public class rfcomm_conn_mgr implements gnss_link {
     // one read from the receiver: parse, hand objects to cb
     static void deliver_rx(byte[] buf, int n, int protocol_hint, rfcomm_conn_callbacks cb, parse_fn parse) throws Exception {
         cb.on_bt_rx(buf, n);
+        final rx_tap.state tap = rx_tap.shared; // the Receiver data page; one volatile read when closed
+        final boolean tapped = tap.open;
+        if (tapped)
+            rx_tap.offer(tap, buf, n, protocol_hint, System.nanoTime(), System.currentTimeMillis());
         String json = parse.feed(buf, n, protocol_hint).strip();
         if (json.isEmpty())
             return;
         JSONArray a = new JSONArray(json);
-        for (int i = 0; i < a.length(); i++)
-            cb.on_read_object(a.getJSONObject(i));
+        for (int i = 0; i < a.length(); i++) {
+            final JSONObject o = a.getJSONObject(i);
+            if (tapped)
+                rx_tap.offer_object(tap, o, System.currentTimeMillis());
+            cb.on_read_object(o);
+        }
+    }
+
+    // BLE: the app reads notifications only; nothing is written to the receiver
+    @Override
+    public boolean takes_writes() {
+        return !m_ble_mode;
     }
 
     public boolean isClosed()

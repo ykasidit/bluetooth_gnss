@@ -13,10 +13,13 @@ import 'package:bluetooth_gnss/help_screen.dart';
 import 'package:bluetooth_gnss/log_viewer.dart';
 import 'package:bluetooth_gnss/main.dart' as app;
 import 'package:bluetooth_gnss/mock_guide.dart';
+import 'package:bluetooth_gnss/rx_data_logic.dart';
+import 'package:bluetooth_gnss/rx_data_screen.dart';
 // ignore: deprecated_member_use -- as lib/: pref and flutter_map still take package:flutter/material types
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pref/pref.dart';
 
 import '../support/fake_platform.dart';
 
@@ -294,6 +297,86 @@ void main() {
     await loadFonts(tester);
     await logHelpShots(tester, outDir);
   });
+
+  testWidgets('receiver data', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await rxDataShots(tester, outDir);
+  });
+}
+
+/// Receiver data page: lines, chips, the send box, at three sizes and text 1.5.
+Future<void> rxDataShots(WidgetTester tester, String outDir) async {
+  final tmp = Directory.systemTemp.createTempSync("btgnss_rxdata");
+  addTearDown(() => tmp.deleteSync(recursive: true));
+  final fp = FakePlatform()..install();
+  addTearDown(fp.uninstall);
+  fp.traceFile = File("${tmp.path}/app_trace.txt")..writeAsStringSync("");
+  app.log_dir = tmp.path;
+  await initPrefs({});
+  fp.btConnected = true;
+  // Android maps "monospace" to its own mono font; the test needs one by that name
+  final mono = File("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf");
+  if (mono.existsSync()) {
+    final fl = FontLoader("monospace")..addFont(Future.value(ByteData.sublistView(mono.readAsBytesSync())));
+    await tester.runAsync(fl.load);
+  }
+  for (final (w, h, scale) in const [(360.0, 640.0, 1.0), (640.0, 360.0, 1.0), (1280.0, 720.0, 1.0), (360.0, 640.0, 1.5)]) {
+    tester.view.physicalSize = Size(w * 2, h * 2);
+    tester.view.devicePixelRatio = 2;
+    tester.platformDispatcher.textScaleFactorTestValue = scale;
+    final key = GlobalKey();
+    final tag = "${w.round()}x${h.round()}${scale == 1.0 ? "" : "_text1.5"}";
+    Future<void> shot(String name) async {
+      await tester.pump();
+      await tester.runAsync(() async {
+        final img = await captureImage(find.byKey(key).evaluate().single);
+        final bd = await img.toByteData(format: ui.ImageByteFormat.png);
+        File("$outDir/${name}_$tag.png").writeAsBytesSync(bd!.buffer.asUint8List());
+        img.dispose();
+      });
+    }
+
+    Future<void> polls(int n) async {
+      for (var i = 0; i < n; i++) {
+        await tester.pump(const Duration(milliseconds: rxPollMs));
+      }
+    }
+
+    await tester.pumpWidget(RepaintBoundary(
+        key: key,
+        child: PrefService(
+            service: app.prefService,
+            child: MaterialApp(theme: themeFor("navy"), home: const ReceiverDataScreen()))));
+    for (var i = 0; i < 6; i++) {
+      fp.rxLine("nmea", "GPGGA", r"$GPGGA,123519.00,4807.0381,N,01131.0002,E,1,08,0.9,545.4,M,46.9,M,,*4A", cs: 1);
+      fp.rxLine("nmea", "GNRMC", r"$GNRMC,123519.00,A,4807.0381,N,01131.0002,E,0.02,,081226,,,A*6B", cs: 1);
+      fp.rxLine("nmea", "GPGSV", r"$GPGSV,3,1,11,03,03,111,00,04,15,270,00,06,01,010,00,13,06,292,00*74", cs: 1);
+      fp.rxLine("ubx", "UBX NAV-PVT", "B5 62 01 07 5C 00 98 A0 2F 1C EA 07 0C 08 0C 23 13 37 ...");
+      fp.rxLine("decoded", "NAV-PVT", "3D, 11 sats, 48.1173017 N 11.5166700 E, MSL 545.4 m, hAcc 1.2 m");
+      await polls(1);
+    }
+    fp.rxLine("ubx", "UBX ACK-ACK", "B5 62 05 01 02 00 06 01 0F 38", info: "accepted: CFG-MSG");
+    fp.rxLine("nmea", "GPGGA", r"$GPGGA,123520.00,4807.0381,N,01131.0002,E,1,08,0.9,545.4,M,46.9,M,,*00", cs: -1);
+    await polls(4);
+    await shot("rxdata_lines");
+    await tester.ensureVisible(find.text("Send to the receiver"));
+    await tester.pump();
+    await tester.tap(find.text("Send to the receiver"));
+    await tester.pump();
+    await tester.ensureVisible(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), r"$PMTK220,200");
+    await polls(1);
+    await shot("rxdata_send");
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  }
+  tester.platformDispatcher.clearTextScaleFactorTestValue();
+  tester.view.reset();
 }
 
 /// Log page (Report sheet, packing dialog) and Help on a small phone and on its side.

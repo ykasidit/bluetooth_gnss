@@ -15,5 +15,10 @@ public interface gnss_link extends Closeable {
     // bytes for the receiver (RTCM from NTRIP, UBX polls); bounded, newest kept
     void add_send_buffer(byte[] buffer);
 
+    // false for a link that never writes what add_send_buffer queues (Bluetooth LE)
+    default boolean takes_writes() {
+        return true;
+    }
+
     void close();
 }
