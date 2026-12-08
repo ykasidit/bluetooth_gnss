@@ -53,13 +53,17 @@ Map<String, Object> alarmArgs(Object? Function(String) get) => {
       "alarm_vibrate": _on(get('alarm_vibrate'), true),
       "alarm_notify": _on(get('alarm_notify'), true),
       "alarm_repeat": _on(get('alarm_repeat'), false),
+      // the person's length unit: the service words the accuracy alarm in it (R5-A4)
+      "alarm_feet": lenUnitOf(get('len_unit')) == LenUnit.feet,
     };
+
+const Set<String> _notRules = {"alarm_sound", "alarm_vibrate", "alarm_notify", "alarm_repeat", "alarm_feet"};
 
 /// How many alarms are on (for the Settings summary).
 int alarmsOn(Map<String, Object> args) {
   var n = 0;
   for (final e in args.entries) {
-    if (const {"alarm_sound", "alarm_vibrate", "alarm_notify", "alarm_repeat"}.contains(e.key)) {
+    if (_notRules.contains(e.key)) {
       continue;
     }
     final v = e.value;
@@ -125,7 +129,7 @@ String? presetMatching(Object? Function(String) get) {
 
 bool _sameRules(Map<String, Object> a, Map<String, Object> b) {
   for (final k in a.keys) {
-    if (const {"alarm_sound", "alarm_vibrate", "alarm_notify", "alarm_repeat"}.contains(k)) {
+    if (_notRules.contains(k)) {
       continue;
     }
     if (a[k] != b[k]) {

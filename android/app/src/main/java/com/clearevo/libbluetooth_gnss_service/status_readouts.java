@@ -144,6 +144,11 @@ public final class status_readouts {
         return no_fix ? "No fix - no location sent to your apps" : "Sending location to your apps";
     }
 
+    // silent: the link is up but the receiver sends nothing (the watch loop's stop)
+    public static String notif_title(boolean no_fix, boolean silent) {
+        return silent ? "No data from the receiver - no location sent to your apps" : notif_title(no_fix);
+    }
+
     public static String notif_text(String fix, String dev) {
         return fix == null ? "From " + dev : fix + " - from " + dev;
     }

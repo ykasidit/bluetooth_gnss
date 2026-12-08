@@ -47,8 +47,9 @@ public final class alarm_rules {
     public static final String K_VIBRATE = "alarm_vibrate";
     public static final String K_NOTIFY = "alarm_notify";
     public static final String K_REPEAT = "alarm_repeat";
+    public static final String K_FEET = "alarm_feet"; // the person's length unit, for the accuracy alarm's words
     public static final String[] ARGS = {K_LINK, K_NOFIX_S, K_RTK_LOST, K_RTK_NOTFIXED_S, K_NTRIP_DOWN_S, K_CORR_AGE_S, K_ACC_M, K_PDOP,
-            K_SATS_MIN, K_SOUND, K_VIBRATE, K_NOTIFY, K_REPEAT};
+            K_SATS_MIN, K_SOUND, K_VIBRATE, K_NOTIFY, K_REPEAT, K_FEET};
 
     // ---- bounds and times (stated) ----
     static final int SECS_MAX = 3600;
@@ -64,12 +65,18 @@ public final class alarm_rules {
 
     /** What the person set; 0 / false = that alarm is off. Immutable. */
     public static final class cfg {
-        public final boolean link, rtk_lost, sound, vibrate, notify, repeat;
+        public final boolean link, rtk_lost, sound, vibrate, notify, repeat, feet;
         public final int nofix_s, rtk_notfixed_s, ntrip_down_s, corr_age_s, sats_min;
         public final double acc_m, pdop;
 
         public cfg(boolean link, int nofix_s, boolean rtk_lost, int rtk_notfixed_s, int ntrip_down_s, int corr_age_s, double acc_m,
                    double pdop, int sats_min, boolean sound, boolean vibrate, boolean notify, boolean repeat) {
+            this(link, nofix_s, rtk_lost, rtk_notfixed_s, ntrip_down_s, corr_age_s, acc_m, pdop, sats_min, sound, vibrate, notify, repeat, false);
+        }
+
+        public cfg(boolean link, int nofix_s, boolean rtk_lost, int rtk_notfixed_s, int ntrip_down_s, int corr_age_s, double acc_m,
+                   double pdop, int sats_min, boolean sound, boolean vibrate, boolean notify, boolean repeat, boolean feet) {
+            this.feet = feet;
             this.link = link;
             this.nofix_s = nofix_s;
             this.rtk_lost = rtk_lost;
@@ -119,7 +126,7 @@ public final class alarm_rules {
                 (int) arg_num(a, K_RTK_NOTFIXED_S, SECS_MAX), (int) arg_num(a, K_NTRIP_DOWN_S, SECS_MAX),
                 (int) arg_num(a, K_CORR_AGE_S, SECS_MAX), arg_num(a, K_ACC_M, ACC_MAX_M), arg_num(a, K_PDOP, PDOP_MAX),
                 (int) arg_num(a, K_SATS_MIN, SATS_MAX), arg_bool(a, K_SOUND), arg_bool(a, K_VIBRATE), arg_bool(a, K_NOTIFY),
-                arg_bool(a, K_REPEAT));
+                arg_bool(a, K_REPEAT), arg_bool(a, K_FEET));
     }
 
     static boolean on(cfg c, String id) {
@@ -148,6 +155,14 @@ public final class alarm_rules {
         return s;
     }
 
+    static final double M_PER_FT = 0.3048;
+
+    // as Settings > Alarms shows the threshold (Dart accLabel): two decimals below 1 ft, else one
+    static String feet(double m) {
+        final double ft = m / M_PER_FT;
+        return String.format(Locale.ROOT, ft < 1 ? "%.2f" : "%.1f", ft);
+    }
+
     /** The alarm's words on screen, in the notification and the trace. */
     public static String text(cfg c, String id) {
         switch (id) {
@@ -157,7 +172,7 @@ public final class alarm_rules {
             case RTK_NOTFIXED: return "Not RTK fixed for " + c.rtk_notfixed_s + " s";
             case NTRIP_DOWN: return "Corrections stream down for " + c.ntrip_down_s + " s";
             case CORR_AGE: return "Corrections older than " + c.corr_age_s + " s";
-            case ACC: return "Accuracy worse than " + num(c.acc_m) + " m";
+            case ACC: return "Accuracy worse than " + (c.feet ? feet(c.acc_m) + " ft" : num(c.acc_m) + " m");
             case PDOP: return "PDOP above " + num(c.pdop);
             case SATS: return "Fewer than " + c.sats_min + " satellites used";
             default: return id;
@@ -272,6 +287,7 @@ public final class alarm_rules {
         long last_fixed_ns;
         long ntrip_down_ns;    // when the stream was first seen down (0 = up)
         boolean silenced;      // the person silenced the alarms shown now
+        long last_sound;       // the last alert of any alarm: "repeat" is every REPEAT_NS, not per alarm
         String cfg_told;
         List<item> view = Collections.emptyList();
 
@@ -323,10 +339,11 @@ public final class alarm_rules {
 
     static final long HOLD_NONE = 0;
 
-    // the condition of one alarm now: TRUE / FALSE; [0] = holds, [1] = since (ns), [2] = hold, [3] = clear time
+    // the condition of one alarm now: [0] = 1 holds, 0 does not, 2 cannot be known (link down, no
+    // fresh value: an alarm that ends so did not clear, R5-A2), [1] = since (ns), [2] = hold, [3] = clear time
     static long[] cond(cfg c, state s, inputs in, String id) {
         final long now = in.now_ns;
-        boolean holds = false;
+        boolean holds = false, known = true;
         long since = now, hold = VALUE_HOLD_NS, clear = CLEAR_NS;
         switch (id) {
             case LINK:
@@ -338,16 +355,19 @@ public final class alarm_rules {
             case NOFIX: {
                 final long from = Math.max(in.link_up_ns, in.last_pos_ns);
                 holds = in.link_up && now - from >= c.nofix_s * 1_000_000_000L;
+                known = in.link_up;
                 since = from;
                 hold = HOLD_NONE;
                 break;
             }
             case RTK_LOST:
                 holds = s.seen_fixed && fresh(in) && in.v.quality != null && !"RTK fixed".equals(in.v.quality);
+                known = fresh(in) && in.v.quality != null;
                 break;
             case RTK_NOTFIXED: {
                 final long from = Math.max(in.link_up_ns, s.last_fixed_ns);
                 holds = in.link_up && now - from >= c.rtk_notfixed_s * 1_000_000_000L;
+                known = in.link_up;
                 since = from;
                 hold = HOLD_NONE;
                 break;
@@ -356,6 +376,7 @@ public final class alarm_rules {
                 final long from = Math.max(in.link_up_ns, s.ntrip_down_ns);
                 holds = in.link_up && in.ntrip_wanted && !in.ntrip_up && s.ntrip_down_ns != 0
                         && now - from >= c.ntrip_down_s * 1_000_000_000L;
+                known = in.link_up;
                 since = from;
                 hold = HOLD_NONE;
                 break;
@@ -363,21 +384,25 @@ public final class alarm_rules {
             case CORR_AGE: {
                 final double age = corr_age(in);
                 holds = !Double.isNaN(age) && age > c.corr_age_s;
+                known = !Double.isNaN(age);
                 break;
             }
             case ACC:
                 holds = fresh(in) && !Double.isNaN(in.v.acc_h) && in.v.acc_h > c.acc_m;
+                known = fresh(in) && !Double.isNaN(in.v.acc_h);
                 break;
             case PDOP:
                 holds = fresh(in) && !Double.isNaN(in.v.pdop) && in.v.pdop > c.pdop;
+                known = fresh(in) && !Double.isNaN(in.v.pdop);
                 break;
             case SATS:
                 holds = fresh(in) && in.v.sats >= 0 && in.v.sats < c.sats_min;
+                known = fresh(in) && in.v.sats >= 0;
                 break;
             default:
                 break;
         }
-        return new long[]{holds ? 1 : 0, since, hold, clear};
+        return new long[]{holds ? 1 : known ? 0 : 2, since, hold, clear};
     }
 
     /** Age of the corrections: the receiver's own (GGA field 13), else the stream's last data while it is up. */
@@ -516,6 +541,10 @@ public final class alarm_rules {
             if (holds) {
                 if (x.cond_since == 0)
                     x.cond_since = now;
+                if (x.shown && !text(cf, id).equals(x.text)) {
+                    x.text = text(cf, id); // the unit or threshold was changed while it is shown
+                    o.changed = true;
+                }
                 if (x.shown && x.false_since != 0) {
                     x.false_since = 0;
                     if (x.flapping) { // back while shown: one more change, counted
@@ -565,7 +594,8 @@ public final class alarm_rules {
                     x.last_alert = now;
                     o.alert |= !s.silenced;
                     o.lines.add("alarm: " + x.text + " - holds for " + secs(FLAP_NS) + " s after " + x.flaps + " changes" + now_value(in, id));
-                } else if (x.shown && !x.flapping && cf.repeat && !s.silenced && now - x.last_alert >= REPEAT_NS) {
+                } else if (x.shown && !x.flapping && cf.repeat && !s.silenced && now - x.last_alert >= REPEAT_NS
+                        && now - s.last_sound >= REPEAT_NS) {
                     x.last_alert = now;
                     o.alert = true; // no line: a repeat is the same alarm
                 }
@@ -581,7 +611,15 @@ public final class alarm_rules {
                         x.hidden_since = now;
                         o.changed = true;
                         final long lasted = x.false_since - x.since;
-                        if (x.flapping) {
+                        if (cd[0] == 2) {
+                            // not cleared: no "Alarm cleared" notice for a value nobody knows
+                            if (!x.told_end)
+                                o.lines.add("alarm: " + x.text + " - ended after " + secs(lasted)
+                                        + " s: no longer known (no fix, no fresh value or the link is down)");
+                            x.told_end = true;
+                            if (x.flapping)
+                                x.last_end = 0;
+                        } else if (x.flapping) {
                             o.ended = x.text + ": clear for " + secs(FLAP_NS) + " s after " + x.flaps + " changes";
                             if (!x.told_flap_end)
                                 o.lines.add("alarm: " + o.ended);
@@ -600,6 +638,8 @@ public final class alarm_rules {
                 }
             }
         }
+        if (o.alert)
+            s.last_sound = now;
         boolean any = false;
         for (one x : s.a)
             any |= x.shown;

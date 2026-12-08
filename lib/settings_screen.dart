@@ -24,7 +24,7 @@ import 'ntrip_settings.dart';
 import 'receiver_picker.dart';
 import 'recording_view.dart';
 import 'output_settings.dart';
-import 'alarm_view.dart' show AlarmSettings;
+import 'alarm_view.dart' show AlarmSettings, pushAlarms;
 import 'l10n.dart';
 import 'lang_settings.dart';
 
@@ -206,6 +206,8 @@ class SettingsScreenState extends State<SettingsScreen> {
         PrefDropdown<String>(
           title: Text(tr("Heights and accuracy in")),
           pref: 'len_unit',
+          // the service words the accuracy alarm in this unit (R5-A4)
+          onChange: (v) => unawaited(pushAlarms(PrefService.of(context, listen: false), lenUnit: v)),
           items: [
             for (final e in lenUnitLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
           ],

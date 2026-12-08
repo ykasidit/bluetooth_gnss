@@ -106,6 +106,10 @@ RecState recState(Object? location, Object? paused) {
   return paused == true ? RecState.paused : RecState.on;
 }
 
+/// The card's state: the position events' own keys, else (no position yet on this link) the
+/// session's word.
+RecState cardRecState(Object? location, Object? paused, RecState session) => _named(location) ? recState(location, paused) : session;
+
 /// From the service's session_info while not connected: the recording kept over a lost link.
 RecState sessionRecOf(Object? info) {
   if (info is! Map || info["recording"] != true) {

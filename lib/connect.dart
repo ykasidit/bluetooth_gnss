@@ -420,6 +420,9 @@ Future<void> _checkConnectStateOnce() async {
   if (state != ConnectState.Connecting && sessionRecording.value != RecState.off) {
     sessionRecording.value = RecState.off; // Connected: the RecordingCard says it; idle: no session
   }
+  if (state != ConnectState.Connected && linkedRecording.value != RecState.off) {
+    linkedRecording.value = RecState.off;
+  }
   if (state != ConnectState.Connected) {
     mockStatusReset(); // link lost: no "sent" line from the last link
   } else if (lastEnd.value.$1.isNotEmpty) {
@@ -514,6 +517,21 @@ Future<void> _pollNtrip() async {
 /// lost link (the RecordingCard and its event keys belong to the Connected screen).
 final ValueNotifier<RecState> sessionRecording = ValueNotifier(RecState.off);
 
+/// The running session's recording while Connected, from session_info: the RecordingCard's event
+/// keys come only with a position, and a link that is back has none yet (R5-A5).
+final ValueNotifier<RecState> linkedRecording = ValueNotifier(RecState.off);
+
+Future<void> _pollLinkedRecording() async {
+  try {
+    final r = sessionRecOf(await methodChannel.invokeMethod<Object?>('session_info'));
+    if (linkedRecording.value != r) {
+      linkedRecording.value = r;
+    }
+  } catch (e) {
+    logError("session_info failed: $e");
+  }
+}
+
 /// The session's own word while connecting or between two tries; null when it has none.
 Future<Object?> _connectingInfo() async {
   Object? info;
@@ -559,6 +577,7 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
         final demo = await methodChannel.invokeMethod('demo_session');
         demoSession.value = demo is String ? demo : demoSessionOf(sourceOf(prefService.get('source')), prefService.get('demo_mock'));
       }
+      await _pollLinkedRecording();
       return ConnectState.Connected;
     }
   } catch (e) {
