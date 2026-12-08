@@ -119,7 +119,8 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                 if (call.method.equals("connect")) {
                                     Log.d(TAG,"MethodChannel method: "+call.method+" args: "+bluetooth_gnss_service.args_for_log(call.arguments()));
                                     HashMap<String, Object> connectArgs = call.arguments();
-                                    Util.save_connect_args(getApplicationContext(), connectArgs); //service read from this to get args for intent/autostart cases
+                                    // service read from this to get args for intent/autostart cases; "open an app" is the person's own start only
+                                    Util.save_connect_args(getApplicationContext(), com.clearevo.libbluetooth_gnss_service.connect_reach.args_to_save(connectArgs));
                                     final Context context = getApplicationContext();
                                     new Thread() {
                                         public void run() {
@@ -226,6 +227,24 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                 } else if (call.method.equals("request_usb_permission")) {
                                     request_usb_permission(call.argument("name"), result);
                                     return; // answered when the user has chosen (or after 60 s)
+                                } else if (call.method.equals("ble_scan")) {
+                                    if (!m_ble_scanning.compareAndSet(false, true)) {
+                                        HashMap<String, Object> busy = new HashMap<>();
+                                        busy.put("devices", new ArrayList<>());
+                                        busy.put("problem", "A scan is already running.");
+                                        result.success(busy);
+                                        return;
+                                    }
+                                    ble_scan.run(getApplicationContext(), m_handler, ble_scan.scan_ms(call.argument("ms")), r -> {
+                                        m_ble_scanning.set(false);
+                                        result.success(r);
+                                    });
+                                    return; // answered when the scan ends (at most 15 s)
+                                } else if (call.method.equals("list_launchable_apps")) {
+                                    return_success_val = launchable_apps();
+                                } else if (call.method.equals("pick_demo_file")) {
+                                    pick_demo_file(result);
+                                    return; // answered when the person has chosen or cancelled
                                 } else if (call.method.equals("get_bd_list")) {
                                     return_success_val = get_bd_list(getApplicationContext());
                                 } else if (call.method.equals("get_last_end")) {
@@ -526,6 +545,10 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
     @Override
     public void onActivityResult(int requestCode, int resultCode,
                                  Intent resultData) {
+        if (requestCode == PICK_DEMO_FILE) {
+            demo_file_picked(resultCode, resultData);
+            return;
+        }
         if (requestCode == RX_SEND_FILE) {
             final MethodChannel.Result r = m_rx_pick_result;
             m_rx_pick_result = null;
@@ -861,9 +884,17 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
 
     }
 
+    // the app has a visible, resumed window: Android 10+ lets it start another app's activity then
+    public static volatile boolean g_in_front = false;
+    final java.util.concurrent.atomic.AtomicBoolean m_ble_scanning = new java.util.concurrent.atomic.AtomicBoolean(false);
+    static final int PICK_DEMO_FILE = 3; // 1 CHOOSE_FOLDER, 2 RX_SEND_FILE
+    static final int MAX_LAUNCHABLE_APPS = 500;
+    MethodChannel.Result m_demo_pick = null; // main thread only
+
     @Override
     protected void onPause() {
         Log.d(TAG, "onPause()");
+        g_in_front = false;
         super.onPause();
     }
 
@@ -871,6 +902,72 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
     protected void onResume() {
         Log.d(TAG, "onResume()");
         super.onResume();
+        g_in_front = true;
+    }
+
+    // launchable apps for "Open an app after connecting": package and label, by label
+    List<HashMap<String, Object>> launchable_apps() {
+        final PackageManager pm = getPackageManager();
+        final Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        final List<HashMap<String, Object>> out = new ArrayList<>();
+        final java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (android.content.pm.ResolveInfo ri : pm.queryIntentActivities(main, 0)) {
+            final String pkg = ri.activityInfo == null ? null : ri.activityInfo.packageName;
+            if (pkg == null || pkg.equals(getPackageName()) || !seen.add(pkg) || out.size() >= MAX_LAUNCHABLE_APPS)
+                continue;
+            HashMap<String, Object> e = new HashMap<>();
+            e.put("package", pkg);
+            e.put("label", String.valueOf(ri.loadLabel(pm)));
+            out.add(e);
+        }
+        out.sort((a, b) -> String.valueOf(a.get("label")).compareToIgnoreCase(String.valueOf(b.get("label"))));
+        Log.d(TAG, "launchable apps: " + out.size());
+        return out;
+    }
+
+    // the person picks an NMEA file for the DEMO source; answers {uri, name} or null
+    void pick_demo_file(MethodChannel.Result result) {
+        if (m_demo_pick != null)
+            m_demo_pick.success(null); // an older pick that never came back
+        m_demo_pick = result;
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+            startActivityForResult(i, PICK_DEMO_FILE);
+        } catch (Throwable tr) {
+            Log.d(TAG, "pick_demo_file: no file picker: " + tr.getClass().getSimpleName());
+            m_demo_pick = null;
+            result.success(null);
+        }
+    }
+
+    void demo_file_picked(int resultCode, Intent data) {
+        final MethodChannel.Result r = m_demo_pick;
+        m_demo_pick = null;
+        if (r == null)
+            return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            Log.d(TAG, "demo file: none chosen");
+            r.success(null);
+            return;
+        }
+        final Uri uri = data.getData();
+        try {
+            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Throwable tr) {
+            Log.d(TAG, "demo file: no lasting permission (" + tr.getClass().getSimpleName() + ")");
+        }
+        String name = "";
+        try (android.database.Cursor c = getContentResolver().query(uri, new String[] {android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst())
+                name = c.getString(0);
+        } catch (Throwable tr) {
+            // no name: the screen says "a file you chose"
+        }
+        Log.d(TAG, "demo file: chosen"); // never the name or the path
+        HashMap<String, Object> m = new HashMap<>();
+        m.put("uri", uri.toString());
+        m.put("name", name == null ? "" : name);
+        r.success(m);
     }
 
     /**

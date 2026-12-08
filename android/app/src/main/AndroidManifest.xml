@@ -10,7 +10,8 @@
 
     <!-- For Android 12+ -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <!-- the receiver picker's Bluetooth LE scan: names and services only, never a position -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- partial wake lock while the receiver link is up (screen off: navigation app in front, logging) -->
@@ -31,6 +32,11 @@
     <!-- Android 11+ package visibility: lets GoogleApiAvailability see Play services when it is a user app (e.g. sideloaded) -->
     <queries>
         <package android:name="com.google.android.gms" />
+        <!-- "Open an app after connecting": the launchable apps to choose from -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application

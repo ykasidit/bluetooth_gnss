@@ -20,6 +20,9 @@ String log_dir = "";
 /// The settings' values before the person changes them.
 const Map<String, Object> appDefaults = {
     'reconnect': false,
+    'reconnect_interval_secs': 15,
+    'reconnect_max_tries': 0, // never give up
+    'demo_mock': false, // a DEMO replay is not sent to other apps unless the person turns it on
     'secure': true,
     'device_cep': "5.0",
     'check_settings_location': false,

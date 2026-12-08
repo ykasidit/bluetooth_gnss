@@ -21,6 +21,10 @@ void main() {
       "auto_offer_done", "speed_unit", "ble_gap_scan_mode", "autostart", "list_nearest_streams_first",
       "ntrip_port", "mock_timestamp_use_system_time", "mock_timestamp_offset_secs", "mock_lat_offset_meters",
       "mock_lon_offset_meters", "mock_alt_offset_meters", "app_theme", "app_font", "coord_format", "len_unit", "time_ref",
+      // connection reach (WP8): a port number, choices from a fixed list, an app the person picked
+      // from the launcher, the model name a Bluetooth LE receiver broadcasts (kept, as the paired name)
+      "usb_port", "reconnect_interval_secs", "reconnect_max_tries", "demo_mock", "open_app", "open_app_label",
+      "ble_scan_name",
     };
     final keys = <String>{...otherSettings};
     final main = File("lib/main.dart").readAsStringSync();
@@ -41,7 +45,7 @@ void main() {
     }
     // the settings that hold what the person typed or chose are all masked
     for (final k in ["ntrip_host", "ntrip_user", "ntrip_pass", "ntrip_mountpoint", "ref_lat_lon", "tcp_host", "target_bdaddr",
-      "usb_device_name", "log_bt_rx_log_uri"]) {
+      "usb_device_name", "log_bt_rx_log_uri", "demo_uri", "demo_name", "ble_scan_addr"]) {
       expect(secretSettings.contains(k), isTrue, reason: k);
     }
   });

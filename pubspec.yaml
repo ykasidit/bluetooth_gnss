@@ -97,6 +97,7 @@ flutter:
     - assets/icons/ic_launcher_batray.png
     - assets/fonts/B612-OFL.txt
     - assets/fonts/IBMPlex-OFL.txt
+    - assets/demo/demo_track.nmea
   # SIL Open Font License 1.1, unmodified files (licences registered in main.dart)
   fonts:
     - family: B612

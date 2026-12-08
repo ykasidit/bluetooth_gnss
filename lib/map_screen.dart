@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'app_theme.dart';
 import 'banners.dart';
+import 'connection_reach.dart';
 import 'channels.dart';
 import 'connect.dart';
 import 'const.dart';
@@ -442,6 +443,7 @@ class MapScreenState extends State<MapScreen> {
           right: 64,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const OffsetBanner(),
+            const DemoBanner(),
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 0, 0),
               child: ListenableBuilder(

@@ -20,6 +20,10 @@ void main() {
       "target_bdaddr": "00:11:22:33:44:55",
       "log_bt_rx_log_uri": "content://com.android.externalstorage.documents/tree/primary%3AMyTrips",
       "usb_device_name": "/dev/bus/usb/001/004",
+      // connection reach (WP8): a file the person chose and a scanned receiver's address
+      "demo_uri": "content://com.android.providers.downloads.documents/document/42",
+      "demo_name": "trip-to-grandma.nmea",
+      "ble_scan_addr": "C0:FF:EE:00:00:01",
     };
     for (final e in values.entries) {
       final line = settingLogText(e.key, e.value);

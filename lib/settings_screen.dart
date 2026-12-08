@@ -14,6 +14,7 @@ import 'channels.dart';
 import 'connect.dart';
 import 'coord_format.dart';
 import 'banners.dart';
+import 'connection_reach.dart';
 import 'main.dart';
 import 'receiver_picker.dart';
 
@@ -260,10 +261,10 @@ class SettingsScreenState extends State<SettingsScreen> {
             onTap: () => pickReceiver(context),
           ),
         ),
-        const PrefSwitch(title: Text("Reconnect if the link drops"), subtitle: Text("Tries again every 15 seconds"), pref: 'reconnect'),
+        const ReachSettings(),
         const PrefSwitch(
             title: Text("Connect when the device starts"),
-            subtitle: Text("On Android 14 and later you may need to open the app once after a restart."),
+            subtitle: Text("On Android 14 and later Android may refuse this after a restart; a notification then offers Tap to connect."),
             pref: 'autostart'),
         PrefDropdown<String>(
           title: const Text("Speed unit"),
@@ -314,6 +315,8 @@ class SettingsScreenState extends State<SettingsScreen> {
             for (final e in timeRefLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
           ],
         ),
+        const PrefTitle(title: Text('DEMO replay')),
+        const DemoSettings(),
         const PrefTitle(title: Text('Accuracy shown to apps')),
         PrefText(
           key: const ValueKey('device_cep'),

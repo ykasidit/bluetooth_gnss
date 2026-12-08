@@ -9,10 +9,16 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:bluetooth_gnss/app_theme.dart';
+import 'package:bluetooth_gnss/channels.dart';
+import 'package:bluetooth_gnss/connect.dart';
+import 'package:bluetooth_gnss/connect_screen_connected.dart';
+import 'package:bluetooth_gnss/connection_reach.dart';
 import 'package:bluetooth_gnss/help_screen.dart';
 import 'package:bluetooth_gnss/log_viewer.dart';
 import 'package:bluetooth_gnss/main.dart' as app;
+import 'package:bluetooth_gnss/map_screen.dart';
 import 'package:bluetooth_gnss/mock_guide.dart';
+import 'package:bluetooth_gnss/receiver_picker.dart';
 import 'package:bluetooth_gnss/rx_data_logic.dart';
 import 'package:bluetooth_gnss/rx_data_screen.dart';
 import 'package:bluetooth_gnss/settings_screen.dart';
@@ -310,6 +316,16 @@ void main() {
     await wp2Shots(tester, outDir);
   });
 
+  testWidgets('connection reach: picker scan + DEMO, settings, DEMO status and map', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await reachShots(tester, outDir);
+  });
+
   testWidgets('receiver data', (tester) async {
     if (outDir.isEmpty) {
       markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
@@ -454,4 +470,103 @@ Future<void> logHelpShots(WidgetTester tester, String outDir) async {
 void unawaitedPush(NavigatorState nav) {
   // ignore: discarded_futures -- the route is popped by the caller
   nav.push(MaterialPageRoute<void>(builder: (_) => const MockGuideScreen()));
+}
+
+/// The WP8 screens at a small phone, on its side and a tablet, text at 1.5.
+Future<void> reachShots(WidgetTester tester, String outDir) async {
+  final fp = FakePlatform()..install();
+  addTearDown(fp.uninstall);
+  await initPrefs({"reconnect_interval_secs": 30, "reconnect_max_tries": 10, "open_app": "net.osmand", "open_app_label": "OsmAnd"});
+  await app.prefService.setDefaultValues(app.appDefaults);
+  fp.bdMap = {glo: "Garmin GLO 2"};
+  fp.bleScanAnswer = {
+    "devices": [
+      {"addr": "C0:FF:EE:00:00:01", "name": "GNSS LE 1", "nus": true, "rssi": -60},
+      {"addr": "C0:FF:EE:00:00:02", "name": "Qstarz BL-1000GT", "nus": false, "rssi": -75},
+    ],
+  };
+  final sub = initEventChannels();
+  addTearDown(sub.cancel);
+  for (final (w, h) in const [(360.0, 640.0), (640.0, 360.0), (1280.0, 720.0)]) {
+    tester.view.physicalSize = Size(w * 2, h * 2);
+    tester.view.devicePixelRatio = 2;
+    final key = GlobalKey();
+    Future<void> shot(String name) async {
+      await tester.pump();
+      await tester.runAsync(() async {
+        final img = await captureImage(find.byKey(key).evaluate().single);
+        final bd = await img.toByteData(format: ui.ImageByteFormat.png);
+        File("$outDir/${name}_${w.round()}x${h.round()}.png").writeAsBytesSync(bd!.buffer.asUint8List());
+        img.dispose();
+      });
+    }
+
+    Future<void> io([int n = 6]) => settleIo(tester, n);
+    Widget wrap(Widget home) => PrefService(
+        service: app.prefService,
+        child: RepaintBoundary(
+            key: key,
+            child: MaterialApp(
+                theme: themeFor("navy"),
+                builder: (c, child) =>
+                    MediaQuery(data: MediaQuery.of(c).copyWith(textScaler: const TextScaler.linear(1.5)), child: child!),
+                home: home)));
+    await tester.pumpWidget(wrap(const Scaffold(body: SafeArea(child: ReceiverPicker()))));
+    await io();
+    final list = find.byType(Scrollable).last;
+    await tester.scrollUntilVisible(find.text("Scan for Bluetooth LE receivers"), 200, scrollable: list);
+    await tester.tap(find.text("Scan for Bluetooth LE receivers"));
+    await io();
+    await tester.scrollUntilVisible(find.text("Try a DEMO (no receiver)"), 200, scrollable: list);
+    await io(2);
+    await shot("reach_picker_scan_demo");
+
+    fp.usbDevices = [
+      {"name": "/dev/bus/usb/001/004", "vendor_id": 4292, "product_id": 60016, "product_name": "Dual GNSS",
+        "has_permission": true, "cdc": false, "chip": "cp210x", "ports": 2},
+    ];
+    await tester.pumpWidget(wrap(Scaffold(body: SafeArea(child: ReceiverPicker(key: UniqueKey())))));
+    await io();
+    await tester.tap(find.text("USB"));
+    await io();
+    await shot("reach_usb_list");
+    await tester.tap(find.text("Dual GNSS"));
+    await io();
+    await tester.pump(const Duration(milliseconds: 400)); // the dialog's fade-in
+    await shot("reach_usb_port");
+    await tester.tapAt(const Offset(2, 2));
+    await io();
+
+    await tester.pumpWidget(wrap(Scaffold(
+        appBar: AppBar(title: const Text("Settings")),
+        body: const SingleChildScrollView(child: Column(children: [ReachSettings(), DemoSettings()])))));
+    await io();
+    await shot("reach_settings");
+    await tester.ensureVisible(find.byType(Switch).last);
+    await io(2);
+    await shot("reach_settings_demo");
+    await tester.tap(find.byType(Switch).last);
+    await io();
+    await tester.pump(const Duration(milliseconds: 400)); // the dialog's fade-in
+    await shot("reach_demo_mock_warning");
+    await tester.tap(find.text("Cancel"));
+    await io();
+
+    await app.prefService.set("source", "demo");
+    demoSession.value = "local";
+    isBtConnected.value = true;
+    fp.send({"lat": 51.4779, "lon": -0.0015, "mock_location_set_ts": 0, "mock_demo_not_sent": true});
+    await tester.pumpWidget(wrap(const Scaffold(body: SingleChildScrollView(child: SendStatusBlock()))));
+    await io();
+    await shot("reach_demo_status");
+    await tester.pumpWidget(wrap(const MapPage()));
+    await io();
+    await shot("reach_demo_map");
+    isBtConnected.value = false;
+    demoSession.value = "";
+    await app.prefService.remove("source");
+    await tester.pumpWidget(const SizedBox());
+    await io(4);
+  }
+  tester.view.reset();
 }

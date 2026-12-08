@@ -95,6 +95,11 @@ class FakePlatform {
   void rxLine(String kind, String id, String text, {String info = "", int cs = 0, int ts = 0}) =>
       rxPending.add({"k": kind, "id": id, "t": text, "i": info, "ts": ts, "cs": cs, "n": text.length});
 
+  // connection reach (WP8)
+  Map<String, Object?> bleScanAnswer = {"devices": <Object?>[]}; // ble_scan's {devices, problem}
+  List<Map<String, Object?>> launchableApps = []; // list_launchable_apps: {package, label}
+  Map<String, Object?>? demoPick; // pick_demo_file's answer ({uri, name}), null = cancelled
+
   int get methodCalls => calls.values.fold(0, (a, b) => a + b);
 
   void install() {
@@ -270,6 +275,12 @@ class FakePlatform {
       case "setLiveArgs":
         lastLiveArgs = call.arguments as Map<Object?, Object?>;
         return 0;
+      case "ble_scan":
+        return bleScanAnswer;
+      case "list_launchable_apps":
+        return [for (final a in launchableApps) Map<String, Object?>.from(a)];
+      case "pick_demo_file":
+        return demoPick;
     }
     return null;
   }

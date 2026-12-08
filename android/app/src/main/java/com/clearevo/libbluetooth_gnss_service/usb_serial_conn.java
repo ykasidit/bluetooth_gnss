@@ -26,9 +26,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 // USB serial source (BETA, USB OTG) with Android's own UsbManager, no library.
-// Promised: CDC-ACM (a data interface of class 0x0A with bulk IN + OUT; line coding and
-// DTR/RTS go to the CDC communication interface). Also tried, not promised: a device whose
-// only interface has bulk IN + OUT (vendor chips that need no setup at their default rate).
+// CDC-ACM (a data interface of class 0x0A with bulk IN + OUT; line coding and DTR/RTS go to the
+// CDC communication interface), and the vendor chips in usb_chips (FTDI, CP210x, PL2303, CH34x)
+// with their own set-up requests. Also tried, not promised: any other device whose only interface
+// has bulk IN + OUT (sent nothing: it must stream at its default rate). A device with several
+// serial ports (multi-function CDC, FT2232/FT4232, CP2105/CP2108) opens the port chosen.
 public final class usb_serial_conn {
 
     private usb_serial_conn() {
@@ -138,6 +140,16 @@ public final class usb_serial_conn {
     }
 
     // absent = 9600; else one of the standard rates
+    // absent = port 0; else 0..MAX_PORTS-1
+    public static int parse_port(Object v) {
+        if (v == null || (v instanceof String && ((String) v).trim().isEmpty()))
+            return 0;
+        final long p = tcp_conn.whole_number(v, "usb_port");
+        if (p < 0 || p >= usb_chips.MAX_PORTS)
+            throw new IllegalArgumentException("usb_port out of range: " + p);
+        return (int) p;
+    }
+
     public static int parse_baud(Object v) {
         if (v == null || (v instanceof String && ((String) v).trim().isEmpty()))
             return DEFAULT_BAUD;
@@ -274,8 +286,11 @@ public final class usb_serial_conn {
             e.put("product_id", d.getProductId());
             e.put("product_name", product_name(d));
             e.put("has_permission", m.hasPermission(d));
-            pick p = pick_interface(model_of(d));
-            e.put("cdc", p != null && p.cdc);
+            final List<iface> model = model_of(d);
+            final int chip = usb_chips.chip_of(d.getVendorId(), d.getProductId(), model);
+            e.put("cdc", chip == usb_chips.CDC);
+            e.put("chip", usb_chips.name(chip));
+            e.put("ports", usb_chips.ports(chip, model).size());
             out.add(e);
         }
         return out;
@@ -289,15 +304,20 @@ public final class usb_serial_conn {
 
     // Opens a device this app already has permission for (the activity asks; the service
     // cannot show the dialog). Throws SecurityException without permission.
-    public static stream_conn.pair open(Context context, UsbDevice dev, int baud) throws Exception {
+    public static stream_conn.pair open(Context context, UsbDevice dev, int baud, int port_index) throws Exception {
         final UsbManager m = (UsbManager) context.getSystemService(Context.USB_SERVICE);
         if (dev == null)
             throw new IOException("USB receiver not found");
         if (!m.hasPermission(dev))
             throw new SecurityException("no USB permission for this device");
-        final pick p = pick_interface(model_of(dev));
-        if (p == null)
+        final List<iface> model = model_of(dev);
+        final int chip = usb_chips.chip_of(dev.getVendorId(), dev.getProductId(), model);
+        final List<usb_chips.port> ports = usb_chips.ports(chip, model);
+        if (ports.isEmpty())
             throw new IOException("USB device has no serial interface (bulk IN + OUT)");
+        if (port_index >= ports.size())
+            throw new IOException("USB port " + (port_index + 1) + " is not on this device (" + ports.size() + " ports)");
+        final usb_chips.port p = ports.get(port_index);
         final UsbDeviceConnection conn = m.openDevice(dev);
         if (conn == null)
             throw new IOException("USB openDevice failed");
@@ -341,19 +361,23 @@ public final class usb_serial_conn {
                 throw new IOException("USB claim of the control interface failed");
             if (!conn.claimInterface(data, true))
                 throw new IOException("USB claim of the data interface failed");
-            if (ctrl != null) {
-                byte[] lc = line_coding(baud);
-                int r1 = conn.controlTransfer(REQTYPE_HOST_TO_INTERFACE_CLASS, SET_LINE_CODING, 0, ctrl.getId(), lc, lc.length, CONTROL_TIMEOUT_MS);
-                int r2 = conn.controlTransfer(REQTYPE_HOST_TO_INTERFACE_CLASS, SET_CONTROL_LINE_STATE, CONTROL_DTR | CONTROL_RTS, ctrl.getId(), null, 0, CONTROL_TIMEOUT_MS);
-                // some CDC devices refuse these and stream anyway: log, do not fail
-                log(TAG, "usb: cdc line coding " + baud + " 8N1 ret " + r1 + ", dtr/rts ret " + r2);
-            } else {
-                log(TAG, "usb: " + (p.cdc ? "cdc without control interface" : "vendor interface") + ", baud not set");
+            final byte[] raw = conn.getRawDescriptors();
+            final int bcd = raw != null && raw.length >= 14 ? (raw[12] & 0xff) | ((raw[13] & 0xff) << 8) : 0;
+            int pl = usb_chips.pl2303_type(raw);
+            if (chip == usb_chips.PL2303 && pl == usb_chips.PL_PROBE) {
+                // HX status read: a T chip answers it, an HXN does not
+                byte[] st = new byte[1];
+                pl = conn.controlTransfer(usb_chips.VENDOR_IN, 0x01, 0x8080, 0, st, 1, CONTROL_TIMEOUT_MS) >= 0 ? usb_chips.PL_T : usb_chips.PL_HXN;
             }
+            final List<usb_chips.ctl> steps = usb_chips.open_steps(chip, baud, p, ctrl == null ? -1 : ctrl.getId(), bcd, dev.getInterfaceCount(), pl);
+            final int soft_fails = usb_chips.run_steps(conn::controlTransfer, steps, usb_chips.name(chip));
             final UsbEndpoint ep_in = data.getEndpoint(p.ep_in);
             final UsbEndpoint ep_out = data.getEndpoint(p.ep_out);
-            log(TAG, String.format(java.util.Locale.ROOT, "usb: opened %04x:%04x cdc=%b", dev.getVendorId(), dev.getProductId(), p.cdc));
-            return new stream_conn.pair(new usb_in(conn, ep_in, gone, closed), new usb_out(conn, ep_out, closed), closer);
+            final int strip = chip == usb_chips.FTDI ? ep_in.getMaxPacketSize() : 0;
+            log(TAG, String.format(java.util.Locale.ROOT, "usb: opened %04x:%04x %s port %d of %d, %d baud 8N1, %d set-up requests%s",
+                    dev.getVendorId(), dev.getProductId(), usb_chips.name(chip), port_index + 1, ports.size(), baud, steps.size(),
+                    soft_fails > 0 ? " (" + soft_fails + " refused, streaming anyway)" : ""));
+            return new stream_conn.pair(new usb_in(conn, ep_in, gone, closed, strip), new usb_out(conn, ep_out, closed), closer);
         } catch (Exception e) {
             stream_conn.close_quietly(closer);
             throw e;
@@ -368,12 +392,14 @@ public final class usb_serial_conn {
         final AtomicBoolean gone;
         final AtomicBoolean closed;
         final byte[] tmp = new byte[MAX_TRANSFER];
+        final int strip; // FTDI: max packet size (status header per packet), 0 = none
 
-        usb_in(UsbDeviceConnection conn, UsbEndpoint ep, AtomicBoolean gone, AtomicBoolean closed) {
+        usb_in(UsbDeviceConnection conn, UsbEndpoint ep, AtomicBoolean gone, AtomicBoolean closed, int strip) {
             this.conn = conn;
             this.ep = ep;
             this.gone = gone;
             this.closed = closed;
+            this.strip = strip;
         }
 
         @Override
@@ -391,11 +417,17 @@ public final class usb_serial_conn {
                 if (closed.get())
                     return -1;
                 final long t0 = SystemClock.elapsedRealtime();
-                final int n = conn.bulkTransfer(ep, tmp, Math.min(len, tmp.length), READ_TIMEOUT_MS);
+                final int ask = strip > 0 ? Math.min(tmp.length, Math.max(strip, len / strip * strip)) : Math.min(len, tmp.length);
+                final int n = conn.bulkTransfer(ep, tmp, ask, READ_TIMEOUT_MS);
                 final int v = read_verdict(n, SystemClock.elapsedRealtime() - t0, READ_TIMEOUT_MS);
                 if (v == READ_DATA) {
-                    System.arraycopy(tmp, 0, b, off, n);
-                    return n;
+                    // FTDI sends a status-only packet every few ms when idle: nothing to return yet
+                    final int got = strip > 0 ? usb_chips.ftdi_strip(tmp, n, strip) : n;
+                    if (got == 0)
+                        continue;
+                    final int give = Math.min(got, len);
+                    System.arraycopy(tmp, 0, b, off, give);
+                    return give;
                 }
                 if (v == READ_IDLE) {
                     suspects = 0;

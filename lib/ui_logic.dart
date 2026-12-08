@@ -108,7 +108,8 @@ bool _neverReceiver(int major) =>
 /// The end of the address only: tells two receivers of one model apart.
 String shortAddr(String addr) => addr.length <= 5 ? addr : "...${addr.substring(addr.length - 5)}";
 
-enum SendState { waiting, sending, stale, noFix, notSent, noRmc }
+/// demoLocal: a DEMO replay that is shown here only, by the person's choice (nothing to fix).
+enum SendState { waiting, sending, stale, noFix, notSent, noRmc, demoLocal }
 
 /// What other apps get right now, from the last engine event and the clock.
 /// [lastEv]: status, mock_location_set_ts, mock_location_system_ts of the last event, or empty.
@@ -118,6 +119,9 @@ enum SendState { waiting, sending, stale, noFix, notSent, noRmc }
   }
   if (lastEv["status"] == "Invalid") {
     return (SendState.noFix, 0);
+  }
+  if (lastEv["mock_demo_not_sent"] == true) {
+    return (SendState.demoLocal, 0);
   }
   final ts = lastEv["mock_location_set_ts"];
   if (ts is! int) {
@@ -146,6 +150,8 @@ String sendStateTitle(SendState s) {
       return "Waiting for data from the receiver";
     case SendState.noRmc:
       return "The receiver sends no RMC sentence - nothing is sent";
+    case SendState.demoLocal:
+      return "DEMO - shown here only, nothing is sent";
   }
 }
 
@@ -165,6 +171,8 @@ String sendStateDetail(SendState s, double ageSecs, {String source = "bt"}) {
           : "If this stays, the receiver may not be sending NMEA data.";
     case SendState.noRmc:
       return "Position data (GGA) arrives, but Android needs the RMC sentence. Turn on RMC output in the receiver's settings if it has one.";
+    case SendState.demoLocal:
+      return "The positions come from a recorded file. Other apps get nothing unless you turn that on in Settings > DEMO replay.";
   }
 }
 
@@ -279,7 +287,20 @@ const betaSources = {"usb", "tcp"};
 const usbBauds = [4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
 const defaultUsbBaud = 9600;
 
-String sourceOf(Object? pref) => pref is String && sourceIds.contains(pref) ? pref : "bt";
+/// "demo" (a recorded file replayed, WP8) is chosen from the picker's DEMO entry, not a tab.
+const demoSourceId = "demo";
+
+String sourceOf(Object? pref) => pref is String && (sourceIds.contains(pref) || pref == demoSourceId) ? pref : "bt";
+
+/// What the DEMO is called on every screen: always starts with DEMO.
+String demoName(Object? uri, Object? name) {
+  final u = (uri ?? "").toString().trim();
+  if (u.isEmpty) {
+    return "DEMO replay (bundled track)";
+  }
+  final n = (name ?? "").toString().trim();
+  return n.isEmpty ? "DEMO replay (a file you chose)" : "DEMO replay ($n)";
+}
 
 /// Null when the host and port are usable, else why not (same rules as the service's tcp_conn
 /// parse_host / parse_port: no "host:port" in the host, port 1..65535).
@@ -309,6 +330,8 @@ String streamName(String source, Map<String, Object?> p) {
       return s("usb_product_name").isNotEmpty ? s("usb_product_name") : "USB receiver";
     case "tcp":
       return tcpError(s("tcp_host"), s("tcp_port")) == null ? "${s("tcp_host")}:${s("tcp_port")}" : "";
+    case demoSourceId:
+      return demoName(p["demo_uri"], p["demo_name"]);
   }
   return "";
 }
@@ -317,6 +340,7 @@ String streamName(String source, Map<String, Object?> p) {
 String connectingAdvice(String source) => switch (source) {
       "usb" => "Make sure the receiver is switched on and its USB cable is plugged in.",
       "tcp" => "Make sure the receiver is switched on and this device is on its network.",
+      demoSourceId => "DEMO: replaying a recorded file, no receiver is needed.",
       _ => "Make sure the receiver is switched on and near this device.",
     };
 
@@ -331,9 +355,13 @@ Map<String, Object?> sourceArgs(String source, Map<String, Object?> p) {
         "usb_vendor_id": s("usb_vendor_id"),
         "usb_product_id": s("usb_product_id"),
         "usb_baud": s("usb_baud").isEmpty ? "$defaultUsbBaud" : s("usb_baud"),
+        "usb_port": s("usb_port").isEmpty ? "0" : s("usb_port"),
       };
     case "tcp":
       return {"source": "tcp", "tcp_host": s("tcp_host"), "tcp_port": s("tcp_port")};
+    case demoSourceId:
+      // an empty uri = the bundled track; demo_mock off unless the person turned it on (with a warning)
+      return {"source": demoSourceId, "demo_uri": s("demo_uri"), "demo_mock": p["demo_mock"] == true};
   }
   return {"source": "bt"};
 }
