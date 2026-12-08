@@ -650,6 +650,8 @@ public class test_output {
         wait_for("full", () -> nmea_out.clients(s) == nmea_out.CLIENTS_MAX, 3000);
         final Socket extra = connect(port);
         assertEquals("closed by the server", -1, extra.getInputStream().read());
+        // admit() closes the socket first and counts after: wait for the count, not for the close (R6-C)
+        wait_for("the refusal is counted", () -> ((Number) nmea_out.status(s).get("refused")).longValue() >= 1, 3000);
         assertEquals(1L, ((Number) nmea_out.status(s).get("refused")).longValue());
         assertEquals(nmea_out.CLIENTS_MAX, nmea_out.clients(s));
     }

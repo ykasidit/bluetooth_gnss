@@ -1262,6 +1262,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             // switch, lifted with it when the link holds a minute (link_steady, L8-J5)
             final boolean link_quiet = Log.quiet();
             final ntrip_conn_mgr mgr = m_ntrip_conn_mgr;
+            final java.util.concurrent.CountDownLatch noted = new java.util.concurrent.CountDownLatch(1);
+            m_ntrip_noted = noted;
             //need new thread here else will fail network on mainthread below...
             m_ntrip_connecting_thread = new Thread() {
                 public void run() {
@@ -1301,6 +1303,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             );
                         } catch (Throwable tr) {
                         }
+                    } finally {
+                        noted.countDown(); // the stream's watcher may report its end from here on
                     }
                 }
             };
@@ -1479,7 +1483,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
         if (g_rfcomm_mgr != null) {
             was_connected = g_rfcomm_mgr.is_connected();
-            g_rfcomm_mgr.close();
+            close_link(g_rfcomm_mgr);
         }
 
         NTRIP_GEN.incrementAndGet(this); // a try in flight reports nothing after this
@@ -1516,6 +1520,37 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             g_last_extras = java.util.Collections.emptyMap();
         }
         return was_connected;
+    }
+
+    static final long LINK_CLOSE_WAIT_MS = 1000; // the most close() waits for a link whose connect is in flight
+    static final String LINK_CLOSE_KEY = "link: close did not end";
+
+    // Closes the receiver link for close(). While its connect try is in flight the close runs off
+    // the caller's thread (the main thread for the person's Disconnect) and is waited for at most
+    // LINK_CLOSE_WAIT_MS: closing the socket is what ends a blocked connect(), and a wedged
+    // Bluetooth stack can block that call too (R6-C1). A link that is up closes as before.
+    void close_link(final gnss_link mgr) {
+        final connect_try c = m_connect_try;
+        if (c == null || c.mgr != mgr || c.done) {
+            mgr.close();
+            return;
+        }
+        final Thread closer = new Thread(() -> {
+            try {
+                mgr.close();
+            } catch (Throwable tr) {
+                // the session is over either way
+            }
+        }, "link_close");
+        closer.setDaemon(true);
+        closer.start();
+        try {
+            closer.join(LINK_CLOSE_WAIT_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (closer.isAlive())
+            Log.repeat(TAG, LINK_CLOSE_KEY, "link: closing the link during its connect try did not end within " + LINK_CLOSE_WAIT_MS + " ms - left to end on its own");
     }
 
     void toast(String msg)
@@ -2190,7 +2225,22 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     static final long NTRIP_STEADY_NS = 60_000_000_000L;
 
+    // The try's connect thread has noted its outcome (m_ntrip_up_ns) once this is open. The
+    // stream's watcher starts inside connect() and can meet a dead reader before that thread
+    // has returned: its report then saw "no stream" and the connect thread marked the dead
+    // stream up afterwards (R6-C3). No initializer: tests build the service without its constructor.
+    volatile java.util.concurrent.CountDownLatch m_ntrip_noted;
+    static final long NTRIP_NOTED_WAIT_MS = 2000; // bounded: the watcher is its try's own thread, the wait is microseconds
+
     public void on_target_tcp_disconnected(){
+        final java.util.concurrent.CountDownLatch noted = m_ntrip_noted;
+        if (noted != null && Thread.currentThread() != m_ntrip_connecting_thread) {
+            try {
+                noted.await(NTRIP_NOTED_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt(); // close() is ending this watcher
+            }
+        }
         Log.set_quiet(false); // the watcher thread may have started quiet (a retry after a failure)
         final long up = m_ntrip_up_ns;
         if (up != 0) {

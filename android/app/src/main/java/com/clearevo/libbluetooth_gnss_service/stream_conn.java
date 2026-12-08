@@ -78,6 +78,12 @@ public final class stream_conn implements gnss_link {
             final Thread r = new Thread(() -> reader_run(p, w), "stream_conn_" + m_kind);
             m_reader = r;
             r.start();
+            if (closed) {
+                // close() ran after the check above and before the threads existed (during the
+                // callback); it runs once, so the writer is closed here (R6-C2). The reader sees "closed".
+                w.close();
+                throw new IOException(m_kind + ": closed while opening");
+            }
         } catch (Exception e) {
             close();
             throw e;
