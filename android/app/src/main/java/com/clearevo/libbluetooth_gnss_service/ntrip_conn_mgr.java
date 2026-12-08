@@ -502,7 +502,9 @@ public class ntrip_conn_mgr {
                 break;
             }
 
-            if (read_line.equals(end_flag)) {
+            // the line as read ends in CR LF: a word flag ("ENDSOURCETABLE") is compared without it,
+            // else the list ended only at the caster's close - or at our read timeout (R10-C3)
+            if (read_line.equals(end_flag) || (!end_flag.trim().isEmpty() && read_line.trim().equals(end_flag))) {
                 break;
             }
             if (lines.size() > max_lines_throw_thereafter) {

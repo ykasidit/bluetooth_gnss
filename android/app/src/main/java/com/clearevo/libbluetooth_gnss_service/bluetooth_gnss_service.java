@@ -1690,6 +1690,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         log(TAG, "on_rfcomm_connected()");
         m_reconnect_tries = 0; // the give-up count is per outage
         rec_link_back();
+        nmea_out.link_up(nmea_out.current()); // the output is kept over a lost link: no line joined across it
         run_record(true);
         link_wake(true);
         // an auto-reconnect is a new link: the reason of the earlier drop is old news
