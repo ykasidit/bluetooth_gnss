@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:pref/pref.dart';
 import 'ntrip_settings.dart' show ensureProfiles;
+import 'alarm_logic.dart' show alarmDefaults;
 import 'app_log.dart';
 import 'app_theme.dart';
 import 'channels.dart';
@@ -54,6 +55,7 @@ const Map<String, Object> appDefaults = {
     'coord_format': "dd",
     'len_unit': "metric",
     'time_ref': "utc",
+    ...alarmDefaults, // every alarm off
 };
 
 final PageLogger pageLogger = PageLogger();

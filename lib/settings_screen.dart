@@ -22,6 +22,7 @@ import 'ntrip_profiles.dart' show ntripArgs, typeTcp;
 import 'ntrip_settings.dart';
 import 'receiver_picker.dart';
 import 'recording_view.dart';
+import 'alarm_view.dart' show AlarmSettings;
 
 const _settingsEventChannel =
     EventChannel("com.clearevo.bluetooth_gnss/settings_events");
@@ -252,6 +253,8 @@ class SettingsScreenState extends State<SettingsScreen> {
           ),
         const PrefTitle(title: Text('Recording')),
         const RecordingSettings(),
+        const PrefTitle(title: Text('Alarms')),
+        const AlarmSettings(),
         PrefTitle(title: const Text('Advanced')),
         ExpansionTile(
           title: const Text("Advanced settings"),

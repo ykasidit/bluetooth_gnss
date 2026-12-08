@@ -54,6 +54,7 @@ class FakePlatform {
   String? ntripReason; // why corrections do not flow, as the service says it (ntrip_status)
   Map<String, Object?> ntripStatusExtra = {}; // bytes, rate_bps, up_s, last_data_s, types ...
   String? ntripImportLink; // an ntrip:// link the activity was opened with (take_ntrip_import)
+  Map<String, Object?> alarmStatusMap = {"active": <Object?>[], "silenced": false}; // alarm_status
   Map<String, String> bdMap = {"00:11:22:33:44:55": "SIM GNSS"};
   Map<String, int> bdClass = {}; // BluetoothClass major per address; default uncategorized
   Map<String, bool> bdSpp = {};
@@ -183,6 +184,13 @@ class FakePlatform {
           if (!ntripConnected && ntripReason != null) "reason": ntripReason,
           ...ntripStatusExtra,
         };
+      case "alarm_status":
+        return alarmStatusMap;
+      case "set_alarms":
+        return true;
+      case "alarm_silence":
+        alarmStatusMap = {...alarmStatusMap, "silenced": true};
+        return true;
       case "take_ntrip_import":
         final l = ntripImportLink;
         ntripImportLink = null;

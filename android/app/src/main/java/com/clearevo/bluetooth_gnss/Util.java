@@ -224,6 +224,23 @@ public class Util {
         }
     }
 
+    /** The given keys of `v` into the saved connect args (none saved yet: nothing to do). Never throws. */
+    public static void update_saved_args(Context context, java.util.Map<String, Object> v, String[] keys) {
+        try {
+            if (v == null || !get_connect_args_file(context).isFile())
+                return;
+            final HashMap<String, Object> a = load_last_connect_args(context);
+            if (a == null)
+                return;
+            for (String k : keys)
+                if (v.containsKey(k))
+                    a.put(k, v.get(k));
+            save_connect_args(context, a);
+        } catch (Throwable tr) {
+            Log.d(TAG, "update_saved_args failed: " + tr.getClass().getSimpleName());
+        }
+    }
+
     public static int connect(final Context context, HashMap<String, Object> args) throws Exception {
         Log.d(TAG, "connect(): args: " + bluetooth_gnss_service.args_for_log(args));
         Intent intent = new Intent(context, bluetooth_gnss_service.class);

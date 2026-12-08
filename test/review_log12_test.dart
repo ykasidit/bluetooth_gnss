@@ -29,6 +29,9 @@ void main() {
       "rec_interval_s", "rec_min_speed_kmh", "rec_max_file_mb", "rec_space_mb", "track_speed", "track_accuracy",
       // corrections profiles (WP1): a profile number, choices from fixed lists, switches
       "ntrip_profile_active", "ntrip_type", "ntrip_tls", "ntrip_version", "ntrip_gga", "ntrip_gga_src", "ntrip_gga_every",
+      // alarms (WP3): switches and thresholds from fixed lists; none is a position
+      "alarm_link", "alarm_nofix_s", "alarm_rtk_lost", "alarm_rtk_notfixed_s", "alarm_ntrip_down_s", "alarm_corr_age_s",
+      "alarm_acc_cm", "alarm_pdop", "alarm_sats_min", "alarm_sound", "alarm_vibrate", "alarm_notify", "alarm_repeat",
     };
     final keys = <String>{...otherSettings};
     final main = File("lib/main.dart").readAsStringSync();
