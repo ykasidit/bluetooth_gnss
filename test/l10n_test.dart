@@ -28,7 +28,7 @@ Map<String, String> trKeys() {
       continue;
     }
     final s = f.readAsStringSync();
-    for (final m in RegExp(r'(?<![A-Za-z0-9_.])tr\(\s*').allMatches(s)) {
+    for (final m in RegExp(r'(?<![A-Za-z0-9_.])(?:tr|toastTr)\(\s*').allMatches(s)) {
       var i = m.end;
       if (i >= s.length || (s[i] != '"' && s[i] != "'")) {
         continue;

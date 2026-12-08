@@ -458,7 +458,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
 
   Future<void> _mark() async {
     dlog(markLine);
-    await toast(tr("Marked. Now tap Report to send the log."));
+    await toastTr("Marked. Now tap Report to send the log.");
   }
 
   Future<void> _confirmClear() async {
@@ -477,7 +477,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
       return;
     }
     final ret = await clearTraceFile();
-    await toast(ret ? tr("Log deleted") : tr("Could not delete the log"));
+    await (ret ? toastTr("Log deleted") : toastTr("Could not delete the log"));
     if (ret && mounted) {
       // the header the page held stays for reports (Java writes it back to the file too)
       final held = startHeader(_allLines);

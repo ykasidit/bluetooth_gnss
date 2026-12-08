@@ -786,6 +786,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     volatile boolean m_open_app_done = false;
     volatile boolean m_started_by_boot = false;
     volatile boolean m_demo_mock = false;
+
+    // for the app's DEMO label: see connect_reach.demo_session
+    public String demo_session() {
+        return connect_reach.demo_session(m_source, m_demo_mock);
+    }
     volatile boolean m_bt_le = false;
     volatile String m_bt_scan_name = null;
 

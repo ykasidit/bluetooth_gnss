@@ -73,6 +73,7 @@ class FakePlatform {
   final Map<String, int> dlogKinds = {}; // by the first 28 characters
   final List<String> dlogTail = []; // last few only
   final List<String> toasts = [];
+  String? demoSession; // the running session's own answer; null = an older Java side
   File? traceFile; // dlog lines go here, as Java's Log does
   int traceWrites = 0;
   bool bound = true; // MainActivity.onStop() unbinds: no events to a stopped activity
@@ -203,6 +204,8 @@ class FakePlatform {
         return l;
       case "is_conn_thread_alive":
         return connecting;
+      case "demo_session":
+        return demoSession;
       case "is_auto_reconnecting":
         return autoReconnecting;
       case "check_permissions_not_granted":

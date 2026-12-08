@@ -70,6 +70,9 @@ public class test_connect_reach {
         assertTrue(connect_reach.demo_may_mock(bluetooth_gnss_service.SOURCE_BT, false));
         assertFalse(connect_reach.demo_may_mock(bluetooth_gnss_service.SOURCE_DEMO, false));
         assertTrue(connect_reach.demo_may_mock(bluetooth_gnss_service.SOURCE_DEMO, true));
+        assertEquals("", connect_reach.demo_session(bluetooth_gnss_service.SOURCE_BT, true));
+        assertEquals("local", connect_reach.demo_session(bluetooth_gnss_service.SOURCE_DEMO, false));
+        assertEquals("sent", connect_reach.demo_session(bluetooth_gnss_service.SOURCE_DEMO, true));
         assertEquals("Connected", connect_reach.connected_title(bluetooth_gnss_service.SOURCE_USB, true));
         assertTrue(connect_reach.connected_title(bluetooth_gnss_service.SOURCE_DEMO, false).startsWith("DEMO"));
         assertTrue(connect_reach.connected_title(bluetooth_gnss_service.SOURCE_DEMO, true).startsWith("DEMO"));
