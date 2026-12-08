@@ -1,0 +1,77 @@
+// Accuracy, rate and receiver-info texts for the connected screen, from the keys the service
+// sends (Java status_readouts, Rust status_fields.rs). Pure: no Flutter widgets, no IO.
+import 'gnss_view.dart';
+
+/// Keys whose absence from a fix event means "no longer known": the parser and the service
+/// leave them out instead of sending 0 or NaN, and paramMap would otherwise keep an old value.
+const absentIsUnknown = [
+  "accuracy_h_m", "accuracy_v_m", "accuracy_3d_m", "accuracy_h_src", "accuracy_v_src",
+  "gst_rms", "gst_lat_sd", "gst_lon_sd", "gst_alt_sd", "diff_age_s", "diff_station",
+  "rx_rate_hz", "rx_bytes_per_s", "rx_model", "rx_fw", "rx_hw", "rx_protver",
+];
+
+/// An event that describes a whole fix: the parser's RMC state (always has "lat") or a Qstarz
+/// packet ("fix_status"). Other events (GGA-only counts) say nothing about these keys.
+bool isFixEvent(Map<String, dynamic> ev) => ev.containsKey("lat") || ev.containsKey("fix_status");
+
+/// The [absentIsUnknown] keys a fix event left out.
+Iterable<String> keysToClear(Map<String, dynamic> ev) =>
+    isFixEvent(ev) ? absentIsUnknown.where((k) => !ev.containsKey(k)) : const <String>[];
+
+/// Where the accuracy came from, as one line; "-" when nothing gives one.
+String accuracySourceText(Object? h, Object? v) {
+  final hs = h is String && h.isNotEmpty ? h : null;
+  final vs = v is String && v.isNotEmpty ? v : null;
+  if (hs == null && vs == null) {
+    return "-";
+  }
+  if (hs != null && vs != null) {
+    // "HDOP x CEP" / "VDOP x CEP" are one rule
+    if (hs == vs || (hs.endsWith("DOP x CEP") && vs.endsWith("DOP x CEP"))) {
+      return hs == vs ? hs : "DOP x CEP";
+    }
+    return "H: $hs, V: $vs";
+  }
+  return hs != null ? "H: $hs" : "V: $vs";
+}
+
+/// Update rate: "10.0" (Hz), "-" when unknown.
+String rateText(Object? hz) => fixed(hz, 1);
+
+/// Data rate in bytes per second, whole: "1234"; "-" when unknown.
+String dataRateText(Object? bps) => bps is num && bps.isFinite && bps >= 0 ? bps.round().toString() : "-";
+
+/// "1234 of 98765" style damage line; "-" before any packet.
+String packetsText(Object? pkts, Object? bad) {
+  if (pkts is! int || pkts <= 0) {
+    return "-";
+  }
+  final b = bad is int && bad >= 0 ? bad : 0;
+  return "$b damaged of $pkts";
+}
+
+/// The receiver's own model / firmware rows that are known: (label, value).
+List<(String, String)> receiverInfoRows(Map<String, dynamic> v) {
+  final out = <(String, String)>[];
+  for (final (label, key) in const [
+    ("Receiver model", "rx_model"),
+    ("Firmware", "rx_fw"),
+    ("Hardware version", "rx_hw"),
+    ("Protocol version", "rx_protver"),
+  ]) {
+    final x = v[key];
+    if (x is String && x.trim().isNotEmpty) {
+      out.add((label, x.trim()));
+    }
+  }
+  return out;
+}
+
+/// GGA fix quality key of the session: the parser's (NMEA) or the Qstarz packet's.
+Object? fixQualityOf(Map<String, dynamic> v) {
+  final a = v["ANY_fix_quality"];
+  if (a is String && a.isNotEmpty || a is int) {
+    return a;
+  }
+  return v["fix_quality"];
+}

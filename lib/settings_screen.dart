@@ -12,6 +12,7 @@ import 'app_theme.dart';
 
 import 'channels.dart';
 import 'connect.dart';
+import 'coord_format.dart';
 import 'banners.dart';
 import 'main.dart';
 import 'receiver_picker.dart';
@@ -291,13 +292,35 @@ class SettingsScreenState extends State<SettingsScreen> {
           ],
           onChange: (String? v) => fontId.value = v ?? defaultFontId,
         ),
+        PrefDropdown<String>(
+          title: const Text("Coordinate format"),
+          subtitle: const Text("Latitude / longitude on screen and in Copy"),
+          pref: 'coord_format',
+          items: [
+            for (final e in coordFormatLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+          ],
+        ),
+        PrefDropdown<String>(
+          title: const Text("Heights and accuracy in"),
+          pref: 'len_unit',
+          items: [
+            for (final e in lenUnitLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+          ],
+        ),
+        PrefDropdown<String>(
+          title: const Text("Time shown in"),
+          pref: 'time_ref',
+          items: [
+            for (final e in timeRefLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+          ],
+        ),
         const PrefTitle(title: Text('Accuracy shown to apps')),
         PrefText(
           key: const ValueKey('device_cep'),
           pref: 'device_cep',
           decoration: const InputDecoration(
             labelText: 'Receiver accuracy, CEP (m)',
-            helperText: "From the receiver's spec sheet. Used with HDOP when the receiver does not report its accuracy (u-blox PUBX does).",
+            helperText: "From the receiver's spec sheet. Used with HDOP when the receiver does not report its accuracy (NMEA GST or u-blox PUBX).",
             helperMaxLines: 3,
             hintText: "Example: 5",
           ),

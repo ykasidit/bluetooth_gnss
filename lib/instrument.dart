@@ -145,8 +145,10 @@ class SignalBars extends StatelessWidget {
     final sc = systemColors(context);
     final cs = Theme.of(context).colorScheme;
     const barW = 22.0, gap = 4.0, h = 140.0;
+    // PRN and C/N0 under each bar: two 10 px lines, grown with the text size (44 at 1.0)
+    final under = 10 + 2 * MediaQuery.textScalerOf(context).scale(10) * 1.7;
     return SizedBox(
-      height: h + 44,
+      height: h + under,
       child: Padding(
         padding: const EdgeInsets.only(top: 8), // room for the "60" label above the top line
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

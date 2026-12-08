@@ -1,0 +1,198 @@
+package com.clearevo.libbluetooth_gnss_service;
+
+import java.util.Map;
+
+/**
+ * Accuracy policy and status readouts for the service (pure: no Android, no clock read here).
+ * The Rust parser emits the values (status_fields.rs, keys gst_*, UBX_POSITION_*, hdop/vdop);
+ * the policy of which one is sent to Android lives here, where it can change without a native
+ * rebuild.
+ */
+public final class status_readouts {
+    private status_readouts() {
+    }
+
+    public static final String SRC_GST = "GST";
+    public static final String SRC_PUBX = "u-blox PUBX";
+    public static final String SRC_DOP = "HDOP x CEP";
+    public static final String SRC_VDOP = "VDOP x CEP";
+
+    /** Accuracy in metres and where it came from; NaN / null when nothing gives one. */
+    public static final class accuracy {
+        public final double h, v;
+        public final String h_src, v_src;
+
+        accuracy(double h, String h_src, double v, String v_src) {
+            this.h = h;
+            this.h_src = h_src;
+            this.v = v;
+            this.v_src = v_src;
+        }
+    }
+
+    static double num(Map<String, Object> p, String key) {
+        final Object v = p.get(key);
+        if (v instanceof String) {
+            try {
+                return Double.parseDouble(((String) v).trim());
+            } catch (NumberFormatException e) {
+                return Double.NaN;
+            }
+        }
+        return v instanceof Number ? ((Number) v).doubleValue() : Double.NaN;
+    }
+
+    static boolean usable(double v) {
+        return !Double.isNaN(v) && !Double.isInfinite(v) && v > 0;
+    }
+
+    /**
+     * The rule: the receiver's own error estimate first, then the DOP guess.
+     * Horizontal: GST sqrt(lat_sd^2 + lon_sd^2) (DRMS, about the 63-68 % radius Android's
+     * getAccuracy() means), else u-blox PUBX,00 hAcc, else HDOP x the receiver's CEP setting.
+     * Vertical: GST alt_sd, else PUBX vAcc, else VDOP x CEP.
+     * The parser removes gst_* when no GST came in this or the previous epoch, so a receiver
+     * that stops sending GST falls back at once. 0 is "unknown", never "perfect".
+     */
+    public static accuracy pick(Map<String, Object> p, double cep) {
+        double h = Double.NaN, v = Double.NaN;
+        String hs = null, vs = null;
+        final double la = num(p, "gst_lat_sd"), lo = num(p, "gst_lon_sd");
+        if (usable(la) && usable(lo)) {
+            h = Math.sqrt(la * la + lo * lo);
+            hs = SRC_GST;
+        } else if (usable(num(p, "UBX_POSITION_hAcc"))) {
+            h = num(p, "UBX_POSITION_hAcc");
+            hs = SRC_PUBX;
+        } else if (usable(num(p, "hdop") * cep)) {
+            h = num(p, "hdop") * cep;
+            hs = SRC_DOP;
+        }
+        if (usable(num(p, "gst_alt_sd"))) {
+            v = num(p, "gst_alt_sd");
+            vs = SRC_GST;
+        } else if (usable(num(p, "UBX_POSITION_vAcc"))) {
+            v = num(p, "UBX_POSITION_vAcc");
+            vs = SRC_PUBX;
+        } else if (usable(num(p, "vdop") * cep)) {
+            v = num(p, "vdop") * cep;
+            vs = SRC_VDOP;
+        }
+        return new accuracy(h, hs, v, vs);
+    }
+
+    /** The UI's keys for an accuracy: values only when known, the source beside them. */
+    public static void put_accuracy(accuracy a, Map<String, Object> out) {
+        if (a == null)
+            return;
+        if (a.h_src != null) {
+            out.put("accuracy_h_m", a.h);
+            out.put("accuracy_h_src", a.h_src);
+        }
+        if (a.v_src != null) {
+            out.put("accuracy_v_m", a.v);
+            out.put("accuracy_v_src", a.v_src);
+        }
+        if (a.h_src != null && a.v_src != null)
+            out.put("accuracy_3d_m", Math.sqrt(a.h * a.h + a.v * a.v));
+    }
+
+    /** GGA fix quality (number, or the Rust parser's nmea FixType name) as words; null if unknown. */
+    public static String fix_label(Object q) {
+        final String[] by_num = {"No fix", "Autonomous", "DGNSS", "PPS", "RTK fixed", "RTK float", "Dead reckoning", "Manual", "Simulation"};
+        Integer i = null;
+        if (q instanceof Number) {
+            i = ((Number) q).intValue();
+        } else if (q instanceof String) {
+            final String s = ((String) q).trim().toLowerCase(java.util.Locale.ROOT);
+            switch (s) {
+                case "invalid": i = 0; break;
+                case "gps": i = 1; break;
+                case "dgps": i = 2; break;
+                case "pps": i = 3; break;
+                case "rtk": i = 4; break;
+                case "floatrtk": i = 5; break;
+                case "estimated": i = 6; break;
+                case "manual": i = 7; break;
+                case "simulation": i = 8; break;
+                default:
+                    try {
+                        i = Integer.parseInt(s);
+                    } catch (NumberFormatException e) {
+                        return null;
+                    }
+            }
+        }
+        return i != null && i >= 0 && i < by_num.length ? by_num[i] : null;
+    }
+
+    /** Notification text while sending: "RTK fixed - from NAME", or "From NAME" without a fix type. */
+    public static String notif_text(String fix, String dev) {
+        return fix == null ? "From " + dev : fix + " - from " + dev;
+    }
+
+    /** Arrival times and the byte count at each fix, over a short window: update rate and data rate. */
+    public static final long RATE_WINDOW_NS = 5_000_000_000L;
+    /** At most this many fixes in the window (20 Hz x 5 s = 100). */
+    public static final int RATE_MAX = 128;
+
+    public static final class rates {
+        final long[] t = new long[RATE_MAX];
+        final long[] b = new long[RATE_MAX];
+        int head, n; // head = next slot
+    }
+
+    public static void rate_add(rates r, long now_ns, long bytes) {
+        r.t[r.head] = now_ns;
+        r.b[r.head] = bytes;
+        r.head = (r.head + 1) % RATE_MAX;
+        if (r.n < RATE_MAX)
+            r.n++;
+    }
+
+    /** Index of the oldest sample still inside the window ending at the newest; -1 if none. */
+    static int oldest_in_window(rates r) {
+        if (r.n < 2)
+            return -1;
+        final int newest = (r.head - 1 + RATE_MAX) % RATE_MAX;
+        int k = -1;
+        for (int j = 1; j < r.n; j++) {
+            final int i = (newest - j + RATE_MAX) % RATE_MAX;
+            if (r.t[newest] - r.t[i] > RATE_WINDOW_NS)
+                break;
+            k = i;
+        }
+        return k;
+    }
+
+    /** Fixes per second over the window; NaN with under two fixes in it. */
+    public static double rate_hz(rates r) {
+        final int o = oldest_in_window(r);
+        if (o < 0)
+            return Double.NaN;
+        final int newest = (r.head - 1 + RATE_MAX) % RATE_MAX;
+        final long dt = r.t[newest] - r.t[o];
+        final int count = (newest - o + RATE_MAX) % RATE_MAX; // intervals
+        return dt <= 0 ? Double.NaN : count * 1e9 / dt;
+    }
+
+    /** Receiver bytes per second over the window; NaN when unknown (or the counter went back). */
+    public static double rate_bps(rates r) {
+        final int o = oldest_in_window(r);
+        if (o < 0)
+            return Double.NaN;
+        final int newest = (r.head - 1 + RATE_MAX) % RATE_MAX;
+        final long dt = r.t[newest] - r.t[o];
+        final long db = r.b[newest] - r.b[o];
+        return dt <= 0 || db < 0 ? Double.NaN : db * 1e9 / dt;
+    }
+
+    /** rx_rate_hz / rx_bytes_per_s for the UI, only when known. */
+    public static void put_rates(rates r, Map<String, Object> out) {
+        final double hz = rate_hz(r), bps = rate_bps(r);
+        if (!Double.isNaN(hz))
+            out.put("rx_rate_hz", hz);
+        if (!Double.isNaN(bps))
+            out.put("rx_bytes_per_s", bps);
+    }
+}

@@ -13,12 +13,14 @@ import 'package:bluetooth_gnss/help_screen.dart';
 import 'package:bluetooth_gnss/log_viewer.dart';
 import 'package:bluetooth_gnss/main.dart' as app;
 import 'package:bluetooth_gnss/mock_guide.dart';
+import 'package:bluetooth_gnss/settings_screen.dart';
 // ignore: deprecated_member_use -- as lib/: pref and flutter_map still take package:flutter/material types
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_platform.dart';
+import 'wp2_shots.dart';
 
 const outDir = String.fromEnvironment('SCREENS_OUT');
 const glo = "00:11:22:33:44:55";
@@ -228,7 +230,7 @@ void main() {
     await shot("settings");
     await app.prefService.set("ntrip_host", "caster.example.org");
     await app.prefService.set("ntrip_port", "2101");
-    final settingsList = find.ancestor(of: find.text("Receiver accuracy, CEP (m)"), matching: find.byType(Scrollable)).first;
+    final settingsList = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
     await tester.scrollUntilVisible(find.text("Use RTK corrections (NTRIP)"), 200, scrollable: settingsList);
     await tap(find.text("Use RTK corrections (NTRIP)"));
     await tester.scrollUntilVisible(find.widgetWithText(OutlinedButton, "Test"), 200, scrollable: settingsList);
@@ -293,6 +295,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await logHelpShots(tester, outDir);
+  });
+
+  testWidgets('status readouts (WP2), three sizes, text 1.5', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await wp2Shots(tester, outDir);
   });
 }
 

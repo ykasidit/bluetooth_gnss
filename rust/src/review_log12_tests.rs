@@ -80,7 +80,8 @@ fn l12_checked_many_unsupported_sentences_cost_one_event_per_id_per_link_and_no_
 	}
 	println!("L12 checked: events per link {:?}: {:?}", per_link.iter().map(|e| e.len()).collect::<Vec<_>>(), per_link[0]);
 	assert!(per_link[0].len() >= 8 && per_link[0].len() <= 16, "one event per unsupported id: {:?}", per_link[0]);
-	assert!(per_link[0].contains(&"first nmea_unsupported on GST".to_string()), "{:?}", per_link[0]);
+	// GST is read since WP2 (status_fields.rs): no longer an unsupported sentence
+	assert!(!per_link[0].iter().any(|e| e.ends_with(" on GST")), "{:?}", per_link[0]);
 	// by design: a new link tells them again (the caller knows whether the link is a retry)
 	assert_eq!(per_link[1], per_link[0]);
 	assert_eq!(per_link[2], per_link[0]);

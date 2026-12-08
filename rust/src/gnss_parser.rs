@@ -59,8 +59,25 @@ fn parse_queue_get_next_object(
     }
     //println!("parse_queue_get_next_object0");
     //get next valid nmea or ubx buffer
-    let gnss_pkt = next_gnss_packet_diag(buf, diag).ok_or(anyhow!(EOF_ERROR))?;
-    match gnss_pkt {
+    let damage = crate::status_fields::damage_sum(diag);
+    let gnss_pkt = next_gnss_packet_diag(buf, diag);
+    // framing damage counts even when no packet came out of this call
+    // the packet counts before it is parsed: an RMC's own state includes it
+    crate::status_fields::count_packet(params_state, gnss_pkt.is_some(), 0, 0);
+    let res = parse_framed(params_state, nmea_parser_state, shapes, diag, gnss_pkt.ok_or(anyhow!(EOF_ERROR)));
+    let damage_now = crate::status_fields::damage_sum(diag);
+    crate::status_fields::count_packet(params_state, false, damage, damage_now);
+    res
+}
+
+fn parse_framed(
+    params_state: &mut HashMap<String, Value>,
+    nmea_parser_state: &mut Nmea,
+    shapes: &mut Shapes,
+    diag: &mut Diag,
+    gnss_pkt: Result<GnssPacket>,
+) -> Result<Map<String, Value>> {
+    match gnss_pkt? {
         GnssPacket::Nmea(nmea_packet) => {
             let id = sentence_id(&nmea_packet);
             let blanked = shapes.blanked;
@@ -102,6 +119,7 @@ fn parse_queue_get_next_object(
             match parse_ubx_pkt(&ubx_packet) {
                 Ok(ret) => {
                     diag_count(diag, "ubx_ok", 1);
+                    crate::status_fields::mon_ver_to_params(params_state, &ret);
                     Ok(ret)
                 }
                 Err(e) => {

@@ -20,7 +20,7 @@ void main() {
       "reconnect", "secure", "device_cep", "check_settings_location", "log_bt_rx", "disable_ntrip",
       "auto_offer_done", "speed_unit", "ble_gap_scan_mode", "autostart", "list_nearest_streams_first",
       "ntrip_port", "mock_timestamp_use_system_time", "mock_timestamp_offset_secs", "mock_lat_offset_meters",
-      "mock_lon_offset_meters", "mock_alt_offset_meters", "app_theme", "app_font",
+      "mock_lon_offset_meters", "mock_alt_offset_meters", "app_theme", "app_font", "coord_format", "len_unit", "time_ref",
     };
     final keys = <String>{...otherSettings};
     final main = File("lib/main.dart").readAsStringSync();
