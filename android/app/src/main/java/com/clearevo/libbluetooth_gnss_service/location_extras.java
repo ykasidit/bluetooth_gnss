@@ -104,8 +104,8 @@ public final class location_extras {
             return null;
         final long day = ms % 86_400_000L;
         final long h = day / 3_600_000L, mi = day / 60_000L % 60;
-        final double sec = (day % 60_000L) / 1000.0;
-        return String.format(Locale.US, "%02d%02d%05.2f", h, mi, sec);
+        final long cs = day % 60_000L / 10; // cut, never rounded: .995 s is not "60.00"
+        return String.format(Locale.US, "%02d%02d%02d.%02d", h, mi, cs / 100, cs % 100);
     }
 
     static boolean from_receiver(String src) {

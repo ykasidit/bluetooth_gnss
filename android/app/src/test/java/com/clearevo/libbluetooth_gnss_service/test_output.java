@@ -769,4 +769,15 @@ public class test_output {
             assertFalse(bad + " in " + t, t.contains(bad));
         assertTrue(t, t.contains("output: a client left"));
     }
+
+    @Test
+    public void utc_time_is_cut_never_rounded_to_sixty_seconds() {
+        java.util.HashMap<String, Object> p = new java.util.HashMap<>();
+        p.put("ANY_rmc_ts", (double) (12 * 3_600_000L + 2 * 60_000L + 59_996L));
+        assertEquals("120259.99", location_extras.utc_time(p));
+        p.put("ANY_rmc_ts", (double) (23 * 3_600_000L + 59 * 60_000L + 59_999L));
+        assertEquals("235959.99", location_extras.utc_time(p));
+        p.put("ANY_rmc_ts", (double) (12 * 3_600_000L + 3 * 60_000L + 400L));
+        assertEquals("120300.40", location_extras.utc_time(p));
+    }
 }

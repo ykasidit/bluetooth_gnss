@@ -35,7 +35,7 @@ class HelpScreen extends StatelessWidget {
           h(tr("Reported by users to work with")),
           p(tr("Apps: Google Maps, OsmAnd, and other apps that accept Android's mock location.")),
           p(tr("Receivers: Garmin GLO / GLO 2, Qstarz, GNS 3000, Nokia LD-4W, u-blox based receivers.")),
-          p(tr("The receiver must send NMEA data over Bluetooth. A receiver that pairs but sends no NMEA shows \"Waiting for data from the receiver\".")),
+          p(tr("The receiver must send NMEA data (over Bluetooth, USB or the network). A receiver that pairs but sends no NMEA shows \"Waiting for data from the receiver\".")),
           h(tr("The map app does not follow")),
           p(tr("• Check the status at the top of the main screen says \"Sending location to your apps\".")),
           p(tr("• Walk-away test: leave the phone or tablet where it is and walk away with the receiver. The position in the map app must move.")),

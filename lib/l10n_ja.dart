@@ -895,7 +895,7 @@ const Map<String, String> jaText = {
   "The positions come from a recorded file. Other apps get nothing unless you turn that on in Settings > DEMO replay.": "位置は記録ファイルからのものです。設定 > デモの再生 でオンにしない限り、他のアプリには何も送りません。",
   "The protocol version is not one the app knows, so it offers no settings for this receiver.": "アプリが知らないプロトコルバージョンのため、この受信機の設定は表示しません。",
   "The receiver is connected and shown here. Apps that use Android's location get nothing until you turn on Settings > Sent to Android > Send positions to Android.": "受信機は接続してここに表示しています。設定 > Android に送信 > Android に位置を送る をオンにするまで、Android の位置情報を使うアプリには何も届きません。",
-  "The receiver must send NMEA data over Bluetooth. A receiver that pairs but sends no NMEA shows \"Waiting for data from the receiver\".": "受信機は Bluetooth で NMEA データを送る必要があります。ペア設定はできても NMEA を送らない受信機では「受信機からのデータを待っています」と表示されます。",
+  "The receiver must send NMEA data (over Bluetooth, USB or the network). A receiver that pairs but sends no NMEA shows \"Waiting for data from the receiver\".": "受信機は NMEA データ（Bluetooth、USB またはネットワーク経由）を送る必要があります。ペア設定はできても NMEA を送らない受信機では「受信機からのデータを待っています」と表示されます。",
   "The receiver sends no RMC sentence - nothing is sent": "受信機が RMC センテンスを送っていません - 何も送っていません",
   "The receiver's own NMEA sentences, as they arrive, for apps that read NMEA over TCP. Test offsets are not applied; binary data (UBX, RTCM) is not sent. Every position sent to Android also carries extras for GIS apps (DOP, accuracy, RTK status, satellites).": "受信機自身の NMEA センテンスを、届いたとおりに、TCP で NMEA を読むアプリに送ります。テスト用オフセットは適用されず、バイナリデータ (UBX、RTCM) は送りません。Android に送るすべての位置には、GIS アプリ向けの extras (DOP、精度、RTK の状態、衛星) も付きます。",
   "The receiver's position": "受信機の位置",
