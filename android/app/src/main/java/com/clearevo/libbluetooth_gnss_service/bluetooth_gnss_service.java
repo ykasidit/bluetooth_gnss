@@ -1354,8 +1354,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final int st = !usable ? 1 : taken ? 2 : !mock_opts.or_default(m_mock_opts).send ? 4 : 3;
         if (st == 2)
             m_fixes_sent++;
-        // the "no position" alarm: a fix sent, or a usable one when nothing may be sent (DEMO unmocked)
-        if (st == 2 || st == 3 && !connect_reach.demo_may_mock(m_source, m_demo_mock))
+        // the "no position" alarm: a fix sent, or a usable one when nothing may be sent (DEMO
+        // unmocked, "Send positions to Android" off: the person's choice, not a fault, R2-C2)
+        if (st == 2 || st == 4 || st == 3 && !connect_reach.demo_may_mock(m_source, m_demo_mock))
             m_alarm_pos_ns = System.nanoTime();
         if (st == m_fix_state) {
             if (m_fix_flapping && System.nanoTime() - m_fix_state_ns >= FIX_STEADY_NS) {
@@ -2897,9 +2898,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final Bundle extras = extras_bundle(out_object, n_sats, get_connected_device_CEP());
 
         // nothing registered and no Play services mock: no provider would take the fix
-        if (mo.send && (m_gms_ok || !registered_test_providers.isEmpty())) synchronized (m_mock_lock) {
+        if (mo.send && (m_gms_ok || !registered_test_providers.isEmpty())) send: synchronized (m_mock_lock) {
         if (closing)
             return; // close() deactivated while this fix was on its way
+        if (!mock_opts.or_default(m_mock_opts).send)
+            break send; // switched off while this fix was on its way: deactivated, stays so (R2-C1)
         LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         String lost_provider = null;
         for (String provider : providers_to_mock) {
@@ -3016,19 +3019,32 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
     }
 
+    // a seam: JVM tests start a sensor of their own
+    compass_shell compass_start() {
+        return compass_shell.start(this, m_handler);
+    }
+
     // the rotation vector sensor, started at the first fix that wants it (once per session)
     compass_shell compass_get() {
         final compass_shell c = m_compass;
         if (c != null || m_compass_tried || closing)
             return c;
         m_compass_tried = true;
+        compass_shell n = null;
         try {
-            m_compass = compass_shell.start(this, m_handler);
+            n = compass_start();
         } catch (Throwable tr) {
-            m_compass = null;
+            n = null;
         }
-        log(TAG, m_compass == null ? "compass bearing: no rotation vector sensor, no bearing when stopped" : "compass bearing: sensor started");
-        return m_compass;
+        m_compass = n;
+        // close() or the option going off ran compass_stop() while the sensor was starting and
+        // found nothing to stop; both set their flag first, so it is seen here (R2-C3)
+        if (n != null && (closing || !mock_opts.or_default(m_mock_opts).compass)) {
+            compass_stop();
+            return null;
+        }
+        log(TAG, n == null ? "compass bearing: no rotation vector sensor, no bearing when stopped" : "compass bearing: sensor started");
+        return n;
     }
 
     private void deactivate_mock_location() {
@@ -3126,6 +3142,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             d(TAG, "activate_mock_location ignore as already closing");
             return;
         }
+        // read under the lock: "Send positions to Android" may have gone off (and deactivated,
+        // under this lock) after the fix on its way copied the options (R2-C1)
+        if (!mock_opts.or_default(m_mock_opts).send)
+            return;
         //init_sensors();
         if (!is_mock_location_active() && mono_ms() >= m_next_mock_activation_ms) {
             // Android 10+ add/set do nothing silently unless we are the selected mock app

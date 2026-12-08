@@ -97,12 +97,30 @@ public final class alarm_shell {
         try {
             if (l.tone == null)
                 l.tone = new ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME);
-            l.tone.startTone(ToneGenerator.TONE_CDMA_HIGH_L, TONE_MS);
+            if (l.tone.startTone(ToneGenerator.TONE_CDMA_HIGH_L, TONE_MS)) {
+                if (l.tone_failed)
+                    bluetooth_gnss_service.log(TAG, "alarm: the tone plays again");
+                l.tone_failed = false;
+                return;
+            }
+            tone_drop(l, "not started");
         } catch (Throwable tr) {
-            if (!l.tone_failed)
-                bluetooth_gnss_service.log(TAG, "alarm: the tone could not play: " + tr.getClass().getSimpleName());
-            l.tone_failed = true;
+            tone_drop(l, tr.getClass().getSimpleName());
         }
+    }
+
+    // a generator that did not start is not kept for the service's life: the next alert builds
+    // a new one (R2-C4); told once per change
+    static void tone_drop(loop l, String why) {
+        try {
+            if (l.tone != null)
+                l.tone.release();
+        } catch (Throwable ignored) {
+        }
+        l.tone = null;
+        if (!l.tone_failed)
+            bluetooth_gnss_service.log(TAG, "alarm: the tone could not play: " + why + " (tried again at each alert)");
+        l.tone_failed = true;
     }
 
     static void vibrate(loop l, Context ctx) {
