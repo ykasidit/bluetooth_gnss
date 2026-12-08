@@ -198,7 +198,8 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
 
   Set<String> get _open => {
         for (final k in const ["logfile_location", "logfile_rx"])
-          if (_ns[k]!.value is String && (_ns[k]!.value as String).isNotEmpty) _ns[k]!.value as String
+          if (_ns[k]!.value is String && (_ns[k]!.value as String).isNotEmpty) _ns[k]!.value as String,
+        ...sessionRecFiles.value, // the session's own word: no position event while the link is down
       };
 
   Future<void> _load() async {
@@ -434,7 +435,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
       body: files == null
           ? const Center(child: CircularProgressIndicator())
           : ListenableBuilder(
-              listenable: Listenable.merge(_ns.values.toList()),
+              listenable: Listenable.merge([..._ns.values, sessionRecFiles]),
               builder: (context, _) {
                 final open = _open;
                 final total = files.fold<int>(0, (a, f) => a + f.bytes);

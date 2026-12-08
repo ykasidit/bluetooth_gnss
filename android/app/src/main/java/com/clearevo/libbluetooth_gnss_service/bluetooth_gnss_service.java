@@ -819,6 +819,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m.put("reconnect_secs", reconnect_secs());
         m.put("recording", m_log_bt_rx_fos != null);
         m.put("rec_paused", m_rec_paused);
+        // the files being written, for the Recorded files page (screen only, never logged): the
+        // event keys come only with a position, and a lost link has none (R6-B2)
+        final ArrayList<String> files = new ArrayList<>();
+        final File rx = logfile_rx, csv = logfile_location;
+        if (m_log_bt_rx_fos != null && rx != null)
+            files.add(rx.getName());
+        if (m_log_bt_rx_fos != null && csv != null)
+            files.add(csv.getName());
+        m.put("rec_files", files);
         return m;
     }
 

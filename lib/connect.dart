@@ -3,7 +3,7 @@ import 'package:bluetooth_gnss/main.dart';
 import 'package:bluetooth_gnss/utils.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:pref/pref.dart';
 
 import 'app_log.dart';
@@ -102,6 +102,11 @@ bool sessionSeen = false;
 /// read the service as it was before, and must not take the session's name away.
 int _sessionGen = 0;
 
+/// Java answers "connect" before the service has its connect thread (it is started from another
+/// thread): the first checks after a start may still read "no session" (R6-B1). 3 checks = 6 s.
+const int startGraceChecks = 3;
+int _startGrace = 0;
+
 void paramMapSubscribe(String param) {
   if (!paramMap.containsKey(param)) {
     paramMap[param] = ValueNotifier<dynamic>('');
@@ -173,6 +178,7 @@ Future<void> _onConnectTap(Future<String?> Function() pick) async {
 Future<void> disconnect() async {
   try {
     //call it in any case just to be sure service it is stopped (.close()) method called
+    _startGrace = 0; // the person's stop: the start is over
     await methodChannel.invokeMethod('disconnect');
   } on Exception catch (e, trace) {
     dlog("WARNING: disconnect failed exception: $e $trace");
@@ -253,6 +259,7 @@ Future<void> connect() async {
   sessionReceiverName.value = selectedReceiverName.value;
   sessionSeen = true;
   _sessionGen++;
+  _startGrace = startGraceChecks;
   demoSession.value = demoSessionOf(source, prefService.get('demo_mock'));
   final btScan = source == "bt" ? btScanArgs(bdaddr, await getBdMap(), prefService) : const <String, Object?>{};
   mockStatusReset(); // also puts every param value back to "none" // not the last session's "sent"
@@ -300,8 +307,10 @@ Future<void> connect() async {
       status = "Connecting...";
     } else {
       status = "Could not start the connection";
+      _startGrace = 0;
     }
   } catch (e, t) {
+    _startGrace = 0;
     status = "Could not start the connection: $e";
     dlog("connect: $status\n${t.toString().split("\n").take(8).join("\n")}");
   }
@@ -417,11 +426,20 @@ Future<void> _checkConnectStateOnce() async {
     }
     await _pollLastEnd();
   }
-  if (state.index <= ConnectState.ReadyToConnect.index && gen == _sessionGen) {
-    sessionSeen = false;
-    if (sessionReceiverName.value.isNotEmpty) {
-      sessionReceiverName.value = ""; // no session
+  if (state.index > ConnectState.ReadyToConnect.index) {
+    _startGrace = 0; // the service has the session: from here its word counts
+  } else if (gen == _sessionGen) {
+    if (_startGrace > 0) {
+      _startGrace--; // just started: the service has no connect thread yet (R6-B1)
+    } else {
+      sessionSeen = false;
+      if (sessionReceiverName.value.isNotEmpty) {
+        sessionReceiverName.value = ""; // no session
+      }
     }
+  }
+  if (state.index <= ConnectState.ReadyToConnect.index && sessionRecFiles.value.isNotEmpty) {
+    sessionRecFiles.value = const {}; // no session: no open file
   }
   if (state != ConnectState.Connecting && sessionRecording.value != RecState.off) {
     sessionRecording.value = RecState.off; // Connected: the RecordingCard says it; idle: no session
@@ -527,9 +545,22 @@ final ValueNotifier<RecState> sessionRecording = ValueNotifier(RecState.off);
 /// keys come only with a position, and a link that is back has none yet (R5-A5).
 final ValueNotifier<RecState> linkedRecording = ValueNotifier(RecState.off);
 
+/// The files the running session is writing, from session_info: the Recorded files page must
+/// not offer them for deletion while no position event names them (R6-B2). Screen only.
+final ValueNotifier<Set<String>> sessionRecFiles = ValueNotifier(const {});
+
+void _setRecFiles(Object? info) {
+  final f = sessionRecFilesOf(info);
+  if (!setEquals(sessionRecFiles.value, f)) {
+    sessionRecFiles.value = f;
+  }
+}
+
 Future<void> _pollLinkedRecording() async {
   try {
-    final r = sessionRecOf(await methodChannel.invokeMethod<Object?>('session_info'));
+    final info = await methodChannel.invokeMethod<Object?>('session_info');
+    _setRecFiles(info);
+    final r = sessionRecOf(info);
     if (linkedRecording.value != r) {
       linkedRecording.value = r;
     }
@@ -546,6 +577,7 @@ Future<Object?> _connectingInfo() async {
   } catch (e) {
     logError("session_info failed: $e");
   }
+  _setRecFiles(info);
   final r = sessionRecOf(info);
   if (sessionRecording.value != r) {
     sessionRecording.value = r;

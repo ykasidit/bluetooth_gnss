@@ -118,6 +118,16 @@ RecState sessionRecOf(Object? info) {
   return info["rec_paused"] == true ? RecState.paused : RecState.on;
 }
 
+/// The names of the files the running session is writing, from session_info (R6-B2): the event
+/// keys come only with a position. Empty when it is not recording; anything not a name is skipped.
+Set<String> sessionRecFilesOf(Object? info) {
+  if (info is! Map || info["recording"] != true) {
+    return const {};
+  }
+  final l = info["rec_files"];
+  return l is List ? {for (final n in l) if (n is String && n.isNotEmpty) n} : const {};
+}
+
 /// The Connecting screen's line; null = nothing to say.
 String? connectingRecText(RecState s) => switch (s) {
       RecState.off => null,
