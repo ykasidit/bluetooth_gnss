@@ -36,7 +36,9 @@ class CorrectionsStatusLine extends StatelessWidget {
       builder: (context, _) {
         // the running session's switch when the service says it: the settings may have changed since
         final sess = sessionSource(ntripStatus.value);
-        final on = sess?.on ?? prefOn;
+        // a session without corrections is "off" to the service also when they are switched on
+        // but not set up: that the settings still say, and the person is told
+        final on = sess == null ? prefOn : (sess.on || (prefOn && !prefReady));
         final ready = sess != null && sess.on ? true : prefReady;
         final line = correctionsLine(on: on, ready: ready, connected: isNtripConnected.value, status: ntripStatus.value);
         if (line == null) {

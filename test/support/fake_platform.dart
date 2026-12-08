@@ -102,6 +102,9 @@ class FakePlatform {
   bool? recPaused; // the last rec_pause (WP5 recording)
   Map<String, Object?>? sessionInfo; // session_info's answer, null = no service
 
+  /// Holds a call until its future ends (a Java side that answers late); null = answer at once.
+  Future<void>? Function(String method)? hold;
+
   /// One line from the receiver, as rx_tap.poll_map hands it over.
   void rxLine(String kind, String id, String text, {String info = "", int cs = 0, int ts = 0}) =>
       rxPending.add({"k": kind, "id": id, "t": text, "i": info, "ts": ts, "cs": cs, "n": text.length});
@@ -154,6 +157,10 @@ class FakePlatform {
   Future<Object?> _onCall(MethodCall call) async {
     calls[call.method] = (calls[call.method] ?? 0) + 1;
     lastArgs[call.method] = call.arguments;
+    final wait = hold?.call(call.method);
+    if (wait != null) {
+      await wait;
+    }
     if (failing.contains(call.method)) {
       throw PlatformException(code: "error", message: "${call.method} failed in a fake, attempt ${calls[call.method]}");
     }
