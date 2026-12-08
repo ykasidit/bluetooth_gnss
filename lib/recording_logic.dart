@@ -1,0 +1,135 @@
+// Track recording (WP5), pure: the options sent to the service (Java track_rules reads them),
+// which files of the logs folder are recordings, their list and the texts the screens show.
+// No widgets, no IO.
+import 'package:pref/pref.dart';
+
+import 'track_export.dart';
+
+/// "Every fix" and the offered intervals in seconds (Java track_rules.INTERVALS_S).
+const List<int> recIntervals = [0, 1, 2, 5, 10, 30, 60];
+const List<int> recMinSpeeds = [0, 2, 5, 10, 20, 50]; // km/h, 0 = off
+const List<int> recMaxFileMbs = [0, 10, 50, 100, 500, 1000]; // 0 = no limit
+const List<int> recSpaceMbs = [0, 200, 500, 1000, 2000, 5000, 10000]; // 0 = no cap
+
+int _pick(Object? v, List<int> offered) {
+  final n = v is int ? v : int.tryParse("${v ?? ""}");
+  return n != null && offered.contains(n) ? n : 0;
+}
+
+/// The connect args for the recording options; anything not offered is 0 (off).
+Map<String, Object?> recArgs(BasePrefService p) => {
+      "rec_interval_s": _pick(p.get<Object>('rec_interval_s'), recIntervals),
+      "rec_min_speed_kmh": _pick(p.get<Object>('rec_min_speed_kmh'), recMinSpeeds),
+      "rec_max_file_mb": _pick(p.get<Object>('rec_max_file_mb'), recMaxFileMbs),
+      "rec_space_mb": _pick(p.get<Object>('rec_space_mb'), recSpaceMbs),
+    };
+
+String intervalLabel(int s) => s == 0 ? "Every fix" : "Every $s s";
+String minSpeedLabel(int k) => k == 0 ? "Off" : "$k km/h";
+String maxFileLabel(int mb) => mb == 0 ? "No limit" : "$mb MB, then a new file";
+String spaceLabel(int mb) => mb == 0 ? "No limit (stops under 200 MB free)" : "${mb >= 1000 ? "${mb ~/ 1000} GB" : "$mb MB"}, oldest deleted first";
+
+enum RecKind { positions, raw }
+
+final RegExp _recorded = RegExp(r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(_\d+)?_(rx\.txt|location\.csv)$");
+
+/// The recordings the service writes (`<stamp>_location.csv`, `<stamp>_rx.txt`); null for the
+/// trace and anything else in the folder.
+RecKind? recordedKind(String name) {
+  final m = _recorded.firstMatch(name);
+  if (m == null) {
+    return null;
+  }
+  return m.group(2) == "location.csv" ? RecKind.positions : RecKind.raw;
+}
+
+String recKindLabel(RecKind k) => k == RecKind.positions ? "Positions (CSV)" : "Receiver data (raw)";
+
+class RecFile {
+  final String name, path;
+  final int bytes;
+  final DateTime modified;
+  final RecKind kind;
+  const RecFile(this.name, this.path, this.bytes, this.modified, this.kind);
+}
+
+/// Recordings only, newest first (by name: the stamp is the start time; then the modification).
+List<RecFile> recordedFiles(Iterable<(String name, String path, int bytes, DateTime modified)> entries) {
+  final l = <RecFile>[];
+  for (final (name, path, bytes, modified) in entries) {
+    final k = recordedKind(name);
+    if (k != null) {
+      l.add(RecFile(name, path, bytes, modified, k));
+    }
+  }
+  l.sort((a, b) {
+    final c = b.name.compareTo(a.name);
+    return c != 0 ? c : b.modified.compareTo(a.modified);
+  });
+  return l;
+}
+
+String sizeText(int bytes) {
+  if (bytes < 1000) {
+    return "$bytes B";
+  }
+  if (bytes < 10000) {
+    return "${(bytes / 1000).toStringAsFixed(1)} kB";
+  }
+  if (bytes < 1000000) {
+    return "${(bytes / 1000).round()} kB";
+  }
+  if (bytes < 1000000000) {
+    return "${(bytes / 1000000).toStringAsFixed(1)} MB";
+  }
+  return "${(bytes / 1000000000).toStringAsFixed(2)} GB";
+}
+
+String _two(int v) => v.toString().padLeft(2, "0");
+
+/// Local date and time to the minute: 2026-12-08 07:52
+String localStamp(DateTime t) {
+  final l = t.toLocal();
+  return "${l.year}-${_two(l.month)}-${_two(l.day)} ${_two(l.hour)}:${_two(l.minute)}";
+}
+
+enum RecState { off, on, paused }
+
+bool _named(Object? v) => v is String && v.isNotEmpty && v != "none";
+
+/// From the service's event keys: logfile_location is there only while a recording is open.
+RecState recState(Object? location, Object? paused) {
+  if (!_named(location)) {
+    return RecState.off;
+  }
+  return paused == true ? RecState.paused : RecState.on;
+}
+
+String recTitle(RecState s) => switch (s) {
+      RecState.off => "Not recording",
+      RecState.on => "Recording",
+      RecState.paused => "Recording paused",
+    };
+
+String recDetail(RecState s, Object? locBytes, Object? rxBytes) {
+  if (s == RecState.off) {
+    return "Positions and receiver data are saved only while recording is on.";
+  }
+  final loc = locBytes is int ? sizeText(locBytes) : "-";
+  final rx = rxBytes is int ? sizeText(rxBytes) : "-";
+  return "Positions $loc, receiver data $rx${s == RecState.paused ? ". Nothing is saved until you resume." : ""}";
+}
+
+/// The shared file's name: the recording's own name with the format's extension; several
+/// recordings in one file are named by the newest of them.
+String exportName(List<String> srcNames, TrackFormat f) {
+  final ext = trackFormatExt(f);
+  final first = srcNames.isEmpty ? "track" : srcNames.first.replaceFirst(RegExp(r"_location\.csv$"), "");
+  return srcNames.length > 1 ? "${first}_and_${srcNames.length - 1}_more.$ext" : "$first.$ext";
+}
+
+/// The result told after a share.
+String exportResultText(int points, int segments, int skipped) {
+  final p = "$points point${points == 1 ? "" : "s"} in $segments segment${segments == 1 ? "" : "s"}";
+  return skipped > 0 ? "$p; $skipped damaged row${skipped == 1 ? "" : "s"} skipped" : p;
+}

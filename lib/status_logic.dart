@@ -8,6 +8,8 @@ const absentIsUnknown = [
   "accuracy_h_m", "accuracy_v_m", "accuracy_3d_m", "accuracy_h_src", "accuracy_v_src",
   "gst_rms", "gst_lat_sd", "gst_lon_sd", "gst_alt_sd", "diff_age_s", "diff_station",
   "rx_rate_hz", "rx_bytes_per_s", "rx_model", "rx_fw", "rx_hw", "rx_protver",
+  // the recording's files: sent only while one is open
+  "logfile_rx", "logfile_rx_n_bytes", "logfile_location", "logfile_location_n_bytes", "logfile_paused",
 ];
 
 /// An event that describes a whole fix: the parser's RMC state (always has "lat") or a Qstarz

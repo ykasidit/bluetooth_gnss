@@ -90,6 +90,7 @@ class FakePlatform {
   final List<(Uint8List, String)> rxSent = [];
   Object? rxPickReply; // rx_pick_file's answer: null = cancelled
   bool? rxLogOn; // the last rx_log_set
+  bool? recPaused; // the last rec_pause (WP5 recording)
 
   /// One line from the receiver, as rx_tap.poll_map hands it over.
   void rxLine(String kind, String id, String text, {String info = "", int cs = 0, int ts = 0}) =>
@@ -270,6 +271,9 @@ class FakePlatform {
       case "rx_log_set":
         rxLogOn = (call.arguments as Map<Object?, Object?>)["on"] as bool;
         return btConnected;
+      case "rec_pause":
+        recPaused = (call.arguments as Map<Object?, Object?>)["on"] as bool;
+        return btConnected && rxLogOn != false;
       case "rx_pick_file":
         return rxPickReply;
       case "setLiveArgs":

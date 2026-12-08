@@ -27,6 +27,12 @@ const Map<String, Object> appDefaults = {
     'device_cep': "5.0",
     'check_settings_location': false,
     'log_bt_rx': false,
+    'rec_interval_s': 0, // every fix
+    'rec_min_speed_kmh': 0,
+    'rec_max_file_mb': 0, // no limit
+    'rec_space_mb': 0, // no cap (logging still stops under 200 MB free)
+    'track_speed': true,
+    'track_accuracy': true,
     'disable_ntrip': false,
     'auto_offer_done': false,
     'speed_unit': "auto",

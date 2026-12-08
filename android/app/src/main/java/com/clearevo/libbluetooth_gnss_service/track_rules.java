@@ -1,0 +1,147 @@
+package com.clearevo.libbluetooth_gnss_service;
+
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+// Track recording (Dec 2026, WP5): which fixes become location CSV rows (interval, minimum speed),
+// when a file is rolled over (maximum size), which old recordings go under a space cap (oldest
+// first, never an open file), the marker lines written into the raw log, and whether a lost link
+// keeps the session's files open. Pure decisions; the service is the shell.
+public final class track_rules {
+
+    private track_rules() {
+    }
+
+    public static final String ARG_INTERVAL_S = "rec_interval_s";
+    public static final String ARG_MIN_SPEED_KMH = "rec_min_speed_kmh";
+    public static final String ARG_MAX_FILE_MB = "rec_max_file_mb";
+    public static final String ARG_SPACE_MB = "rec_space_mb";
+
+    // offered in Settings; anything else (absent, a Tasker typo) = the default
+    public static final int[] INTERVALS_S = {0, 1, 2, 5, 10, 30, 60}; // 0 = every fix
+    public static final int MAX_MIN_SPEED_KMH = 1000;
+    public static final int MAX_FILE_MB = 4096; // 0 = no limit
+    public static final int MAX_SPACE_MB = 1_000_000; // 0 = no cap
+    public static final long MB = 1_000_000L;
+
+    public static int interval_s(Object v) {
+        final long n = connect_reach.whole(v, 0);
+        for (int s : INTERVALS_S) {
+            if (s == n)
+                return s;
+        }
+        return 0;
+    }
+
+    // 0..max; absent or bad = 0 (off)
+    public static int bounded(Object v, int max) {
+        final long n = connect_reach.whole(v, 0);
+        return n < 0 || n > max ? 0 : (int) n;
+    }
+
+    /**
+     * A fix becomes a CSV row: every fix (interval 0), the first one, one that is interval_ms after
+     * the last kept row, or one whose time went backwards (a receiver reset: start again).
+     */
+    public static boolean row_due(long last_kept_ms, long gnss_ms, long interval_ms) {
+        if (interval_ms <= 0 || last_kept_ms <= 0)
+            return true;
+        return gnss_ms < last_kept_ms || gnss_ms - last_kept_ms >= interval_ms;
+    }
+
+    // below the minimum speed: not recorded; an unknown speed (no RMC/VTG speed) is kept
+    public static boolean speed_ok(double speed_m_s, int min_kmh) {
+        if (min_kmh <= 0 || Double.isNaN(speed_m_s))
+            return true;
+        return speed_m_s * 3.6 >= min_kmh;
+    }
+
+    public static boolean roll_due(long bytes, int max_mb) {
+        return max_mb > 0 && bytes >= max_mb * MB;
+    }
+
+    // the files this app records: <yyyy-MM-dd_HH-mm-ss>_rx.txt and _location.csv
+    static final Pattern RECORDED = Pattern.compile("\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}(_\\d+)?_(rx\\.txt|location\\.csv)");
+
+    public static boolean is_recorded_name(String name) {
+        return name != null && RECORDED.matcher(name).matches();
+    }
+
+    public static final class file_info {
+        public final String name;
+        public final long bytes, mtime_ms;
+
+        public file_info(String name, long bytes, long mtime_ms) {
+            this.name = name;
+            this.bytes = bytes;
+            this.mtime_ms = mtime_ms;
+        }
+    }
+
+    /**
+     * The recordings to delete, oldest first (by time, then name), until the recordings' total is
+     * at most cap_mb; open files are never deleted, other files of the folder (the trace) are not
+     * counted. cap 0 = nothing.
+     */
+    public static List<String> over_cap(List<file_info> files, int cap_mb, Set<String> open) {
+        final List<String> out = new ArrayList<>();
+        if (cap_mb <= 0)
+            return out;
+        final List<file_info> rec = new ArrayList<>();
+        long total = 0;
+        for (file_info f : files) {
+            if (!is_recorded_name(f.name))
+                continue;
+            rec.add(f);
+            total += Math.max(0, f.bytes);
+        }
+        final long cap = cap_mb * MB;
+        Collections.sort(rec, (a, b) -> a.mtime_ms != b.mtime_ms ? Long.compare(a.mtime_ms, b.mtime_ms) : a.name.compareTo(b.name));
+        for (file_info f : rec) {
+            if (total <= cap)
+                break;
+            if (open.contains(f.name))
+                continue;
+            out.add(f.name);
+            total -= Math.max(0, f.bytes);
+        }
+        return out;
+    }
+
+    static final DateTimeFormatter MARK_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).withZone(ZoneOffset.UTC);
+
+    public static final String LINK_LOST = "link lost";
+    public static final String LINK_BACK = "link back";
+    public static final String PAUSED = "recording paused";
+    public static final String RESUMED = "recording resumed";
+
+    // a line of its own in the raw log; NMEA readers skip a line that does not start with '$'
+    public static String marker(String what, long wall_ms) {
+        return "\r\n# Bluetooth GNSS: " + what + " " + MARK_TIME.format(Instant.ofEpochMilli(wall_ms)) + "\r\n";
+    }
+
+    // a lost link with auto-reconnect keeps the session's files (one file per session, a new
+    // segment when the link is back); anything else closes them
+    public static boolean keep_files_on_close(boolean link_lost, boolean auto_reconnecting) {
+        return link_lost && auto_reconnecting;
+    }
+
+    public static String options_text(int interval_s, int min_kmh, int max_file_mb, int space_mb) {
+        return "recording: " + (interval_s == 0 ? "every fix" : "every " + interval_s + " s")
+                + (min_kmh > 0 ? ", from " + min_kmh + " km/h" : "")
+                + (max_file_mb > 0 ? ", files up to " + max_file_mb + " MB" : "")
+                + (space_mb > 0 ? ", space cap " + space_mb + " MB" : "");
+    }
+
+    // a roll in the same second must not overwrite the file just closed: <stamp>_2, _3 ...
+    public static String stamp_free(String stamp, int n) {
+        return n <= 1 ? stamp : stamp + "_" + n;
+    }
+}

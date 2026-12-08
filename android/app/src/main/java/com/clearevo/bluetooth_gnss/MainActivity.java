@@ -308,6 +308,9 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                 } else if (call.method.equals("rx_log_set")) {
                                     bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
                                     return_success_val = s != null && s.rx_log_set(Boolean.TRUE.equals(call.argument("on")));
+                                } else if (call.method.equals("rec_pause")) {
+                                    bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+                                    return_success_val = s != null && s.rec_pause(Boolean.TRUE.equals(call.argument("on")));
                                 } else if (call.method.equals("rx_pick_file")) {
                                     if (m_rx_pick_result != null)
                                         m_rx_pick_result.success(null); // an earlier pick the person left
