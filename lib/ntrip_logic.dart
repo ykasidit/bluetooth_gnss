@@ -194,6 +194,6 @@ List<(String, String)> correctionsRows(Map<Object?, Object?> s, {required bool c
     (tr("Received"), bytes == null ? '-' : bytesText(bytes)),
     (tr("Rate"), connected && rate != null ? '$rate B/s' : '-'),
     (tr("Connected for"), connected && up != null ? durationText(up) : '-'),
-    (tr("Last data"), last == null ? '-' : '${durationText(last)} ago'),
+    (tr("Last data"), last == null ? '-' : tr("{dur} ago", {"dur": durationText(last)})),
   ];
 }

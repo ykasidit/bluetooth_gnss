@@ -215,7 +215,7 @@ class _Legend extends StatelessWidget {
       ...fixes,
       key(ring(cs.onSurface), "CEP50"),
       key(ring(cs.onSurface, dashed: true), "CEP95"),
-      key(ring(cs.tertiary), "95 % ellipse"),
+      key(ring(cs.tertiary), tr("95 % ellipse")),
       key(Icon(Icons.add, size: 14, color: cs.onSurface), tr("Mean")),
     ]);
   }
@@ -265,9 +265,9 @@ class _StatsCard extends StatelessWidget {
         len("DRMS", s.drms),
         len("2DRMS", s.drms == null ? null : 2 * s.drms!),
         len(tr("CEP50 (half the points within)"), s.cep50),
-        len("CEP95 (95 % within)", s.cep95),
+        len(tr("CEP95 (95 % within)"), s.cep95),
         len(tr("Farthest from the mean"), s.n < 2 ? null : s.maxH),
-        Readout("95 % ellipse", ell, unit: s.ellA == null ? "" : (u == LenUnit.feet ? "ft" : "m")),
+        Readout(tr("95 % ellipse"), ell, unit: s.ellA == null ? "" : (u == LenUnit.feet ? "ft" : "m")),
         Readout(tr("Ellipse major axis"), s.ellDeg == null ? "-" : s.ellDeg!.toStringAsFixed(0), unit: s.ellDeg == null ? "" : "deg"),
       ]),
     );
@@ -298,7 +298,7 @@ class _StoredCard extends StatelessWidget {
   }
 
   String _copyText(StoredPoint p) {
-    final h = p.alt == null ? "" : "\nheight ${p.alt!.toStringAsFixed(3)} m${p.heightRef.isEmpty ? '' : ' (${p.heightRef})'}";
+    final h = p.alt == null ? "" : "\n${tr("height {h}", {"h": "${p.alt!.toStringAsFixed(3)} m${p.heightRef.isEmpty ? '' : ' (${p.heightRef})'}"})}";
     return "${positionText(p.lat, p.lon, cf)}$h";
   }
 
@@ -336,7 +336,7 @@ class _StoredCard extends StatelessWidget {
                             Text("$v $h", style: it.value.copyWith(fontSize: 14)),
                           Text(
                             [
-                              if (p.alt != null) "height ${lenFine(p.alt, u).$1} ${lenFine(p.alt, u).$2}",
+                              if (p.alt != null) tr("height {h}", {"h": "${lenFine(p.alt, u).$1} ${lenFine(p.alt, u).$2}"}),
                               tr("{n} samples over {spanS} s", {"n": p.n, "spanS": p.spanS}),
                               if (p.cep95 != null) "CEP95 ${lenFine(p.cep95, u).$1} ${lenFine(p.cep95, u).$2}",
                               p.fix,

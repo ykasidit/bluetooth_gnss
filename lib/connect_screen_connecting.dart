@@ -3,6 +3,7 @@ import 'package:bluetooth_gnss/connect.dart';
 import 'package:flutter/material.dart';
 import 'package:pref/pref.dart';
 
+import 'alarm_view.dart' show AlarmRow;
 import 'ui_logic.dart';
 import 'l10n.dart';
 
@@ -17,6 +18,8 @@ class ConnectScreenConnecting extends StatelessWidget {
         padding: const EdgeInsets.all(24.0),
         child: Column(
           children: [
+            // a link lost with auto-reconnect lands here: its alarm must be readable and silenceable
+            const AlarmRow(),
             const SizedBox(height: 24),
             const SizedBox(width: 56, height: 56, child: CircularProgressIndicator(strokeWidth: 5)),
             const SizedBox(height: 24),

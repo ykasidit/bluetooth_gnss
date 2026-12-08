@@ -93,6 +93,7 @@ final class ui_text_ja {
         {"your receiver", "受信機"},
         {"Connected", "接続済み"},
         {"Sending location to your apps", "アプリに位置情報を送信中"},
+        {"No fix - no location sent to your apps", "測位なし - アプリに位置情報を送信していません"},
         {"Disconnect", "切断"},
         {"Receiver link lost", "受信機の接続切れ"},
         {"RTK fixed lost", "RTK FIX 喪失"},

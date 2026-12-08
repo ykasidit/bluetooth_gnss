@@ -189,7 +189,7 @@ class _AlarmSettingsState extends State<AlarmSettings> {
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ListTile(
         dense: true,
-        title: Text(n == 0 ? tr("No alarm is on.") : "$n ${n == 1 ? "alarm is" : "alarms are"} on."),
+        title: Text(n == 0 ? tr("No alarm is on.") : (n == 1 ? tr("{n} alarm is on.", {"n": n}) : tr("{n} alarms are on.", {"n": n}))),
         subtitle: Text(tr("Checked every second while a session runs, also with this app in the background. Shown on the main screen with the time it started.")),
       ),
       Padding(

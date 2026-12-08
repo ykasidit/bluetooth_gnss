@@ -371,7 +371,7 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
       builder: (context, s, _) {
         final small = Theme.of(context).textTheme.bodySmall;
         final parts = <String>[
-          s.connected ? "Connected." : tr("Not connected: no data comes in."),
+          s.connected ? tr("Connected.") : tr("Not connected: no data comes in."),
           if (s.droppedBytes > 0 || s.droppedLines > 0)
             tr("Not shown because the page could not keep up: {droppedBytes} bytes, {droppedLines} lines.", {"droppedBytes": s.droppedBytes, "droppedLines": s.droppedLines}),
         ];

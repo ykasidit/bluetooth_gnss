@@ -203,7 +203,7 @@ class _UsbPickerState extends State<UsbPicker> {
 
   String _name(Map<String, dynamic> d) {
     final p = d["product_name"];
-    return p is String && p.trim().isNotEmpty ? p.trim() : "USB device";
+    return p is String && p.trim().isNotEmpty ? p.trim() : tr("USB device");
   }
 
   Future<void> _choose(Map<String, dynamic> d) async {

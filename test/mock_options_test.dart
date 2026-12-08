@@ -320,7 +320,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(app.prefService.get(prefMockSend), false);
     expect(fp.lastLiveArgs?[prefMockSend], false);
-    expect(find.textContaining("Off: the receiver is connected and shown here only"), findsOneWidget);
+    expect(find.textContaining("Off: apps that use Android's location do not get the receiver's position"), findsOneWidget);
     await tester.tap(find.text("Time from the phone's clock"));
     await tester.pumpAndSettle();
     expect(fp.lastLiveArgs?[prefMockSystemTime], false);
