@@ -2272,8 +2272,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 connect_watch(now);
                 link_steady(now);
                 ntrip_tick(now);
-                for (String line : app_trace.watch_step(w, now, m_link_up_ns, m_last_rx_ns, bluetooth_gnss_service::parser_diag, this::hb_facts))
-                    log(TAG, line);
+                watch_trace(w, now);
                 alarm_shell.tick(this, alarms, now);
                 if (now - next_record >= 0) {
                     next_record = now + RECORD_EVERY_NS;
@@ -2288,6 +2287,17 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             }
         }
         alarm_shell.end(this, alarms);
+    }
+
+    // the watch loop's trace step; a receiver it calls stopped is not "Sending location" (R5-A6)
+    void watch_trace(app_trace.watch w, long now) {
+        for (String line : app_trace.watch_step(w, now, m_link_up_ns, m_last_rx_ns, bluetooth_gnss_service::parser_diag, this::hb_facts))
+            log(TAG, line);
+        final boolean silent = app_trace.stalled(w);
+        if (silent == m_notif_silent)
+            return;
+        m_notif_silent = silent;
+        notif_post();
     }
 
     // ---- alarms (WP3): rules in alarm_rules, Android side in alarm_shell; no initializers (tests
@@ -3737,6 +3747,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     long m_notif_bad_ns; // first epoch without a usable fix, 0 = the last one had it (read path only)
     volatile boolean m_notif_no_fix; // the notification says "No fix"
+    volatile boolean m_notif_silent; // the link is up and the receiver sends nothing (written by the watch loop only)
 
     // A tunnel: the link is up and nothing is sent, so the notification must not say "Sending".
     // Once per change; "no fix" only after it held NOTIF_NO_FIX_NS, back at the first usable fix.
@@ -3762,7 +3773,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             return;
         m_handler.post(() -> {
             if (is_mock_location_active() && !closing)
-                updateNotification(status_readouts.notif_title(m_notif_no_fix), status_readouts.notif_text(m_notif_no_fix ? null : m_notif_fix, dev_label()), "");
+                updateNotification(status_readouts.notif_title(m_notif_no_fix, m_notif_silent),
+                        status_readouts.notif_text(m_notif_no_fix || m_notif_silent ? null : m_notif_fix, dev_label()), "");
         });
     }
 

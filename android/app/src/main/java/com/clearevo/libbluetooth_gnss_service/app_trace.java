@@ -224,6 +224,11 @@ public final class app_trace {
         return Long.toString(Math.round(ns / 1e9));
     }
 
+    /** The link is up and the receiver sends nothing (its own rhythm allowed for). */
+    public static boolean stalled(watch w) {
+        return w.stalled_since_ns != 0;
+    }
+
     /**
      * One tick: link_up_ns 0 = no receiver link; last_rx_ns = when bytes last came (0 none).
      * diag = the Rust parser's diagnostics since the last call (NativeParser.diag), facts = the

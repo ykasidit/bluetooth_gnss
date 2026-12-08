@@ -35,9 +35,10 @@ Future<void> pollAlarms() async {
 }
 
 /// The settings to the running service (and the saved connect args for boot / Tasker starts).
-Future<void> pushAlarms(BasePrefService p) async {
+/// [lenUnit]: the unit just chosen, when its pref may not be written yet.
+Future<void> pushAlarms(BasePrefService p, {Object? lenUnit}) async {
   try {
-    await methodChannel.invokeMethod('set_alarms', alarmArgs(p.get));
+    await methodChannel.invokeMethod('set_alarms', alarmArgs((k) => k == 'len_unit' && lenUnit != null ? lenUnit : p.get(k)));
   } catch (e) {
     logError("set_alarms failed: $e");
   }

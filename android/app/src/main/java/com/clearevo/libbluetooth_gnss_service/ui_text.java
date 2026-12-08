@@ -76,7 +76,8 @@ public final class ui_text {
             String out = p.ja;
             for (int i = 0; i < p.names.size(); i++) {
                 final String a = m.group(i + 1);
-                final String ta = EXACT.get(a); // one level: "your receiver" inside a sentence
+                // one level: "your receiver" or an alarm's own words inside a sentence
+                final String ta = p.nests ? t_in(lang, a) : EXACT.get(a);
                 out = out.replace("{" + p.names.get(i) + "}", ta != null ? ta : a);
             }
             return out;
@@ -120,11 +121,13 @@ public final class ui_text {
         final Pattern re;
         final List<String> names;
         final String ja;
+        final boolean nests; // its {text} is another sentence of the table (R5-A1)
 
-        pat(Pattern re, List<String> names, String ja) {
+        pat(Pattern re, List<String> names, String ja, boolean nests) {
             this.re = re;
             this.names = names;
             this.ja = ja;
+            this.nests = nests;
         }
     }
 
@@ -132,7 +135,11 @@ public final class ui_text {
     static final Map<String, String> EXACT = new HashMap<>();
     static final List<pat> PATTERNS = new ArrayList<>();
 
+    // placeholders that stand for one number
+    static final java.util.Set<String> WORDS = new java.util.HashSet<>(java.util.Arrays.asList("s", "n", "m", "v", "secs", "tries"));
+
     static {
+        int n_nest = 0;
         for (final String[] kv : ui_text_ja.PAIRS) {
             final Matcher m = PH.matcher(kv[0]);
             if (!m.find()) {
@@ -144,12 +151,18 @@ public final class ui_text {
             int at = 0;
             m.reset();
             while (m.find()) {
-                re.append(Pattern.quote(kv[0].substring(at, m.start()))).append("(.+?)");
+                // a count or a number is one word: "for {s} s" must not take "10 s: cleared after 42"
+                re.append(Pattern.quote(kv[0].substring(at, m.start()))).append(WORDS.contains(m.group(1)) ? "(\\S+?)" : "(.+?)");
                 names.add(m.group(1));
                 at = m.end();
             }
             re.append(Pattern.quote(kv[0].substring(at))).append("$");
-            PATTERNS.add(new pat(Pattern.compile(re.toString(), Pattern.DOTALL), names, kv[1]));
+            final boolean nests = names.contains("text");
+            final pat np = new pat(Pattern.compile(re.toString(), Pattern.DOTALL), names, kv[1], nests);
+            if (nests)
+                PATTERNS.add(n_nest++, np); // a sentence around another one is tried first
+            else
+                PATTERNS.add(np);
         }
     }
 }

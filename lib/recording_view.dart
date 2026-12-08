@@ -43,6 +43,7 @@ Future<void> setRecording(BuildContext context, bool on) async {
     for (final k in _recKeys) {
       paramMap[k]?.value = null; // the next fix says the same
     }
+    linkedRecording.value = RecState.off;
   }
   if (on && !ok && context.mounted) {
     snackbar(context, tr("Could not start recording. See the Log page."));
@@ -53,6 +54,9 @@ Future<void> pauseRecording(bool on) async {
   try {
     if (await methodChannel.invokeMethod<Object?>("rec_pause", {"on": on}) == true) {
       paramMap["logfile_paused"]?.value = on;
+      if (linkedRecording.value != RecState.off) {
+        linkedRecording.value = on ? RecState.paused : RecState.on;
+      }
     }
   } catch (e) {
     logError("recording: pause failed: ${e.runtimeType}");
@@ -69,9 +73,9 @@ class RecordingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ns = _recNotifiers();
     return ListenableBuilder(
-      listenable: Listenable.merge(ns.values.toList()),
+      listenable: Listenable.merge([...ns.values, linkedRecording]),
       builder: (context, _) {
-        final s = recState(ns["logfile_location"]!.value, ns["logfile_paused"]!.value);
+        final s = cardRecState(ns["logfile_location"]!.value, ns["logfile_paused"]!.value, linkedRecording.value);
         final t = Theme.of(context).textTheme;
         final cs = Theme.of(context).colorScheme;
         const size = Size(120, 44);
