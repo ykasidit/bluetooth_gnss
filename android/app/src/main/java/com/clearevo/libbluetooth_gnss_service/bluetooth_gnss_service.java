@@ -425,6 +425,50 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return l != null && l.is_connected();
     }
 
+    // Receiver data page: the link is up and writes what it is given
+    public boolean link_takes_writes() {
+        final gnss_link l = g_rfcomm_mgr;
+        return l != null && l.is_connected() && l.takes_writes();
+    }
+
+    // Receiver data page's send: through the link's own bounded write queue; logged as kind and
+    // length only. A file's parts are not logged one by one (the page writes one line for it).
+    public String rx_send(byte[] data, String kind) {
+        final gnss_link l = g_rfcomm_mgr;
+        final boolean up = l != null && l.is_connected();
+        final String st = rx_tap.send_check(up, up && l.takes_writes(), data);
+        if (!rx_tap.SENT.equals(st))
+            return st;
+        l.add_send_buffer(data);
+        if (!"file".equals(kind))
+            log(TAG, rx_tap.send_log_text(kind, data.length));
+        return st;
+    }
+
+    // Receiver data page's Save: the rx log the Settings switch starts at connect, started or
+    // stopped in the running session (main thread, as close() and the CSV writer)
+    public boolean rx_log_set(boolean on) {
+        if (on) {
+            if (m_log_bt_rx_fos == null && logfile_folder != null) {
+                m_log_bt_rx_log_uri = logfile_folder.getAbsolutePath();
+                prepare_log_output_streams();
+                log(TAG, "receiver data: saving started from the Receiver data page");
+            }
+            return m_log_bt_rx_fos != null;
+        }
+        m_log_bt_rx_log_uri = "";
+        final OutputStream rx = m_log_bt_rx_fos, csv = m_log_bt_rx_csv_fos;
+        m_log_bt_rx_fos = null;
+        m_log_bt_rx_csv_fos = null;
+        logfile_rx = null;
+        logfile_location = null;
+        try { if (rx != null) rx.close(); } catch (Exception e) {}
+        try { if (csv != null) csv.close(); } catch (Exception e) {}
+        if (rx != null)
+            log(TAG, "receiver data: saving stopped from the Receiver data page");
+        return true;
+    }
+
     public boolean is_trying_bt_connect() {
         return m_connect_thread != null && m_connect_thread.isAlive();
     }

@@ -31,6 +31,7 @@ import com.clearevo.libbluetooth_gnss_service.Log;
 import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
 import com.clearevo.libbluetooth_gnss_service.ntrip_conn_mgr;
 import com.clearevo.libbluetooth_gnss_service.rfcomm_conn_mgr;
+import com.clearevo.libbluetooth_gnss_service.rx_tap;
 import com.clearevo.libbluetooth_gnss_service.usb_serial_conn;
 
 import java.io.File;
@@ -57,6 +58,8 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
     private static final String SETTINGS_EVENTS_CHANNEL = "com.clearevo.bluetooth_gnss/settings_events";
     public static final String MAIN_ACTIVITY_CLASSNAME = "com.clearevo.bluetooth_gnss.MainActivity";
     private static final int CHOOSE_FOLDER = 1;
+    private static final int RX_SEND_FILE = 2;
+    private MethodChannel.Result m_rx_pick_result = null; // the Receiver data page's file pick in flight
     static final String TAG = "btgnss_main";
     EventChannel.EventSink m_events_sink;
     EventChannel.EventSink m_settings_events_sink;
@@ -267,6 +270,35 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     } else {
                                         return_success_val = 0;
                                     }
+                                } else if (call.method.equals("rx_tap_open")) {
+                                    rx_tap.open(rx_tap.shared, System.nanoTime());
+                                    return_success_val = true;
+                                } else if (call.method.equals("rx_tap_close")) {
+                                    rx_tap.close(rx_tap.shared);
+                                    return_success_val = true;
+                                } else if (call.method.equals("rx_tap_poll")) {
+                                    bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+                                    return_success_val = rx_tap.poll_map(rx_tap.poll(rx_tap.shared, System.nanoTime()),
+                                            s != null && s.is_bt_connected(), s != null && s.link_takes_writes());
+                                } else if (call.method.equals("rx_send")) {
+                                    // the bytes are never logged: a command can carry a position
+                                    bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+                                    final Object data = call.argument("data");
+                                    final String kind = rx_tap.send_kind(call.argument("kind"));
+                                    return_success_val = s == null ? rx_tap.NOT_CONNECTED : s.rx_send(data instanceof byte[] ? (byte[]) data : null, kind);
+                                } else if (call.method.equals("rx_log_set")) {
+                                    bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+                                    return_success_val = s != null && s.rx_log_set(Boolean.TRUE.equals(call.argument("on")));
+                                } else if (call.method.equals("rx_pick_file")) {
+                                    if (m_rx_pick_result != null)
+                                        m_rx_pick_result.success(null); // an earlier pick the person left
+                                    m_rx_pick_result = null;
+                                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                                    intent.setType("*/*");
+                                    startActivityForResult(intent, RX_SEND_FILE); // a throw answers false below
+                                    m_rx_pick_result = result;
+                                    return; // answered in onActivityResult
                                 } else if (call.method.equals("is_bt_connected")) {
                                     bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
                                     return_success_val = s != null && s.is_bt_connected();
@@ -494,6 +526,38 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
     @Override
     public void onActivityResult(int requestCode, int resultCode,
                                  Intent resultData) {
+        if (requestCode == RX_SEND_FILE) {
+            final MethodChannel.Result r = m_rx_pick_result;
+            m_rx_pick_result = null;
+            if (r == null)
+                return;
+            final Uri uri = resultCode == RESULT_OK && resultData != null ? resultData.getData() : null;
+            if (uri == null) {
+                r.success(null);
+                return;
+            }
+            // read off the main thread; the answer goes back on it
+            new Thread(() -> {
+                String name = "";
+                java.util.Map<String, Object> ans;
+                try (android.database.Cursor c = getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (c != null && c.moveToFirst())
+                        name = c.getString(0);
+                } catch (Throwable tr) {
+                    // the name is only shown; the bytes are what matters
+                }
+                try {
+                    ans = rx_file_pick.result(name, getContentResolver().openInputStream(uri));
+                } catch (Throwable tr) {
+                    ans = rx_file_pick.result(name, null);
+                }
+                if (ans.containsKey("error"))
+                    Log.d(TAG, "receiver data: the picked file was not read (" + ans.get("error") + ")");
+                final java.util.Map<String, Object> fin = ans;
+                m_handler.post(() -> r.success(fin));
+            }, "rx_file_pick").start();
+            return;
+        }
         if (requestCode == CHOOSE_FOLDER) {
             Context context = getApplicationContext();
             Log.d(TAG, "activity result choose folder");
