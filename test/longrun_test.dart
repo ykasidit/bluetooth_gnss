@@ -12,7 +12,10 @@
 //   flutter test test/longrun_test.dart --dart-define=LONGRUN_DAYS=5
 // LONGRUN_MINUTES=n for other short runs. The report is printed as "LONGRUN ..." lines.
 import 'dart:async';
+import 'dart:ffi' show DynamicLibrary, DynamicLibraryExtension, Int32, IntPtr;
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:bluetooth_gnss/channels.dart';
 import 'package:bluetooth_gnss/connect.dart';
@@ -20,6 +23,8 @@ import 'package:bluetooth_gnss/const.dart';
 import 'package:bluetooth_gnss/instrument.dart';
 import 'package:bluetooth_gnss/connect_screen_connected.dart';
 import 'package:bluetooth_gnss/main.dart' as app;
+import 'package:bluetooth_gnss/plot_logic.dart';
+import 'package:bluetooth_gnss/session_plot.dart';
 import 'package:bluetooth_gnss/ui_logic.dart';
 import 'package:bluetooth_gnss/utils_ui.dart';
 // ignore: deprecated_member_use -- as lib/: pref and flutter_map still take package:flutter/material types
@@ -46,6 +51,8 @@ int elementsWithoutMap(WidgetTester tester) {
 const _days = String.fromEnvironment("LONGRUN_DAYS");
 const heapMaxMb = 8.0; // second half of a days run; the test harness itself keeps ~1 MB a day
 const _minutes = String.fromEnvironment("LONGRUN_MINUTES", defaultValue: "10");
+// LONGRUN_LEAK_KB=n keeps n KB per event on purpose: proves the RSS gate still fails a leak
+const _leakKb = int.fromEnvironment("LONGRUN_LEAK_KB");
 const hz = 10;
 const viewerMaxLines = 10000;
 
@@ -82,7 +89,31 @@ class Stat {
   String toString() => "first $first last $last max $max";
 }
 
-int rssMb() => ProcessInfo.currentRss ~/ (1024 * 1024);
+// RSS as a leak gate (2026-12-08, WP11): the raw figure moved 300 -> 640 MB in a 10 minute run
+// while the Dart heap shrank. Measured: the test's own heap snapshot (heapByClass parses a
+// ~120 MB heap into Dart objects) adds 170-220 MB, and the log viewer's deliberate fill to its
+// 10000-line cap ~95 MB; glibc keeps freed native pages and the Dart VM keeps freed old-space
+// pages, so neither shows up as a drop. So: malloc_trim(0) before each sample (freed native
+// pages back to the OS), and the growth is summed over stretches that start AFTER each
+// snapshot and after the filling tour (a new baseline at the next sample, never below the old
+// one: right after a snapshot the trim can drop RSS 30-70 MB under the steady level, and the
+// old space growing back to its working size is not a leak); what the app holds on to grows
+// inside a stretch and still fails (checked with a deliberate 30 KB-per-event leak).
+const rssMaxGrowthMb = 100;
+
+int Function(int)? _mallocTrim = () {
+  try {
+    return DynamicLibrary.process().lookupFunction<Int32 Function(IntPtr), int Function(int)>('malloc_trim');
+  } catch (_) {
+    return null;
+  }
+}();
+
+int rssMb() {
+  _mallocTrim?.call(0); // glibc only (the test host); elsewhere the raw figure
+
+  return ProcessInfo.currentRss ~/ (1024 * 1024);
+}
 
 void main() {
   testWidgets('long run at 10 Hz: the screen shows the truth and nothing grows', (tester) async {
@@ -313,6 +344,9 @@ void main() {
         if (st == sendingTitle) {
           bad.add("STALE", "t=$t new session, no fix yet, the screen says '$st'");
         }
+        if (sessionTrack.pts.isNotEmpty || sessionSamples.length != 0) {
+          bad.add("STALE", "t=$t new session: the last session's track (${sessionTrack.pts.length}) or samples (${sessionSamples.length}) kept");
+        }
       }
 
       // the receiver was off for 5 s; the service reconnects by itself (no Dart connect())
@@ -409,6 +443,12 @@ void main() {
       // ---- the run ----
       const hTicks = 3600 * hz;
       final paramMapLen = Stat(), elements = Stat(), timerCount = Stat(), rss = Stat(), msgCache = Stat();
+      final trackLen = Stat(), sampleLen = Stat();
+      // RSS growth inside stretches between heap snapshots / the filling tour (rssMaxGrowthMb)
+      var rssBase = -1, rssStretch = 0, rssGrown = 0;
+      var rssRebase = false;
+      final leak = <Uint8List>[];
+      final rssLog = <String>[]; // minute:MB, * = a new stretch starts (after a snapshot or the fill)
       var events = 0, eventDlogs = 0, sendStateLines = 0, framesSteady = 0, rebuildSteady = 0, rebuildMaxPerFrame = 0;
       var ntripChecked = false;
       final sw = Stopwatch();
@@ -440,9 +480,13 @@ void main() {
           tick += secs * hz;
           continue;
         }
-        if (tick % (24 * hTicks) == 3 * hTicks || (!fast && tick == 400 * hz)) {
-          // the first tour fills the viewer to its cap, so later heap growth is not the fill
-          await tabTour(t, fast && tick > 3 * hTicks ? 2000 : 12000);
+        if (tick % (24 * hTicks) == 3 * hTicks || (!fast && (tick == 50 * hz || tick == 400 * hz))) {
+          // the first tour fills the viewer to its cap, so later heap and RSS growth is not the fill
+          final filling = fast ? tick == 3 * hTicks : tick == 50 * hz;
+          await tabTour(t, filling ? 12000 : 2000);
+          if (filling) {
+            rssRebase = true;
+          }
           tick += 3 * hz;
           continue;
         }
@@ -465,6 +509,9 @@ void main() {
         await null;
         sw.stop();
         events++;
+        if (_leakKb > 0) {
+          leak.add(Uint8List(_leakKb * 1024)..fillRange(0, _leakKb * 1024, 1));
+        }
         if (fp.dlogCount != dl) {
           // "send state: A -> B" is one line per change (allowed, counted); anything else per event is not
           final added = fp.dlogTail.sublist(fp.dlogTail.length - (fp.dlogCount - dl).clamp(0, fp.dlogTail.length));
@@ -510,17 +557,43 @@ void main() {
         }
         if (tick == 90 * hz) {
           heapStart = heapByClass();
+          rssRebase = true;
         }
-        if (heapMidTick == 0 && tick >= ticks ~/ 2 && minute) {
+        if (fast && heapMidTick == 0 && tick >= ticks ~/ 2 && minute) {
           heapMid = heapByClass();
           heapMidTick = tick;
+          rssRebase = true;
         }
         if (minute && tick >= 60 * hz) {
           paramMapLen.add(paramMap.length);
           msgCache.add(MESSAGE_LIST_CACHE.length + MESSAGE_NAMES_CACHE.length);
           elements.add(elementsWithoutMap(tester)); // its tile grid follows the position
           timerCount.add(liveTimers());
-          rss.add(rssMb());
+          final m = rssMb();
+          rss.add(m);
+          rssLog.add("${(t / 60).round()}m:$m${rssRebase ? '*' : ''}");
+          if (rssRebase || rssBase < 0) {
+            rssGrown += rssStretch;
+            rssStretch = 0;
+            rssBase = math.max(rssBase, m); // a trimmed dip after a snapshot is not a new floor
+            rssRebase = false;
+          } else {
+            rssStretch = math.max(0, m - rssBase);
+          }
+          if (sessionTrack.pts.length > trackMax || sessionSamples.length > samplesMax) {
+            bad.add("GROWTH", "t=$t track ${sessionTrack.pts.length} points, samples ${sessionSamples.length}");
+          }
+          if (r.valid && sessionSamples.length > 0) {
+            final i = (sessionSamples.start + sessionSamples.length - 1) % samplesMax;
+            if (sessionSamples.lat[i] != r.lat || sessionSamples.ms[i] != gnssMs.toDouble()) {
+              bad.add("PLOT", "t=$t newest plot sample ${sessionSamples.ms[i]} is not this fix $gnssMs");
+            }
+          }
+          if (r.valid && (sessionTrack.pts.isEmpty || gnssMs - sessionTrack.pts.last.ms > trackStillMs)) {
+            bad.add("PLOT", "t=$t track has no point in the last ${trackStillMs ~/ 1000} s of fixes");
+          }
+          trackLen.add(sessionTrack.pts.length);
+          sampleLen.add(sessionSamples.length);
           if (fp.engineListens - fp.engineCancels != 1 || fp.settingsListens - fp.settingsCancels != 0) {
             bad.add("GROWTH", "t=$t subscriptions (Settings closed: no settings one) engine ${fp.engineListens}-${fp.engineCancels} settings ${fp.settingsListens}-${fp.settingsCancels}");
           }
@@ -576,8 +649,9 @@ void main() {
       if (elements.last > elements.first + 20 || elements.max > elements.first * 1.1) {
         bad.add("GROWTH", "widget tree grew: elements $elements");
       }
-      if (rss.last - rss.first > 300) {
-        bad.add("GROWTH", "RSS grew: $rss MB");
+      rssGrown += rssStretch;
+      if (rssGrown > rssMaxGrowthMb) {
+        bad.add("GROWTH", "RSS grew $rssGrown MB outside the heap snapshots and the viewer fill: $rss MB");
       }
       if (cpuLastUs > 2.5 * cpuFirstUs + 20) {
         bad.add("CPU", "state path ${cpuFirstUs.toStringAsFixed(1)} us/event at the start, ${cpuLastUs.toStringAsFixed(1)} at the end");
@@ -597,12 +671,13 @@ void main() {
       debugPrint("LONGRUN simulated ${(seconds / 3600).toStringAsFixed(2)} h at $hz Hz: $events events, $framesSteady event frames, wall ${wall.elapsed.inSeconds} s");
       debugPrint("LONGRUN state path ${cpuFirstUs.toStringAsFixed(1)} us/event first window, ${cpuLastUs.toStringAsFixed(1)} last (send + codec + handler)");
       debugPrint("LONGRUN component rebuilds per event frame: avg ${perFrame.toStringAsFixed(1)}, max $rebuildMaxPerFrame; top: ${top.take(12).map((e) => '${e.key} ${(e.value / (framesSteady == 0 ? 1 : framesSteady)).toStringAsFixed(2)}').join(', ')}");
-      debugPrint("LONGRUN sizes: paramMap $paramMapLen | elements $elements | timers $timerCount (running at the end $timersRunning, after dispose $timersLeft) | message caches $msgCache | rss MB $rss");
+      debugPrint("LONGRUN sizes: paramMap $paramMapLen | elements $elements | timers $timerCount (running at the end $timersRunning, after dispose $timersLeft) | message caches $msgCache | rss MB $rss, grown $rssGrown MB outside snapshots and the fill | track points $trackLen | plot samples $sampleLen");
+      debugPrint("LONGRUN rss by minute: ${rssLog.length <= 40 ? rssLog.join(' ') : '${rssLog.take(20).join(' ')} ... ${rssLog.skip(rssLog.length - 20).join(' ')}'}");
       debugPrint("LONGRUN log viewer: $traceLines service lines + ${fp.dlogCount} dlog lines written, terminal lines $viewerLines, buffers $lens");
       debugPrint("LONGRUN paused $pausedSecs s: ${pausedSecs == 0 ? 0 : (pausedCalls * 60 / pausedSecs).toStringAsFixed(0)} platform calls/min, ${pausedSecs == 0 ? 0 : (pausedViewerRebuilds * 60 / pausedSecs).toStringAsFixed(0)} log viewer rebuilds/min");
       debugPrint("LONGRUN Dart heap since t=90 s: ${heapGrowth(heapStart, heapEnd)}");
-      debugPrint("LONGRUN Dart heap, second half (since t=${heapMidTick ~/ hz} s): ${heapGrowth(heapMid, heapEnd)}");
       if (fast) {
+        debugPrint("LONGRUN Dart heap, second half (since t=${heapMidTick ~/ hz} s): ${heapGrowth(heapMid, heapEnd)}");
         int total(Map<String, (int, int)> m) => m.values.fold(0, (s, v) => s + v.$1);
         final grewMb = (total(heapEnd) - total(heapMid)) / 1048576;
         // a leak of one small object per event is 40+ MB over 2.5 days at 10 Hz

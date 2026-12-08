@@ -10,6 +10,7 @@ import 'app_log.dart';
 import 'channels.dart';
 import 'connection_reach.dart';
 import 'const.dart';
+import 'session_plot.dart';
 import 'ui_logic.dart';
 
 enum ConnectState {
@@ -231,6 +232,7 @@ Future<void> connect() async {
   demoSession.value = demoSessionOf(source, prefService.get('demo_mock'));
   final btScan = source == "bt" ? btScanArgs(bdaddr, await getBdMap(), prefService) : const <String, Object?>{};
   mockStatusReset(); // also puts every param value back to "none" // not the last session's "sent"
+  sessionPlotReset(); // a new session: a new track and new samples
   lastEnd.value = ("", 0);
   try {
     await methodChannel.invokeMethod('clear_last_end');
@@ -492,6 +494,7 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
       }
       if (sessionReceiverName.value.isEmpty) {
         sessionReceiverName.value = selectedReceiverName.value; // a session the service already had
+        sessionPlotReset(); // or one it started (Tasker, boot): not the last session's track
         demoSession.value = demoSessionOf(sourceOf(prefService.get('source')), prefService.get('demo_mock'));
       }
       return ConnectState.Connected;

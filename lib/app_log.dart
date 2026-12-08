@@ -111,6 +111,7 @@ const Set<String> secretSettings = {
   "demo_uri",
   "demo_name",
   "ble_scan_addr",
+  "stored_points", // positions the person stored (session_plot.dart); not logged at all today
 };
 
 String settingLogText(String key, Object? value) {

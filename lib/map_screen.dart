@@ -2,6 +2,7 @@
 // cone only when moving), the usual controls (zoom, follow, north up, layers), a scale bar and
 // the OpenStreetMap attribution; a long press moves the position sent to other apps for a test.
 // The full map is a page of its own, so it does no work while it is closed.
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -20,6 +21,9 @@ import 'connect.dart';
 import 'const.dart';
 import 'gnss_view.dart';
 import 'instrument.dart';
+import 'plot_logic.dart';
+import 'plot_screen.dart';
+import 'session_plot.dart';
 import 'ui_logic.dart';
 
 final ValueNotifier<LatLng?> mapInternalDevPos = ValueNotifier(null);
@@ -197,6 +201,58 @@ Widget systemPositionsLayer(BuildContext context) {
   );
 }
 
+/// Colour of the session track: drawn over light OSM tiles in both looks, with a white casing.
+const trackColor = Color(0xFFC2185B);
+
+/// The session's track (bounded, plot_logic.dart trackMax), a line per stretch without gaps.
+Widget trackLayer() => ListenableBuilder(
+      listenable: Listenable.merge([trackVersion, showTrack]),
+      builder: (context, _) {
+        if (!showTrack.value || sessionTrack.pts.length < 2) {
+          return const SizedBox.shrink();
+        }
+        return PolylineLayer(polylines: [
+          for (final seg in trackSegments(sessionTrack.pts))
+            if (seg.length >= 2)
+              Polyline(
+                points: [for (final p in seg) LatLng(p.lat, p.lon)],
+                color: trackColor,
+                strokeWidth: 3,
+                borderColor: Colors.white,
+                borderStrokeWidth: 1.5,
+              ),
+        ]);
+      },
+    );
+
+/// Points the person stored from the precision plot, numbered as in its list.
+Widget storedPointsLayer() => ListenableBuilder(
+      listenable: Listenable.merge([storedPoints, showStoredPoints]),
+      builder: (context, _) {
+        final l = storedPoints.value;
+        if (!showStoredPoints.value || l.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return MarkerLayer(markers: [
+          for (final (i, p) in l.indexed)
+            Marker(
+              point: LatLng(p.lat, p.lon),
+              width: 28,
+              height: 28,
+              rotate: true,
+              child: Semantics(
+                label: "Stored point ${i + 1}",
+                child: Container(
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: Colors.black87, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5)),
+                  child: Text("${i + 1}", style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ),
+        ]);
+      },
+    );
+
 /// The map card on the main screen: shows where the receiver is; tap opens the full map.
 class MapPreviewSection extends StatelessWidget {
   const MapPreviewSection({super.key});
@@ -229,6 +285,7 @@ class MapPreviewSection extends StatelessWidget {
                 ),
                 children: [
                   osmTiles(),
+                  trackLayer(),
                   ...puckLayers(context),
                   _FollowPreview(p),
                   osmAttribution(),
@@ -291,6 +348,7 @@ class MapScreenState extends State<MapScreen> {
   void initState() {
     super.initState();
     mapExternalDevPos.addListener(_onPos);
+    storedPointsLoad(prefService);
   }
 
   @override
@@ -367,10 +425,11 @@ class MapScreenState extends State<MapScreen> {
       showDragHandle: true,
       builder: (context) => SafeArea(
         child: ListenableBuilder(
-          listenable: Listenable.merge([showAccuracy, showSystemPositions, posBySys]),
+          listenable: Listenable.merge([showAccuracy, showSystemPositions, posBySys, showTrack, showStoredPoints, trackVersion, storedPoints]),
           builder: (context, _) {
             final systems = posBySys.value.keys.where((k) => k != "GN").map((k) => systemNames[k] ?? k).toList();
-            return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            // scrolls: five rows do not fit under a 360 px tall landscape screen at text 1.5
+            return SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text("Map layers", style: Theme.of(context).textTheme.titleMedium)),
               SwitchListTile(
                 title: const Text("Accuracy circle"),
@@ -386,8 +445,41 @@ class MapScreenState extends State<MapScreen> {
                 value: showSystemPositions.value,
                 onChanged: (v) => showSystemPositions.value = v,
               ),
+              SwitchListTile(
+                title: const Text("Track"),
+                subtitle: Text("This session's path: up to $trackMax points, at most one a second; "
+                    "${sessionTrack.pts.length} now. Kept in memory only."),
+                value: showTrack.value,
+                onChanged: (v) => showTrack.value = v,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Wrap(spacing: 8, runSpacing: 4, children: [
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.delete_sweep_outlined),
+                    label: const Text("Clear track"),
+                    onPressed: sessionTrack.pts.isEmpty ? null : sessionTrackClear,
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.scatter_plot_outlined),
+                    label: const Text("Position scatter"),
+                    onPressed: () {
+                      Navigator.pop(context);
+                      unawaited(openPlot(this.context));
+                    },
+                  ),
+                ]),
+              ),
+              SwitchListTile(
+                title: const Text("Stored points"),
+                subtitle: Text(storedPoints.value.isEmpty
+                    ? "None yet. Store the averaged position from the Position scatter page."
+                    : "${storedPoints.value.length} stored, numbered as in their list."),
+                value: showStoredPoints.value,
+                onChanged: (v) => showStoredPoints.value = v,
+              ),
               const SizedBox(height: 8),
-            ]);
+            ]));
           },
         ),
       ),
@@ -430,6 +522,8 @@ class MapScreenState extends State<MapScreen> {
           ),
           children: [
             osmTiles(),
+            trackLayer(),
+            storedPointsLayer(),
             systemPositionsLayer(context),
             ...puckLayers(context),
             const Scalebar(alignment: Alignment.bottomLeft, padding: EdgeInsets.fromLTRB(12, 0, 0, 40)),
