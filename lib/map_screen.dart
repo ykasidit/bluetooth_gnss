@@ -373,11 +373,14 @@ class MapScreenState extends State<MapScreen> {
         mapController.move(p, _placed ? mapController.camera.zoom : 18);
         if (!_placed) {
           _placed = true;
-          final ref = "${p.latitude.toStringAsFixed(7)},${p.longitude.toStringAsFixed(7)}";
-          prefService.set("ref_lat_lon", ref);
-          // refresh the Settings field only: setLiveArgs() would replace the
-          // offsets the session started with (Tasker config overrides)
-          setLiveArgsTs.value = DateTime.timestamp();
+          if (demoSession.value.isEmpty) {
+            // not from a DEMO replay: a recorded file is not where the person is
+            final ref = "${p.latitude.toStringAsFixed(7)},${p.longitude.toStringAsFixed(7)}";
+            prefService.set("ref_lat_lon", ref);
+            // refresh the Settings field only: setLiveArgs() would replace the
+            // offsets the session started with (Tasker config overrides)
+            setLiveArgsTs.value = DateTime.timestamp();
+          }
         }
       } catch (_) {
         // not laid out yet: the next position moves it

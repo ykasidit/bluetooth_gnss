@@ -94,6 +94,10 @@ final ValueNotifier<String> selectedReceiverName = ValueNotifier("");
 /// applies at the next connect and must not rename the live link.
 final ValueNotifier<String> sessionReceiverName = ValueNotifier("");
 
+/// This app has seen the running session. Not "the name is not empty": a receiver can have no
+/// name, and its session must not be taken for a new one at every check.
+bool sessionSeen = false;
+
 void paramMapSubscribe(String param) {
   if (!paramMap.containsKey(param)) {
     paramMap[param] = ValueNotifier<dynamic>('');
@@ -243,6 +247,7 @@ Future<void> connect() async {
   // the receiver chosen now, not at the last idle tick (also sets isQstarz)
   connectSelectedDevice.value = await getSelectedBdSummary(prefService);
   sessionReceiverName.value = selectedReceiverName.value;
+  sessionSeen = true;
   demoSession.value = demoSessionOf(source, prefService.get('demo_mock'));
   final btScan = source == "bt" ? btScanArgs(bdaddr, await getBdMap(), prefService) : const <String, Object?>{};
   mockStatusReset(); // also puts every param value back to "none" // not the last session's "sent"
@@ -406,8 +411,11 @@ Future<void> _checkConnectStateOnce() async {
     }
     await _pollLastEnd();
   }
-  if (state.index <= ConnectState.ReadyToConnect.index && sessionReceiverName.value.isNotEmpty) {
-    sessionReceiverName.value = ""; // no session
+  if (state.index <= ConnectState.ReadyToConnect.index) {
+    sessionSeen = false;
+    if (sessionReceiverName.value.isNotEmpty) {
+      sessionReceiverName.value = ""; // no session
+    }
   }
   if (state != ConnectState.Connected) {
     mockStatusReset(); // link lost: no "sent" line from the last link
@@ -521,7 +529,8 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
         // the app opened on a session the service already had: read the device once
         connectSelectedDevice.value = await getSelectedBdSummary(prefService);
       }
-      if (sessionReceiverName.value.isEmpty) {
+      if (!sessionSeen) {
+        sessionSeen = true;
         sessionReceiverName.value = selectedReceiverName.value; // a session the service already had
         sessionPlotReset(); // or one it started (Tasker, boot): not the last session's track
         // from the session itself: it was started from the saved connection, the settings may differ
