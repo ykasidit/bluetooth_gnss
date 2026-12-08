@@ -181,6 +181,13 @@ public final class nmea_out_rules {
         public volatile long lines_out, lines_bad, lines_off; // sent; damaged or too long; switched off
     }
 
+    /** A new receiver link: the half line the old one ended in is not this link's (R10-C2). */
+    public static void reset(cutter c) {
+        if (c.n > 1)
+            c.lines_bad++;
+        c.n = -1;
+    }
+
     /**
      * One read: the whole lines it completes, of the kinds in mask, appended to out as "...*hh\r\n".
      * A line longer than LINE_MAX, or with a byte that is not printable ASCII, is dropped; a '$'

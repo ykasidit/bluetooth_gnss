@@ -69,6 +69,7 @@ public final class nmea_out {
         final ByteArrayOutputStream chunk = new ByteArrayOutputStream(1024); // reader thread only
         final CopyOnWriteArrayList<sink> sinks = new CopyOnWriteArrayList<>();
         final AtomicBoolean stopped = new AtomicBoolean();
+        final AtomicBoolean new_link = new AtomicBoolean(); // set at link-up, taken by the reader thread
         final AtomicLong dropped = new AtomicLong(), served = new AtomicLong(), refused = new AtomicLong();
         volatile ServerSocket ss;
         volatile Socket client_sock;
@@ -94,6 +95,8 @@ public final class nmea_out {
     public static void offer(state s, byte[] buf, int n) {
         if (s == null || s.stopped.get())
             return;
+        if (s.new_link.get() && s.new_link.compareAndSet(true, false))
+            nmea_out_rules.reset(s.cut);
         s.chunk.reset();
         nmea_out_rules.cut(s.cut, buf, n, s.cfg.mask, s.chunk);
         if (s.chunk.size() == 0 || s.sinks.isEmpty())
@@ -102,6 +105,12 @@ public final class nmea_out {
         final long now = System.nanoTime();
         for (sink k : s.sinks)
             push(s, k, b, now);
+    }
+
+    /** The receiver link came up (any thread): the next read starts on a new line. */
+    public static void link_up(state s) {
+        if (s != null)
+            s.new_link.set(true);
     }
 
     static void push(state s, sink k, byte[] b, long now) {
@@ -307,8 +316,13 @@ public final class nmea_out {
             final OutputStream os = k.sock.getOutputStream();
             while (!s.stopped.get() && !k.sock.isClosed()) {
                 final byte[] b = k.q.poll(TICK_MS, TimeUnit.MILLISECONDS);
-                if (b == null)
+                if (b == null) {
+                    if (!k.ours && peer_gone(k.sock)) {
+                        why = "closed by the client";
+                        break;
+                    }
                     continue;
+                }
                 k.queued.addAndGet(-b.length);
                 os.write(b);
                 os.flush();
@@ -328,6 +342,20 @@ public final class nmea_out {
         if (steady) {
             Log.repeat_reset("output: client joins");
             Log.repeat_reset("output: client leaves");
+        }
+    }
+
+    // Asked on an idle tick only: with nothing to write, a client that closed is not noticed by
+    // a failed write and kept its place of the CLIENTS_MAX for good (R10-C1). What a client
+    // sends is not used: one byte of it is dropped per ask.
+    static boolean peer_gone(Socket so) {
+        try {
+            so.setSoTimeout(1);
+            return so.getInputStream().read() < 0;
+        } catch (SocketTimeoutException e) {
+            return false; // there, and silent
+        } catch (Exception e) {
+            return true;
         }
     }
 
