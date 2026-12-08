@@ -147,12 +147,7 @@ public class test_trace_volume {
     // ---- the real service, with what needs a phone replaced (test_review_log7.svc_l7) ----
 
     public static class svc_vol extends test_review_log7.svc_l7 {
-        public volatile Integer appop = AppOpsManagerCompat.ALLOWED;
-
-        @Override
-        Integer mock_appop_mode() {
-            return appop;
-        }
+        // the AppOp answer is svc7's `appop`; svc() below starts every scenario as the selected mock app
     }
 
     static final class AppOpsManagerCompat {
@@ -161,6 +156,7 @@ public class test_trace_volume {
 
     static svc_vol svc(boolean auto_reconnect) throws Exception {
         final svc_vol svc = (svc_vol) test_review_round1.alloc(svc_vol.class);
+        svc.appop = AppOpsManagerCompat.ALLOWED;
         svc.notes = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
         svc.loss_calls = new java.util.concurrent.atomic.AtomicInteger();
         svc.loss_handled = new java.util.concurrent.atomic.AtomicInteger();

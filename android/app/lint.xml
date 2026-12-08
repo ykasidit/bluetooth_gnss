@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Lint findings that are decisions, not defects (review round 1, Dec 2026). build.gradle keeps
+  abortOnError + warningsAsErrors: anything not listed here fails `./gradlew :app:lintBtgnssDebug`.
+  One line of why per entry; a new finding is fixed or gets its own reason here.
+-->
+<lint>
+    <!-- Bluetooth / Play services mock calls: the permissions are asked and checked before the
+         service starts (Util.required_missing), and each call's SecurityException is handled where
+         it is made (connect()'s catch, the GATT and mock try blocks). Lint cannot see that gate. -->
+    <issue id="MissingPermission">
+        <ignore path="src/main/java/com/clearevo/libbluetooth_gnss_service/bluetooth_gnss_service.java" />
+        <ignore path="src/main/java/com/clearevo/libbluetooth_gnss_service/rfcomm_conn_mgr.java" />
+    </issue>
+
+    <!-- addTestProvider(…, Criteria.POWER_LOW, Criteria.ACCURACY_FINE): the constants the API was
+         documented with before API 31; ProviderProperties' have the same values (1, 1). -->
+    <issue id="WrongConstant">
+        <ignore path="src/main/java/com/clearevo/libbluetooth_gnss_service/bluetooth_gnss_service.java" />
+    </issue>
+
+    <!-- Free space of the folder the person chose for recordings / of the log share's temp dir:
+         getUsableSpace() is the question asked; nothing is allocated through StorageManager. -->
+    <issue id="UsableSpace" severity="ignore" />
+
+    <!-- Exported on purpose: Tasker and other automation apps send bluetooth.CONNECT / tasker.MOCK
+         (CLAUDE.md "Tasker/External Intent Support"); the service itself is not exported. -->
+    <issue id="ExportedReceiver" severity="ignore" />
+
+    <!-- WRITE_EXTERNAL_STORAGE is asked only below Android 11 (MainActivity is_write_enabled);
+         it has no effect above. Left without maxSdkVersion until a release tested on Android 8-10. -->
+    <issue id="ScopedStorage" severity="ignore" />
+
+    <!-- minSdk is 26: these SDK_INT checks are always true, and harmless. -->
+    <issue id="ObsoleteSdkInt" severity="ignore" />
+
+    <!-- Versions are pinned and raised on purpose, with a tested release (CLAUDE.md "Key Build
+         Notes": AGP, Gradle, targetSdk 36 = Play's minimum). -->
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <issue id="OldTargetApi" severity="ignore" />
+
+    <!-- arm64-v8a only, by decision (CLAUDE.md "Target ABI"). -->
+    <issue id="ChromeOsAbiSupport" severity="ignore" />
+
+    <!-- The launcher icon files are the published app's icon (flutter_launcher_icons output and
+         the launch screen's res/drawable copy); their shape and folders are not changed here. -->
+    <issue id="IconLauncherShape" severity="ignore" />
+    <issue id="IconLocation" severity="ignore" />
+    <issue id="IconDuplicatesConfig" severity="ignore" />
+
+    <!-- app_name in strings.xml is the old library module's name; the label is the flavor's
+         app_name_display. Unused, a few bytes. -->
+    <issue id="UnusedResources">
+        <ignore path="src/main/res/values/strings.xml" />
+    </issue>
+</lint>

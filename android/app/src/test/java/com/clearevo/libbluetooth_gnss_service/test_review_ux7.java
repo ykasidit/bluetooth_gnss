@@ -47,6 +47,24 @@ public class test_review_ux7 {
             return null;
         }
 
+        // setMock on the JVM, with its outcome chosen instead of left to the first android.jar
+        // stub that throws: a clock that works, and the mock-location AppOp's answer
+        // (default: not the selected mock location app; 0 = allowed)
+        public static final Integer APPOP_ALLOWED = 0, APPOP_ERRORED = 2;
+        public volatile Integer appop; // null (these objects are built without a constructor) = ERRORED
+
+        @Override
+        long elapsed_realtime_ns() {
+            if (registered_test_providers == null)
+                registered_test_providers = new java.util.HashSet<>(); // no constructor ran
+            return System.nanoTime();
+        }
+
+        @Override
+        Integer mock_appop_mode() {
+            return appop == null ? APPOP_ERRORED : appop;
+        }
+
         @Override
         public void on_rfcomm_disconnected() {
             loss_calls.incrementAndGet();

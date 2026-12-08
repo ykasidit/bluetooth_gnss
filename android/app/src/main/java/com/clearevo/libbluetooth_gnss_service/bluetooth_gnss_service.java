@@ -444,6 +444,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 if (start_ret != 0) {
                     start_problem = "Connect failed";
                     updateNotification("Not connected", "Could not connect to " + dev_label(), "");
+                    if (!is_auto_reconnecting())
+                        nmea_out.stop_shared("could not start"); // no session, no retry: no output left listening
                 }
                 ntrip_session(m_start_connect_args);
                 //ntrip connection would start after we get next gga bashed on this m_all_ntrip_params_specified flag
@@ -466,7 +468,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             return;
 
         try {
-            if (System.currentTimeMillis() - last_ntrip_connect_retry > 10000) {
+            if (mono_ms() - last_ntrip_connect_retry > 10000) {
                 if (m_all_ntrip_params_specified) {
                     if (m_ntrip_last_fail == null)
                         log(TAG, "start_ntrip_conn_if_specified call connect_ntrip() since m_all_ntrip_params_specified true");
@@ -488,7 +490,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 } else {
                     log(TAG, "dont call connect_ntrip() since m_all_ntrip_params_specified false");
                 }
-                last_ntrip_connect_retry = System.currentTimeMillis();
+                last_ntrip_connect_retry = mono_ms();
             }
         } catch (Exception e) {
             log(TAG, "start_ntrip_conn_if_specified exception: " + getStackTraceString(e));
@@ -2612,6 +2614,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     static final long FUSED_RETRY_MS = 30_000;
 
+    // retry deadlines: a clock that only goes forward (the wall clock can be set back)
+    static long mono_ms() {
+        return System.nanoTime() / 1_000_000L;
+    }
+
     // a failed Play services mock mode is retried, not given up for the session
     static boolean fused_retry_due(long failed_at, long now) {
         return failed_at != 0 && now - failed_at >= FUSED_RETRY_MS;
@@ -2684,7 +2691,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // location per fix; a failure is retried after FUSED_RETRY_MS with false then true, because
     // play-services-location 21.4 ignores a second setMockMode(true). Called under m_mock_lock.
     void fused_mock(Location loc) {
-        long now = System.currentTimeMillis();
+        long now = mono_ms();
         if (m_fused_failed_at != 0) {
             if (!fused_retry_due(m_fused_failed_at, now))
                 return;
@@ -2712,7 +2719,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             if (gen != m_fused_gen)
                                 return;
                             fused_status(true, "failed: " + e);
-                            m_fused_failed_at = System.currentTimeMillis();
+                            m_fused_failed_at = mono_ms();
                         });
             }
             fusedClient.setMockLocation(loc)
@@ -2727,7 +2734,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             return;
                         fused_status(false, "failed: " + e);
                         if (fused_pause_after(++m_fused_loc_failures) && m_fused_failed_at == 0)
-                            m_fused_failed_at = System.currentTimeMillis();
+                            m_fused_failed_at = mono_ms();
                     });
         } catch (Throwable e) {
             fused_status(false, "failed: " + e);
@@ -2778,6 +2785,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
     }
 
+    // the fix's elapsed-realtime stamp; a seam so JVM tests run setMock past it on a clock of their own
+    long elapsed_realtime_ns() {
+        return SystemClock.elapsedRealtimeNanos();
+    }
+
     private void setMock(double latitude, double longitude, float accuracy, float vaccuracy, double altitude, double bearing_degrees, float speed_m_s, boolean alt_is_elipsoidal, int n_sats, double hdop, String talker, long gnss_ts, HashMap<String, Object> out_object) throws Exception
     {
         if (closing) {
@@ -2817,7 +2829,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             link_wake(true); // re-takes it after the 12 h safety timeout in long sessions
         long system_ts = System.currentTimeMillis();
         final mock_opts.opts mo = mock_opts.or_default(m_mock_opts);
-        final long system_ts_nanos = mo.send ? SystemClock.elapsedRealtimeNanos() : 0; // read before activation, as before
+        final long system_ts_nanos = mo.send ? elapsed_realtime_ns() : 0; // read before activation, as before
         if (mo.send)
             activate_mock_location(); //this will check a static flag and not re-activate if already active
         long mock_base_ts = (mock_location_timestamp_use_system_time? system_ts : gnss_ts);
@@ -2884,7 +2896,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         out_object.put("mock_location_bearing_src", bsrc == null ? "none" : bsrc);
         final Bundle extras = extras_bundle(out_object, n_sats, get_connected_device_CEP());
 
-        if (mo.send) synchronized (m_mock_lock) {
+        // nothing registered and no Play services mock: no provider would take the fix
+        if (mo.send && (m_gms_ok || !registered_test_providers.isEmpty())) synchronized (m_mock_lock) {
         if (closing)
             return; // close() deactivated while this fix was on its way
         LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
@@ -2947,7 +2960,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             log(TAG, "setMock: test provider lost (" + lost_provider + ") - registering again");
             registered_test_providers.clear();
             g_mock_location_active = false;
-            m_next_mock_activation_ms = System.currentTimeMillis() + 1000;
+            m_next_mock_activation_ms = mono_ms() + 1000;
         }
         }
         /// /////////////////
@@ -3099,6 +3112,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     static final long MOCK_ACTIVATION_RETRY_MS = 5000;
     long m_next_mock_activation_ms = 0;
+    static final String MOCK_REFUSED_KEY = "mock activation refused";
+    boolean m_mock_refused = false; // under m_mock_lock: the last activation try registered nothing
 
     private void activate_mock_location() {
         synchronized (m_mock_lock) {
@@ -3112,11 +3127,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             return;
         }
         //init_sensors();
-        if (!is_mock_location_active() && System.currentTimeMillis() >= m_next_mock_activation_ms) {
+        if (!is_mock_location_active() && mono_ms() >= m_next_mock_activation_ms) {
             // Android 10+ add/set do nothing silently unless we are the selected mock app
             Integer mode = mock_appop_mode();
             if (!mock_app_selected(mode)) {
-                m_next_mock_activation_ms = System.currentTimeMillis() + MOCK_ACTIVATION_RETRY_MS;
+                m_next_mock_activation_ms = mono_ms() + MOCK_ACTIVATION_RETRY_MS;
                 String why = "not the selected mock location app (appop " + mode + ")";
                 if (!why.equals(m_mock_gate_logged))
                     log(TAG, "activate_mock_location: " + why + " - retrying every " + MOCK_ACTIVATION_RETRY_MS + " ms");
@@ -3124,14 +3139,18 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 return;
             }
             m_mock_gate_logged = null;
+            // a try after a refused one (every 5 s for as long as Android refuses): counted, not told again
+            final boolean again = m_mock_refused;
             try {
                 m_gms_ok = use_gms_fused(com.google.android.gms.common.GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this));
             } catch (Throwable t) {
                 m_gms_ok = false;
             }
-            log(TAG, "activate_mock_location: Play services fused mock " + (m_gms_ok ? "on" : "off (Play services not available)"));
+            if (!again)
+                log(TAG, "activate_mock_location: Play services fused mock " + (m_gms_ok ? "on" : "off (Play services not available)"));
             try {
-                log(TAG, "activate_mock_location 0");
+                if (!again)
+                    log(TAG, "activate_mock_location 0");
                 LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
                 for (String provider : providers_to_mock) {
                     try {
@@ -3181,16 +3200,19 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             }
                             registered_test_providers.add(provider);
                         } else if (!("" + tr).contains("unknown")) {
-                            log("WARNING: setTestProviderEnabled for provider: " + provider + " exception: " + tr);
+                            Log.repeat(TAG, "mock add " + provider + " " + fail_key(tr), "WARNING: setTestProviderEnabled for provider: " + provider + " exception: " + tr);
                         }
                     }
                 }
                 if (registered_test_providers.isEmpty()) {
                     // e.g. not selected as the mock location app: report it and retry later, not per fix
-                    m_next_mock_activation_ms = System.currentTimeMillis() + MOCK_ACTIVATION_RETRY_MS;
-                    log(TAG, "activate_mock_location: no test provider accepted - is Bluetooth GNSS the selected mock location app? retry in " + MOCK_ACTIVATION_RETRY_MS + " ms");
+                    m_next_mock_activation_ms = mono_ms() + MOCK_ACTIVATION_RETRY_MS;
+                    m_mock_refused = true;
+                    Log.repeat(TAG, MOCK_REFUSED_KEY, "activate_mock_location: no test provider accepted - is Bluetooth GNSS the selected mock location app? retry every " + MOCK_ACTIVATION_RETRY_MS + " ms");
                     return;
                 }
+                m_mock_refused = false;
+                Log.repeat_reset(MOCK_REFUSED_KEY);
                 m_handler.post(
                         new Runnable() {
                             @Override
@@ -3216,10 +3238,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             }
                     );
                 }
-                log(TAG, "activate_mock_location exception: " + st);
-
+                if (!g_mock_location_active) {
+                    // not per fix: the next try waits like a refused one
+                    m_next_mock_activation_ms = mono_ms() + MOCK_ACTIVATION_RETRY_MS;
+                    m_mock_refused = true;
+                }
+                Log.repeat(TAG, "mock activate " + fail_key(e), "activate_mock_location exception: " + Log.short_stack(e, 6));
             }
-            log(TAG, "activate_mock_location done");
+            if (!again)
+                log(TAG, "activate_mock_location done");
         }
     }
 

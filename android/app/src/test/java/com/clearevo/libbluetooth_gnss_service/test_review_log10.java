@@ -143,7 +143,7 @@ public class test_review_log10 {
         assertTrue("premise: a failure waits for its retry", svc.m_fused_failed_at != 0);
         final int retries = (int) (24 * 3600 * 1000L / bluetooth_gnss_service.FUSED_RETRY_MS);
         for (int i = 0; i < retries; i++) {
-            svc.m_fused_failed_at = System.currentTimeMillis() - bluetooth_gnss_service.FUSED_RETRY_MS - 1; // 30 s later
+            svc.m_fused_failed_at = bluetooth_gnss_service.mono_ms() - bluetooth_gnss_service.FUSED_RETRY_MS - 1; // 30 s later
             svc.fused_mock(null);
             svc.fused_mock(null); // the fixes in between: not due, nothing
         }

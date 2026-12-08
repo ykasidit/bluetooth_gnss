@@ -197,7 +197,7 @@ public class test_review_log11 {
         svc.fused_mock(null);
         final int retries = (int) (7 * 24 * 3600 * 1000L / bluetooth_gnss_service.FUSED_RETRY_MS);
         for (int i = 0; i < retries; i++) {
-            svc.m_fused_failed_at = System.currentTimeMillis() - bluetooth_gnss_service.FUSED_RETRY_MS - 1;
+            svc.m_fused_failed_at = bluetooth_gnss_service.mono_ms() - bluetooth_gnss_service.FUSED_RETRY_MS - 1;
             svc.fused_mock(null);
         }
         final int lines = test_review_log6.lines(text());
