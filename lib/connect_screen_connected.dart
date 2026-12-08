@@ -12,6 +12,7 @@ import 'gnss_view.dart';
 import 'instrument.dart';
 import 'map_screen.dart';
 import 'banners.dart';
+import 'connection_reach.dart';
 import 'ui_logic.dart';
 import 'utils_ui.dart';
 
@@ -42,6 +43,8 @@ Color _sendColor(BuildContext context, SendState s) {
       return statusColors(context).warn;
     case SendState.waiting:
       return Theme.of(context).colorScheme.outline;
+    case SendState.demoLocal:
+      return Theme.of(context).colorScheme.tertiary;
   }
 }
 
@@ -51,6 +54,8 @@ IconData _sendIcon(SendState s) {
       return Icons.check_circle;
     case SendState.waiting:
       return Icons.hourglass_top;
+    case SendState.demoLocal:
+      return Icons.play_circle_outline;
     default:
       return Icons.warning_amber_rounded;
   }
@@ -70,6 +75,7 @@ class SendStatusBlock extends StatelessWidget {
             final (s, age) = v;
             final c = _sendColor(context, s);
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const DemoBanner(),
               Row(children: [
                 Icon(_sendIcon(s), color: c, size: 44),
                 const SizedBox(width: 12),
@@ -110,7 +116,7 @@ Widget liveParams(List<String> keys, Widget Function(BuildContext, Map<String, d
   return ListenableBuilder(
     listenable: Listenable.merge([sendStateNotifier, ...ns.values]),
     builder: (context, _) {
-      final live = sendStateNotifier.value.$1 == SendState.sending;
+      final live = const {SendState.sending, SendState.demoLocal}.contains(sendStateNotifier.value.$1);
       return b(context, {for (final e in ns.entries) e.key: e.value.value}, live);
     },
   );
@@ -380,7 +386,7 @@ class AutoConnectOffer extends StatelessWidget {
               const PrefSwitch(title: Text("Reconnect if the link drops"), pref: 'reconnect'),
               const PrefSwitch(
                   title: Text("Connect when the device starts"),
-                  subtitle: Text("On Android 14 and later you may need to open the app once after a restart."),
+                  subtitle: Text("On Android 14 and later Android may refuse this after a restart; a notification then offers Tap to connect."),
                   pref: 'autostart'),
               Align(
                 alignment: Alignment.centerRight,

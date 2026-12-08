@@ -79,6 +79,10 @@ class FakePlatform {
   bool usbAllow = true; // the answer to Android's USB permission dialog
   int freeBytes = 64 << 30; // usable_bytes: free space where the log share file goes
   Map<Object?, Object?>? lastLiveArgs; // the last setLiveArgs from Dart
+  // connection reach (WP8)
+  Map<String, Object?> bleScanAnswer = {"devices": <Object?>[]}; // ble_scan's {devices, problem}
+  List<Map<String, Object?>> launchableApps = []; // list_launchable_apps: {package, label}
+  Map<String, Object?>? demoPick; // pick_demo_file's answer ({uri, name}), null = cancelled
 
   int get methodCalls => calls.values.fold(0, (a, b) => a + b);
 
@@ -222,6 +226,12 @@ class FakePlatform {
       case "setLiveArgs":
         lastLiveArgs = call.arguments as Map<Object?, Object?>;
         return 0;
+      case "ble_scan":
+        return bleScanAnswer;
+      case "list_launchable_apps":
+        return [for (final a in launchableApps) Map<String, Object?>.from(a)];
+      case "pick_demo_file":
+        return demoPick;
     }
     return null;
   }

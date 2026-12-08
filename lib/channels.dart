@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:pref/pref.dart';
 
+import 'connection_reach.dart';
 import 'const.dart';
 import 'gnss_view.dart';
 import 'ui_logic.dart';
@@ -109,6 +110,9 @@ String? mockStatusFor(Map<String, dynamic> ev, int nowMs) {
   if (ev["status"] == "Invalid") {
     // the receiver reports no fix (void RMC): the service sends nothing
     return "$errorMark - receiver has no fix";
+  }
+  if (ev["mock_demo_not_sent"] == true) {
+    return "DEMO - shown here only, not sent";
   }
   final ts = ev["mock_location_set_ts"];
   if (ts is! int) {
@@ -234,6 +238,7 @@ StreamSubscription<dynamic> initEventChannels() {
           "status": channel_paramMap["status"],
           "mock_location_set_ts": channel_paramMap["mock_location_set_ts"],
           "mock_location_system_ts": channel_paramMap["mock_location_system_ts"],
+          "mock_demo_not_sent": channel_paramMap["mock_demo_not_sent"],
         };
         _setSend(sendState(_lastMockEv, DateTime.now().millisecondsSinceEpoch));
       }
@@ -301,7 +306,7 @@ Future<String> getSelectedBdname(BasePrefService prefService) async {
   String bdaddr = getSelectedBdaddr(prefService);
   Map<String, String> bdMap = await getBdMap();
   if (!(bdMap.containsKey(bdaddr))) {
-    return "";
+    return scannedNameFor(bdaddr, prefService); // a Bluetooth LE receiver from the scan, not paired
   }
   return (bdMap[bdaddr] ?? "").toString();
 }

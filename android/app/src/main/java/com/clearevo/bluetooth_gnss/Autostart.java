@@ -46,6 +46,9 @@ public class Autostart extends BroadcastReceiver {
                 boolean autostart = (boolean) connectArgs.get("autostart");
                 Log.d(TAG, "pref unboxed autostart: " +connectArgs.get("autostart"));
                 if (autostart) {
+                    // the service tells a boot start apart: if Android 14+ refuses it, its notice offers a tap
+                    connectArgs.put(com.clearevo.libbluetooth_gnss_service.connect_reach.ARG_STARTED_BY,
+                            "tasker.MOCK".equals(action) ? "intent" : com.clearevo.libbluetooth_gnss_service.connect_reach.STARTED_BY_BOOT);
                     Util.connect(context, connectArgs);
                 }
             } catch (Exception e) {

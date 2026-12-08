@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:pref/pref.dart';
 
 import 'channels.dart';
+import 'connection_reach.dart';
 import 'const.dart';
 import 'ui_logic.dart';
 
@@ -226,6 +227,8 @@ Future<void> connect() async {
   // the receiver chosen now, not at the last idle tick (also sets isQstarz)
   connectSelectedDevice.value = await getSelectedBdSummary(prefService);
   sessionReceiverName.value = selectedReceiverName.value;
+  demoSession.value = demoSessionOf(source, prefService.get('demo_mock'));
+  final btScan = source == "bt" ? btScanArgs(bdaddr, await getBdMap(), prefService) : const <String, Object?>{};
   mockStatusReset(); // also puts every param value back to "none" // not the last session's "sent"
   lastEnd.value = ("", 0);
   try {
@@ -239,6 +242,8 @@ Future<void> connect() async {
     final bool ret = (await methodChannel.invokeMethod('connect', {
           "bdaddr": bdaddr,
           ...sourceArgs(source, sourcePrefs(prefService)),
+          ...btScan,
+          ...reachArgs(prefService),
           'secure': prefService.get('secure') ?? true,
           "device_cep": prefService.get('device_cep') ?? "5.0",
           'reconnect': prefService.get('reconnect') ??
@@ -280,7 +285,8 @@ Future<void> connect() async {
 
 /// The source prefs as plain values for the pure source functions.
 Map<String, Object?> sourcePrefs(BasePrefService p) => {
-      for (final k in ["usb_device_name", "usb_vendor_id", "usb_product_id", "usb_product_name", "usb_baud", "tcp_host", "tcp_port"])
+      for (final k in ["usb_device_name", "usb_vendor_id", "usb_product_id", "usb_product_name", "usb_baud", "usb_port", "tcp_host", "tcp_port",
+        "demo_uri", "demo_name", "demo_mock"])
         k: p.get(k),
     };
 
@@ -357,10 +363,15 @@ Future<void> _checkConnectStateOnce() async {
       (CheckId.receiver, "Receiver"),
       (CheckId.mock, "Mock location app"),
     ];
-    final bt = sourceOf(prefService.get('source')) == "bt";
+    final source = sourceOf(prefService.get('source'));
+    final bt = source == "bt";
+    final noMock = source == demoSourceId && prefService.get('demo_mock') != true;
     for (final (id, title) in all) {
       if (id == CheckId.bluetooth && !bt) {
         continue; // USB / network: no Bluetooth step
+      }
+      if (id == CheckId.mock && noMock) {
+        continue; // a DEMO shown here only needs no mock location setting
       }
       if (!rows.any((r) => r.id == id)) {
         rows.add(CheckRow(id, CheckMark.notYet, title));
@@ -480,6 +491,7 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
       }
       if (sessionReceiverName.value.isEmpty) {
         sessionReceiverName.value = selectedReceiverName.value; // a session the service already had
+        demoSession.value = demoSessionOf(sourceOf(prefService.get('source')), prefService.get('demo_mock'));
       }
       return ConnectState.Connected;
     }
@@ -504,7 +516,7 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
   try {
     // auto-reconnect between two tries: still a session, so Disconnect stays on screen
     if (await methodChannel.invokeMethod('is_auto_reconnecting') as bool? ?? false) {
-      connectStatus.value = "Link lost. Trying again every 15 seconds.";
+      connectStatus.value = reconnectLostText(reconnectSecsOf(prefService.get('reconnect_interval_secs')));
       return ConnectState.Connecting;
     }
   } catch (e) {
@@ -543,6 +555,16 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
       connectStatus.value = "Choose your receiver.";
       return ret;
     }
+    if (source == demoSourceId) {
+      rows.add(CheckRow(CheckId.receiver, CheckMark.done, "Receiver: $name"));
+      if (prefService.get('demo_mock') != true) {
+        // shown here only: Android's mock location setting is not needed
+        connectStatus.value = "Ready to connect";
+        connectSelectedDevice.value = selected;
+        return ConnectState.ReadyToConnect;
+      }
+      return _checkMock(rows, selected);
+    }
     rows.add(CheckRow(CheckId.receiver, CheckMark.done, "Receiver: $name (${sourceLabels[source]}, beta)"));
     return _checkMock(rows, selected);
   }
@@ -568,7 +590,7 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
     rows.add(const CheckRow(CheckId.receiver, CheckMark.done, "Receiver: EcoDroidGPS broadcast mode"));
   } else {
     final addr = getSelectedBdaddr(prefService);
-    final name = bdMap[addr] ?? "";
+    final name = bdMap[addr] ?? scannedNameFor(addr, prefService); // a Bluetooth LE receiver from the scan
     if (addr.isEmpty || name.isEmpty) {
       rows.add(CheckRow(CheckId.receiver, CheckMark.todo, "Receiver",
           paired.isEmpty

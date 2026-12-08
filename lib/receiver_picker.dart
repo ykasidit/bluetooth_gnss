@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import 'channels.dart';
 import 'connect.dart';
+import 'connection_reach.dart';
 import 'main.dart';
 import 'ui_logic.dart';
 
@@ -22,7 +23,7 @@ Future<String?> pickReceiver(BuildContext context) async {
     builder: (context) => const ReceiverPicker(),
   );
   if (addr != null && addr.isNotEmpty) {
-    if (addr != "usb" && addr != "tcp") {
+    if (addr != "usb" && addr != "tcp" && addr != demoSourceId) {
       await prefService.set('source', "bt");
       await prefService.set('target_bdaddr', addr);
     }
@@ -39,7 +40,7 @@ class ReceiverPicker extends StatefulWidget {
 }
 
 class _ReceiverPickerState extends State<ReceiverPicker> {
-  late String _source = sourceOf(prefService.get('source'));
+  late String _source = sourceIds.contains(sourceOf(prefService.get('source'))) ? sourceOf(prefService.get('source')) : "bt";
 
   @override
   void initState() {
@@ -55,13 +56,14 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
             for (final id in sourceIds)
               ButtonSegment(
                 value: id,
-                label: Row(mainAxisSize: MainAxisSize.min, children: [
+                // scaled down, not cut, on a 360 dp phone with large text
+                label: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Text(sourceLabels[id]!, maxLines: 1),
                   if (betaSources.contains(id)) ...[
                     const SizedBox(width: 4),
                     Text("BETA", maxLines: 1, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.tertiary)),
                   ],
-                ]),
+                ])),
               ),
           ],
           selected: {_source},
@@ -142,6 +144,10 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
                   title: const Text("Refresh the list"),
                   onTap: _refresh,
                 ),
+                const Divider(),
+                BleScanSection(paired: {for (final d in all) d.addr}),
+                const Divider(),
+                const DemoPickerTile(),
               ],
             ),
           ),
@@ -202,6 +208,16 @@ class _UsbPickerState extends State<UsbPicker> {
 
   Future<void> _choose(Map<String, dynamic> d) async {
     final name = (d["name"] ?? "").toString();
+    final ports = d["ports"] is int ? d["ports"] as int : 1;
+    var port = 0;
+    if (ports > 1) {
+      final last = int.tryParse("${prefService.get('usb_port') ?? ""}") ?? 0;
+      final p = await askUsbPort(context, ports, last);
+      if (p == null || !mounted) {
+        return;
+      }
+      port = p;
+    }
     if (d["has_permission"] != true) {
       setState(() => _msg = "Allow access in Android's dialog...");
       final ok = await requestUsbPermission(name);
@@ -219,6 +235,7 @@ class _UsbPickerState extends State<UsbPicker> {
     await prefService.set('usb_product_id', "${d["product_id"] ?? ""}");
     await prefService.set('usb_product_name', _name(d));
     await prefService.set('usb_baud', _baud);
+    await prefService.set('usb_port', "$port");
     if (mounted) {
       Navigator.pop(context, "usb");
     }
@@ -250,7 +267,7 @@ class _UsbPickerState extends State<UsbPicker> {
         ListTile(
           leading: const Icon(Icons.usb),
           title: Text(_name(d)),
-          subtitle: Text(d["cdc"] == true ? "USB serial (CDC)" : "USB serial, may not work: not a standard CDC device"),
+          subtitle: Text(usbDeviceSubtitle(d)),
           onTap: () => _choose(d),
         ),
       if (_msg.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: Text(_msg)),

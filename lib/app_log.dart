@@ -101,6 +101,9 @@ const Set<String> secretSettings = {
   "target_bdaddr",
   "log_bt_rx_log_uri",
   "usb_device_name",
+  "demo_uri",
+  "demo_name",
+  "ble_scan_addr",
 };
 
 String settingLogText(String key, Object? value) {
@@ -127,6 +130,13 @@ const List<String> otherSettings = [
   "usb_product_name",
   "usb_vendor_id",
   "log_bt_rx_log_uri",
+  "usb_port",
+  "open_app",
+  "open_app_label",
+  "demo_uri",
+  "demo_name",
+  "ble_scan_addr",
+  "ble_scan_name",
 ];
 
 /// Logs each change of a known setting; returns the remover.

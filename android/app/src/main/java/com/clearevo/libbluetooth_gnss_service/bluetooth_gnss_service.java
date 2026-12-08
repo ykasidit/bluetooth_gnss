@@ -116,6 +116,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public static final String SOURCE_BT = "bt";
     public static final String SOURCE_USB = "usb";
     public static final String SOURCE_TCP = "tcp";
+    public static final String SOURCE_DEMO = "demo"; // an NMEA file replayed, labelled DEMO everywhere
     public static final String BT_ARG_USB_DEVICE_NAME = "usb_device_name";
     public static final String BT_ARG_USB_VENDOR_ID = "usb_vendor_id";
     public static final String BT_ARG_USB_PRODUCT_ID = "usb_product_id";
@@ -138,6 +139,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             BT_ARG_USB_BAUD,
             BT_ARG_TCP_HOST,
             BT_ARG_TCP_PORT,
+            connect_reach.ARG_USB_PORT,
+            connect_reach.ARG_RECONNECT_SECS,
+            connect_reach.ARG_RECONNECT_MAX,
+            connect_reach.ARG_DEMO_URI,
+            connect_reach.ARG_DEMO_MOCK,
+            connect_reach.ARG_BT_LE,
+            connect_reach.ARG_BT_NAME,
     };
 
     public static final String[] BT_MOCK_ARGS = {
@@ -203,6 +211,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         // a refusal belongs to the start it happened in; the activity keeps this instance
         // bound, so the next start must try startForeground again (else the FGS timeout crashes)
         m_fgs_refused = false;
+        m_notif_tap_action = null;
         // every startForegroundService must be answered by startForeground: the flag can be stale
         // (Android 9-13 silently ignores startForeground for a battery-restricted app)
         m_start_gen++;
@@ -239,6 +248,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         m_dev_name = stream_label(m_source, connectArgs); // also validates the args
                     m_secure_rfcomm = arg_bool(connectArgs, BT_ARG_SECURE, true);
                     m_auto_reconnect = arg_bool(connectArgs, BT_ARG_RECONNECT, false);
+                    reach_args(connectArgs);
                     m_log_bt_rx_log_uri = (String) connectArgs.get(BT_ARG_LOG_BT_RX_URI);
                     m_disable_ntrip = arg_bool(connectArgs, NTRIP_ARG_DISABLE, false);
                     try {
@@ -437,6 +447,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     // the notification as last shown, so a second start can re-assert it unchanged
     volatile String m_notif_title = "";
+    volatile String m_notif_tap_action = null; // the boot refusal: a tap connects
     volatile String m_notif_text = "";
 
     // what the run record calls a session: connecting, connected or waiting to reconnect
@@ -456,6 +467,107 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     Thread m_auto_reconnect_thread = null;
     public static final long AUTO_RECONNECT_MILLIS = 15 * 1000;
+    // connection reach (WP8): fields read with defaults, tests build the service without its constructor
+    volatile int m_reconnect_secs = 0; // 0 = the default 15 s
+    volatile int m_reconnect_max = 0; // 0 = never give up
+    volatile int m_reconnect_tries = 0; // connect tries since the last link came up
+    volatile long m_reconnect_ms_test = 0; // tests: a shorter pass
+    volatile String m_open_app = null;
+    volatile boolean m_open_app_done = false;
+    volatile boolean m_started_by_boot = false;
+    volatile boolean m_demo_mock = false;
+    volatile boolean m_bt_le = false;
+    volatile String m_bt_scan_name = null;
+
+    long reconnect_ms() {
+        if (m_reconnect_ms_test > 0)
+            return m_reconnect_ms_test;
+        return reconnect_secs() * 1000L;
+    }
+
+    public int reconnect_secs() {
+        return m_reconnect_secs > 0 ? m_reconnect_secs : connect_reach.DEFAULT_RECONNECT_SECS;
+    }
+
+    // a new start's reach settings (the person's start: open an app once at its first link)
+    void reach_args(Map<String, Object> a) {
+        m_reconnect_secs = connect_reach.reconnect_secs(a.get(connect_reach.ARG_RECONNECT_SECS));
+        m_reconnect_max = connect_reach.reconnect_max(a.get(connect_reach.ARG_RECONNECT_MAX));
+        m_reconnect_tries = 0;
+        final Object app = a.get(connect_reach.ARG_OPEN_APP);
+        m_open_app = app == null ? null : app.toString().trim();
+        m_open_app_done = false;
+        m_started_by_boot = connect_reach.started_by_boot(a.get(connect_reach.ARG_STARTED_BY));
+        m_demo_mock = arg_bool(a, connect_reach.ARG_DEMO_MOCK, false);
+        m_bt_le = arg_bool(a, connect_reach.ARG_BT_LE, false);
+        final Object n = a.get(connect_reach.ARG_BT_NAME);
+        m_bt_scan_name = n == null ? null : n.toString();
+        log(TAG, "reach: reconnect every " + reconnect_secs() + " s" + (m_reconnect_max > 0 ? ", give up after " + m_reconnect_max + " tries" : "")
+                + (m_open_app != null && !m_open_app.isEmpty() ? ", open an app after connecting" : "")
+                + (m_started_by_boot ? ", started at boot" : "")
+                + (SOURCE_DEMO.equals(m_source) ? ", demo mock " + (m_demo_mock ? "on" : "off") : "")
+                + (m_bt_le ? ", Bluetooth LE from a scan" : ""));
+    }
+
+    // the auto-reconnect loop reached its limit: the session ends as a lost link without retries
+    void reconnect_gave_up(Thread loop, int tries) {
+        if (m_auto_reconnect_thread != loop)
+            return; // the person stopped or restarted meanwhile
+        m_auto_reconnect_thread = null;
+        log(TAG, "auto-reconnect: gave up after " + tries + " tries");
+        final String why = connect_reach.gave_up_text(tries, dev_label());
+        set_last_end(why);
+        updateNotification("Not connected", why, "");
+        run_record(false);
+    }
+
+    // the first link of a session the person started opens the app they chose, once
+    void open_app_after_connect() {
+        final String pkg = m_open_app;
+        final int act = connect_reach.open_app_action(pkg, m_open_app_done, app_in_front());
+        if (act == connect_reach.OPEN_NONE)
+            return;
+        m_open_app_done = true;
+        log(TAG, "open app after connecting: " + (act == connect_reach.OPEN_NOW ? "opened" : "the app is not in front, offered in a notification"));
+        try {
+            open_app(pkg, act == connect_reach.OPEN_NOW);
+        } catch (Throwable tr) {
+            log(TAG, "open app after connecting failed: " + tr.getClass().getSimpleName());
+        }
+    }
+
+    boolean app_in_front() {
+        return MainActivity.g_in_front;
+    }
+
+    // shell: start the app now, or post a notification that starts it on a tap
+    void open_app(String pkg, boolean now) {
+        final Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (launch == null) {
+            log(TAG, "open app after connecting: the chosen app is no longer installed");
+            return;
+        }
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (now) {
+            getApplicationContext().startActivity(launch);
+            return;
+        }
+        CharSequence label = pkg;
+        try {
+            label = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0));
+        } catch (Throwable tr) {
+            // the package name stays the label
+        }
+        final PendingIntent pi = PendingIntent.getActivity(getApplicationContext(), 3, launch, FLAG_IMMUTABLE);
+        final NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        nm.notify(3, new NotificationCompat.Builder(this, notification_channel_id)
+                .setSmallIcon(m_icon_id)
+                .setContentTitle("Connected to " + dev_label())
+                .setContentText("Tap to open " + label)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build());
+    }
 
     public void stop_auto_reconnect_thread() {
 
@@ -501,6 +613,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
                             //connect() must be run from main service thread in case it needs to post
                             if (!is_bt_connected() && !is_trying_bt_connect()) {
+                                final int next = ++m_reconnect_tries; // reset when a link comes up
+                                if (connect_reach.give_up(next, m_reconnect_max)) {
+                                    final Thread gave = this;
+                                    m_handler.post(() -> reconnect_gave_up(gave, next - 1));
+                                    break;
+                                }
                                 if (m_link_last_fail == null) // a retry of the same failure is quiet (L6-J2)
                                     log(TAG, "auto-reconnect thread - has target dev and not connected - try reconnect...");
                                 final Thread me = this;
@@ -520,7 +638,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             // connected or connecting: nothing to write (one pass every 15 s for days)
 
                             try {
-                                Thread.sleep(AUTO_RECONNECT_MILLIS);
+                                Thread.sleep(reconnect_ms());
                             } catch (InterruptedException e) {
                                 log(TAG, "auto-reconnect thread: " + this.hashCode() + " - sleep interrupted likely by close() - break out of loop and end now");
                                 break;
@@ -569,8 +687,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 log(TAG, "using dev bdaddr:" + bdaddr);
                 HashMap<String, String> bdaddr_to_name_map = get_bd_map(m_handler, getApplicationContext(), null);
                 String name = ""+bdaddr; //set default name to bdaddr and dont raise exception if not found name
+                final String le_name = connect_reach.bt_name(bdaddr_to_name_map.get(bdaddr), m_bt_le, m_bt_scan_name);
                 if (bdaddr_to_name_map.containsKey(bdaddr)) {
                     name = bdaddr_to_name_map.get(bdaddr);
+                } else if (m_bt_le && !le_name.isEmpty()) {
+                    name = le_name; // found by the app's Bluetooth LE scan, not paired
                 } else {
                     log(TAG, "warning: bdaddr_to_name_map doesnt contain key of selected bdaddr: "+bdaddr);
                 }
@@ -598,7 +719,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     //ok
                 }
                 // Use BLE mode for QSTARZ or any BLE-type device
-                m_ble_mode = use_ble_mode(m_ble_qstarz_mode, dev.getType());
+                m_ble_mode = m_bt_le || use_ble_mode(m_ble_qstarz_mode, dev.getType());
                 log(TAG, "m_ble_mode:" + m_ble_mode + " dev.getType():" + dev.getType());
                 g_rfcomm_mgr = new rfcomm_conn_mgr(dev, secure, this, m_ble_mode, this);
                 start_connecting_thread(g_rfcomm_mgr);
@@ -998,6 +1119,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (failed != null) // counted until it holds a minute (link_steady): it may drop again at once (L7-J1)
             Log.repeat(TAG, LINK_UP_KEY, "link: connected after failing with: " + failed + " (quiet until it holds a minute)");
         log(TAG, "on_rfcomm_connected()");
+        m_reconnect_tries = 0; // the give-up count is per outage
         run_record(true);
         link_wake(true);
         // an auto-reconnect is a new link: the reason of the earlier drop is old news
@@ -1007,7 +1129,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 new Runnable() {
                     @Override
                     public void run() {
-                        updateNotification("Connected", dev_label(), "");
+                        updateNotification(connect_reach.connected_title(m_source, m_demo_mock), dev_label(), "");
+                        open_app_after_connect();
                     }
                 }
         );
@@ -1640,7 +1763,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             m_fgs_refused = true;
             final int refused_gen = m_start_gen;
             final int refused_start_id = m_last_start_id;
-            updateNotification("Bluetooth GNSS not connected", "Android did not allow the location service to start (app in the background, or location permission off) - open Bluetooth GNSS to connect", "");
+            final String[] notice = connect_reach.refusal_notice(m_started_by_boot);
+            m_notif_tap_action = m_started_by_boot ? "bluetooth.CONNECT" : null; // a tap connects with the saved settings
+            updateNotification(notice[0], notice[1], "");
             if (m_handler != null) {
                 m_handler.post(() -> {
                     if (!refusal_should_stop(refused_gen, m_start_gen, false)) {
@@ -1663,6 +1788,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     private Notification getMyActivityNotification(String title, String text, String ticker){
 
         Intent notificationIntent = new Intent(this.getApplicationContext(), m_target_activity_class);
+        final String tap = m_notif_tap_action;
+        if (tap != null)
+            notificationIntent.setAction(tap);
         PendingIntent pendingIntent =
                 PendingIntent.getActivity(this.getApplicationContext(), 0, notificationIntent, FLAG_IMMUTABLE);
 
@@ -2155,6 +2283,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             return;
         }
         accuracy = mock_accuracy(accuracy);
+        if (!connect_reach.demo_may_mock(m_source, m_demo_mock)) {
+            out_object.put("mock_location_set_ts", 0L); // DEMO: never sent unless the person turned it on
+            out_object.put("mock_demo_not_sent", true);
+            return;
+        }
 
         //double sensor_azimuth = azimuthDeg;
 
@@ -2604,6 +2737,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             return end_reason(by_user, was_connected, bt_on, label, e);
         if (by_user || e instanceof InterruptedException)
             return null;
+        if (SOURCE_DEMO.equals(source))
+            return was_connected ? "The DEMO replay stopped." : "Could not open the DEMO file. Choose another file or the bundled one in Settings.";
         final boolean usb = SOURCE_USB.equals(source);
         if (usb && e instanceof SecurityException)
             return "No USB permission for " + label + ". Allow USB access for it in Bluetooth GNSS.";
@@ -2621,7 +2756,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final String s = v.toString().trim().toLowerCase(Locale.ROOT);
         if (s.isEmpty() || s.equals(SOURCE_BT))
             return SOURCE_BT;
-        if (s.equals(SOURCE_USB) || s.equals(SOURCE_TCP))
+        if (s.equals(SOURCE_USB) || s.equals(SOURCE_TCP) || s.equals(SOURCE_DEMO))
             return s;
         throw new IllegalArgumentException("unknown source: " + s);
     }
@@ -2630,6 +2765,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     static String stream_label(String source, Map<String, Object> args) {
         if (SOURCE_TCP.equals(source))
             return tcp_conn.parse_host(args.get(BT_ARG_TCP_HOST)) + ":" + tcp_conn.parse_port(args.get(BT_ARG_TCP_PORT));
+        if (SOURCE_DEMO.equals(source))
+            return connect_reach.DEMO_LABEL;
+        usb_serial_conn.parse_port(args.get(connect_reach.ARG_USB_PORT));
         usb_serial_conn.parse_baud(args.get(BT_ARG_USB_BAUD));
         usb_serial_conn.parse_usb_id(args.get(BT_ARG_USB_VENDOR_ID), BT_ARG_USB_VENDOR_ID);
         usb_serial_conn.parse_usb_id(args.get(BT_ARG_USB_PRODUCT_ID), BT_ARG_USB_PRODUCT_ID);
@@ -2643,6 +2781,16 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             final int port = tcp_conn.parse_port(args.get(BT_ARG_TCP_PORT));
             return new stream_conn(SOURCE_TCP, on -> tcp_conn.open(host, port, tcp_conn.CONNECT_TIMEOUT_MS, tcp_conn.READ_TIMEOUT_MS, on), this, NativeParser::feed_bytes);
         }
+        if (SOURCE_DEMO.equals(source)) {
+            final Object u = args.get(connect_reach.ARG_DEMO_URI);
+            final String uri = u == null ? "" : u.toString().trim();
+            return new stream_conn(SOURCE_DEMO, on -> {
+                log(TAG, "demo: replaying " + (uri.isEmpty() ? "the bundled file" : "a file the person chose"));
+                return demo_replay.open(uri.isEmpty() ? ctx.getAssets().open(demo_replay.BUNDLED_ASSET)
+                        : ctx.getContentResolver().openInputStream(android.net.Uri.parse(uri)));
+            }, this, NativeParser::feed_bytes);
+        }
+        final int port = usb_serial_conn.parse_port(args.get(connect_reach.ARG_USB_PORT));
         final Object name_arg = args.get(BT_ARG_USB_DEVICE_NAME);
         final String name = name_arg == null ? null : name_arg.toString();
         final int vid = usb_serial_conn.parse_usb_id(args.get(BT_ARG_USB_VENDOR_ID), BT_ARG_USB_VENDOR_ID);
@@ -2653,7 +2801,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             android.hardware.usb.UsbDevice d = usb_serial_conn.find(m, name, vid, pid);
             if (d != null)
                 m_dev_name = usb_serial_conn.label(d);
-            return usb_serial_conn.open(ctx, d, baud);
+            return usb_serial_conn.open(ctx, d, baud, port);
         }, this, NativeParser::feed_bytes);
     }
 
@@ -2803,7 +2951,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
 
         //log(TAG, "service: onPositionUpdate() start");
-        try {
+        // a DEMO replay reaches other apps (this broadcast, the mock providers) only if the person turned that on
+        if (connect_reach.demo_may_mock(m_source, m_demo_mock)) try {
             Intent intent = new Intent();
             intent.setAction(PARSED_NMEA_UPDATE_INTENT_ACTION);
             intent.putExtra(INTENT_EXTRA_DATA_JSON_KEY, jo.toString());
