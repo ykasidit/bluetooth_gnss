@@ -62,7 +62,8 @@ void main() {
       ],
     });
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text("OK, the caster lists 3 streams"), findsOneWidget);
+    // WP1: only streams that can be offered are counted (the short STR row is skipped)
+    expect(find.text("OK, the caster lists 2 streams"), findsOneWidget);
     final s = fp.dlogTail.join("\n");
     for (final w in ["MYBASE", "OTHERBASE", "Springfield", "Shelbyville", "39.80", "39.41", "roe", "Roe", "jane", "SNIP", "2.0.45"]) {
       expect(s, isNot(contains(w)), reason: w);

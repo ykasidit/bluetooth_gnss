@@ -1,0 +1,91 @@
+// Corrections status on the connected screen (WP1, Dec 2026): the status block's line and the
+// Corrections section's detail rows. Values come from the service's ntrip_status (2 s poll) and
+// the parser's GGA fields 13/14 (diff_age_s, diff_station).
+// ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
+import 'package:flutter/material.dart';
+import 'package:pref/pref.dart';
+
+import 'app_theme.dart';
+import 'connect.dart';
+import 'connect_screen_connected.dart' show liveParams;
+import 'instrument.dart';
+import 'ntrip_logic.dart';
+import 'ntrip_profiles.dart';
+
+bool correctionsOn(BasePrefService p) => p.get('use_ntrip') as bool? ?? false;
+
+/// The active profile, as the flat prefs hold it, with its saved name.
+NtripProfile activeProfile(BasePrefService p) {
+  final id = p.get(activeKey) is int ? p.get(activeKey) as int : 0;
+  final saved = parseProfiles(p.get(profilesKey) as String?);
+  final name = saved.where((x) => x.id == id).map((x) => x.name).firstOrNull ?? '';
+  return profileFromPrefs(p.get, id: id, name: name);
+}
+
+/// One line under the fix while corrections are on but not flowing, with the reason.
+class CorrectionsStatusLine extends StatelessWidget {
+  const CorrectionsStatusLine({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = PrefService.of(context);
+    final on = correctionsOn(p) && !(p.get('disable_ntrip') as bool? ?? false);
+    if (!on) {
+      return const SizedBox.shrink();
+    }
+    final ready = profileReady(activeProfile(p));
+    return ListenableBuilder(
+      listenable: Listenable.merge([isNtripConnected, ntripStatus]),
+      builder: (context, _) {
+        final line = correctionsLine(on: on, ready: ready, connected: isNtripConnected.value, status: ntripStatus.value);
+        if (line == null) {
+          return const SizedBox.shrink();
+        }
+        final sc = Theme.of(context).extension<StatusColors>();
+        return Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.satellite_alt, size: 20, color: sc?.warn),
+            const SizedBox(width: 8),
+            Expanded(child: Text(line, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: sc?.warn))),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+/// Bytes, rate, time connected, last data, age of corrections, station and RTCM message types.
+class CorrectionsDetails extends StatelessWidget {
+  const CorrectionsDetails({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final it = instrumentText(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ListenableBuilder(
+        listenable: Listenable.merge([isNtripConnected, ntripStatus]),
+        builder: (context, _) {
+          final s = ntripStatus.value;
+          final connected = isNtripConnected.value;
+          final types = rtcmTypeLines(s['types']);
+          final reason = s['reason'];
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (!connected && reason is String && reason.isNotEmpty) Readout("Why", reason),
+            for (final (l, v) in correctionsRows(s, connected: connected)) Readout(l, v),
+            if (types.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text("RTCM messages received", style: it.label),
+              for (final t in types) Text(t, style: it.value),
+            ],
+          ]);
+        },
+      ),
+      liveParams(const ["diff_age_s", "diff_station"], (context, v, live) {
+        final age = v["diff_age_s"], st = v["diff_station"];
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Readout("Age of corrections (receiver)", age is num ? age.toStringAsFixed(1) : "-", unit: age is num ? "s" : "", dim: !live),
+          Readout("Reference station (receiver)", st == null || "$st".isEmpty ? "-" : "$st", dim: !live),
+        ]);
+      }),
+    ]);
+  }
+}

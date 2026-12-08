@@ -30,6 +30,7 @@ import 'package:pref/pref.dart';
 
 import '../support/fake_platform.dart';
 import 'wp11_shots.dart';
+import 'ntrip_shots.dart';
 import 'wp2_shots.dart';
 import 'wp5_shots.dart';
 
@@ -326,6 +327,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await reachShots(tester, outDir);
+  });
+
+  testWidgets('corrections (WP1): settings, streams, share, import, status', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await ntripShots(tester, outDir);
   });
 
   testWidgets('map and plots (WP11): scatter page, track, layers', (tester) async {

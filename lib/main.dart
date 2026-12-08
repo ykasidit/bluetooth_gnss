@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:pref/pref.dart';
+import 'ntrip_settings.dart' show ensureProfiles;
 import 'app_log.dart';
 import 'app_theme.dart';
 import 'channels.dart';
@@ -79,6 +80,7 @@ Future<void> main() async {
   prefService = await PrefServiceShared.init(prefix: "pref_");
   await prefService.setDefaultValues(appDefaults);
   await migrateNtripSwitch(prefService);
+  await ensureProfiles(prefService); // the caster set up before becomes profile 1
   themeId.value = (prefService.get('app_theme') ?? defaultThemeId).toString();
   fontId.value = (prefService.get('app_font') ?? defaultFontId).toString();
   registerFontLicenses();

@@ -167,7 +167,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public static final String NTRIP_ARG_USER = "ntrip_user";
     public static final String NTRIP_ARG_PASS = "ntrip_pass";
     public static final String NTRIP_ARG_DISABLE = "disable_ntrip";
-    public static final String[] NTRIP_CONNECT_ARGS = {NTRIP_ARG_HOST, NTRIP_ARG_PORT, NTRIP_ARG_MOUNTPOINT, NTRIP_ARG_USER, NTRIP_ARG_PASS, NTRIP_ARG_DISABLE};
+    // the active corrections profile as flat args (Tasker's config can set each, WP1)
+    public static final String[] NTRIP_CONNECT_ARGS = {NTRIP_ARG_HOST, NTRIP_ARG_PORT, NTRIP_ARG_MOUNTPOINT, NTRIP_ARG_USER, NTRIP_ARG_PASS, NTRIP_ARG_DISABLE,
+            ntrip_cfg.K_TYPE, ntrip_cfg.K_TLS, ntrip_cfg.K_VERSION, ntrip_cfg.K_GGA, ntrip_cfg.K_GGA_SRC, ntrip_cfg.K_GGA_POS, ntrip_cfg.K_GGA_EVERY};
+    volatile ntrip_cfg m_ntrip_cfg = null; // null (tests without the constructor): the behaviour before profiles
+    volatile String m_ntrip_reason = null; // why corrections are not flowing, for the screen
+    volatile ntrip_stats m_ntrip_stats = null; // created at the first try
+    long m_fixed_gga_ns = 0; // the watch loop's last typed-position GGA (0 = none this stream)
     String m_log_bt_rx_log_uri = "";
     boolean m_disable_ntrip = false;
     boolean m_ble_qstarz_mode = false; // kept for backward compat, now also true for BLE NUS NMEA devices
@@ -400,21 +406,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     start_problem = "Connect failed";
                     updateNotification("Not connected", "Could not connect to " + dev_label(), "");
                 }
-                m_all_ntrip_params_specified = true;
-                try {
-                    for (String key : NTRIP_CONNECT_ARGS) {
-                        Object val = m_start_connect_args.get(key);
-                        if (val == null || (val instanceof String && ((String)val).isEmpty())) {
-                            log(TAG, "key: " + key + "got null or empty string so m_all_ntrip_params_specified false");
-                            m_all_ntrip_params_specified = false;
-                            break;
-                        }
-                    }
-                } catch (Exception e) {
-                    log(TAG, "WARNING: check m_all_ntrip_params_specified exception: " + Log.getStackTraceString(e));
-                    m_all_ntrip_params_specified = false;
-                }
-                log(TAG, "m_all_ntrip_params_specified: " + m_all_ntrip_params_specified);
+                ntrip_session(m_start_connect_args);
                 //ntrip connection would start after we get next gga bashed on this m_all_ntrip_params_specified flag
             }
         }
@@ -442,10 +434,16 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     int port = -1;
                     try {
                         // the settings screen accepts "2101 " (its check trims): so does this
-                        port = Integer.parseInt(String.valueOf(m_start_connect_args.get(NTRIP_ARG_PORT)).trim());
-                        connect_ntrip((String) m_start_connect_args.get(NTRIP_ARG_HOST), port, (String) m_start_connect_args.get(NTRIP_ARG_MOUNTPOINT), (String) m_start_connect_args.get(NTRIP_ARG_USER), (String) m_start_connect_args.get(NTRIP_ARG_PASS));
+                        final ntrip_cfg c = m_ntrip_cfg;
+                        if (c != null) {
+                            connect_ntrip(c);
+                        } else {
+                            port = Integer.parseInt(String.valueOf(m_start_connect_args.get(NTRIP_ARG_PORT)).trim());
+                            connect_ntrip((String) m_start_connect_args.get(NTRIP_ARG_HOST), port, (String) m_start_connect_args.get(NTRIP_ARG_MOUNTPOINT), (String) m_start_connect_args.get(NTRIP_ARG_USER), (String) m_start_connect_args.get(NTRIP_ARG_PASS));
+                        }
                     } catch (Exception e) {
                         // every 10 s while GGA arrives: written once, then counted (L6-J3)
+                        m_ntrip_reason = ntrip_reason.of(e);
                         ntrip_fail("ntrip start: " + fail_key(e), "call connect_ntrip exception: " + Log.short_stack(e, 6));
                     }
                 } else {
@@ -1065,6 +1063,73 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
 
     public int connect_ntrip(String host, int port, String first_mount_point, String user, String pass) {
+        return connect_ntrip(ntrip_cfg.of(host, port, first_mount_point, user, pass));
+    }
+
+    /** The session's corrections source, read once from its connect args. */
+    void ntrip_session(Map<String, Object> args) {
+        final ntrip_cfg c = ntrip_cfg.from_args(args);
+        m_ntrip_cfg = c;
+        m_all_ntrip_params_specified = ntrip_cfg.ready(c);
+        m_send_gga_to_ntrip = ntrip_cfg.forwards_receiver_gga(c);
+        m_ntrip_reason = null;
+        m_fixed_gga_ns = 0;
+        log(TAG, "m_all_ntrip_params_specified: " + m_all_ntrip_params_specified + (m_all_ntrip_params_specified ? " (" + ntrip_cfg.for_log(c) + ")" : ""));
+    }
+
+    long gga_every_ms() {
+        final ntrip_cfg c = m_ntrip_cfg;
+        return c == null ? SEND_GGA_TO_NTRIP_EVERY_MILLIS : c.gga_every_ms;
+    }
+
+    /**
+     * Watch loop, once a second: a source that does not wait for the receiver's GGA starts here
+     * while the receiver link is up, and the typed position goes to the caster at its interval.
+     */
+    void ntrip_tick(long now_ns) {
+        final ntrip_cfg c = m_ntrip_cfg;
+        if (c == null || !m_all_ntrip_params_specified || m_disable_ntrip || closing || !is_bt_connected())
+            return;
+        if (!ntrip_cfg.starts_on_receiver_gga(c))
+            start_ntrip_conn_if_specified_but_not_connected();
+        if (!ntrip_cfg.sends_fixed_gga(c) || !is_ntrip_connected())
+            return;
+        if (!ntrip_gga.due(m_fixed_gga_ns, now_ns, c.gga_every_ms))
+            return;
+        m_fixed_gga_ns = now_ns;
+        final String gga = ntrip_gga.fixed(c.gga_lat, c.gga_lon, System.currentTimeMillis());
+        final ntrip_conn_mgr m = m_ntrip_conn_mgr;
+        if (gga == null || m == null)
+            return;
+        try {
+            // the trace never holds the position: length and interval only
+            Log.repeat(TAG, "typed gga sent to ntrip", "ntrip: GGA from the typed position sent to the caster (" + gga.length() + " bytes; every " + c.gga_every_ms / 1000 + " s while connected)");
+            m.send_buff_to_server(gga.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        } catch (Exception e) {
+            event_fail(TAG, "ntrip send typed GGA", e);
+        }
+    }
+
+    /** For the app every 2 s: what the corrections stream does and why not. Writes nothing to the trace. */
+    public HashMap<String, Object> ntrip_status() {
+        final ntrip_stats st = m_ntrip_stats;
+        final HashMap<String, Object> m = st == null ? new HashMap<>() : ntrip_stats.snapshot(st, System.nanoTime());
+        final boolean up = is_ntrip_connected();
+        m.put("connected", up);
+        m.put("count", m_ntrip_cb_count);
+        final ntrip_cfg c = m_ntrip_cfg;
+        if (c != null)
+            m.put("type", c.type);
+        String why = up ? null : m_ntrip_reason;
+        if (!up && why == null && c != null && m_all_ntrip_params_specified && !m_disable_ntrip && is_bt_connected()
+                && ntrip_cfg.starts_on_receiver_gga(c) && m_ntrip_conn_mgr == null && m_gga_count == 0)
+            why = ntrip_reason.WAITING_GGA;
+        if (why != null)
+            m.put("reason", why);
+        return m;
+    }
+
+    public int connect_ntrip(ntrip_cfg cfg) {
         final boolean again = m_ntrip_last_fail != null;
         if (!again)
             log(TAG, "connect_ntrip set m_ntrip_conn_mgr start");
@@ -1093,10 +1158,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
 
         try {
-            m_ntrip_conn_mgr = new ntrip_conn_mgr(host, port, first_mount_point, user, pass, this);
+            m_ntrip_conn_mgr = new ntrip_conn_mgr(cfg, cfg.mount, this);
             if (!again)
                 log(TAG, "connect_ntrip set m_ntrip_conn_mgr done");
             final int gen = NTRIP_GEN.incrementAndGet(this);
+            if (m_ntrip_stats == null)
+                m_ntrip_stats = new ntrip_stats();
+            final ntrip_stats st = m_ntrip_stats;
             // started from a receiver link that is itself a quiet retry: this try shares the link's
             // switch, lifted with it when the link holds a minute (link_steady, L8-J5)
             final boolean link_quiet = Log.quiet();
@@ -1113,23 +1181,28 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         if (gen != m_ntrip_gen)
                             return; // stopped or replaced meanwhile
                         m_ntrip_up_ns = System.nanoTime();
+                        m_ntrip_reason = null;
+                        m_fixed_gga_ns = 0; // the typed position goes out at once on a new stream
+                        ntrip_stats.up(st, m_ntrip_up_ns);
                         // a stream after failures counts as working once it stays up (ntrip_steady)
                     } catch (Exception e) {
                         Log.set_quiet(false);
                         if (gen != m_ntrip_gen)
                             return; // the person's Disconnect (or a newer try) ended it: not a failure
+                        m_ntrip_reason = ntrip_reason.of(e);
                         final String key = fail_key(e);
                         // two failures taking turns keep their counts: written once each, then counted (L4-J3)
                         ntrip_fail(key, "m_ntrip_conn_mgr.connect() exception: " + Log.short_stack(e, 6));
                         if (again)
                             return; // the person was told at the first failure
-                        final Exception ex = e;
+                        // the reason in the screen's words: the exception text can carry the host
+                        final String why = m_ntrip_reason;
                         try {
                             m_handler.post(
                                     new Runnable() {
                                         @Override
                                         public void run() {
-                                            toast_long("NTRIP Connect Failed: " + ex.toString());
+                                            toast_long("Corrections (NTRIP): " + why);
                                         }
                                     }
                             );
@@ -1161,6 +1234,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         try {
             //log(TAG, "ntrip on_read: "+read_buff.toString());
             m_ntrip_cb_count += 1;
+            final ntrip_stats st = m_ntrip_stats;
+            if (st != null)
+                ntrip_stats.add(st, read_buff, System.nanoTime());
             ntrip_steady();
             g_rfcomm_mgr.add_send_buffer(read_buff);
             m_ntrip_cb_count_added_to_send_buffer += 1;
@@ -1318,6 +1394,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
         m_ntrip_cb_count = 0;
         m_ntrip_cb_count_added_to_send_buffer = 0;
+        final ntrip_stats nst = m_ntrip_stats;
+        if (nst != null)
+            ntrip_stats.reset(nst);
+        m_ntrip_reason = null;
 
         // a lost link with auto-reconnect keeps the session's files: one file per session
         if (track_rules.keep_files_on_close(m_link_lost, is_auto_reconnecting()) && m_log_bt_rx_fos != null)
@@ -1617,17 +1697,19 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             m.put("gga_only", true);
                             onPositionUpdate(m);
                         }
-                        if (m_all_ntrip_params_specified) {
+                        if (m_all_ntrip_params_specified && ntrip_cfg.starts_on_receiver_gga(m_ntrip_cfg)) {
                             start_ntrip_conn_if_specified_but_not_connected();
                         }
                         if (m_send_gga_to_ntrip && is_ntrip_connected()) {
                             long now = System.currentTimeMillis();
+                            final long every = gga_every_ms();
                             if (now >= m_last_ntrip_gga_send_ts) {
-                                if (now - m_last_ntrip_gga_send_ts > SEND_GGA_TO_NTRIP_EVERY_MILLIS) {
+                                // >= : a 1 s interval at 1 Hz sends every GGA, not every second one
+                                if (now - m_last_ntrip_gga_send_ts >= every - 50) {
                                     m_last_ntrip_gga_send_ts = now;
                                     String send_str = (nmea.strip()) + "\r\n";
                                     // app_trace.txt is shared by users: no position in it
-                                    Log.repeat(TAG, "gga sent to ntrip", "ntrip: GGA sent to the caster (" + send_str.length() + " bytes; every 29 s while connected)");
+                                    Log.repeat(TAG, "gga sent to ntrip", "ntrip: GGA sent to the caster (" + send_str.length() + " bytes; every " + every / 1000 + " s while connected)");
                                     m_ntrip_conn_mgr.send_buff_to_server(send_str.getBytes("ascii"));
                                 }
                             } else {
@@ -1896,6 +1978,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public void on_target_tcp_disconnected(){
         Log.set_quiet(false); // the watcher thread may have started quiet (a retry after a failure)
         final long up = m_ntrip_up_ns;
+        if (up != 0) {
+            final ntrip_conn_mgr mm = m_ntrip_conn_mgr;
+            m_ntrip_reason = mm != null && mm.m_read_timed_out ? ntrip_reason.TIMED_OUT : ntrip_reason.DROPPED;
+            final ntrip_stats st = m_ntrip_stats;
+            if (st != null)
+                ntrip_stats.up(st, 0);
+        }
         if (up != 0 && System.nanoTime() - up < NTRIP_STEADY_NS) {
             // accepted, then dropped: the next tries are retries of a failure (quiet, counted)
             final ntrip_conn_mgr m = m_ntrip_conn_mgr;
@@ -1964,6 +2053,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             try {
                 final long now = System.nanoTime();
                 link_steady(now);
+                ntrip_tick(now);
                 for (String line : app_trace.watch_step(w, now, m_link_up_ns, m_last_rx_ns, bluetooth_gnss_service::parser_diag, this::hb_facts))
                     log(TAG, line);
                 if (now - next_record >= 0) {
@@ -2265,7 +2355,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (m.containsKey(NTRIP_ARG_PASS))
             m.put(NTRIP_ARG_PASS, "***");
         // users share the trace: no account, position, caster or home network host, mountpoint or file path (Log.scrub shortens addresses)
-        for (String k : new String[]{NTRIP_ARG_USER, NTRIP_ARG_HOST, NTRIP_ARG_MOUNTPOINT, "ref_lat_lon", BT_ARG_TCP_HOST, BT_ARG_LOG_BT_RX_URI, "usb_device_name"}) {
+        for (String k : new String[]{NTRIP_ARG_USER, NTRIP_ARG_HOST, NTRIP_ARG_MOUNTPOINT, "ref_lat_lon", ntrip_cfg.K_GGA_POS, BT_ARG_TCP_HOST, BT_ARG_LOG_BT_RX_URI, "usb_device_name"}) {
             Object v = m.get(k);
             if (v != null)
                 m.put(k, v.toString().isEmpty() ? "(empty)" : "(set)");

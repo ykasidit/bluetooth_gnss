@@ -29,7 +29,9 @@ import androidx.core.content.ContextCompat;
 
 import com.clearevo.libbluetooth_gnss_service.Log;
 import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
+import com.clearevo.libbluetooth_gnss_service.ntrip_cfg;
 import com.clearevo.libbluetooth_gnss_service.ntrip_conn_mgr;
+import com.clearevo.libbluetooth_gnss_service.ntrip_reason;
 import com.clearevo.libbluetooth_gnss_service.rfcomm_conn_mgr;
 import com.clearevo.libbluetooth_gnss_service.rx_tap;
 import com.clearevo.libbluetooth_gnss_service.usb_serial_conn;
@@ -136,23 +138,21 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     Log.d(TAG, "connect() ret: " + ret);
                                     return_success_val = true;
                                 } else if (call.method.equals("get_mountpoint_list")) {
-                                    String host = call.argument("ntrip_host");
-                                    String port = call.argument("ntrip_port");
-                                    String user = call.argument("ntrip_user");
-                                    String pass = call.argument("ntrip_pass");
+                                    // host, port, user, password, TLS and request version of the profile shown
+                                    final ntrip_cfg cfg = ntrip_cfg.from_args(call.arguments());
                                     new Thread() {
                                         public void run() {
                                             ArrayList<String> ret = new ArrayList<String>(); //init with empty list in case get fails
                                             String err = "";
                                             try {
-                                                ret = get_mountpoint_list(host, Integer.parseInt(port), user, pass);
+                                                ret = get_mountpoint_list(cfg);
                                                 if (ret == null) {
                                                     ret = new ArrayList<String>(); //init with empty list in case get fails - can't push null into concurrenthashmap
                                                 }
                                                 Log.d(TAG, "get_mountpoint_list: " + ret.size() + " streams");
                                             } catch (Exception e) {
-                                                Log.d(TAG, "get_mountpoint_list exception: " + Log.getStackTraceString(e));
-                                                err = Util.short_error(e);
+                                                Log.d(TAG, "get_mountpoint_list exception: " + Log.short_stack(e, 6));
+                                                err = ntrip_reason.of(e); // the screen's words: the text can carry the host
                                             }
                                             ConcurrentHashMap<String, Object> cbmap = new ConcurrentHashMap<String, Object>();
                                             cbmap.put("callback_error", err);
@@ -283,6 +283,15 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                 } else if (call.method.equals("is_ntrip_connected")) {
                                     bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
                                     return_success_val = s != null && s.is_ntrip_connected();
+                                } else if (call.method.equals("ntrip_status")) {
+                                    // every 2 s: writes nothing to the trace
+                                    bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+                                    return_success_val = s == null ? new java.util.HashMap<String, Object>() : s.ntrip_status();
+                                } else if (call.method.equals("take_ntrip_import")) {
+                                    // an ntrip:// link opened from a QR scanner or a browser, once
+                                    final String u = m_ntrip_import;
+                                    m_ntrip_import = null;
+                                    return_success_val = u;
                                 } else if (call.method.equals("get_ntrip_cb_count")) {
                                     if (m_service != null) {
                                         return_success_val = m_service.get_ntrip_cb_count();
@@ -486,10 +495,21 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
         handleExternalIntent(intent);
     }
 
+    // an ntrip:// link this activity was opened with, until Dart takes it (never logged: it can hold a password)
+    volatile String m_ntrip_import = null;
+
     private void handleExternalIntent(Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
         if (action == null) return;
+
+        if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null && "ntrip".equalsIgnoreCase(intent.getData().getScheme())) {
+            Log.d(TAG, "handleExternalIntent: a corrections profile link (asks before it is saved)");
+            m_ntrip_import = intent.getDataString();
+            intent.setAction(null);
+            intent.setData(null);
+            return;
+        }
 
         if ("bluetooth.CONNECT".equals(action) || "tasker.MOCK".equals(action)) {
             Log.d(TAG, "handleExternalIntent: action=" + action);
@@ -678,14 +698,14 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
 
 
 
-    public ArrayList<String> get_mountpoint_list(String host, int port, String user, String pass) {
+    public ArrayList<String> get_mountpoint_list(ntrip_cfg cfg) throws Exception {
         ArrayList<String> ret = null;
         ntrip_conn_mgr mgr = null;
         try {
-            mgr = new ntrip_conn_mgr(host, port, "", user, pass, null);
+            if (cfg.port < 0)
+                throw new Exception("invalid port");
+            mgr = new ntrip_conn_mgr(cfg, "", null);
             ret = mgr.get_mount_point_list();
-        } catch (Exception e) {
-            Log.d(TAG, "get_mountpoint_list call exception: " + Log.getStackTraceString(e));
         } finally {
             if (mgr != null) {
                 try {

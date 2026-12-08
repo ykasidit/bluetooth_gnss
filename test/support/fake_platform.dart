@@ -51,6 +51,9 @@ class FakePlatform {
   bool autoReconnecting = false;
   bool ntripConnected = false;
   int ntripCount = 0;
+  String? ntripReason; // why corrections do not flow, as the service says it (ntrip_status)
+  Map<String, Object?> ntripStatusExtra = {}; // bytes, rate_bps, up_s, last_data_s, types ...
+  String? ntripImportLink; // an ntrip:// link the activity was opened with (take_ntrip_import)
   Map<String, String> bdMap = {"00:11:22:33:44:55": "SIM GNSS"};
   Map<String, int> bdClass = {}; // BluetoothClass major per address; default uncategorized
   Map<String, bool> bdSpp = {};
@@ -62,6 +65,7 @@ class FakePlatform {
   Map<String, Object?> deviceInfo = {"manufacturer": "Google", "brand": "google", "model": "Pixel 8", "release": "16", "sdk": 36, "props": <String, String>{}};
   final List<String> opened = [];
   final Map<String, int> calls = {};
+  final Map<String, Object?> lastArgs = {}; // the arguments of the last call per method
   int dlogCount = 0;
   final Map<String, int> dlogKinds = {}; // by the first 28 characters
   final List<String> dlogTail = []; // last few only
@@ -142,6 +146,7 @@ class FakePlatform {
 
   Future<Object?> _onCall(MethodCall call) async {
     calls[call.method] = (calls[call.method] ?? 0) + 1;
+    lastArgs[call.method] = call.arguments;
     if (failing.contains(call.method)) {
       throw PlatformException(code: "error", message: "${call.method} failed in a fake, attempt ${calls[call.method]}");
     }
@@ -171,6 +176,17 @@ class FakePlatform {
         return ntripConnected;
       case "get_ntrip_cb_count":
         return ntripCount;
+      case "ntrip_status":
+        return {
+          "connected": ntripConnected,
+          "count": ntripCount,
+          if (!ntripConnected && ntripReason != null) "reason": ntripReason,
+          ...ntripStatusExtra,
+        };
+      case "take_ntrip_import":
+        final l = ntripImportLink;
+        ntripImportLink = null;
+        return l;
       case "is_conn_thread_alive":
         return connecting;
       case "is_auto_reconnecting":
