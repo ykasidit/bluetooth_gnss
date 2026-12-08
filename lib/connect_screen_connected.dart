@@ -10,6 +10,8 @@ import 'package:share_plus/share_plus.dart';
 import 'channels.dart';
 import 'coord_format.dart';
 import 'gnss_view.dart';
+import 'corrections_view.dart';
+import 'ntrip_profiles.dart' show profileLabel, profileReady, typeTcp;
 import 'instrument.dart';
 import 'map_screen.dart';
 import 'banners.dart';
@@ -88,6 +90,7 @@ class SendStatusBlock extends StatelessWidget {
               const FixRateLine(),
               const SizedBox(height: 6),
               Text(sendStateDetail(s, age, source: sourceOf(PrefService.of(context).get('source'))), style: t.bodyLarge),
+              const CorrectionsStatusLine(),
               const SizedBox(height: 6),
               ValueListenableBuilder<String>(
                 valueListenable: sessionReceiverName,
@@ -331,13 +334,17 @@ class CorrectionsSection extends StatelessWidget {
       child: ListenableBuilder(
         listenable: Listenable.merge([isNtripConnected, ntripPacketsCount]),
         builder: (context, _) {
-          final configured = g('ntrip_host').isNotEmpty && g('ntrip_port').isNotEmpty && g('ntrip_mountpoint').isNotEmpty;
+          final prof = activeProfile(p);
+          final tcp = prof.type == typeTcp;
+          final configured = profileReady(prof);
           final enabled = !(p.get('disable_ntrip') as bool? ?? false);
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Readout("State", ntripLine(configured: configured, enabled: enabled, connected: isNtripConnected.value, packets: ntripPacketsCount.value)),
-            Readout("Caster", g('ntrip_host').isEmpty ? "-" : "${g('ntrip_host')}:${g('ntrip_port')}"),
-            Readout("Stream", g('ntrip_mountpoint').isEmpty ? "None" : g('ntrip_mountpoint')),
+            Readout("Profile", profileLabel(prof)),
+            Readout(tcp ? "Source (TCP)" : "Caster", g('ntrip_host').isEmpty ? "-" : "${g('ntrip_host')}:${g('ntrip_port')}${prof.tls ? " (TLS)" : ""}"),
+            if (!tcp) Readout("Stream", g('ntrip_mountpoint').isEmpty ? "None" : g('ntrip_mountpoint')),
             Readout("Correction packets received", "${ntripPacketsCount.value}"),
+            const CorrectionsDetails(),
           ]);
         },
       ),

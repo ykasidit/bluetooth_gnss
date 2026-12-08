@@ -80,6 +80,13 @@
                 <action android:name="tasker.MOCK" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- ntrip:// corrections profile links (a QR code scanned with any camera app): the app asks before saving -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ntrip" />
+            </intent-filter>
         </activity>
         <receiver android:name=".StartConnectionReceiver" android:exported="true" >
             <intent-filter>

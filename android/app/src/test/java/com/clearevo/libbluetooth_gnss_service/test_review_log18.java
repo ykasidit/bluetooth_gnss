@@ -270,9 +270,25 @@ public class test_review_log18 {
         assertFalse(tr, tr.contains("connect() exception"));
     }
 
-    // Checked: the caster closes inside the header, sends chunked data, or sends more header
+    // Checked: the caster closes inside the header or sends more header
     // lines than MAX_HTTP_HEADER_LINES: each ends the try with its own reason, nothing is
     // delivered, and neither the header lines nor the caster / mountpoint are in the trace.
+    // WP1 (Dec 2026): chunked data is decoded now (NTRIP 2.0), no longer refused: the chunk
+    // framing and the header never reach the receiver, only the RTCM inside the chunks.
+    @Test
+    public void l18_checked_chunked_answer_delivers_only_the_rtcm() throws Exception {
+        final byte[] rtcm = test_review_log17.frames(3, 40);
+        final byte[] wire = test_review_log17.cat(ascii("HTTP/1.1 200 OK\r\nServer: secretbox.lan\r\ntransfer-encoding:  Chunked\r\n\r\n"),
+                ascii(Integer.toHexString(rtcm.length) + "\r\n"), rtcm, ascii("\r\n"));
+        expect_exact(rtcm, (c, os) -> {
+            os.write(wire);
+            os.flush();
+            hold();
+        }, 5000);
+        final String tr = text();
+        assertFalse(tr, tr.contains("secretbox"));
+    }
+
     @Test
     public void l18_checked_bad_http_headers_are_refused_and_not_logged() throws Exception {
         final StringBuilder many = new StringBuilder("HTTP/1.1 200 OK\r\n");
@@ -280,7 +296,6 @@ public class test_review_log18 {
             many.append("X-Private-").append(i).append(": secretbox.lan\r\n");
         final String[][] cases = {
                 { "HTTP/1.1 200 OK\r\nServer: secretbox.lan\r\nContent-Ty", "ended inside its header" },
-                { "HTTP/1.1 200 OK\r\nServer: secretbox.lan\r\ntransfer-encoding:  Chunked\r\n\r\n5\r\nabcde\r\n", "chunked" },
                 { many.toString(), "more than " + ntrip_conn_mgr.MAX_HTTP_HEADER_LINES + " lines" },
         };
         for (String[] k : cases) {

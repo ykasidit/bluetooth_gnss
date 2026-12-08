@@ -13,6 +13,7 @@ import 'connect.dart';
 import 'help_screen.dart';
 import 'map_screen.dart';
 import 'mock_guide.dart';
+import 'ntrip_settings.dart' show NtripImportListener;
 import 'rx_data_screen.dart';
 import 'app_theme.dart';
 import 'connect_screen_connected.dart';
@@ -179,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, c) {
       final wide = c.maxWidth >= wideLayoutWidth;
-      final body = SafeArea(top: false, bottom: false, child: const ConnectScreen());
+      final body = SafeArea(top: false, bottom: false, child: const NtripImportListener(child: ConnectScreen()));
       return Scaffold(
         key: _scaffold,
         drawer: wide ? null : Drawer(child: _menu(false)),

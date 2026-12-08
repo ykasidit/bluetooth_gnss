@@ -29,6 +29,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pref/pref.dart';
 
 import '../support/fake_platform.dart';
+import 'ntrip_shots.dart';
 import 'wp2_shots.dart';
 
 const outDir = String.fromEnvironment('SCREENS_OUT');
@@ -324,6 +325,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await reachShots(tester, outDir);
+  });
+
+  testWidgets('corrections (WP1): settings, streams, share, import, status', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await ntripShots(tester, outDir);
   });
 
   testWidgets('receiver data', (tester) async {

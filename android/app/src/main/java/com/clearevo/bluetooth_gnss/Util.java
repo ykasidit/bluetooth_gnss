@@ -186,7 +186,7 @@ public class Util {
         // exported Tasker entry: an intent may point NTRIP at another caster, but the saved
         // credentials stay with the saved caster; judged on the host that won
         if (!host_key(args.get(bluetooth_gnss_service.NTRIP_ARG_HOST)).equals(host_before)) {
-            for (String k : new String[] {bluetooth_gnss_service.NTRIP_ARG_USER, bluetooth_gnss_service.NTRIP_ARG_PASS}) {
+            for (String k : new String[] {bluetooth_gnss_service.NTRIP_ARG_USER, bluetooth_gnss_service.NTRIP_ARG_PASS, com.clearevo.libbluetooth_gnss_service.ntrip_cfg.K_GGA_POS}) {
                 if (!supplied.contains(k)) {
                     args.put(k, "");
                     Log.d(TAG, "apply_connect_overrides: new NTRIP host, saved " + k + " not reused");

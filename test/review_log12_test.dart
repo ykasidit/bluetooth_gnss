@@ -25,6 +25,8 @@ void main() {
       // from the launcher, the model name a Bluetooth LE receiver broadcasts (kept, as the paired name)
       "usb_port", "reconnect_interval_secs", "reconnect_max_tries", "demo_mock", "open_app", "open_app_label",
       "ble_scan_name",
+      // corrections profiles (WP1): a profile number, choices from fixed lists, switches
+      "ntrip_profile_active", "ntrip_type", "ntrip_tls", "ntrip_version", "ntrip_gga", "ntrip_gga_src", "ntrip_gga_every",
     };
     final keys = <String>{...otherSettings};
     final main = File("lib/main.dart").readAsStringSync();
@@ -45,7 +47,7 @@ void main() {
     }
     // the settings that hold what the person typed or chose are all masked
     for (final k in ["ntrip_host", "ntrip_user", "ntrip_pass", "ntrip_mountpoint", "ref_lat_lon", "tcp_host", "target_bdaddr",
-      "usb_device_name", "log_bt_rx_log_uri", "demo_uri", "demo_name", "ble_scan_addr"]) {
+      "usb_device_name", "log_bt_rx_log_uri", "demo_uri", "demo_name", "ble_scan_addr", "ntrip_profiles", "ntrip_gga_pos"]) {
       expect(secretSettings.contains(k), isTrue, reason: k);
     }
   });

@@ -67,10 +67,12 @@ Row paramRow(BuildContext context, String param,
   return Row(
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: <Widget>[
-      Text(
-        '${title.isEmpty ? param.toUpperCase() : title}',
-        style: style,
-
+      // a long title wraps instead of pushing the row past the screen (UX10-1 at 412 px)
+      Flexible(
+        child: Text(
+          '${title.isEmpty ? param.toUpperCase() : title}',
+          style: style,
+        ),
       ),
       ValueListenableBuilder<dynamic>(
         valueListenable: paramMap[param]!,

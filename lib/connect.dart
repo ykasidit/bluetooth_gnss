@@ -10,6 +10,7 @@ import 'app_log.dart';
 import 'channels.dart';
 import 'connection_reach.dart';
 import 'const.dart';
+import 'ntrip_profiles.dart';
 import 'ui_logic.dart';
 
 enum ConnectState {
@@ -31,6 +32,12 @@ ValueNotifier<bool> isBtConnThreadConnecting = ValueNotifier(false);
 ValueNotifier<String> mockLocationSetStatus = ValueNotifier(waitingDev);
 ValueNotifier<bool> isNtripConnected = ValueNotifier(false);
 ValueNotifier<int> ntripPacketsCount = ValueNotifier(0);
+
+/// The service's corrections status (WP1): bytes, rate, RTCM types, reason; see ntrip_status().
+final ValueNotifier<Map<Object?, Object?>> ntripStatus = ValueNotifier(const {});
+
+/// An ntrip:// link another app (a QR scanner) opened us with; asked about before it is saved.
+final ValueNotifier<String?> ntripImport = ValueNotifier(null);
 final ValueNotifier<Map<String, String>> bdMapNotifier = ValueNotifier({});
 
 enum CheckId { permissions, bluetooth, receiver, mock }
@@ -252,11 +259,7 @@ Future<void> connect() async {
           'ble_gap_scan_mode': gapMode,
           'log_bt_rx_log_uri': log_bt_rx_log_uri,
           'disable_ntrip': prefService.get('disable_ntrip') ?? false,
-          'ntrip_host': prefService.get('ntrip_host'),
-          'ntrip_port': prefService.get('ntrip_port'),
-          'ntrip_mountpoint': prefService.get('ntrip_mountpoint'),
-          'ntrip_user': prefService.get('ntrip_user'),
-          'ntrip_pass': prefService.get('ntrip_pass'),
+          ...ntripArgs(prefService.get), // the active profile
           'autostart': autostart,
 
           'mock_timestamp_use_system_time': true,
@@ -469,6 +472,19 @@ Future<bool> openSystem(String method) async {
 
 bool granted_perm = false;
 
+Future<void> _pollNtrip() async {
+  try {
+    final st = await methodChannel.invokeMethod<Object?>('ntrip_status');
+    ntripStatus.value = st is Map ? st : const {};
+    final link = await methodChannel.invokeMethod<Object?>('take_ntrip_import');
+    if (link is String && link.isNotEmpty) {
+      ntripImport.value = link;
+    }
+  } catch (e) {
+    logError("ntrip_status failed: $e");
+  }
+}
+
 Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
   try {
     isBtConnected.value =
@@ -478,6 +494,7 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
             false;
     ntripPacketsCount.value =
         (await methodChannel.invokeMethod('get_ntrip_cb_count')) as int? ?? 0;
+    await _pollNtrip();
     if (isBtConnected.value) {
       await wakelockEnable();
     } else {

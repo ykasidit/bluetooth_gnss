@@ -1,0 +1,198 @@
+// Corrections (NTRIP) logic for the screens (WP1, Dec 2026): pure functions, no Flutter, no IO.
+import 'dart:math' show asin, cos, sqrt;
+
+/// One stream from a caster's sourcetable STR row (https://software.rtcm-ntrip.org/wiki/STR):
+/// 1 mountpoint, 2 identifier, 3 format, 4 format details, 5 carrier, 6 nav systems,
+/// 7 network, 8 country, 9 latitude, 10 longitude.
+class StreamRow {
+  final String mount, ident, format, details, systems, network, country;
+  final double? lat, lon;
+  final double? km; // from the position known, else null
+
+  const StreamRow(this.mount, this.ident, this.format, this.details, this.systems, this.network, this.country, this.lat,
+      this.lon, this.km);
+}
+
+double distanceKm(double lat1, double lon1, double lat2, double lon2) {
+  const p = 0.017453292519943295;
+  final a = 0.5 - cos((lat2 - lat1) * p) / 2 + cos(lat1 * p) * cos(lat2 * p) * (1 - cos((lon2 - lon1) * p)) / 2;
+  return 12742 * asin(sqrt(a.clamp(0.0, 1.0)));
+}
+
+double? _coord(String s, double lim) {
+  final v = double.tryParse(s.trim());
+  return v != null && v.isFinite && v.abs() <= lim ? v : null;
+}
+
+/// The streams in a sourcetable: STR rows with at least the 10 fields read; other rows
+/// (CAS, NET, short or garbled ones) are skipped. Distance is set whenever [ref] is known;
+/// [nearestFirst] sorts by it (streams without a position last), else by mountpoint.
+List<StreamRow> parseStreamRows(Iterable<Object?> rows, {(double, double)? ref, bool nearestFirst = true}) {
+  final out = <StreamRow>[];
+  for (final r in rows) {
+    final s = '${r ?? ''}'.trim();
+    if (!s.startsWith('STR;')) {
+      continue;
+    }
+    final f = s.substring(4).split(';');
+    if (f.length < 10 || f[0].trim().isEmpty) {
+      continue;
+    }
+    final lat = _coord(f[8], 90), lon = _coord(f[9], 180);
+    final km = ref != null && lat != null && lon != null ? distanceKm(ref.$1, ref.$2, lat, lon) : null;
+    out.add(StreamRow(f[0].trim(), f[1].trim(), f[2].trim(), f[3].trim(), f[5].trim(), f[6].trim(), f[7].trim(), lat, lon, km));
+  }
+  int byName(StreamRow a, StreamRow b) => a.mount.toLowerCase().compareTo(b.mount.toLowerCase());
+  if (nearestFirst && ref != null) {
+    out.sort((a, b) {
+      final x = a.km, y = b.km;
+      if (x == null || y == null) {
+        return x == null && y == null ? byName(a, b) : (x == null ? 1 : -1);
+      }
+      final c = x.compareTo(y);
+      return c != 0 ? c : byName(a, b);
+    });
+  } else {
+    out.sort(byName);
+  }
+  return out;
+}
+
+/// Every word of [query] must be in the stream's name, place, format, systems, network or country.
+List<StreamRow> filterStreams(List<StreamRow> rows, String query) {
+  final words = query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  if (words.isEmpty) {
+    return rows;
+  }
+  return [
+    for (final r in rows)
+      if (words.every((w) => '${r.mount} ${r.ident} ${r.format} ${r.details} ${r.systems} ${r.network} ${r.country}'
+          .toLowerCase()
+          .contains(w)))
+        r
+  ];
+}
+
+String kmText(double km) => km < 10 ? '${km.toStringAsFixed(1)} km' : '${km.round()} km';
+
+/// One stream's second line: format, systems, country, distance (each only when known).
+String streamDetail(StreamRow r) => [
+      if (r.ident.isNotEmpty) r.ident,
+      if (r.format.isNotEmpty) r.format,
+      if (r.systems.isNotEmpty) r.systems,
+      if (r.country.isNotEmpty) r.country,
+      if (r.km != null) kmText(r.km!),
+    ].join(' · ');
+
+// ---- the corrections status
+
+String bytesText(int b) {
+  if (b < 1024) {
+    return '$b B';
+  }
+  if (b < 1024 * 1024) {
+    return '${(b / 1024).toStringAsFixed(1)} KB';
+  }
+  return '${(b / 1024 / 1024).toStringAsFixed(1)} MB';
+}
+
+String durationText(int s) {
+  if (s < 60) {
+    return '$s s';
+  }
+  if (s < 3600) {
+    return '${s ~/ 60} min ${s % 60} s';
+  }
+  return '${s ~/ 3600} h ${s % 3600 ~/ 60} min';
+}
+
+/// Short names of the common RTCM 3 messages (RTCM 10403.3 message list).
+String rtcmName(int t) {
+  if (t >= 1071 && t <= 1137) {
+    const sys = {107: 'GPS', 108: 'GLONASS', 109: 'Galileo', 110: 'SBAS', 111: 'QZSS', 112: 'BeiDou', 113: 'NavIC'};
+    final s = sys[t ~/ 10];
+    if (s != null) {
+      return '$s MSM${t % 10}';
+    }
+  }
+  const names = {
+    1001: 'GPS L1 RTK',
+    1002: 'GPS L1 RTK',
+    1003: 'GPS L1/L2 RTK',
+    1004: 'GPS L1/L2 RTK',
+    1005: 'Station position',
+    1006: 'Station position + height',
+    1007: 'Antenna',
+    1008: 'Antenna + serial',
+    1009: 'GLONASS L1 RTK',
+    1010: 'GLONASS L1 RTK',
+    1011: 'GLONASS L1/L2 RTK',
+    1012: 'GLONASS L1/L2 RTK',
+    1013: 'System parameters',
+    1019: 'GPS ephemeris',
+    1020: 'GLONASS ephemeris',
+    1033: 'Receiver and antenna',
+    1041: 'NavIC ephemeris',
+    1042: 'BeiDou ephemeris',
+    1044: 'QZSS ephemeris',
+    1045: 'Galileo F/NAV ephemeris',
+    1046: 'Galileo I/NAV ephemeris',
+    1230: 'GLONASS biases',
+  };
+  return names[t] ?? (t >= 4001 && t <= 4095 ? 'Proprietary' : '');
+}
+
+/// "1005 Station position x12" per type, by type number; [maxTypes] lines at most.
+List<String> rtcmTypeLines(Object? types, {int maxTypes = 40}) {
+  if (types is! Map) {
+    return const [];
+  }
+  final e = <(int, int)>[];
+  for (final x in types.entries) {
+    final t = int.tryParse('${x.key}'), n = x.value;
+    if (t != null && n is int) {
+      e.add((t, n));
+    }
+  }
+  e.sort((a, b) => a.$1.compareTo(b.$1));
+  return [
+    for (final (t, n) in e.take(maxTypes))
+      '$t${rtcmName(t).isEmpty ? '' : ' ${rtcmName(t)}'} x$n'
+  ];
+}
+
+int? _int(Object? v) => v is int ? v : (v is num ? v.round() : null);
+
+/// The status block's corrections line, or null when there is nothing to say: corrections
+/// off or not set up, or connected with data arriving.
+String? correctionsLine({required bool on, required bool ready, required bool connected, Map<Object?, Object?> status = const {}}) {
+  if (!on) {
+    return null;
+  }
+  if (!ready) {
+    return 'Corrections: not set up - choose a caster and stream in Settings';
+  }
+  final reason = status['reason'];
+  if (connected) {
+    final last = _int(status['last_data_s']);
+    if (last != null && last >= 10) {
+      return 'Corrections: connected, no data for ${durationText(last)}';
+    }
+    return null;
+  }
+  if (reason is String && reason.isNotEmpty) {
+    return 'Corrections: not connected - $reason';
+  }
+  return 'Corrections: not connected yet';
+}
+
+/// The detail rows of the Corrections section: label and value, unknown as "-".
+List<(String, String)> correctionsRows(Map<Object?, Object?> s, {required bool connected}) {
+  final bytes = _int(s['bytes']), rate = _int(s['rate_bps']), up = _int(s['up_s']), last = _int(s['last_data_s']);
+  return [
+    ('Received', bytes == null ? '-' : bytesText(bytes)),
+    ('Rate', connected && rate != null ? '$rate B/s' : '-'),
+    ('Connected for', connected && up != null ? durationText(up) : '-'),
+    ('Last data', last == null ? '-' : '${durationText(last)} ago'),
+  ];
+}

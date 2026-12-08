@@ -16,6 +16,10 @@ import 'coord_format.dart';
 import 'banners.dart';
 import 'connection_reach.dart';
 import 'main.dart';
+import 'map_screen.dart' show mapExternalDevPos;
+import 'ntrip_logic.dart';
+import 'ntrip_profiles.dart' show ntripArgs, typeTcp;
+import 'ntrip_settings.dart';
 import 'receiver_picker.dart';
 
 const _settingsEventChannel =
@@ -45,6 +49,7 @@ class SettingsScreenState extends State<SettingsScreen> {
   }
   @override
   void dispose() {
+    unawaited(saveActive(prefService)); // the edits made here, into the active profile
     dlog("settings event stream cancel");
     event_stream_sub?.cancel();
     super.dispose();
@@ -86,130 +91,18 @@ class SettingsScreenState extends State<SettingsScreen> {
               return;
             }
 
-            //conv to List<String> and sort
-            List<String> mountPointStrList =
-                List<String>.generate(oriMpl.length, (i) => "${oriMpl[i]}");
-
-            //filter startswith STR;
-            mountPointStrList =
-                mountPointStrList.where((s) => s.startsWith('STR;')).toList();
-
-            //remove starting STR; to sort by mountpoint name
-            mountPointStrList = List<String>.generate(mountPointStrList.length,
-                (i) => mountPointStrList[i].substring(4));
-
-            //filter for that contains ; so wont have errors for split further below
-            mountPointStrList =
-                mountPointStrList.where((s) => s.contains(';')).toList();
-
-            mountPointStrList.sort();
-            dlog("mount_point_str_list: ${mountPointStrList.length} streams");
-
-            int nmpl = mountPointStrList.length;
-            _setTestResult(nmpl == 0 ? "The caster answered but lists no streams" : "OK, the caster lists $nmpl streams");
+            // STR rows only; short or garbled rows are skipped (ntrip_logic.dart)
+            final ref = streamRef(prefService, mapExternalDevPos.value == null ? null : (mapExternalDevPos.value!.latitude, mapExternalDevPos.value!.longitude));
+            final rows = parseStreamRows(oriMpl,
+                ref: ref, nearestFirst: prefService.get('list_nearest_streams_first') as bool? ?? true);
+            dlog("mount_point_str_list: ${rows.length} streams, distance ${ref == null ? 'unknown' : 'known'}");
+            _setTestResult(rows.isEmpty ? "The caster answered but lists no streams" : "OK, the caster lists ${rows.length} streams");
             if (testOnly) {
               return;
             }
-            bool sortByNearest =
-                prefService.get('list_nearest_streams_first') ?? false;
-            dlog('sort_by_nearest: $sortByNearest');
-
-            List<Map<String, String>> mountPointMapList =
-                List.empty(growable: true);
-
-            for (String val in mountPointStrList) {
-              List<String> parts = val.split(";");
-              //ref https://software.rtcm-ntrip.org/wiki/STR
-              if (parts.length > 9) { // lat, lon are fields 9 and 10; a short row is skipped
-                mountPointMapList.add({
-                  "mountpoint": parts[0],
-                  "identifier": parts[1],
-                  "lat": parts[8],
-                  "lon": parts[9],
-                  "distance_km": "0",
-                });
-              }
-            }
-
-            bool lastPosValid = false;
-            if (sortByNearest) {
-              try {
-                double lastLat = 0;
-                double lastLon = 0;
-                String refLatLon = prefService.get('ref_lat_lon') ?? "";
-                lastPosValid = false;
-                if (refLatLon.contains(",")) {
-                  List<String> parts = refLatLon.split(",");
-                  if (parts.length == 2) {
-                    try {
-                      lastLat = double.parse(parts[0]);
-                      lastLon = double.parse(parts[1]);
-                      lastPosValid = true;
-                    } catch (e) {
-                      dlog("WARNING: parse last lat/lon exception {e}");
-                    }
-                  }
-                }
-                dlog('last_pos_valid: $lastPosValid'); // no position in the trace file
-
-                if (lastPosValid) {
-                  //calc distance into the map in the list
-                  double distanceKm = 999999;
-                  var noPos = 0; // rows without a readable position: one line for all
-                  for (Map<String, String> vmap in mountPointMapList) {
-                    try {
-                      double lat = double.parse(vmap["lat"].toString());
-                      double lon = double.parse(vmap["lon"].toString());
-                      distanceKm =
-                          calculateDistance(lastLat, lastLon, lat, lon);
-                    } catch (e) {
-                      noPos++;
-                    }
-                    vmap["distance_km"] =
-                        distanceKm.truncateToDouble().toString();
-                  }
-                  if (noPos > 0) {
-                    dlog("streams without a position: $noPos of ${mountPointMapList.length}");
-                  }
-
-                  //sort the list according to distance: https://stackoverflow.com/questions/22177838/sort-a-list-of-maps-in-dart-second-level-sort-in-dart
-                  mountPointMapList.sort((m1, m2) {
-                    return double.parse(m1["distance_km"].toString())
-                        .compareTo(double.parse(m2["distance_km"].toString()));
-                  });
-                } else {
-                  await toast(
-                      "Sort by distance failed: Invalid Ref lat,lon position");
-                }
-              } catch (e) {
-                dlog('sort_by_nearest exception: $e');
-                await toast("Sort by distance failed: $e");
-              }
-            }
-
-            //make dialog to choose from mount_point_map_list
             String? chosenMountpoint;
-            if (mounted) {
-              chosenMountpoint = await showDialog<String>(
-                  context: context,
-                  barrierDismissible: true,
-                  builder: (BuildContext context) {
-                    return SimpleDialog(
-                      title: const Text('Choose a stream:'),
-                      children: mountPointMapList.map((valmap) {
-                        String dispText =
-                            "${valmap["mountpoint"]}: ${valmap["identifier"]} @ ${valmap["lat"]}, ${valmap["lon"]}";
-                        if (sortByNearest && lastPosValid) {
-                          dispText += ": ${valmap["distance_km"]} km";
-                        }
-                        return SimpleDialogOption(
-                            onPressed: () {
-                              Navigator.pop(context, "${valmap["mountpoint"]}");
-                            },
-                            child: Text(dispText));
-                      }).toList(),
-                    );
-                  });
+            if (mounted && rows.isNotEmpty) {
+              chosenMountpoint = await showStreamChooser(context, rows);
             }
             dlog("chosen_mountpoint: ${chosenMountpoint == null ? 'none' : '(set)'}");
             if (chosenMountpoint != null) {
@@ -347,7 +240,15 @@ class SettingsScreenState extends State<SettingsScreen> {
             }
           },
         ),
-        if (prefService.get('use_ntrip') as bool? ?? false) ...ntripFields(context),
+        if (prefService.get('use_ntrip') as bool? ?? false)
+          ValueListenableBuilder<int>(
+            valueListenable: ntripFieldsGen, // a switched or imported profile: fields read their prefs again
+            builder: (context, gen, _) => Column(
+              key: ValueKey('ntrip_fields_$gen'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [const NtripProfileBar(), ...ntripSourceFields(context, _changed), ...ntripFields(context), ...ntripGgaFields(context, _changed)],
+            ),
+          ),
         PrefTitle(title: const Text('Advanced')),
         ExpansionTile(
           title: const Text("Advanced settings"),
@@ -407,10 +308,13 @@ class SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _listStreams({required bool testOnly}) async {
-    String host = prefService.get('ntrip_host') ?? "";
-    String port = prefService.get('ntrip_port') ?? "";
-    String user = prefService.get('ntrip_user') ?? "";
-    String pass = prefService.get('ntrip_pass') ?? "";
+    final args = ntripArgs(prefService.get);
+    String host = "${args['ntrip_host'] ?? ''}";
+    String port = "${args['ntrip_port'] ?? ''}";
+    if (args['ntrip_type'] == typeTcp) {
+      _setTestResult("A TCP stream has no stream list: connect to try it");
+      return;
+    }
     if (host.isEmpty || port.isEmpty) {
       _setTestResult("Enter the caster host and port first");
       return;
@@ -421,12 +325,7 @@ class SettingsScreenState extends State<SettingsScreen> {
       loading = !testOnly;
     });
     try {
-      final retCode = (await methodChannel.invokeMethod("get_mountpoint_list", {
-            'ntrip_host': host,
-            'ntrip_port': port,
-            'ntrip_user': user,
-            'ntrip_pass': pass,
-          })) as int? ??
+      final retCode = (await methodChannel.invokeMethod("get_mountpoint_list", args)) as int? ??
           -1;
       dlog("get_mountpoint_list req waiting callback ret: $retCode");
     } catch (e) {
@@ -439,7 +338,14 @@ class SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  void _changed() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   List<Widget> ntripFields(BuildContext context) {
+    final tcp = prefService.get('ntrip_type') == typeTcp;
     return [
       PrefText(
           label: 'Caster host',
@@ -462,6 +368,7 @@ class SettingsScreenState extends State<SettingsScreen> {
             }
             return null;
           }),
+      if (!tcp) ...[
       PrefText(label: 'User', pref: 'ntrip_user', validator: (str) => null),
       PrefText(label: 'Password', pref: 'ntrip_pass', obscureText: true, validator: (str) => null),
       ValueListenableBuilder<DateTime>(
@@ -497,6 +404,8 @@ class SettingsScreenState extends State<SettingsScreen> {
             ? const SizedBox.shrink()
             : Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: Text(s)),
       ),
+      ],
+      if (!tcp) ...[
       const PrefCheckbox(
           title: Text("Nearest streams first"),
           subtitle: Text("Uses the receiver's position from this session, or the reference below"),
@@ -521,6 +430,7 @@ class SettingsScreenState extends State<SettingsScreen> {
                   return "Please enter a valid location: latitude, longitude";
                 });
           }),
+      ],
     ];
   }
 }

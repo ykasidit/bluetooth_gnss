@@ -10,7 +10,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -37,7 +36,7 @@ public class ntrip_conn_mgr {
 
     InputStream m_sock_is;
     OutputStream m_sock_os;
-    Socket m_tcp_server_sock;
+    volatile Socket m_tcp_server_sock;
     List<Closeable> m_cleanup_closables;
     Thread m_conn_state_watcher;
     ArrayList<String> m_http_response_header_lines;
@@ -51,15 +50,31 @@ public class ntrip_conn_mgr {
     String m_pass;
     String m_mount_point;
 
+    // TLS: a test installs a factory that trusts its own certificate; null = the system's
+    static volatile SSLSocketFactory tls_factory = null;
+
+    final boolean m_tls;
+    final int m_version; // ntrip_cfg.V_AUTO / V1 / V2
+    final boolean m_raw; // a plain TCP corrections stream: no request, no answer header
+
     public ntrip_conn_mgr(String tcp_server_host, final int tcp_server_port, String mount_point, String user, String pass, ntrip_conn_callbacks cb) throws Exception
+    {
+        this(ntrip_cfg.of(tcp_server_host, tcp_server_port, mount_point, user, pass), mount_point, cb);
+    }
+
+    /** One corrections source; mount_point "" asks for the sourcetable. */
+    public ntrip_conn_mgr(ntrip_cfg c, String mount_point, ntrip_conn_callbacks cb) throws Exception
     {
         m_cb = cb;
 
-        m_tcp_server_host = tcp_server_host;
-        m_tcp_server_port = tcp_server_port;
+        m_tcp_server_host = c.host;
+        m_tcp_server_port = c.port;
 
-        m_user = user;
-        m_pass = pass;
+        m_user = c.user;
+        m_pass = c.pass;
+        m_tls = c.tls;
+        m_version = c.version;
+        m_raw = ntrip_cfg.TYPE_TCP.equals(c.type);
 
         if (mount_point == null)
             throw new Exception("mount_point must not be null - use empty string for get_mount_point_list() target use cases");
@@ -87,6 +102,71 @@ public class ntrip_conn_mgr {
         m_sock_os.write(buff);
     }
 
+    // the request versions one try sends: Auto asks NTRIP 2.0 first, then 1.0 on a refusal
+    static int[] versions_for(int version) {
+        if (version == ntrip_cfg.V_AUTO)
+            return new int[]{ntrip_cfg.V2, ntrip_cfg.V1};
+        return new int[]{version == ntrip_cfg.V2 ? ntrip_cfg.V2 : ntrip_cfg.V1};
+    }
+
+    /** Auto sends a 1.0 request after a 2.0 one unless the caster took it or refused the login. */
+    static boolean try_older_version(String first_line) {
+        if (first_line == null)
+            return true; // closed without an answer: an old caster refusing the 2.0 request line
+        final int code = ntrip_reason.status_code(first_line);
+        return code != 401 && code != 403 && !first_line.contains(HTTP_200_OK_STR);
+    }
+
+    void open_socket() throws Exception {
+        Log.d(TAG, "start opening tcp socket to the caster, port: " + m_tcp_server_port + (m_tls ? ", TLS" : ""));
+        final Socket plain = new Socket();
+        m_tcp_server_sock = plain; // close() during the connect ends it
+        plain.connect(new InetSocketAddress(m_tcp_server_host, m_tcp_server_port), CONNECT_TIMEOUT_MILLIS);
+        if (closed)
+            throw new Exception("closed while connecting");
+        if (m_tls) {
+            final SSLSocketFactory f = tls_factory != null ? tls_factory : (SSLSocketFactory) SSLSocketFactory.getDefault();
+            final SSLSocket ss = (SSLSocket) f.createSocket(plain, m_tcp_server_host, m_tcp_server_port, true);
+            // the caster's certificate must name the host typed, as a browser checks
+            final javax.net.ssl.SSLParameters p = ss.getSSLParameters();
+            p.setEndpointIdentificationAlgorithm("HTTPS");
+            ss.setSSLParameters(p);
+            ss.setSoTimeout(CONNECT_TIMEOUT_MILLIS);
+            m_tcp_server_sock = ss;
+            ss.startHandshake();
+        }
+        if (!m_tcp_server_sock.isConnected())
+            throw new Exception("connect failed");
+        try {
+            if (m_cb != null) {
+                m_cb.on_target_tcp_connected();
+            }
+        } catch (Exception e) {
+            Log.d(TAG, "callback on_tcp_connected exception: "+Log.getStackTraceString(e));
+        }
+
+        //now we're connected
+        m_tcp_server_sock.setSoTimeout(CONNECTED_SOCKET_OPERATION_TIMEOUT_MILLIS);
+
+        // buffered for mark/reset: the CRLF that ends the caster's answer is skipped before the
+        // reader (L16-J2); not PushbackInputStream: its read(buf) blocks for more after an unread byte
+        m_sock_is = new java.io.BufferedInputStream(m_tcp_server_sock.getInputStream());
+        m_sock_os = m_tcp_server_sock.getOutputStream();
+        m_cleanup_closables.add(m_sock_is);
+        m_cleanup_closables.add(m_sock_os);
+        Log.d(TAG, "done opening tcp socket to the caster, port: " + m_tcp_server_port);
+    }
+
+    // the refused try's socket, before the request in the next version
+    void close_socket() {
+        try {
+            m_tcp_server_sock.close();
+        } catch (Exception e) {
+        }
+        m_cleanup_closables.remove(m_sock_is);
+        m_cleanup_closables.remove(m_sock_os);
+    }
+
     public ArrayList<String> connect_or_get_mount_point_list(boolean get_mount_point_list) throws Exception
     {
         Log.d(TAG, "connect() start");
@@ -95,86 +175,68 @@ public class ntrip_conn_mgr {
             throw new Exception("this instance was already closed - please used a new() instance");
         }
 
-
-
         try {
 
             //for a doc on an example of the spec - see http://www.wsrn3.org/CONTENT/Reference/Reference_NTRIP-V1-Tech-paper.pdf
             //An example implementation can be studied from: https://github.com/OneStopTransport/api-ntrip-java-client/blob/master/NTRIPLib/src/com/ntrip/NTRIPService.java - I hereby give full credit and respect to its authors...
 
-            //open client socket to target tcp server
-            Log.d(TAG, "start opening tcp socket to the caster, port: " + m_tcp_server_port);
-
-            InetSocketAddress sock_addr = new InetSocketAddress(m_tcp_server_host, m_tcp_server_port);
-            if (m_tcp_server_port == 443) {
-                Log.d(TAG, "using ssl conn for specified port 443");
-                SSLSocketFactory sslsocketfactory = (SSLSocketFactory) SSLSocketFactory.getDefault();
-                SSLSocket sslsocket = (SSLSocket) sslsocketfactory.createSocket(m_tcp_server_host, m_tcp_server_port);
-                m_tcp_server_sock = sslsocket;
+            String resp_header_first_line = "";
+            if (m_raw) {
+                if (get_mount_point_list)
+                    throw new Exception("a TCP corrections source has no stream list");
+                open_socket();
             } else {
-                m_tcp_server_sock = new Socket();
-                m_tcp_server_sock.connect(sock_addr, CONNECT_TIMEOUT_MILLIS);
-            }
-            if (!m_tcp_server_sock.isConnected())
-                throw new Exception("connect failed");
-            try {
-                if (m_cb != null) {
-                    m_cb.on_target_tcp_connected();
+                final int[] versions = versions_for(m_version);
+                for (int vi = 0; vi < versions.length; vi++) {
+                    open_socket();
+                    String request_msg = gen_http_request_msg(m_mount_point, m_user, m_pass, m_tcp_server_host, m_tcp_server_port, versions[vi]);
+                    Log.d(TAG, "request_msg: " + request_for_log(request_msg, m_tcp_server_host, m_mount_point));
+                    m_sock_os.write(request_msg.getBytes("ascii"));
+
+                    //read HTTP Response header
+                    ArrayList<String> http_response_header_lines = read_is_get_lines_until(m_sock_is, HTTP_RESPONSE_HEADER_END_FLAG, MAX_HTTP_HEADER_LINES, HTTP_HEADER_READ_TIMEOUT_MILLIS);
+                    final String first = http_response_header_lines.isEmpty() ? null : http_response_header_lines.get(0);
+                    if (vi + 1 < versions.length && !closed && try_older_version(first)) {
+                        Log.d(TAG, "the caster did not take the NTRIP 2.0 request (" + (first == null ? "no answer" : "status " + ntrip_reason.status_code(first)) + "), sending 1.0");
+                        close_socket();
+                        continue;
+                    }
+                    if (first == null) {
+                        throw new Exception("failed to read http response header...");
+                    }
+                    m_http_response_header_lines = http_response_header_lines;
+                    m_http_response_header_str = array_list_string_concat(m_http_response_header_lines);
+                    resp_header_first_line = first;
+                    break;
                 }
-            } catch (Exception e) {
-                Log.d(TAG, "callback on_tcp_connected exception: "+Log.getStackTraceString(e));
-            }
 
-            //now we're connected
-            m_tcp_server_sock.setSoTimeout(CONNECTED_SOCKET_OPERATION_TIMEOUT_MILLIS);
-
-            // buffered for mark/reset: the CRLF that ends the caster's answer is skipped before the
-            // reader (L16-J2); not PushbackInputStream: its read(buf) blocks for more after an unread byte
-            m_sock_is = new java.io.BufferedInputStream(m_tcp_server_sock.getInputStream());
-            m_sock_os = m_tcp_server_sock.getOutputStream();
-            m_cleanup_closables.add(m_sock_is);
-            m_cleanup_closables.add(m_sock_os);
-            Log.d(TAG, "done opening tcp socket to the caster, port: " + m_tcp_server_port);
-
-
-            String request_msg = gen_http_request_msg(m_mount_point, m_user, m_pass, m_tcp_server_host, m_tcp_server_port);
-            Log.d(TAG, "request_msg: " + request_for_log(request_msg, m_tcp_server_host, m_mount_point));
-            m_sock_os.write(request_msg.getBytes("ascii"));
-
-            //read HTTP Response header
-            ArrayList<String> http_response_header_lines = read_is_get_lines_until(m_sock_is, HTTP_RESPONSE_HEADER_END_FLAG, MAX_HTTP_HEADER_LINES, HTTP_HEADER_READ_TIMEOUT_MILLIS);
-            if (http_response_header_lines.size() ==  0) {
-                throw new Exception("failed to read http response header...");
-            }
-            m_http_response_header_lines = http_response_header_lines;
-            m_http_response_header_str = array_list_string_concat(m_http_response_header_lines);
-
-            //if control reaches here means http_response_header_lines.size() > 0 so get directly
-            String resp_header_first_line = http_response_header_lines.get(0);
-
-            //handle the read http response headers...
-            boolean resp_header_first_line_says_ok = resp_header_first_line.contains(HTTP_200_OK_STR);
-            Log.d(TAG, "caster answered: " + resp_header_first_line.trim());
-            if (resp_header_first_line_says_ok) {
-                Log.d(TAG, "resp_header_first_line_says_ok");
-            } else {
-                throw new Exception("non-successful ntrip server resp_header_first_line: " + resp_header_first_line);
+                //handle the read http response headers...
+                boolean resp_header_first_line_says_ok = resp_header_first_line.contains(HTTP_200_OK_STR);
+                Log.d(TAG, "caster answered: " + resp_header_first_line.trim());
+                if (resp_header_first_line_says_ok) {
+                    Log.d(TAG, "resp_header_first_line_says_ok");
+                } else {
+                    throw new Exception("non-successful ntrip server resp_header_first_line: " + resp_header_first_line);
+                }
             }
 
             //From here on the inputstream is pointing at the HTTP BODY
 
+            InputStream body = m_sock_is;
             if (get_mount_point_list) {
 
                 //read sourcetable and return here in this if block
                 if (!resp_header_first_line.contains(SOURCETABLE_STR))
                     throw new Exception("get_mount_point_list failed as server resp_header_first_line: ["+resp_header_first_line+"] does not contain: ["+SOURCETABLE_STR+"] - resp_header_first_line: " + resp_header_first_line);
-
-                ArrayList<String> sourcetable_lines = read_is_get_lines_until(m_sock_is, END_SOURCETABLE_STR, MAX_SOURCETABLE_LINES, SOURCETABLE_READ_TIMEOUT_MILLIS);
+                // an NTRIP 2.0 caster answers in HTTP form, its table possibly chunked
+                if (resp_header_first_line.startsWith("HTTP/") && (read_http_header(m_sock_is) & HDR_CHUNKED) != 0)
+                    body = new chunked_input(m_sock_is);
+                ArrayList<String> sourcetable_lines = read_is_get_lines_until(body, END_SOURCETABLE_STR, MAX_SOURCETABLE_LINES, SOURCETABLE_READ_TIMEOUT_MILLIS);
                 Collections.sort(sourcetable_lines);
                 Log.d(TAG, "sourcetable: " + sourcetable_lines.size() + " lines");
                 return sourcetable_lines;
 
-            } else {
+            } else if (!m_raw) {
 
                 // casters answer an unknown/offline mountpoint with "SOURCETABLE 200 OK": that is not RTCM
                 if (resp_header_first_line.contains("SOURCETABLE"))
@@ -191,17 +253,25 @@ public class ntrip_conn_mgr {
             if (closed)
                 throw new Exception("closed while connecting");
 
-            // the blank line after "ICY 200 OK" is not correction data: RTCM 3 starts with 0xD3,
-            // so leading CR / LF bytes already here are the header's end
-            // an HTTP answer ("HTTP/1.1 200 OK", NTRIP 2 style) has header lines before the data:
-            // read them through the blank line so they are not taken for RTCM (L17-J1)
-            // an NTRIP 2 caster answers an unknown mountpoint with its table: Content-Type gnss/sourcetable (L18-J1)
-            if (resp_header_first_line.startsWith("HTTP/") && skip_http_header(m_sock_is))
-                throw new Exception("mountpoint not available on this caster (it replied with its sourcetable)");
-            skip_header_end(m_sock_is);
+            if (!m_raw) {
+                // the blank line after "ICY 200 OK" is not correction data: RTCM 3 starts with 0xD3,
+                // so leading CR / LF bytes already here are the header's end
+                // an HTTP answer ("HTTP/1.1 200 OK", NTRIP 2 style) has header lines before the data:
+                // read them through the blank line so they are not taken for RTCM (L17-J1)
+                // an NTRIP 2 caster answers an unknown mountpoint with its table: Content-Type gnss/sourcetable (L18-J1)
+                if (resp_header_first_line.startsWith("HTTP/")) {
+                    final int h = read_http_header(m_sock_is);
+                    if ((h & HDR_TABLE) != 0)
+                        throw new Exception("mountpoint not available on this caster (it replied with its sourcetable)");
+                    if ((h & HDR_CHUNKED) != 0)
+                        body = new chunked_input(m_sock_is); // NTRIP 2.0 data in HTTP/1.1 chunks
+                }
+                if (body == m_sock_is)
+                    skip_header_end(m_sock_is);
+            }
 
             //start thread to read from socket to incoming_buffer
-            inputstream_to_queue_reader_thread incoming_thread = new inputstream_to_queue_reader_thread(m_sock_is, m_incoming_buffers);
+            inputstream_to_queue_reader_thread incoming_thread = new inputstream_to_queue_reader_thread(body, m_incoming_buffers);
             m_cleanup_closables.add(incoming_thread);
             incoming_thread.start();
 
@@ -264,23 +334,30 @@ public class ntrip_conn_mgr {
     // the stream ended on our own read timeout (the caster sent nothing), not the caster's close
     volatile boolean m_read_timed_out = false;
 
-    /** Reads an HTTP answer's header through its blank line; true when the body is a sourcetable. */
-    static boolean skip_http_header(InputStream is) throws Exception {
+    static final int HDR_TABLE = 1, HDR_CHUNKED = 2;
+
+    /** Reads an HTTP answer's header through its blank line: HDR_TABLE for a sourcetable body, HDR_CHUNKED for chunked data. */
+    static int read_http_header(InputStream is) throws Exception {
         final byte[] buf = new byte[inputstream_to_queue_reader_thread.MAX_READ_BUF_SIZE];
-        boolean table = false;
+        int flags = 0;
         for (int i = 0; i <= MAX_HTTP_HEADER_LINES; i++) {
             final byte[] line = bytes_readline(is, buf);
             if (line == null)
                 throw new Exception("the caster's answer ended inside its header");
             final String l = new String(line, StandardCharsets.US_ASCII).trim().toLowerCase(java.util.Locale.ROOT);
             if (l.isEmpty())
-                return table;
+                return flags;
             if (l.startsWith("transfer-encoding:") && l.contains("chunked"))
-                throw new Exception("the caster sends chunked data, which this app does not read");
+                flags |= HDR_CHUNKED;
             if (l.startsWith("content-type:") && l.contains("gnss/sourcetable"))
-                table = true;
+                flags |= HDR_TABLE;
         }
         throw new Exception("the caster's answer header has more than " + MAX_HTTP_HEADER_LINES + " lines");
+    }
+
+    /** Reads an HTTP answer's header through its blank line; true when the body is a sourcetable. */
+    static boolean skip_http_header(InputStream is) throws Exception {
+        return (read_http_header(is) & HDR_TABLE) != 0;
     }
 
     static void skip_header_end(InputStream is) throws java.io.IOException {
@@ -314,17 +391,32 @@ public class ntrip_conn_mgr {
 
     public static String gen_http_request_msg(String get_path, String user, String pass, String host, int port) throws Exception
     {
-        String request_msg = "GET /" + get_path + " HTTP/1.0\r\n";
+        return gen_http_request_msg(get_path, user, pass, host, port, ntrip_cfg.V1);
+    }
+
+    /** The stream (or "" = sourcetable) request: NTRIP 1.0 (HTTP/1.0) or 2.0 (HTTP/1.1 + Ntrip-Version). */
+    public static String gen_http_request_msg(String get_path, String user, String pass, String host, int port, int version) throws Exception
+    {
+        final boolean v2 = version == ntrip_cfg.V2;
+        String request_msg = "GET /" + get_path + (v2 ? " HTTP/1.1\r\n" : " HTTP/1.0\r\n");
         String host_encap = host;
         if (host.contains(":")) {
                 // Assume it's an IPv6 address
                 host_encap = "[" + host + "]";
         }
-        request_msg += "User-Agent: NTRIP Bluetooth-GNSS-Android-App-1.0\r\n";
+        if (v2) {
+            request_msg += "Host: " + host_encap + ":" + port + "\r\n";
+            request_msg += "Ntrip-Version: Ntrip/2.0\r\n";
+            request_msg += "User-Agent: NTRIP Bluetooth-GNSS-Android-App/2.0\r\n";
+        } else {
+            request_msg += "User-Agent: NTRIP Bluetooth-GNSS-Android-App-1.0\r\n";
+        }
         request_msg += "Accept: */*\r\n";
-        request_msg += "Host: " + host_encap + ":" + port + "\r\n";
+        if (!v2)
+            request_msg += "Host: " + host_encap + ":" + port + "\r\n";
         request_msg += "Connection: close\r\n";
-        if (user != null && pass != null) {
+        // a caster without a login: no Authorization line at all
+        if (user != null && pass != null && !user.isEmpty()) {
             String user_pass = user + ":" + pass;
             // never log this: it is the password (the trace log is shared from the app)
             request_msg += "Authorization: Basic " + to_base64(user_pass) + "\r\n";
@@ -401,8 +493,9 @@ public class ntrip_conn_mgr {
         if (closed) {
             return false;
         }
+        final Socket s = m_tcp_server_sock;
         //return (m_conn_state_watcher != null && m_conn_state_watcher.isAlive() && m_tcp_server_sock != null && m_tcp_server_sock.isConnected());
-        return (m_tcp_server_sock != null && m_tcp_server_sock.isConnected() && m_conn_state_watcher != null && m_conn_state_watcher.isAlive());
+        return (s != null && s.isConnected() && m_conn_state_watcher != null && m_conn_state_watcher.isAlive());
     }
 
 
@@ -427,7 +520,7 @@ public class ntrip_conn_mgr {
         }
         m_tcp_server_sock = null;
 
-        for (Closeable closeable : m_cleanup_closables) {
+        for (Closeable closeable : new ArrayList<>(m_cleanup_closables)) {
             try {
                 closeable.close();
             } catch (Exception e) {

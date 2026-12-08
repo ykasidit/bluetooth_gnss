@@ -1,0 +1,581 @@
+// Corrections settings (WP1 NTRIP parity, Dec 2026): saved profiles, the source type, TLS, the
+// NTRIP version, what GGA goes to the caster, the stream chooser with search, and import /
+// export of a profile as an ntrip:// link or QR code. Logic is in ntrip_profiles.dart and
+// ntrip_logic.dart; this file is the shell (prefs, dialogs).
+import 'dart:async';
+import 'dart:math' as math;
+
+// ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:pref/pref.dart';
+import 'package:qr/qr.dart';
+import 'package:share_plus/share_plus.dart';
+
+import 'channels.dart';
+import 'connect.dart' show ntripImport;
+import 'corrections_view.dart' show activeProfile;
+import 'ntrip_logic.dart';
+import 'ntrip_profiles.dart';
+import 'utils_ui.dart' show toast;
+
+/// Bumped when a profile is switched or imported: the Settings fields are rebuilt with it
+/// (PrefText reads its pref only once).
+final ValueNotifier<int> ntripFieldsGen = ValueNotifier(0);
+
+/// Profiles on first start (see migrateProfiles). Someone who had a stream set keeps NTRIP 1.0,
+/// which is what was sent before; a new setup starts on Automatic.
+Future<void> ensureProfiles(BasePrefService p) async {
+  final m = migrateProfiles(p.get);
+  if (m == null) {
+    return;
+  }
+  final had = (p.get('ntrip_mountpoint') ?? '').toString().isNotEmpty;
+  var first = m.$1.first;
+  if (p.get('ntrip_version') == null) {
+    first = first.copyWith(version: had ? '1' : 'auto');
+  }
+  await _write(p, [first], first);
+}
+
+Future<void> _write(BasePrefService p, List<NtripProfile> l, NtripProfile active) async {
+  for (final e in prefsOfProfile(active).entries) {
+    await p.set(e.key, e.value);
+  }
+  await p.set(activeKey, active.id);
+  await p.set(profilesKey, encodeProfiles(l));
+}
+
+List<NtripProfile> _saved(BasePrefService p) => parseProfiles(p.get(profilesKey) as String?);
+
+/// The edits made in Settings (flat prefs) written into the active profile.
+Future<List<NtripProfile>> saveActive(BasePrefService p) async {
+  final a = activeProfile(p);
+  var l = _saved(p);
+  l = l.any((x) => x.id == a.id) ? replaceProfile(l, a) : (addProfile(l, a)?.$1 ?? l);
+  await p.set(profilesKey, encodeProfiles(l));
+  return l;
+}
+
+Future<void> _activate(BasePrefService p, List<NtripProfile> l, NtripProfile x) async {
+  await _write(p, l, x);
+  dlog("corrections: profile ${x.id} of ${l.length} active (${x.type})");
+  ntripFieldsGen.value++;
+}
+
+/// The profile row: which one is active, and New / Copy / Rename / Delete / Import / Share.
+class NtripProfileBar extends StatelessWidget {
+  const NtripProfileBar({super.key});
+
+  Future<void> _choose(BuildContext context) async {
+    final p = PrefService.of(context, listen: false);
+    final l = await saveActive(p);
+    if (!context.mounted) {
+      return;
+    }
+    final cur = activeProfile(p).id;
+    final x = await showDialog<NtripProfile>(
+      context: context,
+      builder: (context) => SimpleDialog(title: const Text('Corrections profile'), children: [
+        for (final e in l)
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, e),
+            child: Row(children: [
+              Icon(e.id == cur ? Icons.radio_button_checked : Icons.radio_button_unchecked, size: 20),
+              const SizedBox(width: 12),
+              Expanded(child: Text(profileLabel(e))),
+            ]),
+          ),
+      ]),
+    );
+    if (x != null && x.id != cur) {
+      await _activate(p, l, x);
+    }
+  }
+
+  Future<String?> _askName(BuildContext context, String title, String initial) {
+    final c = TextEditingController(text: initial);
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+            controller: c, autofocus: true, maxLength: nameMax, decoration: const InputDecoration(labelText: 'Name')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, c.text), child: const Text('OK')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _add(BuildContext context, {required bool copy}) async {
+    final p = PrefService.of(context, listen: false);
+    final l = await saveActive(p);
+    if (!context.mounted) {
+      return;
+    }
+    final a = activeProfile(p);
+    final r = copy
+        ? copyProfile(l, a)
+        : addProfile(l, NtripProfile(id: 0, name: 'Caster ${nextId(l)}', host: '', port: '2101'));
+    if (r == null) {
+      await toast('At most $profilesMax profiles');
+      return;
+    }
+    await _activate(p, r.$1, r.$2);
+  }
+
+  Future<void> _rename(BuildContext context) async {
+    final p = PrefService.of(context, listen: false);
+    final l = await saveActive(p);
+    if (!context.mounted) {
+      return;
+    }
+    final a = l.firstWhere((x) => x.id == activeProfile(p).id);
+    final n = await _askName(context, 'Rename profile', a.name);
+    if (n == null) {
+      return;
+    }
+    final r = a.copyWith(name: cutName(n));
+    await _write(p, replaceProfile(l, r), r);
+    ntripFieldsGen.value++;
+  }
+
+  Future<void> _delete(BuildContext context) async {
+    final p = PrefService.of(context, listen: false);
+    final l = await saveActive(p);
+    if (!context.mounted) {
+      return;
+    }
+    final a = activeProfile(p);
+    if (l.length <= 1) {
+      await toast('The last profile cannot be deleted');
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete profile?'),
+        content: Text('"${profileLabel(a)}" and its saved password are removed from this phone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true) {
+      return;
+    }
+    final r = deleteProfile(l, a.id, a.id);
+    if (r != null) {
+      await _activate(p, r.$1, r.$2);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: ntripFieldsGen,
+      builder: (context, gen, child) {
+        final p = PrefService.of(context);
+        final a = activeProfile(p);
+        final n = _saved(p).length;
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          ListTile(
+            title: const Text('Profile'),
+            subtitle: Text('${profileLabel(a)}${n > 1 ? '  (1 of $n saved)' : ''}'),
+            trailing: TextButton(onPressed: () => _choose(context), child: const Text('Change')),
+            onTap: () => _choose(context),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Wrap(spacing: 8, runSpacing: 4, children: [
+              OutlinedButton(onPressed: () => _add(context, copy: false), child: const Text('New')),
+              OutlinedButton(onPressed: () => _add(context, copy: true), child: const Text('Copy')),
+              OutlinedButton(onPressed: () => _rename(context), child: const Text('Rename')),
+              OutlinedButton(onPressed: () => _delete(context), child: const Text('Delete')),
+              OutlinedButton(onPressed: () => pasteImport(context), child: const Text('Import link')),
+              OutlinedButton(onPressed: () => showExport(context), child: const Text('Share')),
+            ]),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+/// Type, TLS and version: above the caster fields.
+List<Widget> ntripSourceFields(BuildContext context, VoidCallback changed) {
+  final tcp = activeProfile(PrefService.of(context)).type == typeTcp;
+  return [
+    PrefDropdown<String>(
+      title: const Text('Source type'),
+      pref: 'ntrip_type',
+      items: const [
+        DropdownMenuItem(value: typeNtrip, child: Text('NTRIP caster')),
+        DropdownMenuItem(value: typeTcp, child: Text('TCP stream (no login)')),
+      ],
+      onChange: (_) => changed(),
+    ),
+    const PrefSwitch(
+      title: Text('Secure connection (TLS)'),
+      subtitle: Text('Only if the caster offers TLS on this port'),
+      pref: 'ntrip_tls',
+    ),
+    if (!tcp)
+      PrefDropdown<String>(
+        title: const Text('NTRIP version'),
+        pref: 'ntrip_version',
+        items: [for (final v in versions) DropdownMenuItem(value: v, child: Text(versionLabels[v]!))],
+      ),
+  ];
+}
+
+/// What position goes to the caster, and how often.
+List<Widget> ntripGgaFields(BuildContext context, VoidCallback changed) {
+  final p = PrefService.of(context);
+  final on = p.get('ntrip_gga') as bool? ?? true;
+  final fixed = (p.get('ntrip_gga_src') ?? 'receiver') == 'fixed';
+  return [
+    PrefSwitch(
+      title: const Text('Send a position to the caster (GGA)'),
+      subtitle: const Text('Network (VRS) streams need it; a single base usually does not'),
+      pref: 'ntrip_gga',
+      onChange: (_) => changed(),
+    ),
+    if (on) ...[
+      PrefDropdown<String>(
+        title: const Text('Position sent'),
+        pref: 'ntrip_gga_src',
+        items: [for (final s in ggaSources) DropdownMenuItem(value: s, child: Text(ggaSourceLabels[s]!))],
+        onChange: (_) => changed(),
+      ),
+      if (fixed)
+        PrefText(
+          label: 'Position to send (lat, lon)',
+          pref: 'ntrip_gga_pos',
+          hintText: 'Example: 13.7563, 100.5018',
+          keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+          validator: (t) => posOf(t ?? '') == null ? 'Latitude, longitude in degrees' : null,
+        ),
+      PrefDropdown<String>(
+        title: const Text('Send every'),
+        pref: 'ntrip_gga_every',
+        items: [for (final s in ggaIntervals) DropdownMenuItem(value: '$s', child: Text('$s s'))],
+      ),
+    ],
+  ];
+}
+
+/// The where for the distance column: this session's receiver position, else the reference.
+(double, double)? streamRef(BasePrefService p, (double, double)? receiver) =>
+    receiver ?? posOf((p.get('ref_lat_lon') ?? '').toString());
+
+/// The caster's streams with a search box; returns the chosen mountpoint.
+Future<String?> showStreamChooser(BuildContext context, List<StreamRow> rows) {
+  // full screen: a landscape phone at large text has no room for a list inside a dialog
+  return showDialog<String>(
+    context: context,
+    builder: (context) {
+      var q = '';
+      return StatefulBuilder(builder: (context, set) {
+        final shown = filterStreams(rows, q);
+        return Dialog.fullscreen(
+          child: Scaffold(
+            appBar: AppBar(
+              leading:
+                  IconButton(icon: const Icon(Icons.close), tooltip: 'Cancel', onPressed: () => Navigator.pop(context)),
+              title: const Text('Choose a stream:'),
+            ),
+            body: CustomScrollView(slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: TextField(
+                    key: const ValueKey('stream_search'),
+                    decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search), labelText: 'Search name, place, format, systems'),
+                    onChanged: (s) => set(() => q = s),
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: Text('${shown.length} of ${rows.length} streams'),
+                ),
+              ),
+              SliverList.builder(
+                itemCount: shown.length,
+                itemBuilder: (context, i) => ListTile(
+                  title: Text(shown[i].mount),
+                  subtitle: Text(streamDetail(shown[i])),
+                  onTap: () => Navigator.pop(context, shown[i].mount),
+                ),
+              ),
+            ]),
+          ),
+        );
+      });
+    },
+  );
+}
+
+// ---- import and export
+
+/// Asks before a link becomes a profile: what it holds is shown first (the password only as "set").
+Future<bool> confirmImport(BuildContext context, String link) async {
+  final x = parseNtripUrl(link);
+  if (x == null) {
+    await toast('Not a corrections link (ntrip://... or tcp://...)');
+    return false;
+  }
+  if (!context.mounted) {
+    return false;
+  }
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Add this corrections profile?'),
+      content: SingleChildScrollView(
+        child: Text([
+          if (x.name.isNotEmpty) 'Name: ${x.name}',
+          '${x.type == typeTcp ? 'TCP stream' : 'Caster'}: ${x.host}:${x.port}${x.tls ? ' (TLS)' : ''}',
+          if (x.type == typeNtrip) 'Stream: ${x.mount.isEmpty ? '(choose later)' : x.mount}',
+          if (x.user.isNotEmpty) 'User: ${x.user}',
+          if (x.pass.isNotEmpty) 'Password: included',
+          '',
+          'It becomes the active profile. Only add links from people you trust.',
+        ].join('\n')),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Add')),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) {
+    return false;
+  }
+  final p = PrefService.of(context, listen: false);
+  final l = await saveActive(p);
+  final r = addProfile(l, x);
+  if (r == null) {
+    await toast('At most $profilesMax profiles');
+    return false;
+  }
+  await _activate(p, r.$1, r.$2);
+  await toast('Profile added');
+  return true;
+}
+
+Future<void> pasteImport(BuildContext context) async {
+  String clip = '';
+  try {
+    clip = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+  } catch (_) {}
+  if (!context.mounted) {
+    return;
+  }
+  final c = TextEditingController(text: parseNtripUrl(clip) != null ? clip.trim() : '');
+  final link = await showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Import a corrections link'),
+      content: TextField(
+        controller: c,
+        autofocus: true,
+        decoration: const InputDecoration(labelText: 'ntrip://user@host:2101/STREAM'),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context, c.text), child: const Text('Next')),
+      ],
+    ),
+  );
+  if (link != null && context.mounted) {
+    await confirmImport(context, link);
+  }
+}
+
+/// The active profile as a link and QR code; the password only after the person confirms.
+Future<void> showExport(BuildContext context) async {
+  final p = PrefService.of(context, listen: false);
+  final l = await saveActive(p);
+  final a = l.firstWhere((x) => x.id == activeProfile(p).id, orElse: () => activeProfile(p));
+  if (!context.mounted) {
+    return;
+  }
+  await showDialog<void>(
+    context: context,
+    builder: (context) {
+      var withPass = false;
+      return StatefulBuilder(builder: (context, set) {
+        final link = ntripUrlOf(a, withPassword: withPass);
+        final details = <Widget>[
+          SelectableText(link, key: const ValueKey('export_link')),
+          if (a.pass.isNotEmpty)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Include the password'),
+              value: withPass,
+              onChanged: (v) async {
+                if (v != true) {
+                  set(() => withPass = false);
+                  return;
+                }
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('Include the password?'),
+                    content: const Text('Anyone who sees this link or QR code can use your caster account.'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+                      TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Include')),
+                    ],
+                  ),
+                );
+                if (ok == true && context.mounted) {
+                  set(() => withPass = true);
+                }
+              },
+            ),
+          const Text('Scan it with a phone camera: this app opens and asks before it adds the profile.'),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            OutlinedButton(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: link));
+                  await toast('Link copied');
+                },
+                child: const Text('Copy link')),
+            OutlinedButton(onPressed: () async => await Share.share(link), child: const Text('Share link')),
+          ]),
+        ];
+        // Full screen, the code always whole in view: a landscape phone at large text had it cut.
+        return Dialog.fullscreen(
+          child: Scaffold(
+            appBar: AppBar(
+              leading:
+                  IconButton(icon: const Icon(Icons.close), tooltip: 'Close', onPressed: () => Navigator.pop(context)),
+              title: Text('Share "${profileLabel(a)}"', maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+            body: LayoutBuilder(builder: (context, c) {
+              final wide = c.maxWidth > c.maxHeight;
+              final side = (wide ? math.min(c.maxHeight - 24, c.maxWidth / 2) : math.min(c.maxWidth - 24, 320.0))
+                  .clamp(120.0, 400.0);
+              final qr = SizedBox.square(dimension: side, child: QrView(link));
+              if (wide) {
+                return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Padding(padding: const EdgeInsets.all(12), child: qr),
+                  Expanded(
+                      child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(0, 12, 12, 12),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: details))),
+                ]);
+              }
+              return SingleChildScrollView(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Center(child: qr),
+                    const SizedBox(height: 8),
+                    ...details,
+                  ]));
+            }),
+          ),
+        );
+      });
+    },
+  );
+}
+
+/// Quiet zone in modules around a QR code (ISO/IEC 18004 asks for 4).
+const qrQuiet = 4;
+
+/// A QR code drawn from the qr package's modules (BSD-3).
+class QrView extends StatelessWidget {
+  final String data;
+  const QrView(this.data, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    QrImage? img;
+    try {
+      img = QrImage(QrCode.fromData(data: data, errorCorrectLevel: QrErrorCorrectLevel.M));
+    } catch (_) {
+      img = null; // longer than a QR code holds
+    }
+    if (img == null) {
+      return const Center(child: Text('Too long for a QR code: use Share'));
+    }
+    return CustomPaint(painter: _QrPainter(img));
+  }
+}
+
+class _QrPainter extends CustomPainter {
+  final QrImage img;
+  _QrPainter(this.img);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final n = img.moduleCount;
+    final cell = size.shortestSide / (n + 2 * qrQuiet);
+    canvas.drawRect(Offset.zero & Size.square(size.shortestSide), Paint()..color = Colors.white);
+    final paint = Paint()..color = Colors.black;
+    for (var r = 0; r < n; r++) {
+      for (var c = 0; c < n; c++) {
+        if (img.isDark(r, c)) {
+          canvas.drawRect(Rect.fromLTWH((c + qrQuiet) * cell, (r + qrQuiet) * cell, cell + 0.5, cell + 0.5), paint);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_QrPainter old) => old.img != img;
+}
+
+/// Shows the import question for a link another app opened us with (a scanned QR code).
+class NtripImportListener extends StatefulWidget {
+  final Widget child;
+  const NtripImportListener({super.key, required this.child});
+  @override
+  State<NtripImportListener> createState() => _NtripImportListenerState();
+}
+
+class _NtripImportListenerState extends State<NtripImportListener> {
+  bool _asking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ntripImport.addListener(_on);
+  }
+
+  @override
+  void dispose() {
+    ntripImport.removeListener(_on);
+    super.dispose();
+  }
+
+  void _on() {
+    final link = ntripImport.value;
+    if (link == null || _asking) {
+      return;
+    }
+    _asking = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      ntripImport.value = null;
+      if (mounted) {
+        await confirmImport(context, link);
+      }
+      _asking = false;
+      if (mounted) {
+        _on(); // a link that came while this one was asked about
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate(); // an idle screen draws no frame of its own
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

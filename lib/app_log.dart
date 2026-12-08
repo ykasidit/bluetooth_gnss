@@ -111,6 +111,9 @@ const Set<String> secretSettings = {
   "demo_uri",
   "demo_name",
   "ble_scan_addr",
+  // corrections profiles (WP1): every saved caster with its login, and a typed position
+  "ntrip_profiles",
+  "ntrip_gga_pos",
 };
 
 String settingLogText(String key, Object? value) {
@@ -144,6 +147,16 @@ const List<String> otherSettings = [
   "demo_name",
   "ble_scan_addr",
   "ble_scan_name",
+  // corrections profiles (WP1)
+  "ntrip_profiles",
+  "ntrip_profile_active",
+  "ntrip_type",
+  "ntrip_tls",
+  "ntrip_version",
+  "ntrip_gga",
+  "ntrip_gga_src",
+  "ntrip_gga_pos",
+  "ntrip_gga_every",
 ];
 
 /// Logs each change of a known setting; returns the remover.
