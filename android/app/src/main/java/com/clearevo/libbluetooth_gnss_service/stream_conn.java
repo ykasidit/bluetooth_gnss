@@ -62,8 +62,13 @@ public final class stream_conn implements gnss_link {
             final pair p = m_opener.open(c -> m_opening = c);
             m_opening = null;
             m_pair = p;
-            if (closed)
+            if (closed) {
+                // close() ran before the pair existed and runs once: this is its only closer (R5-C2)
+                close_quietly(p.in);
+                close_quietly(p.out);
+                close_quietly(p.closer);
                 throw new IOException(m_kind + ": closed while opening");
+            }
             log(TAG, m_kind + ": link open");
             if (m_cb != null)
                 m_cb.on_rfcomm_connected();

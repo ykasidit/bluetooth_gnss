@@ -413,10 +413,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
 
     void connect_session(HashMap<String, Object> connectArgs) {
-        m_link_gen++; // as in onStartCommand: bumped where the flags are reset
-        closing = false;
-        m_link_lost = false;
-        gga_only_reset();
+        // as in onStartCommand: bumped where the flags are reset, and only for a start that is
+        // not busy - a second connect() beside a live link must leave that link its own (R5-C1)
+        if (m_bdaddr == null || !link_busy()) {
+            m_link_gen++;
+            closing = false;
+            m_link_lost = false;
+            gga_only_reset();
+        }
         {
             m_start_connect_args = connectArgs;
             if (m_bdaddr == null) {
@@ -1955,6 +1959,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
     }
 
+    static final int CONNECT_ABANDONED_MAX = 8; // given-up connect threads still alive at once
+    static final String CONNECT_WEDGED_KEY = "link: given-up connect tries do not end";
+    java.util.ArrayList<Thread> m_connect_abandoned; // main thread only; made at first use (tests skip the constructor)
     volatile connect_try m_connect_try; // no initializer: tests build the service without its constructor
     volatile long m_connect_give_up_ms_test; // tests: a shorter bound
 
@@ -1981,6 +1988,18 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     void connect_give_up(connect_try c) {
         if (c.done || c.abandoned || m_connect_try != c || m_connect_thread != c.thread)
             return; // it ended meanwhile, or the person stopped or restarted
+        // a stack so wedged that closing does not end connect() keeps each given-up thread for
+        // good: past CONNECT_ABANDONED_MAX of them this try stays "trying" (no new try, no new
+        // thread) and is looked at again each second until one of them ends (R5-C3)
+        if (m_connect_abandoned == null)
+            m_connect_abandoned = new java.util.ArrayList<>();
+        m_connect_abandoned.removeIf(t -> !t.isAlive());
+        if (m_connect_abandoned.size() >= CONNECT_ABANDONED_MAX) {
+            Log.repeat(TAG, CONNECT_WEDGED_KEY, "link: " + m_connect_abandoned.size() + " given-up connect tries have not ended - no new try until one does");
+            c.give_up_posted.set(false);
+            return;
+        }
+        m_connect_abandoned.add(c.thread);
         c.abandoned = true;
         m_connect_thread = null; // no longer "trying": the next auto-reconnect pass starts a new try
         m_link_last_fail = CONNECT_HUNG_KEY;
