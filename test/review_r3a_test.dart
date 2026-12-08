@@ -34,6 +34,7 @@ void main() {
     connectState.value = ConnectState.Loading;
     lastEnd.value = ("", 0);
     sessionReceiverName.value = "";
+    sessionSeen = false;
     granted_perm = false;
     fp = FakePlatform()..install();
     addTearDown(fp.uninstall);
