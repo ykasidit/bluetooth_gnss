@@ -236,7 +236,12 @@ public class test_review_r4c {
             assertTrue("the try started", test_review_ux9.wait_until(() -> svc.links.size() == 1 && svc.is_trying_bt_connect(), 3000));
             final boolean ended = test_review_ux9.wait_until(() -> !svc.is_trying_bt_connect(), 6000);
             assertTrue("6 s (15 bounds) after a connect() that never returns the service is still connecting; notifications: " + svc.notes, ended);
-            assertTrue("shown as a failed connect: " + svc.notes, svc.notes.get(svc.notes.size() - 1).startsWith("Could not connect"));
+            // connect_give_up forgets the thread first and posts the notification after: wait for it (R8-C3)
+            assertTrue("shown as a failed connect: " + svc.notes, test_review_ux9.wait_until(() -> {
+                synchronized (svc.notes) {
+                    return !svc.notes.isEmpty() && svc.notes.get(svc.notes.size() - 1).startsWith("Could not connect");
+                }
+            }, 3000));
             assertTrue("its socket was closed", test_review_ux9.wait_until(() -> svc.links.get(0).closes.get() >= 1, 3000));
             assertEquals("no second try without auto-reconnect", 1, svc.links.size());
         } finally {

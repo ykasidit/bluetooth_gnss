@@ -247,7 +247,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         // a session already connecting or connected (Tasker CONNECT, a second tap, auto-reconnect
         // on or off) is left as it is: no new args, counters or log files
         final boolean busy = link_busy();
-        if (!busy) {
+        // the person's Disconnect reached Java before this start reached the service (R8-C1)
+        final boolean cancelled = !busy && start_cancelled(start_args(intent));
+        if (!busy && !cancelled) {
             m_link_gen++; // with the flags below: an older connect thread no longer reads them as its own
             m_link_last_fail = null; // the person's (or another app's) start: its story is written in full
             m_link_drop_ns = 0;
@@ -279,6 +281,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             final String t = m_notif_title, x = m_notif_text;
             try {
                 start_foreground(t == null || t.isEmpty() ? "Connecting..." : t, x == null ? "" : x, "");
+            } catch (Throwable tr) {
+                log(TAG, "start_foreground failed: " + tr);
+            }
+        } else if (cancelled) {
+            log(TAG, "onStartCommand: Disconnect came after this start was asked for - not connecting");
+            final String t = m_notif_title, x = m_notif_text;
+            try {
+                // every startForegroundService must be answered, then the start is ended below
+                start_foreground(t == null || t.isEmpty() ? "Disconnected" : t, x == null ? "" : x, "");
             } catch (Throwable tr) {
                 log(TAG, "start_foreground failed: " + tr);
             }
@@ -345,7 +356,57 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             }
         }
         start_problem = null;
+        // a session waiting to reconnect (started after that Disconnect) keeps the service
+        if (cancelled && !session_live())
+            start_end(startId);
         return restart_policy(Build.VERSION.SDK_INT);
+    }
+
+    // ---- a start the person cancelled before it arrived (R8-C1) ----
+    // MainActivity answers "connect" and starts the service from a thread, and Android delivers
+    // the start later still; a Disconnect in between found nothing to stop and the session then
+    // started. Each start the app asks for carries the count of stops so far; a start that
+    // arrives with an older count is not taken up. Starts without it (boot, broadcast) and
+    // redelivered ones (a new process counts from 0) are never cancelled.
+    public static final String ARG_STOP_GEN = "start_stop_gen";
+    static final java.util.concurrent.atomic.AtomicInteger g_stop_gen = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** main thread, where the app asks for a start */
+    public static void start_mark(Map<String, Object> args) {
+        args.put(ARG_STOP_GEN, g_stop_gen.get());
+    }
+
+    /** the person's (or Tasker's) Disconnect */
+    public static void user_stop() {
+        g_stop_gen.incrementAndGet();
+    }
+
+    public static boolean start_cancelled(Map<String, ?> args) {
+        return args != null && start_cancelled(args.get(ARG_STOP_GEN), g_stop_gen.get());
+    }
+
+    static boolean start_cancelled(Object mark, int stops_now) {
+        return mark instanceof Number && stops_now > ((Number) mark).intValue();
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> start_args(Intent intent) {
+        try {
+            return intent == null ? null : (Map<String, Object>) intent.getSerializableExtra("args");
+        } catch (Throwable tr) {
+            return null; // the start's own branch reports it
+        }
+    }
+
+    // ends a start that was answered with startForeground but takes up no session; a seam for JVM tests
+    void start_end(int start_id) {
+        try {
+            stopForeground(true);
+        } catch (Throwable tr) {
+            // stopSelf removes it too
+        }
+        m_is_foreground = false;
+        stopSelf(start_id); // a no-op if a newer start already reached the system
     }
 
     public static final String log_uri_pref_key = "flutter.pref_log_uri";
@@ -2918,6 +2979,22 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // Play services' fused provider (what Google Maps reads): mock mode once per client, the
     // location per fix; a failure is retried after FUSED_RETRY_MS with false then true, because
     // play-services-location 21.4 ignores a second setMockMode(true). Called under m_mock_lock.
+    // Mock mode lives in the Play services process: when that restarts mid-session (an update, a
+    // low-memory kill) it is gone while setMockLocation may still be accepted, so it is asked for
+    // again every FUSED_REASSERT_MS; on a Play services that still has it that is the ignored
+    // second call (R8-C2).
+    static final long FUSED_REASSERT_MS = 60_000;
+    volatile long m_fused_mode_at = 0; // when mock mode was last asked for (mono_ms)
+
+    static boolean fused_reassert_due(long asked_at, long now) {
+        return now - asked_at >= FUSED_REASSERT_MS;
+    }
+
+    // a seam: JVM tests give a client of their own
+    FusedLocationProviderClient fused_client() {
+        return LocationServices.getFusedLocationProviderClient(this);
+    }
+
     void fused_mock(Location loc) {
         long now = mono_ms();
         if (m_fused_failed_at != 0) {
@@ -2936,8 +3013,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
         final int gen = m_fused_gen;
         try {
-            if (fusedClient == null) {
-                fusedClient = LocationServices.getFusedLocationProviderClient(this);
+            final boolean first = fusedClient == null;
+            if (first)
+                fusedClient = fused_client();
+            if (first || fused_reassert_due(m_fused_mode_at, now)) {
+                m_fused_mode_at = now;
                 fusedClient.setMockMode(true)
                         .addOnSuccessListener(v -> {
                             if (gen == m_fused_gen)

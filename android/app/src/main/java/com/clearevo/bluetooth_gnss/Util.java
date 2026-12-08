@@ -253,6 +253,10 @@ public class Util {
     }
 
     public static int connect(final Context context, HashMap<String, Object> args) throws Exception {
+        if (bluetooth_gnss_service.start_cancelled(args)) {
+            Log.d(TAG, "connect(): Disconnect came first - service not started");
+            return 1;
+        }
         Log.d(TAG, "connect(): args: " + bluetooth_gnss_service.args_for_log(args));
         Intent intent = new Intent(context, bluetooth_gnss_service.class);
         intent.putExtra("args", args);
