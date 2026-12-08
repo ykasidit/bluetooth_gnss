@@ -3539,6 +3539,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         note_fix_state(f != null, mock_taken(params_map));
         if (f != null)
             status_readouts.put_accuracy(f.acc, params_map);
+        notif_usable(f != null);
         put_status(params_map, params_map.get("ANY_fix_quality"));
         m_alarm_vals = alarm_rules.vals_from(params_map, f == null ? -1 : f.n_sats, System.nanoTime());
         put_log_files(params_map);
@@ -3577,11 +3578,37 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (java.util.Objects.equals(f, m_notif_fix))
             return;
         m_notif_fix = f;
+        notif_post();
+    }
+
+    long m_notif_bad_ns; // first epoch without a usable fix, 0 = the last one had it (read path only)
+    volatile boolean m_notif_no_fix; // the notification says "No fix"
+
+    // A tunnel: the link is up and nothing is sent, so the notification must not say "Sending".
+    // Once per change; "no fix" only after it held NOTIF_NO_FIX_NS, back at the first usable fix.
+    void notif_usable(boolean usable) {
+        try {
+            final long now = elapsed_realtime_ns();
+            if (usable)
+                m_notif_bad_ns = 0;
+            else if (m_notif_bad_ns == 0)
+                m_notif_bad_ns = now == 0 ? 1 : now;
+            final boolean no_fix = status_readouts.no_fix_held(m_notif_bad_ns, now);
+            if (no_fix == m_notif_no_fix)
+                return;
+            m_notif_no_fix = no_fix;
+            notif_post();
+        } catch (Throwable tr) {
+            Log.repeat(TAG, "notif_usable " + fail_key(tr), "notif_usable exception: " + Log.short_stack(tr, 6));
+        }
+    }
+
+    void notif_post() {
         if (!is_mock_location_active() || m_handler == null)
             return;
         m_handler.post(() -> {
             if (is_mock_location_active() && !closing)
-                updateNotification("Sending location to your apps", status_readouts.notif_text(m_notif_fix, dev_label()), "");
+                updateNotification(status_readouts.notif_title(m_notif_no_fix), status_readouts.notif_text(m_notif_no_fix ? null : m_notif_fix, dev_label()), "");
         });
     }
 

@@ -343,8 +343,8 @@ Future<bool> confirmImport(BuildContext context, String link) async {
       content: SingleChildScrollView(
         child: Text([
           if (x.name.isNotEmpty) tr("Name: {name}", {"name": x.name}),
-          '${x.type == typeTcp ? 'TCP stream' : 'Caster'}: ${x.host}:${x.port}${x.tls ? ' (TLS)' : ''}',
-          if (x.type == typeNtrip) tr("Stream: {mount}", {"mount": x.mount.isEmpty ? '(choose later)' : x.mount}),
+          '${x.type == typeTcp ? tr("TCP stream") : tr("Caster")}: ${x.host}:${x.port}${x.tls ? ' (TLS)' : ''}',
+          if (x.type == typeNtrip) tr("Stream: {mount}", {"mount": x.mount.isEmpty ? tr("(choose later)") : x.mount}),
           if (x.user.isNotEmpty) tr("User: {user}", {"user": x.user}),
           if (x.pass.isNotEmpty) tr("Password: included"),
           '',

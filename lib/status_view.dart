@@ -122,7 +122,7 @@ class SatTable extends StatelessWidget {
             c(fixed(s.el, 0)),
             c(fixed(s.az, 0)),
             c(fixed(s.cn0, 0)),
-            c(s.used ? "yes" : "no"),
+            c(s.used ? tr("yes") : tr("no")),
           ]),
       ],
     );

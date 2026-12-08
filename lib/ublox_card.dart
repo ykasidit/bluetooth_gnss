@@ -157,7 +157,7 @@ class _UbloxCardState extends State<UbloxCard> {
       final port = _portFor(context);
       String? txt(String k) => v[k] is String && (v[k] as String).isNotEmpty ? v[k] as String : null;
       final model = txt("rx_model") ?? tr("model not reported");
-      final pv = txt("rx_protver") == null ? tr("no protocol version reported") : "protocol ${txt("rx_protver")}";
+      final pv = txt("rx_protver") == null ? tr("no protocol version reported") : tr("protocol {v}", {"v": txt("rx_protver")});
       Widget btn(String label, UbxPlan? p) => OutlinedButton(onPressed: _busy || p == null ? null : () => _apply(p), child: Text(label));
       final children = <Widget>[
         Readout(tr("Receiver"), "$model, $pv"),

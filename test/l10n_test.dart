@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_platform.dart';
+import 'support/l10n_scan.dart';
 
 /// Every tr("...") key in lib/, with adjacent literals joined and escapes decoded.
 Map<String, String> trKeys() {
@@ -140,6 +141,11 @@ void main() {
       }
     }
     expect(found, isEmpty);
+    // R3-A1: the same question asked of the source's structure, not of one line: literals inside
+    // interpolations, after `? :`, on continuation lines, in tr() arguments, beside a tr() text
+    // and passed to a function that elsewhere takes a tr() text (test/support/l10n_scan.dart)
+    final seen = [for (final v in visibleLiteralsOutsideTr()) if (!allowed.contains(v.text)) "$v"];
+    expect(seen, isEmpty, reason: "wrap these in tr() and add them to lib/l10n_ja.dart");
   });
 
   test('the choice resolves: automatic follows the phone, else English', () {

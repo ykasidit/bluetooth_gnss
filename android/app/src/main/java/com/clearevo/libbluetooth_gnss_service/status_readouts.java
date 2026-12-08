@@ -133,6 +133,17 @@ public final class status_readouts {
     }
 
     /** Notification text while sending: "RTK fixed - from NAME", or "From NAME" without a fix type. */
+    public static final long NOTIF_NO_FIX_NS = 5_000_000_000L;
+
+    // bad_ns: monotonic time of the first epoch without a usable fix, 0 = none
+    public static boolean no_fix_held(long bad_ns, long now_ns) {
+        return bad_ns != 0 && now_ns - bad_ns >= NOTIF_NO_FIX_NS;
+    }
+
+    public static String notif_title(boolean no_fix) {
+        return no_fix ? "No fix - no location sent to your apps" : "Sending location to your apps";
+    }
+
     public static String notif_text(String fix, String dev) {
         return fix == null ? "From " + dev : fix + " - from " + dev;
     }

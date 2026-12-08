@@ -128,7 +128,7 @@ class _MockOptionsSettingsState extends State<MockOptionsSettings> {
         title: Text(tr("Send positions to Android")),
         subtitle: Text(send
             ? tr("Apps that use Android's location get the receiver's position.")
-            : tr("Off: the receiver is connected and shown here only; apps that use Android's location do not get it.")),
+            : tr("Off: apps that use Android's location do not get the receiver's position. It is still shown here, recorded if recording is on, and sent by the NMEA output if that is on (it has its own switch).")),
         value: send,
         onChanged: (v) => _set(prefMockSend, v),
       ),

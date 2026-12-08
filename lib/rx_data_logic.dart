@@ -247,7 +247,7 @@ RxBytes rxTextBytes(String input, {required bool checksum, required bool crlf}) 
   }
   if (checksum) {
     if (!s.startsWith(r"$") && !s.startsWith("!")) {
-      return const RxBytes.no(r"An NMEA checksum needs a line that starts with $ or !.");
+      return RxBytes.no(tr("An NMEA checksum needs a line that starts with \$ or !."));
     }
     if (!_endsWithChecksum.hasMatch(s)) {
       if (s.contains("*")) {
