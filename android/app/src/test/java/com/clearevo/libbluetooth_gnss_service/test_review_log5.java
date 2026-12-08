@@ -308,30 +308,42 @@ public class test_review_log5 {
         }
     }
 
-    // Checked, no finding (PASSES): bluetooth_gnss_service.java:649-653 sets m_ntrip_up_ns on
-    // the connect thread AFTER mgr.connect() returned, while the watcher thread started
-    // inside connect() (ntrip_conn_mgr.java:199-229) can report a dead reader at once; a
-    // report that came first would see up == 0 and write the uncounted line
-    // "on_target_tcp_disconnected()" instead of the counted "dropped within a minute"
-    // (:1354-1366). A caster that answers "ICY 200 OK" and closes at once, 40 tries (1 loud,
-    // 39 quiet): the connect thread was first every time here, every cut was counted. The
-    // window is there by reading; it was not hit on this machine (a phone under load may).
+    // bluetooth_gnss_service.java connect_ntrip: m_ntrip_up_ns was set on the connect thread AFTER
+    // mgr.connect() returned, while the watcher thread started inside connect()
+    // (ntrip_conn_mgr.java) can report a dead reader at once; a report that came first saw
+    // up == 0, wrote the uncounted line "on_target_tcp_disconnected()" instead of the counted
+    // "dropped within a minute", left no failure (the next try loud again), and the connect
+    // thread then marked the dead stream as up. Round L5 saw the window by reading and let 2 of
+    // 40 through; it is a finding since R6 (R6-C3): the watcher's report now waits for the try's
+    // own bookkeeping, and this test reads each try's outcome from the service's state after
+    // both threads ended (no sleeps, no lines other tests' threads can add to).
+    static final String DROP_KEY = "ntrip: the caster dropped the stream within a minute of accepting it";
+
     @Test
     public void l5_checked_a_stream_cut_right_after_it_was_accepted_is_counted() throws Exception {
         final bluetooth_gnss_service svc = test_review_log4.service();
         final int tries = 40;
+        int uncounted = 0, stale_up = 0, accepted = 0;
         try (cut_caster c = new cut_caster()) {
             for (int i = 0; i < tries; i++) {
-                test_review_log4.ntrip_try(svc, c.ss.getLocalPort());
-                test_review_log4.wait_up(svc, false);
-                Thread.sleep(30); // the watcher's callback, if it comes
+                final long counted = Log.repeat_count(DROP_KEY);
+                test_review_log4.ntrip_try(svc, c.ss.getLocalPort()); // joins the connect thread
+                final Thread watcher = svc.m_ntrip_conn_mgr.m_conn_state_watcher;
+                if (watcher == null)
+                    continue; // the cut came before the answer was read: a failed try, not an accepted stream
+                accepted++;
+                watcher.join(10000); // the reader meets the cut, the watcher reports and ends
+                assertFalse("premise: the watcher ended", watcher.isAlive());
+                if (Log.repeat_count(DROP_KEY) <= counted)
+                    uncounted++;
+                if (svc.m_ntrip_up_ns != 0)
+                    stale_up++;
             }
-            assertEquals("premise: every try reached the caster", tries, c.conns.get());
         }
-        final String s = text();
-        final int plain = lines_with(s, "on_target_tcp_disconnected()").size();
-        assertTrue(tries + " tries, each accepted and cut at once: " + plain + " of them wrote the uncounted line \"on_target_tcp_disconnected()\" (m_ntrip_up_ns was "
-                + "still 0 when the watcher reported); counted lines: [" + String.join(" | ", lines_with(s, "again (")) + "]", plain <= 2);
+        assertTrue("premise: most tries were accepted before the cut: " + accepted + " of " + tries, accepted >= tries / 2);
+        assertEquals(accepted + " tries accepted and cut at once: " + uncounted + " were not counted as a drop (the watcher reported before the "
+                + "connect thread had noted the stream), " + stale_up + " left the dead stream marked up", 0, uncounted + stale_up);
+        assertEquals("the failure is known: the next try is a quiet retry", DROP_KEY, svc.m_ntrip_last_fail);
     }
 
     // Checked and found right on a73d317 (these PASS):

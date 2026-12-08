@@ -135,6 +135,30 @@ public class test_review_ux9 {
         }
     }
 
+    // the connect try an auto-reconnect loop posted to the main thread (it captures its loop), or null
+    static Runnable try_of(Thread loop) {
+        synchronized (test_review_ux5.posted) {
+            for (Runnable r : test_review_ux5.posted) {
+                try {
+                    if (test_review_ux3.captured(r, "me") == loop)
+                        return r;
+                } catch (Exception e) {
+                    // not that runnable
+                }
+            }
+        }
+        return null;
+    }
+
+    static String posted_names() {
+        final StringBuilder b = new StringBuilder();
+        synchronized (test_review_ux5.posted) {
+            for (Runnable r : test_review_ux5.posted)
+                b.append(r.getClass().getName()).append(' ');
+        }
+        return b.toString();
+    }
+
     // link lost with auto-reconnect on, between two tries: a new start (Tasker CONNECT, the
     // app) is not "busy"; it opens exactly one link, and the old loop's queued connect does nothing
     @Test
@@ -144,16 +168,23 @@ public class test_review_ux9 {
             test_review_ux3.set(svc, "m_auto_reconnect", true);
             svc.closing = true; // close() ran for the lost link
             svc.start_auto_reconnect_thread(tcp_args(rx.ss.getLocalPort(), true));
-            assertTrue(wait_until(() -> !test_review_ux5.posted.isEmpty(), 5000));
-            final Runnable old_try = test_review_ux5.posted.get(0);
+            final Thread first = svc.m_auto_reconnect_thread;
+            assertTrue(wait_until(() -> try_of(first) != null, 5000));
+            final Runnable old_try = try_of(first);
             test_review_ux5.posted.clear();
 
             start(svc, tcp_args(rx.ss.getLocalPort(), true), 2);
             assertFalse("the start was taken (closing reset)", svc.closing);
             assertFalse("the start went foreground", svc.fg.isEmpty());
-            // the stop's own log runnable comes first; the new loop's try follows it
-            assertTrue("the new loop posted its connect", wait_until(() -> test_review_ux5.posted.size() >= 2, 5000));
-            final List<Runnable> queued = new ArrayList<>(test_review_ux5.posted);
+            // the start posts its own runnables (the stop's log line, the live settings) before the
+            // new loop's thread posts its try: wait for that try itself, not for a count (R6-C)
+            final Thread loop = svc.m_auto_reconnect_thread;
+            assertTrue("a new loop runs", loop != null && loop != first);
+            assertTrue("the new loop posted its connect: " + posted_names(), wait_until(() -> try_of(loop) != null, 5000));
+            final List<Runnable> queued;
+            synchronized (test_review_ux5.posted) {
+                queued = new ArrayList<>(test_review_ux5.posted);
+            }
             queued.add(0, old_try); // the main thread reaches the old loop's try first
             for (Runnable r : queued) {
                 try {
