@@ -8,6 +8,9 @@ library;
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:bluetooth_gnss/app_theme.dart';
+import 'package:bluetooth_gnss/help_screen.dart';
+import 'package:bluetooth_gnss/log_viewer.dart';
 import 'package:bluetooth_gnss/main.dart' as app;
 import 'package:bluetooth_gnss/mock_guide.dart';
 // ignore: deprecated_member_use -- as lib/: pref and flutter_map still take package:flutter/material types
@@ -281,6 +284,76 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await wait(1);
   });
+
+  testWidgets('log and help, small phone and landscape', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await logHelpShots(tester, outDir);
+  });
+}
+
+/// Log page (Report sheet, packing dialog) and Help on a small phone and on its side.
+Future<void> logHelpShots(WidgetTester tester, String outDir) async {
+  final tmp = Directory.systemTemp.createTempSync("btgnss_loghelp");
+  addTearDown(() => tmp.deleteSync(recursive: true));
+  final fp = FakePlatform()..install();
+  addTearDown(fp.uninstall);
+  final trace = File("${tmp.path}/app_trace.txt");
+  final sb = StringBuffer();
+  for (var i = 0; i < 1200000; i++) {
+    sb.write("12-08 10:00:${(i % 60).toString().padLeft(2, "0")}.$i D:btgnss: watch: rx ${i * 37 % 9973} B, parser ok, line $i\n");
+  }
+  trace.writeAsStringSync(sb.toString()); // about 90 MB: the packing dialog stays up long enough to see
+  fp.traceFile = trace;
+  await initPrefs({});
+  for (final (w, h) in const [(360.0, 640.0), (640.0, 360.0)]) {
+    tester.view.physicalSize = Size(w * 2, h * 2);
+    tester.view.devicePixelRatio = 2;
+    final key = GlobalKey();
+    Future<void> shot(String name) async {
+      await tester.pump();
+      await tester.runAsync(() async {
+        final img = await captureImage(find.byKey(key).evaluate().single);
+        final bd = await img.toByteData(format: ui.ImageByteFormat.png);
+        File("$outDir/${name}_${w.round()}x${h.round()}.png").writeAsBytesSync(bd!.buffer.asUint8List());
+        img.dispose();
+      });
+    }
+
+    Future<void> io([int n = 12]) => settleIo(tester, n);
+    Widget wrap(Widget home) => RepaintBoundary(key: key, child: MaterialApp(theme: themeFor("navy"), home: home));
+    await tester.pumpWidget(wrap(const HelpScreen()));
+    await io(2);
+    await shot("help_top");
+    await tester.scrollUntilVisible(find.text("Open battery optimization"), 200);
+    await io(2);
+    await shot("help_battery");
+    await tester.pumpWidget(wrap(Scaffold(appBar: AppBar(title: const Text("Log")), body: LogViewerXtermPage(filePath: trace.path))));
+    await io();
+    await shot("log_page");
+    await tester.tap(find.text("Report"));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await shot("log_report_sheet");
+    await tester.tap(find.text("Send the log file"));
+    for (var i = 0; i < 2000 && find.textContaining("Compressing the log: 1").evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 2)));
+      await tester.pump();
+    }
+    await tester.pump(const Duration(milliseconds: 400)); // the sheet's exit and the dialog's fade-in
+    await shot("log_packing");
+    if (find.text("Cancel").evaluate().isNotEmpty) {
+      await tester.tap(find.text("Cancel"));
+    }
+    await io();
+    await tester.pumpWidget(const SizedBox());
+    await io(4);
+  }
+  tester.view.reset();
 }
 
 void unawaitedPush(NavigatorState nav) {

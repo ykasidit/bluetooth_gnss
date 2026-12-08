@@ -2,12 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:bluetooth_gnss/app_log.dart';
 import 'package:bluetooth_gnss/channels.dart';
+import 'package:bluetooth_gnss/log_share.dart';
 import 'package:bluetooth_gnss/utils_ui.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path/path.dart' as path;
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:xterm/xterm.dart';
@@ -205,6 +208,8 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
 
     _file = File(widget.filePath);
     unawaited(_initFile());
+    // a share the app was killed in left its file
+    unawaited(clearShareDir(path.dirname(widget.filePath)));
   }
 
   Future<void> _initFile() async {
@@ -342,6 +347,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
   @override
   void dispose() {
     _disposed = true;
+    _cancelPack?.call();
     _timer?.cancel();
     unawaited(_raf?.close());
     super.dispose();
@@ -354,6 +360,102 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
     final text = terminal.buffer.getText(sel);
     await Clipboard.setData(ClipboardData(text: text));
     terminalController.clearSelection();
+  }
+
+  Future<void> _shareSelection() async {
+    final sel = terminalController.selection;
+    if (sel == null) return;
+    final text = terminal.buffer.getText(sel);
+    try {
+      await Share.share(text, subject: "Bluetooth GNSS log lines");
+    } catch (e) {
+      final t = errorLogText("log: could not share the selected lines: ${shareFailText(e)}");
+      if (t != null) dlog(t);
+    }
+  }
+
+  /// Cancels the gzip in flight (dispose, Cancel, Back); null when none runs.
+  void Function()? _cancelPack;
+
+  /// The whole trace as one .txt.gz through Android's share sheet; the file is removed when
+  /// the share returns.
+  Future<void> _sendFile(String version) async {
+    if (_cancelPack != null) return; // one at a time
+    final logDir = path.dirname(widget.filePath);
+    var stage = "size";
+    void fail(String msg) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(duration: const Duration(seconds: 10), content: Text(msg)));
+      }
+    }
+
+    final progress = ValueNotifier<int>(0);
+    var dialogUp = false;
+    try {
+      final len = await File(widget.filePath).length();
+      stage = "space";
+      final free = await usableBytes(logDir);
+      if (!gzipRoomOk(free, len)) {
+        dlog("log: not enough free space to pack the log (${free >> 20} MB free, about ${gzipEstimate(len) >> 20} MB needed)");
+        fail("Not enough free space on this phone to pack the log (about ${(2 * gzipEstimate(len) >> 20) + 1} MB needed). "
+            "Free some space, or use Open a GitHub issue.");
+        return;
+      }
+      stage = "pack";
+      final dir = await freshShareDir(logDir);
+      final name = gzipLogName(version, DateTime.now());
+      final dst = path.join(dir.path, name);
+      final job = gzipInIsolate(widget.filePath, dst, len, onProgress: (d) => progress.value = d);
+      _cancelPack = job.cancel;
+      if (!mounted) {
+        job.cancel();
+      } else {
+        dialogUp = true;
+        unawaited(showDialog<void>(
+            context: context,
+            barrierDismissible: false,
+            builder: (c) => PopScope(
+                  canPop: false,
+                  onPopInvokedWithResult: (didPop, _) {
+                    if (!didPop) job.cancel();
+                  },
+                  child: AlertDialog(
+                    title: const Text("Preparing the log file"),
+                    content: ValueListenableBuilder<int>(
+                        valueListenable: progress,
+                        builder: (c, d, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text("Compressing the log: ${d >> 20} of ${len >> 20} MB"),
+                              const SizedBox(height: 12),
+                              LinearProgressIndicator(value: len > 0 ? d / len : null),
+                            ])),
+                    actions: [TextButton(onPressed: job.cancel, child: const Text("Cancel"))],
+                  ),
+                )).whenComplete(() => dialogUp = false));
+      }
+      try {
+        await job.done;
+      } finally {
+        _cancelPack = null;
+        if (dialogUp && mounted) {
+          Navigator.of(context, rootNavigator: true).pop();
+        }
+      }
+      if (!mounted) return;
+      stage = "share";
+      await Share.shareXFiles([XFile(dst, mimeType: "application/gzip", name: name)],
+          subject: "Bluetooth GNSS $version log (gzip-compressed text)",
+          text: "Bluetooth GNSS $version log: the app's trace file, gzip-compressed text (.txt.gz, opens in any zip viewer). "
+              "What happened: ");
+    } on LogShareCancelled {
+      dlog("log: sending the log file cancelled");
+    } catch (e) {
+      final t = errorLogText("log: could not send the log file at $stage: ${shareFailText(e)}");
+      if (t != null) dlog(t);
+      fail("Could not send the log file. Try Open a GitHub issue, or copy lines from the log.");
+    } finally {
+      // progress is not disposed: the dialog's exit animation may still listen to it
+      await clearShareDir(logDir);
+    }
   }
 
   Future<void> _mark() async {
@@ -413,7 +515,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
                 ListTile(
                   leading: const Icon(Icons.share_outlined),
                   title: const Text("Send the log file"),
-                  subtitle: const Text("By email or any other app on this phone. The whole file."),
+                  subtitle: const Text("By email or any other app on this phone. The whole log, compressed (.txt.gz)."),
                   onTap: () => Navigator.pop(c, "file"),
                 ),
                 const Padding(
@@ -435,17 +537,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
             .showSnackBar(const SnackBar(content: Text("Could not open the browser. Use Send the log file instead.")));
       }
     } else {
-      try {
-        await Share.shareXFiles([XFile(widget.filePath, mimeType: "text/plain")],
-            subject: "Bluetooth GNSS $version log", text: "Bluetooth GNSS $version log. What happened: ");
-      } catch (e) {
-        dlog("log: could not share the log file: $e");
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-              duration: Duration(seconds: 10),
-              content: Text("Could not share the log file. Try Open a GitHub issue, or copy lines from the log.")));
-        }
-      }
+      await _sendFile(version);
     }
   }
 
@@ -522,11 +614,18 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
                             listenable: terminalController,
                             builder: (context, _) {
                               final hasSelection = terminalController.selection != null;
-                              return IconButton(
-                                icon: const Icon(Icons.copy),
-                                onPressed: hasSelection ? _copySelection : null,
-                                tooltip: "Copy selection",
-                              );
+                              return Row(mainAxisSize: MainAxisSize.min, children: [
+                                IconButton(
+                                  icon: const Icon(Icons.copy),
+                                  onPressed: hasSelection ? _copySelection : null,
+                                  tooltip: "Copy selection",
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.share),
+                                  onPressed: hasSelection ? _shareSelection : null,
+                                  tooltip: "Share selection",
+                                ),
+                              ]);
                             },
                           ),
                         ],

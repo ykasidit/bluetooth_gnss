@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'connect.dart' show openSystem;
 import 'mock_guide.dart';
 
 class HelpScreen extends StatelessWidget {
@@ -28,17 +29,26 @@ class HelpScreen extends StatelessWidget {
               child: const Text("Mock location setup"),
             ),
           ),
-          p("3. On the Connect tab, tap Connect and choose your receiver."),
+          p("3. On the main screen, tap the big button (\"Connect to\" your receiver, or \"Choose receiver and connect\" "
+              "the first time). If a step of the Setup list under it is marked to do, its own button opens the right page."),
           p("4. Open your map or navigation app as usual."),
           h("Reported by users to work with"),
           p("Apps: Google Maps, OsmAnd, and other apps that accept Android's mock location."),
           p("Receivers: Garmin GLO / GLO 2, Qstarz, GNS 3000, Nokia LD-4W, u-blox based receivers."),
           p("The receiver must send NMEA data over Bluetooth. A receiver that pairs but sends no NMEA shows \"Waiting for data from the receiver\"."),
           h("The map app does not follow"),
-          p("• Check the Connect tab says \"Sending location to your apps\"."),
+          p("• Check the status at the top of the main screen says \"Sending location to your apps\"."),
           p("• Walk-away test: leave the phone or tablet where it is and walk away with the receiver. The position in the map app must move."),
           p("• Another app (for example a GIS app with its own Bluetooth connection) may hold the receiver: a receiver usually talks to one app at a time."),
-          p("• Exempt Bluetooth GNSS from battery limits in the app's settings if the connection stops when the screen is off."),
+          p("• If the connection stops when the screen is off, exempt Bluetooth GNSS from battery optimization: "
+              "in the list, show all apps, choose Bluetooth GNSS and turn its optimization off (the words differ between phones)."),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton(
+              onPressed: () => openSystem('open_battery_optimization_settings'),
+              child: const Text("Open battery optimization"),
+            ),
+          ),
           h("More help"),
           Wrap(spacing: 8, children: [
             OutlinedButton(
