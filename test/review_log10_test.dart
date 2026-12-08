@@ -27,6 +27,7 @@ void main() {
       // corrections profiles (WP1): saved casters with logins, a position typed for the GGA
       "ntrip_profiles": '[{"id":1,"name":"Farm","host":"caster.home.lan","user":"field-account-7","pass":"s3cret-pass"}]',
       "ntrip_gga_pos": "48.1173,11.5167",
+      "nmea_out_client_host": "rtk-base.myfarm.example",
     };
     for (final e in values.entries) {
       final line = settingLogText(e.key, e.value);

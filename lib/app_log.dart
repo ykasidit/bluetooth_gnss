@@ -115,6 +115,8 @@ const Set<String> secretSettings = {
   // corrections profiles (WP1): every saved caster with its login, and a typed position
   "ntrip_profiles",
   "ntrip_gga_pos",
+  // output to other apps (WP6): a host on the person's network
+  "nmea_out_client_host",
 };
 
 String settingLogText(String key, Object? value) {
@@ -157,6 +159,8 @@ const List<String> otherSettings = [
   "ntrip_gga",
   "ntrip_gga_src",
   "ntrip_gga_pos",
+  // output to other apps (WP6): the TCP client's host
+  "nmea_out_client_host",
   "ntrip_gga_every",
 ];
 

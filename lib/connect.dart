@@ -9,6 +9,7 @@ import 'package:pref/pref.dart';
 import 'app_log.dart';
 import 'channels.dart';
 import 'recording_logic.dart';
+import 'output_settings.dart' show outputArgs;
 import 'connection_reach.dart';
 import 'const.dart';
 import 'session_plot.dart';
@@ -256,6 +257,7 @@ Future<void> connect() async {
           ...btScan,
           ...reachArgs(prefService),
           ...recArgs(prefService),
+          ...outputArgs(prefService),
           'secure': prefService.get('secure') ?? true,
           "device_cep": prefService.get('device_cep') ?? "5.0",
           'reconnect': prefService.get('reconnect') ??

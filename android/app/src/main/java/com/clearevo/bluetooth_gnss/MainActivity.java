@@ -287,6 +287,11 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     // every 2 s: writes nothing to the trace
                                     bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
                                     return_success_val = s == null ? new java.util.HashMap<String, Object>() : s.ntrip_status();
+                                } else if (call.method.equals("nmea_out_status")) {
+                                    // Output settings, every 2 s while shown: writes nothing to the trace
+                                    final java.util.Map<String, Object> st = com.clearevo.libbluetooth_gnss_service.nmea_out.status(com.clearevo.libbluetooth_gnss_service.nmea_out.current());
+                                    st.put("extras", new java.util.HashMap<>(bluetooth_gnss_service.g_last_extras));
+                                    return_success_val = st;
                                 } else if (call.method.equals("take_ntrip_import")) {
                                     // an ntrip:// link opened from a QR scanner or a browser, once
                                     final String u = m_ntrip_import;

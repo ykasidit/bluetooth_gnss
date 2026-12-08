@@ -53,6 +53,7 @@ class FakePlatform {
   int ntripCount = 0;
   String? ntripReason; // why corrections do not flow, as the service says it (ntrip_status)
   Map<String, Object?> ntripStatusExtra = {}; // bytes, rate_bps, up_s, last_data_s, types ...
+  Map<String, Object?> nmeaOutStatus = {"server": "off", "client": "off"}; // nmea_out_status (Output status page)
   String? ntripImportLink; // an ntrip:// link the activity was opened with (take_ntrip_import)
   Map<String, String> bdMap = {"00:11:22:33:44:55": "SIM GNSS"};
   Map<String, int> bdClass = {}; // BluetoothClass major per address; default uncategorized
@@ -176,6 +177,8 @@ class FakePlatform {
         return ntripConnected;
       case "get_ntrip_cb_count":
         return ntripCount;
+      case "nmea_out_status":
+        return nmeaOutStatus;
       case "ntrip_status":
         return {
           "connected": ntripConnected,
