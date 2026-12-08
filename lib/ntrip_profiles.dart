@@ -260,15 +260,31 @@ Map<String, Object?> ntripArgs(Object? Function(String) get) {
     'ntrip_version': p.version,
     'ntrip_gga': '${p.gga}',
     'ntrip_gga_src': p.ggaSrc,
-    'ntrip_gga_pos': p.ggaPos,
+    'ntrip_gga_pos': _posArg(p.ggaPos),
     'ntrip_gga_every': '${p.ggaEvery}',
   };
 }
 
+/// The typed position as the service reads it (Java ntrip_cfg.pos_of trims only up to U+0020:
+/// a no-break or full-width space the field accepts made it send no GGA at all, R11-B2).
+String _posArg(String typed) {
+  final pos = posOf(typed);
+  return pos == null ? typed : '${pos.$1},${pos.$2}';
+}
+
+/// A caster or source port as the service reads it (Java ntrip_cfg.port_of: Integer.parseInt,
+/// 1..65535), or null. Decimal digits only: int.tryParse alone takes "0x835" (R11-B1).
+int? ntripPortOf(String s) {
+  final t = s.trim();
+  final n = _decimal.hasMatch(t) ? int.tryParse(t) : null;
+  return n != null && n >= 1 && n <= 65535 ? n : null;
+}
+
+final RegExp _decimal = RegExp(r'^[+-]?[0-9]+$');
+
 /// Set up enough to try: host and port, and a stream for a caster.
 bool profileReady(NtripProfile p) {
-  final port = int.tryParse(p.port.trim());
-  if (p.host.trim().isEmpty || port == null || port < 1 || port > 65535) {
+  if (p.host.trim().isEmpty || ntripPortOf(p.port) == null) {
     return false;
   }
   return p.type == typeTcp || p.mount.trim().isNotEmpty;

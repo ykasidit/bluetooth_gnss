@@ -19,7 +19,7 @@ import 'main.dart';
 import 'map_screen.dart' show mapExternalDevPos;
 import 'mock_options.dart' show MockOptionsSettings;
 import 'ntrip_logic.dart';
-import 'ntrip_profiles.dart' show ntripArgs, typeTcp;
+import 'ntrip_profiles.dart' show ntripArgs, ntripPortOf, typeTcp;
 import 'ntrip_settings.dart';
 import 'receiver_picker.dart';
 import 'recording_view.dart';
@@ -396,12 +396,8 @@ class SettingsScreenState extends State<SettingsScreen> {
           label: tr("Port"),
           pref: 'ntrip_port',
           validator: (str) {
-            str = str.toString();
-            int? port = intParse(str);
-            if (port == null || !(port >= 0 && port <= 65535)) {
-              return tr("Invalid port");
-            }
-            return null;
+            // as the service reads it: 1..65535 in decimal digits (R11-B1)
+            return ntripPortOf(str.toString()) == null ? tr("Invalid port") : null;
           }),
       if (!tcp) ...[
       PrefText(label: tr("User"), pref: 'ntrip_user', validator: (str) => null),

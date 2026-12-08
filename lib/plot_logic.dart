@@ -493,7 +493,7 @@ StoredPoint? storedFromJson(Object? o) {
   final lat = _optD(o["lat"]), lon = _optD(o["lon"]);
   final n = o["n"], at = o["at_ms"];
   // a time DateTime cannot hold would throw where the point is shown or shared
-  if (lat == null || lon == null || !_isLatLon(lat, lon) || n is! int || n < 1 || at is! int || at.abs() > _dateMaxMs) {
+  if (lat == null || lon == null || !_isLatLon(lat, lon) || n is! int || n < 1 || at is! int || at < -_dateMaxMs || at > _dateMaxMs) {
     return null;
   }
   final span = o["span_s"], fix = o["fix"], ref = o["height_ref"];
