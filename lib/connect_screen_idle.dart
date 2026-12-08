@@ -8,6 +8,7 @@ import 'alarm_view.dart' show AlarmRow;
 import 'banners.dart';
 import 'channels.dart';
 import 'mock_guide.dart';
+import 'mock_options.dart' show MockOptionsBanner;
 import 'receiver_picker.dart';
 import 'ui_logic.dart';
 
@@ -25,6 +26,7 @@ class ConnectScreenIdle extends StatelessWidget {
           const AlarmRow(),
           const LastEndBanner(),
           const OffsetBanner(),
+          const MockOptionsBanner(),
           const ConnectCard(),
           const SizedBox(height: 8),
           const ChecklistCard(),
@@ -219,6 +221,10 @@ class ChecklistCard extends StatelessWidget {
           FilledButton(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MockGuideScreen(), settings: const RouteSettings(name: "MockGuideScreen"))),
               child: const Text("Show me how")),
+        ];
+      case CheckId.battery:
+        return [
+          OutlinedButton(onPressed: () => openSystem('open_battery_optimization_settings'), child: const Text("Open battery settings")),
         ];
     }
   }

@@ -170,7 +170,8 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     toast(msg);
                                     return_success_val = 0;
                                 } else if (call.method.equals("setLiveArgs")) {
-                                    m_service.setLiveArgs(call.arguments());
+                                    if (m_service != null) // not bound: the next connect carries the settings
+                                        m_service.setLiveArgs(call.arguments());
                                     return_success_val = 0;
                                 } else if (call.method.equals("dlog")) {
                                     Log.d("btgnss_ui", call.argument("msg"));
@@ -206,6 +207,10 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     return_success_val = true;
                                 } else if (call.method.equals("open_app_settings")) {
                                     return_success_val = start_settings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+                                } else if (call.method.equals("battery_optimization_ignored")) {
+                                    // the Setup checklist's battery row: true = Android does not restrict us
+                                    final android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                                    return_success_val = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
                                 } else if (call.method.equals("open_battery_optimization_settings")) {
                                     // the list page needs no permission; the direct "allow?" request needs
                                     // REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, which Play restricts

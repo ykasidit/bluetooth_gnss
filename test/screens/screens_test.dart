@@ -36,6 +36,7 @@ import 'wp3_shots.dart';
 import 'wp5_shots.dart';
 import 'wp9_shots.dart';
 import 'wp6_shots.dart';
+import 'wp7_shots.dart';
 
 const outDir = String.fromEnvironment('SCREENS_OUT');
 const glo = "00:11:22:33:44:55";
@@ -400,6 +401,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await wp9Shots(tester, outDir);
+  });
+
+  testWidgets('mock location options (WP7)', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await wp7Shots(tester, outDir);
   });
 }
 

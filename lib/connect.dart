@@ -14,6 +14,7 @@ import 'recording_logic.dart';
 import 'output_settings.dart' show outputArgs;
 import 'connection_reach.dart';
 import 'const.dart';
+import 'mock_options_logic.dart';
 import 'session_plot.dart';
 import 'ntrip_profiles.dart';
 import 'ui_logic.dart';
@@ -45,7 +46,7 @@ final ValueNotifier<Map<Object?, Object?>> ntripStatus = ValueNotifier(const {})
 final ValueNotifier<String?> ntripImport = ValueNotifier(null);
 final ValueNotifier<Map<String, String>> bdMapNotifier = ValueNotifier({});
 
-enum CheckId { permissions, bluetooth, receiver, mock }
+enum CheckId { permissions, bluetooth, receiver, mock, battery }
 
 enum CheckMark { done, todo, notYet }
 
@@ -271,7 +272,7 @@ Future<void> connect() async {
           ...ntripArgs(prefService.get), // the active profile
           'autostart': autostart,
 
-          'mock_timestamp_use_system_time': true,
+          ...mockOptArgs(prefService.get), // send switch, altitude, antenna, time, hold, compass (WP7)
           'mock_timestamp_offset_secs': double.parse(
               prefService.get('mock_timestamp_offset_secs') ?? "0.0"),
           'mock_lat_offset_meters':
@@ -376,6 +377,7 @@ Future<void> _checkConnectStateOnce() async {
       (CheckId.bluetooth, "Bluetooth on"),
       (CheckId.receiver, "Receiver"),
       (CheckId.mock, "Mock location app"),
+      (CheckId.battery, batteryRowTitle),
     ];
     final source = sourceOf(prefService.get('source'));
     final bt = source == "bt";
@@ -384,7 +386,7 @@ Future<void> _checkConnectStateOnce() async {
       if (id == CheckId.bluetooth && !bt) {
         continue; // USB / network: no Bluetooth step
       }
-      if (id == CheckId.mock && noMock) {
+      if ((id == CheckId.mock && (noMock || !mockSendOf(prefService.get(prefMockSend)))) || (id == CheckId.battery && noMock)) {
         continue; // a DEMO shown here only needs no mock location setting
       }
       if (!rows.any((r) => r.id == id)) {
@@ -637,23 +639,48 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
 }
 
 Future<ConnectState> _checkMock(List<CheckRow> rows, String selected) async {
-  if (!(await isMockLocationEnabled())) {
+  // "Send positions to Android" off: nothing to mock, Android's setting is not needed (WP7)
+  if (mockSendOf(prefService.get(prefMockSend)) && !(await isMockLocationEnabled())) {
     rows.add(const CheckRow(CheckId.mock, CheckMark.todo, "Mock location app",
         "Android must be told to accept positions from Bluetooth GNSS (once per phone)."));
     connectStatus.value = "Set Bluetooth GNSS as the mock location app.";
     return ConnectState.PendingRequirements;
   }
 
-  rows.add(const CheckRow(CheckId.mock, CheckMark.done, "Mock location app: Bluetooth GNSS"));
+  if (mockSendOf(prefService.get(prefMockSend))) {
+    rows.add(const CheckRow(CheckId.mock, CheckMark.done, "Mock location app: Bluetooth GNSS"));
+  }
+  rows.add(await _batteryRow());
   connectStatus.value = "Ready to connect";
   connectSelectedDevice.value = selected;
 
   return ConnectState.ReadyToConnect;
 }
 
+const batteryRowTitle = "Battery optimization (recommended)";
+
+/// Optional step: never blocks Connect. A restricted app is the usual reason a session dies in
+/// the background; the button opens Android's list (open_battery_optimization_settings).
+Future<CheckRow> _batteryRow() async {
+  bool? ignored;
+  try {
+    final v = await methodChannel.invokeMethod<Object?>('battery_optimization_ignored');
+    ignored = v is bool ? v : null;
+  } catch (e) {
+    ignored = null; // unknown: shown as a step to check
+  }
+  return batteryRow(ignored);
+}
+
+/// The row for what Android answered (null = unknown).
+CheckRow batteryRow(bool? ignored) => ignored == true
+    ? const CheckRow(CheckId.battery, CheckMark.done, "Battery optimization: off for Bluetooth GNSS")
+    : const CheckRow(CheckId.battery, CheckMark.todo, batteryRowTitle,
+        "Android may stop the connection while the screen is off. In the list, show all apps, choose Bluetooth GNSS and turn its optimization off (the words differ between phones). Connect works without it.");
+
 Future<void> setLiveArgs() async {
   await methodChannel.invokeMethod('setLiveArgs', {
-    'mock_timestamp_use_system_time': true,
+    ...mockOptArgs(prefService.get),
     'mock_timestamp_offset_secs':
         double.parse(prefService.get('mock_timestamp_offset_secs') ?? "0.0"),
     'mock_lat_offset_meters':

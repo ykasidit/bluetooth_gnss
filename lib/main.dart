@@ -50,6 +50,12 @@ const Map<String, Object> appDefaults = {
     "mock_lat_offset_meters": "0.0",
     "mock_lon_offset_meters": "0.0",
     "mock_alt_offset_meters": "0.0",
+    // mock location options (WP7): the behaviour before they existed
+    "mock_send": true,
+    "mock_alt_ref": "ellipsoidal",
+    "mock_antenna_height_m": "0.0",
+    "mock_hold_kmh": 0,
+    "mock_compass_bearing": false,
     'app_theme': defaultThemeId,
     'app_font': defaultFontId,
     'coord_format': "dd",

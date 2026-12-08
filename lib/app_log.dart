@@ -117,6 +117,7 @@ const Set<String> secretSettings = {
   "ntrip_gga_pos",
   // output to other apps (WP6): a host on the person's network
   "nmea_out_client_host",
+  "mock_antenna_height_m", // a typed number (WP7): only "set" in the trace
 };
 
 String settingLogText(String key, Object? value) {

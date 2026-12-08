@@ -62,6 +62,7 @@ class FakePlatform {
   List<String> permissionsMissing = [];
   bool permissionsAsked = false, permissionsBlocked = false;
   bool bluetoothOn = true, mockApp = true, devOptions = true;
+  bool? batteryIgnored = true; // battery_optimization_ignored (WP7); null = the call fails
   String lastEndReason = "";
   int lastEndTs = 0;
   Map<String, Object?> deviceInfo = {"manufacturer": "Google", "brand": "google", "model": "Pixel 8", "release": "16", "sdk": 36, "props": <String, String>{}};
@@ -250,6 +251,11 @@ class FakePlatform {
         return false;
       case "is_mock_location_enabled":
         return mockApp;
+      case "battery_optimization_ignored":
+        if (batteryIgnored == null) {
+          throw PlatformException(code: "x", message: "no PowerManager");
+        }
+        return batteryIgnored;
       case "is_location_enabled":
       case "is_coarse_location_enabled":
         return true;

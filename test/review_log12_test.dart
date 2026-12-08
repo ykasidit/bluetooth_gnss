@@ -35,6 +35,8 @@ void main() {
       // alarms (WP3): switches and thresholds from fixed lists; none is a position
       "alarm_link", "alarm_nofix_s", "alarm_rtk_lost", "alarm_rtk_notfixed_s", "alarm_ntrip_down_s", "alarm_corr_age_s",
       "alarm_acc_cm", "alarm_pdop", "alarm_sats_min", "alarm_sound", "alarm_vibrate", "alarm_notify", "alarm_repeat",
+      // mock location options (WP7): switches and choices from fixed lists (the antenna height is masked)
+      "mock_send", "mock_alt_ref", "mock_hold_kmh", "mock_compass_bearing",
     };
     final keys = <String>{...otherSettings};
     final main = File("lib/main.dart").readAsStringSync();

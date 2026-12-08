@@ -17,6 +17,7 @@ import 'banners.dart';
 import 'connection_reach.dart';
 import 'main.dart';
 import 'map_screen.dart' show mapExternalDevPos;
+import 'mock_options.dart' show MockOptionsSettings;
 import 'ntrip_logic.dart';
 import 'ntrip_profiles.dart' show ntripArgs, typeTcp;
 import 'ntrip_settings.dart';
@@ -213,6 +214,8 @@ class SettingsScreenState extends State<SettingsScreen> {
         ),
         const PrefTitle(title: Text('DEMO replay')),
         const DemoSettings(),
+        const PrefTitle(title: Text('Sent to Android')),
+        const MockOptionsSettings(),
         const PrefTitle(title: Text('Accuracy shown to apps')),
         PrefText(
           key: const ValueKey('device_cep'),

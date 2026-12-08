@@ -21,6 +21,7 @@ import 'connect.dart';
 import 'const.dart';
 import 'gnss_view.dart';
 import 'instrument.dart';
+import 'mock_options.dart' show MockOptionsBanner;
 import 'plot_logic.dart';
 import 'plot_screen.dart';
 import 'session_plot.dart';
@@ -537,6 +538,7 @@ class MapScreenState extends State<MapScreen> {
           right: 64,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const OffsetBanner(),
+            const MockOptionsBanner(),
             const DemoBanner(),
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 0, 0),
