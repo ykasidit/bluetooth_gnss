@@ -931,6 +931,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
                         while (m_auto_reconnect_thread == this && m_auto_reconnect) {
 
+                            connect_watch(System.nanoTime()); // a try that never returns must not end the retries
                             //connect() must be run from main service thread in case it needs to post
                             if (!is_bt_connected() && !is_trying_bt_connect()) {
                                 final int next = ++m_reconnect_tries; // reset when a link comes up
@@ -1817,6 +1818,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         // this link's generation: a thread that outlives its session (a name lookup close() cannot
         // stop) and ends after a new link started reports nothing on that new session
         final int gen = ++m_link_gen;
+        final connect_try ct = new connect_try(mgr, System.nanoTime());
         m_connect_thread = new Thread() {
             public void run() {
                 final AtomicBoolean connected = new AtomicBoolean(false);
@@ -1824,6 +1826,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     log(TAG, "start_connecting_thread "+hashCode()+" start connect()");
                     NativeParser.reset();
                     mgr.connect();
+                    ct.done = true;
+                    if (ct.abandoned) // the watchdog gave this try up and a newer one may be running
+                        throw new Exception("connect() returned after its try was given up");
                     connected.set(true);
                     log(TAG, "start_connecting_thread "+hashCode()+" connect() done");
                     while (true) {
@@ -1834,6 +1839,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         Thread.sleep(1000);
                     }
                 } catch (final Exception caught) {
+                    ct.done = true;
+                    if (ct.abandoned) {
+                        log(TAG, "start_connecting_thread " + hashCode() + " ended after its try was given up - not reported: " + caught.getClass().getSimpleName());
+                        return;
+                    }
                     if (gen != m_link_gen) {
                         log(TAG, "start_connecting_thread " + hashCode() + " ended after a newer link started - not reported: " + caught);
                         return;
@@ -1893,7 +1903,90 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 }
             }
         };
+        ct.thread = m_connect_thread;
+        m_connect_try = ct;
         m_connect_thread.start();
+    }
+
+    // ---- connect watchdog (R4-C1): Android's RFCOMM connect() has no bound of ours, and
+    // auto-reconnect skips while a try runs, so a connect that never returns would end the
+    // retries for good. A try older than CONNECT_GIVE_UP_NS is closed and forgotten. ----
+
+    // above every source's own bound (SDP 15 s, BLE 15 s, TCP 10 s)
+    static final long CONNECT_GIVE_UP_NS = 60_000_000_000L;
+    static final String CONNECT_HUNG_KEY = "link: connect try did not end";
+
+    // one connect try: written by its thread (done) and the main thread (abandoned)
+    static final class connect_try {
+        final gnss_link mgr;
+        final long start_ns;
+        final AtomicBoolean give_up_posted = new AtomicBoolean(false);
+        volatile Thread thread;
+        volatile boolean done;      // connect() returned or threw
+        volatile boolean abandoned; // given up by the watchdog: its result reports nothing
+
+        connect_try(gnss_link mgr, long start_ns) {
+            this.mgr = mgr;
+            this.start_ns = start_ns;
+        }
+    }
+
+    volatile connect_try m_connect_try; // no initializer: tests build the service without its constructor
+    volatile long m_connect_give_up_ms_test; // tests: a shorter bound
+
+    static boolean connect_overdue(boolean done, long start_ns, long now_ns, long limit_ns) {
+        return !done && now_ns - start_ns >= limit_ns;
+    }
+
+    long connect_give_up_ns() {
+        final long t = m_connect_give_up_ms_test;
+        return t > 0 ? t * 1_000_000L : CONNECT_GIVE_UP_NS;
+    }
+
+    // any thread, once a second (watch loop) and per auto-reconnect pass: posts the give-up once per try
+    void connect_watch(long now_ns) {
+        final connect_try c = m_connect_try;
+        if (c == null || c.abandoned || !connect_overdue(c.done, c.start_ns, now_ns, connect_give_up_ns()))
+            return;
+        if (!c.give_up_posted.compareAndSet(false, true))
+            return;
+        m_handler.post(() -> connect_give_up(c));
+    }
+
+    // main thread: ends a try that outlived every bound, as a failed connect; auto-reconnect goes on
+    void connect_give_up(connect_try c) {
+        if (c.done || c.abandoned || m_connect_try != c || m_connect_thread != c.thread)
+            return; // it ended meanwhile, or the person stopped or restarted
+        c.abandoned = true;
+        m_connect_thread = null; // no longer "trying": the next auto-reconnect pass starts a new try
+        m_link_last_fail = CONNECT_HUNG_KEY;
+        Log.repeat(TAG, CONNECT_HUNG_KEY, "link: the connect try did not end within " + connect_give_up_ns() / 1_000_000_000L + " s - closed and given up");
+        // closing the socket is what ends a blocked connect(); off the main thread, a wedged stack may block it too
+        final Thread closer = new Thread(() -> {
+            try {
+                c.mgr.close();
+            } catch (Throwable tr) {
+                // the try is forgotten either way
+            }
+            c.thread.interrupt();
+        }, "connect_give_up");
+        closer.setDaemon(true);
+        closer.start();
+        if (!is_auto_reconnecting())
+            nmea_out.stop_shared("link ended"); // no retry follows: the session is over
+        final String reason = end_reason_for(m_source, false, false, bt_on(), dev_label(), new Exception("connect timed out"));
+        if (reason != null)
+            set_last_end(reason);
+        updateNotification("Could not connect", reason == null ? dev_label() : reason, "");
+    }
+
+    // never throws (no adapter on a JVM)
+    static boolean bt_on() {
+        try {
+            return rfcomm_conn_mgr.is_bluetooth_on();
+        } catch (Throwable tr) {
+            return true;
+        }
     }
 
     File logfile_rx = null;
@@ -2133,6 +2226,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             }
             try {
                 final long now = System.nanoTime();
+                connect_watch(now);
                 link_steady(now);
                 ntrip_tick(now);
                 for (String line : app_trace.watch_step(w, now, m_link_up_ns, m_last_rx_ns, bluetooth_gnss_service::parser_diag, this::hb_facts))

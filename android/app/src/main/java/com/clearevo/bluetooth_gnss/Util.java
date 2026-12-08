@@ -15,7 +15,6 @@ import com.google.gson.reflect.TypeToken;
 
 import java.io.File;
 import java.io.FileReader;
-import java.io.FileWriter;
 import java.lang.reflect.Type;
 import java.util.HashMap;
 import java.util.Map;
@@ -210,9 +209,21 @@ public class Util {
     {
         Gson gson = new Gson();
         String jsonString = gson.toJson(connectArgs);
-        File file = get_connect_args_file(context);
-        try (FileWriter writer = new FileWriter(file)) {
-            writer.write(jsonString);
+        write_whole(get_connect_args_file(context), jsonString);
+    }
+
+    // The file is the old text or the new one, never an empty or cut one: boot and Tasker starts
+    // read it, and a kill or power cut (a car tablet at ignition off) can come mid-write.
+    static void write_whole(File file, String text) throws Exception {
+        final File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+            out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.flush();
+            out.getFD().sync();
+        }
+        if (!tmp.renameTo(file)) {
+            tmp.delete();
+            throw new java.io.IOException("could not replace the saved connect settings");
         }
     }
 

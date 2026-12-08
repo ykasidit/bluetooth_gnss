@@ -58,6 +58,19 @@ public class test_review_ux6 {
         return new ByteArrayOutputStream();
     }
 
+    // BluetoothSocket.connect(): returns at once unless a test sets how it behaves (R4-C1)
+    public interface connect_hook {
+        void run() throws IOException;
+    }
+
+    static volatile connect_hook on_connect;
+
+    public static void sock_connect() throws IOException {
+        final connect_hook h = on_connect;
+        if (h != null)
+            h.run();
+    }
+
     public static void sock_close() {
         sock_closed.set(true);
         link_dead.countDown();
@@ -156,7 +169,7 @@ public class test_review_ux6 {
         if (sock_class != null)
             return;
         sock_class = define("ux6_bt_socket", "android/bluetooth/BluetoothSocket", new String[][] {
-                {"connect", "()V", null, null, "B1"},
+                {"connect", "()V", "sock_connect", "()V", "B1"},
                 {"getInputStream", "()Ljava/io/InputStream;", "fake_in", "()Ljava/io/InputStream;", "B0"},
                 {"getOutputStream", "()Ljava/io/OutputStream;", "fake_out", "()Ljava/io/OutputStream;", "B0"},
                 {"close", "()V", "sock_close", "()V", "B1"},
