@@ -3017,6 +3017,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (!connect_reach.demo_may_mock(m_source, m_demo_mock)) {
             out_object.put("mock_location_set_ts", 0L); // DEMO: never sent unless the person turned it on
             out_object.put("mock_demo_not_sent", true);
+            // shown here only, but recorded when recording is on: the card says "Recording" (R7-A3)
+            rec_row(System.currentTimeMillis(), latitude, longitude, altitude, gnss_ts, hdop, getDoubleOrNaN(out_object, "vdop"), accuracy,
+                    vaccuracy, n_sats, speed_m_s, bearing_degrees);
             return;
         }
 

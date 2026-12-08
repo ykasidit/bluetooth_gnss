@@ -476,10 +476,11 @@ Future<void> _checkConnectStateOnce() async {
     }
   }
   if (gen != _sessionGen && state.index <= ConnectState.ReadyToConnect.index) {
-    return; // read before the Connect tap: the session it started is not "no session" (R6-A2)
+    // read before the Connect tap: the session the tap started is not "no session" (R6-A2)
+    return;
   }
   if (held) {
-    return; // the Connecting screen connect() put up stays over the start gap (R7-B1)
+    return; // the Connecting screen connect() put up stays over the start gap (R7-A1, R7-B1)
   }
   if (connectState.value != state) {
     dlog("ui state: ${connectState.value.name} -> ${state.name}");
