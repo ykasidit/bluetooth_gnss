@@ -165,6 +165,16 @@ const metresPerFoot = 0.3048;
   return (v.toStringAsFixed(digits), unit);
 }
 
+/// A length for the big tiles: one decimal from 1 up, two below, three where two would read
+/// 0.00 or 0.01-0.09 (an RTK accuracy of 14 mm is "0.014", never "0.0").
+(String, String) lenGlance(Object? metres, LenUnit u) {
+  if (metres is! num || !metres.isFinite) {
+    return lenText(metres, u, 1);
+  }
+  final v = (u == LenUnit.feet ? metres / metresPerFoot : metres).abs();
+  return lenText(metres, u, v >= 0.995 || v == 0 ? 1 : (v >= 0.095 ? 2 : 3));
+}
+
 enum TimeRef { utc, local }
 
 TimeRef timeRefOf(Object? pref) => pref == "local" ? TimeRef.local : TimeRef.utc;

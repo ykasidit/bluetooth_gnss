@@ -9,6 +9,7 @@ import 'package:bluetooth_gnss/channels.dart';
 import 'package:bluetooth_gnss/connect.dart';
 import 'package:bluetooth_gnss/connect_screen_connected.dart';
 import 'package:bluetooth_gnss/main.dart' as app;
+import 'package:bluetooth_gnss/ntrip_profiles.dart';
 import 'package:bluetooth_gnss/ntrip_settings.dart';
 import 'package:bluetooth_gnss/settings_screen.dart';
 import 'package:bluetooth_gnss/ui_logic.dart';
@@ -29,7 +30,7 @@ const _table = [
 Future<void> ntripShots(WidgetTester tester, String outDir) async {
   final fp = FakePlatform()..install();
   addTearDown(fp.uninstall);
-  await initPrefs({
+  const given = <String, Object>{
     "use_ntrip": true,
     "disable_ntrip": false,
     "ntrip_host": "caster.example.org",
@@ -38,7 +39,15 @@ Future<void> ntripShots(WidgetTester tester, String outDir) async {
     "ntrip_user": "jane",
     "ntrip_pass": "secret",
     "ref_lat_lon": "13.7,100.5",
-  });
+  };
+  await initPrefs(given);
+  // initPrefs keeps what earlier shots in this file saved: a profile list without its active id
+  // made ensureProfiles do nothing, the choices blank and every Share add a profile
+  for (final k in [...profilePrefs.values, profilesKey, activeKey]) {
+    if (!given.containsKey(k)) {
+      await app.prefService.remove(k);
+    }
+  }
   await app.prefService.setDefaultValues(app.appDefaults);
   await ensureProfiles(app.prefService);
   final sub = initEventChannels();
@@ -76,6 +85,10 @@ Future<void> ntripShots(WidgetTester tester, String outDir) async {
     await shot("ntrip_settings_profile");
     await tester.scrollUntilVisible(find.text("Send a position to the caster (GGA)"), 200, scrollable: list);
     await io(2);
+    // each choice shows its value, and this is the only profile
+    expect(find.text("The receiver's position"), findsWidgets);
+    expect(find.text("29 s"), findsWidgets);
+    expect(parseProfiles(app.prefService.get(profilesKey) as String?).length, 1);
     await shot("ntrip_settings_gga");
 
     await tester.scrollUntilVisible(find.text("Choose stream..."), -200, scrollable: list);
@@ -89,6 +102,7 @@ Future<void> ntripShots(WidgetTester tester, String outDir) async {
     await shot("ntrip_stream_chooser");
     await tester.enterText(find.byKey(const ValueKey('stream_search')), "deu");
     await io(2);
+    await tester.pump(const Duration(milliseconds: 300)); // the label moves out of the typed text
     await shot("ntrip_stream_search");
     await tester.tap(find.byTooltip("Cancel"));
     await tester.pump();
@@ -142,6 +156,7 @@ Future<void> ntripShots(WidgetTester tester, String outDir) async {
     fp.btConnected = false;
     fp.ntripConnected = false;
     await checkConnectState();
+    expect(parseProfiles(app.prefService.get(profilesKey) as String?).length, 1, reason: 'a shot added a profile');
     await tester.pumpWidget(const SizedBox());
     await io(4);
   }
