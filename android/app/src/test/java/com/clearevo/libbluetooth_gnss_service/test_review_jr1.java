@@ -58,6 +58,9 @@ public class test_review_jr1 {
         open.add(c);
         m.m_tcp_server_sock = c;
         m.m_sock_os = c.getOutputStream();
+        m.start_writer(); // as connect does once the stream is up
+        Thread.sleep(100); // its start line is not one of the lines counted below
+        open.add(m::close);
         m.m_conn_state_watcher = park();
         assertTrue(m.is_connected());
         return m;

@@ -753,6 +753,14 @@ public class test_output {
             nmea_out.offer(s, read, read.length);
             return nmea_out.clients(s) == 0;
         }, 5000);
+        // the writer tells "a client left" after it is off the list: a stop before that line keeps it unsaid
+        wait_for("the leave is told", () -> {
+            try {
+                return sinks().contains("output: a client left");
+            } catch (Exception e) {
+                return false;
+            }
+        }, 3000);
         nmea_out.stop(s, "end");
         final String t = sinks();
         for (String bad : new String[]{"myfarm", "rtk-base", "127.0.0.1", "/127", "1345.0000", "GPGGA"})

@@ -196,6 +196,10 @@ public class test_review_log15 {
             svc.stop_watch();
         }
         final String all = text();
+        // WP7: the fixes went through activation (chosen outcome: not the selected mock app) to setMock's end
+        assertFalse("setMock ended in an exception (an android.jar stub?):\n" + all, all.contains("onPositionUpdate exception"));
+        assertEquals("the mock outcome, once:\n" + all, 1, test_review_r1.count(all, "not the selected mock location app"));
+        assertEquals("what became of the fixes, once:\n" + all, 1, test_review_r1.count(all, "position: valid fix, but no Android location provider took it"));
         assertTrue("premise: the link ended with its counts: " + all, all.contains("link: ended | parser: "));
         assertTrue("the sentences nobody parses are counted: " + all, all.matches("(?s).*link: ended \\| parser: [^\n]*nmea_unsupported=\\d+.*"));
         for (String bad : new String[]{"4807", "01131", "AIVDM", "13aEOK", "IIMWV", "SDDBT", "WIMDA", "HCHDG", "YXXDR", "127.0.0.1"})

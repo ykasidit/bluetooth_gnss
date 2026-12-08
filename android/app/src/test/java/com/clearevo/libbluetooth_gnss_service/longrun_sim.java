@@ -16,6 +16,42 @@ public final class longrun_sim {
         public double lat, lon, alt_msl, geoid, hdop, pdop, vdop, speed_kn, course;
         public int n_sats;
         public boolean valid;
+        // WP2 status fields: GST in even hours only (so its keys come and go), sigmas in metres
+        public boolean gst;
+        public double lat_sd, lon_sd, alt_sd;
+    }
+
+    public static final String MODEL = "ZED-F9P";
+    public static final long MON_VER_EVERY_MS = 60_000;
+
+    // UBX-MON-VER (class 0x0A id 0x04): 30 bytes software, 10 hardware, 30 per extension
+    public static byte[] mon_ver() {
+        final String[] ext = {"ROM BASE 0x118B2060", "FWVER=HPG 1.32", "PROTVER=27.31", "MOD=" + MODEL};
+        final byte[] f = new byte[6 + 40 + 30 * ext.length + 2];
+        f[0] = (byte) 0xB5;
+        f[1] = 0x62;
+        f[2] = 0x0A;
+        f[3] = 0x04;
+        final int len = f.length - 8;
+        f[4] = (byte) (len & 0xFF);
+        f[5] = (byte) (len >> 8);
+        put(f, 6, "EXT CORE 1.00 (f10c36)");
+        put(f, 36, "00190000");
+        for (int i = 0; i < ext.length; i++)
+            put(f, 46 + 30 * i, ext[i]);
+        int a = 0, b = 0;
+        for (int i = 2; i < f.length - 2; i++) {
+            a = (a + (f[i] & 0xFF)) & 0xFF;
+            b = (b + a) & 0xFF;
+        }
+        f[f.length - 2] = (byte) a;
+        f[f.length - 1] = (byte) b;
+        return f;
+    }
+
+    static void put(byte[] f, int at, String text) {
+        final byte[] t = text.getBytes(StandardCharsets.US_ASCII);
+        System.arraycopy(t, 0, f, at, t.length);
     }
 
     static double q(double v, double unit) {
@@ -51,6 +87,10 @@ public final class longrun_sim {
         r.course = q((t_s * 0.7) % 360, 0.01);
         // a 30 s tunnel every 6 h: void RMC, GGA quality 0
         r.valid = (t_s % (6 * 3600)) >= 30;
+        r.gst = ((long) (t_s / 3600)) % 2 == 0;
+        r.lat_sd = q(0.5 + 0.4 * Math.sin(TAU * t_s / 700), 0.001);
+        r.lon_sd = q(0.6 + 0.3 * Math.cos(TAU * t_s / 500), 0.001);
+        r.alt_sd = q(1.2 + 0.5 * Math.sin(TAU * t_s / 400), 0.001);
         return r;
     }
 
@@ -89,6 +129,8 @@ public final class longrun_sim {
             g.append(i <= r.n_sats ? String.format(Locale.ROOT, ",%02d", i) : ",");
         g.append(String.format(Locale.ROOT, ",%.2f,%.2f,%.2f,1", r.pdop, r.hdop, r.vdop));
         b.append(ck(g.toString()));
+        if (r.gst)
+            b.append(ck(String.format(Locale.ROOT, "GNGST,%s,%.3f,,,,%.3f,%.3f,%.3f", hms, Math.hypot(r.lat_sd, r.lon_sd), r.lat_sd, r.lon_sd, r.alt_sd)));
         if (z.getNano() == 0) {
             String[] talkers = {"GP", "GL", "GA", "GB"};
             for (String tk : talkers)
@@ -101,7 +143,14 @@ public final class longrun_sim {
         }
         b.append(ck(String.format(Locale.ROOT, "GNRMC,%s,%s,%s,%s,%.3f,%.2f,%s,,,%s", hms, r.valid ? "A" : "V", la, lo, r.speed_kn, r.course, date, r.valid ? "A" : "N")));
         b.append(ck(String.format(Locale.ROOT, "GNVTG,%.2f,T,,M,%.3f,N,%.3f,K,A", r.course, r.speed_kn, r.speed_kn * 1.852)));
-        return b.toString().getBytes(StandardCharsets.US_ASCII);
+        final byte[] nmea = b.toString().getBytes(StandardCharsets.US_ASCII);
+        if (t_ms % MON_VER_EVERY_MS != 0)
+            return nmea;
+        // a u-blox receiver's version answer between its sentences, once a minute
+        final byte[] mv = mon_ver(), all = new byte[mv.length + nmea.length];
+        System.arraycopy(mv, 0, all, 0, mv.length);
+        System.arraycopy(nmea, 0, all, mv.length, nmea.length);
+        return all;
     }
 
     long seed;

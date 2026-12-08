@@ -21,8 +21,6 @@ public class inputstream_to_queue_reader_thread extends Thread implements Closea
     byte[] m_read_buffer = new byte[MAX_READ_BUF_SIZE];
 
     String wk = "kasidit_yak_pai_wangkeaw_leaw_na";
-    private File debug_file_flag = new File("/sdcard/debug_"+this.getClass().getSimpleName());
-    boolean m_debug_mode = debug_file_flag.exists();
 
 
     //read to queue mode
@@ -60,11 +58,6 @@ public class inputstream_to_queue_reader_thread extends Thread implements Closea
                 if (n_read > 0) {
                     byte[] buf = new byte[n_read];
                     System.arraycopy(read_tmp_buff, 0, buf, 0, n_read);
-                    if (m_debug_mode) {
-                        try {
-                            Log.d(TAG, new String(buf, "ascii"));
-                        }catch (Exception e) {Log.d(TAG, "log.d exception: "+Log.getStackTraceString(e));}
-                    }
                     m_queue.add(buf);
                 }
                 if (n_read <= 0) {

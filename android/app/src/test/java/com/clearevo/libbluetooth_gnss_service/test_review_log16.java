@@ -360,6 +360,10 @@ public class test_review_log16 {
         }
         final String all = text();
         final String got = ca.got();
+        // WP7: the fixes went through activation (chosen outcome: not the selected mock app) to setMock's end
+        assertFalse("setMock ended in an exception (an android.jar stub?):\n" + all, all.contains("onPositionUpdate exception"));
+        assertEquals("the mock outcome, once:\n" + all, 1, test_review_r1.count(all, "not the selected mock location app"));
+        assertEquals("what became of the fixes, once:\n" + all, 1, test_review_r1.count(all, "position: valid fix, but no Android location provider took it"));
         assertTrue("premise: the caster got the account and the receiver's GGA: " + got.length(),
                 got.contains("GET /" + MOUNT) && got.contains("Authorization: Basic amFuZS5yb2") && got.contains("$GPGGA,"));
         assertTrue("premise: at least 5 tries reached the caster: " + ca.accepted.get(), ca.accepted.get() >= 5);
@@ -414,6 +418,10 @@ public class test_review_log16 {
         final String all = text().replace(dir.getAbsolutePath(), "(app logs dir)"); // on a phone: the app's own files dir
         assertTrue("premise: the rx log the person switched on holds the raw data: " + raw.length(), raw.contains("$GPGGA,") && raw.contains("4807.038"));
         assertTrue("premise: the logging switch is in the trace: " + all, all.contains("log_bt_rx: m_log_bt_rx_fos ready"));
+        // WP7: the fixes went through activation (chosen outcome: not the selected mock app) to setMock's end
+        assertFalse("setMock ended in an exception (an android.jar stub?):\n" + all, all.contains("onPositionUpdate exception"));
+        assertEquals("the mock outcome, once:\n" + all, 1, test_review_r1.count(all, "not the selected mock location app"));
+        assertEquals("what became of the fixes, once:\n" + all, 1, test_review_r1.count(all, "position: valid fix, but no Android location provider took it"));
         assertTrue("the UBX frames are counted at the link's end: " + all, all.matches("(?s).*link: ended \\| parser: [^\n]*ubx_ok=\\d+.*"));
         for (String bad : new String[]{"4807", "01131", "48.117", "11.516", "Surveys", "Roe", "FWVER", "107888"})
             assertFalse("[" + bad + "] is in the trace:\n" + all, all.contains(bad));

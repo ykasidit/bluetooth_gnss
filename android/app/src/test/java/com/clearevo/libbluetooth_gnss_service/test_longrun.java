@@ -65,6 +65,8 @@ public class test_longrun {
     static final class service_shell implements rfcomm_conn_callbacks {
         OutputStream csv; // the service opens a new location CSV on every connect
         int rows = 0, errors = 0;
+        volatile boolean model_known = false; // a whole MON-VER went by on this link
+        long model_rows = 0;
         final StringBuilder err = new StringBuilder();
 
         service_shell(OutputStream csv) {
@@ -84,6 +86,12 @@ public class test_longrun {
                 bluetooth_gnss_service.fix f = bluetooth_gnss_service.fix_from_params(p, CEP, bluetooth_gnss_service.SATS_USED_KEYS);
                 if (f == null)
                     return;
+                // MON-VER's keys stay for the link (status_fields.mon_ver_to_params)
+                if (model_known) {
+                    model_rows++;
+                    if (!longrun_sim.MODEL.equals(p.get("rx_model")) || !"27.31".equals(p.get("rx_protver")))
+                        throw new Exception("rx_model / rx_protver lost or wrong: " + p.get("rx_model") + " / " + p.get("rx_protver"));
+                }
                 // setMock: accuracy floor, floats, mock time = GNSS time (mock_location_timestamp_use_system_time off)
                 float acc = bluetooth_gnss_service.mock_accuracy((float) f.accuracy);
                 String line = bluetooth_gnss_service.csv_line(f.gnss_ts, ZoneOffset.UTC, f.lat, f.lon, f.alt, f.gnss_ts, f.hdop,
@@ -101,7 +109,7 @@ public class test_longrun {
     static final class checker {
         final long start_ms, period_ms;
         final BitSet relaxed, absent; // relaxed: epoch's own GGA/GSA may be lost; absent: no row allowed
-        long next_k = 0, rows = 0, missing = 0, fails = 0;
+        long next_k = 0, rows = 0, missing = 0, fails = 0, gst_rows = 0;
         double max_dlat = 0, max_dalt = 0, max_dhdop = 0;
         final StringBuilder err = new StringBuilder();
         BufferedReader in;
@@ -188,8 +196,16 @@ public class test_longrun {
                     fail("epoch " + k + " alt " + alt + " truth " + (r.alt_msl + r.geoid));
                 if (!near(hdop, r.hdop, 1e-5) || !near(vdop, r.vdop, 1e-5))
                     fail("epoch " + k + " hdop/vdop " + hdop + "/" + vdop + " truth " + r.hdop + "/" + r.vdop);
-                if (!near(Double.parseDouble(c[7]), r.hdop * CEP, 1e-4) || !near(Double.parseDouble(c[8]), r.vdop * CEP, 1e-4))
-                    fail("epoch " + k + " accuracy " + c[7] + "/" + c[8] + " truth " + r.hdop * CEP + "/" + r.vdop * CEP);
+                // accuracy: GST's sigmas while the receiver sends GST (status_readouts.pick), else DOP x CEP;
+                // the keys stay one epoch after the last GST, so the hour's first two epochs are not judged
+                double t_k = (t - start_ms) / 1000.0, step = period_ms / 1000.0;
+                boolean edge = k < 2 || longrun_sim.truth_at(t_k - step).gst != r.gst || longrun_sim.truth_at(t_k - 2 * step).gst != r.gst
+                        || relaxed.get((int) k - 1) || relaxed.get((int) k - 2);
+                double want_h = r.gst ? Math.hypot(r.lat_sd, r.lon_sd) : r.hdop * CEP, want_v = r.gst ? r.alt_sd : r.vdop * CEP;
+                if (r.gst)
+                    gst_rows++;
+                if (!edge && (!near(Double.parseDouble(c[7]), want_h, 1e-4) || !near(Double.parseDouble(c[8]), want_v, 1e-4)))
+                    fail("epoch " + k + " accuracy " + c[7] + "/" + c[8] + " truth " + want_h + "/" + want_v + (r.gst ? " (GST)" : " (DOP)"));
                 if (Integer.parseInt(c[9]) != r.n_sats)
                     fail("epoch " + k + " n_sats " + c[9] + " truth " + r.n_sats);
             }
@@ -233,6 +249,7 @@ public class test_longrun {
                 if (longrun_sim.receiver_off(t_s)) {
                     absent.set((int) k);
                     was_off = true;
+                    sh.model_known = false;
                     continue;
                 }
                 if (was_off) {
@@ -268,6 +285,8 @@ public class test_longrun {
                     i += n;
                 }
                 cpu += thread_cpu_ns() - c0;
+                if (wire == clean && t_ms % longrun_sim.MON_VER_EVERY_MS == 0)
+                    sh.model_known = true; // from the next RMC on
                 boolean last = k == epochs - 1;
                 if ((k + 1) % day_epochs == 0 || last || k + 1 == 3600L * hz) {
                     os.flush();
@@ -302,6 +321,9 @@ public class test_longrun {
         assertEquals("shell errors:\n" + sh.err, 0, sh.errors);
         assertEquals("row check failures:\n" + chk.err, 0, chk.fails);
         assertEquals("rows written vs checked", sh.rows, chk.rows);
+        System.out.printf("%d rows with GST accuracy, %d rows with the MON-VER model checked%n", chk.gst_rows, sh.model_rows);
+        if (epochs * period > 2 * longrun_sim.MON_VER_EVERY_MS)
+            assertTrue("no row was checked for GST accuracy / the MON-VER model", chk.gst_rows > 0 && sh.model_rows > 0);
         assertTrue("Java heap grew " + (heap_max - heap0) / 1024 + " KB", heap_max - heap0 < 16L * 1024 * 1024);
         assertTrue("native memory grew " + (native_max - native0) + " KB", native_max - native0 < 32L * 1024);
         assertTrue("CPU per epoch " + cpu_us + " us", cpu_us < 2000);

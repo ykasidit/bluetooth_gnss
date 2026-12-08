@@ -97,9 +97,43 @@ public class ntrip_conn_mgr {
         connect_or_get_mount_point_list(false);
     }
 
+    // GGA for the caster: queued for the stream's own writer thread, never written by the caller
+    // (the receiver's read thread, the watch loop). A source that takes no data (a raw TCP base,
+    // a bridge that only sends) fills the socket: a write there blocks for good (R1-J1).
+    static final int MAX_OUTGOING = 8; // lines waiting for the caster; the newest are kept
+    static final String GGA_DROP_KEY = "ntrip: the caster takes no data";
+    final LinkedBlockingQueue<byte[]> m_outgoing = new LinkedBlockingQueue<byte[]>();
+    volatile queue_to_outputstream_writer_thread m_writer;
+
     public void send_buff_to_server(byte[] buff) throws Exception
     {
-        m_sock_os.write(buff);
+        final queue_to_outputstream_writer_thread w = m_writer;
+        if (closed || w == null || !w.isAlive())
+            throw new Exception("not connected to the caster");
+        if (offer_newest(m_outgoing, buff, MAX_OUTGOING))
+            Log.repeat(TAG, GGA_DROP_KEY, GGA_DROP_KEY + ": " + MAX_OUTGOING + " lines waiting, the oldest dropped unsent");
+    }
+
+    // the one writer of the socket once the stream is up (the request was the connect thread's)
+    void start_writer() {
+        final queue_to_outputstream_writer_thread writer = new queue_to_outputstream_writer_thread(m_outgoing, m_sock_os);
+        m_cleanup_closables.add(writer);
+        writer.setDaemon(true);
+        writer.start();
+        m_writer = writer;
+        if (closed)
+            writer.close(); // close() ran before the writer was on its list
+    }
+
+    /** Adds buf, dropping the oldest past max; true when something was dropped. Never blocks. */
+    static boolean offer_newest(LinkedBlockingQueue<byte[]> q, byte[] buf, int max) {
+        boolean dropped = false;
+        while (q.size() >= max) {
+            q.poll();
+            dropped = true;
+        }
+        q.add(buf);
+        return dropped;
     }
 
     // the request versions one try sends: Auto asks NTRIP 2.0 first, then 1.0 on a refusal
@@ -269,6 +303,8 @@ public class ntrip_conn_mgr {
                 if (body == m_sock_is)
                     skip_header_end(m_sock_is);
             }
+
+            start_writer();
 
             //start thread to read from socket to incoming_buffer
             inputstream_to_queue_reader_thread incoming_thread = new inputstream_to_queue_reader_thread(body, m_incoming_buffers);

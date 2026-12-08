@@ -265,6 +265,20 @@ public class test_review_log3 {
         public android.content.Context getApplicationContext() {
             return null;
         }
+
+        // setMock's outcome is chosen (review R1, WP7), not left to the first android.jar stub:
+        // a clock that works, and "not the selected mock location app"
+        @Override
+        long elapsed_realtime_ns() {
+            if (registered_test_providers == null)
+                registered_test_providers = new java.util.HashSet<>(); // no constructor ran
+            return System.nanoTime();
+        }
+
+        @Override
+        Integer mock_appop_mode() {
+            return test_review_ux7.svc7.APPOP_ERRORED;
+        }
     }
 
     // L3-J5  bluetooth_gnss_service.java:700-707 (note_fix_state(true): "position: valid fix,
@@ -276,12 +290,13 @@ public class test_review_log3 {
     // reported_mock_ts is 0, the screen says "No valid position yet - nothing is sent"); or
     // setMock throws. The trace of that session says "position: valid fix, sending to Android"
     // and every heartbeat counts "fixes sent 54000": the two things L2 added to tell "sent"
-    // from "not sent" say the opposite of what happened. In this JVM setMock cannot pass
-    // SystemClock, so it is the "throws" case that runs; the order of the calls (the claim is
-    // written and counted before anything is given to Android) is the same for both.
+    // from "not sent" say the opposite of what happened. Since review R1 the test service
+    // answers "not the selected mock location app" itself, so it is the first case that runs
+    // here, to setMock's end (before, setMock threw at the JVM's SystemClock stub).
     @Test
     public void l3_j5_a_fix_no_test_provider_took_is_not_logged_or_counted_as_sent() throws Exception {
         final svc_no_ctx svc = (svc_no_ctx) test_review_round1.alloc(svc_no_ctx.class);
+        test_review_ux3.set(svc, "m_mock_lock", new Object()); // no constructor ran
         final HashMap<String, Object> p = new HashMap<>();
         p.put("status", "Valid");
         p.put("lat_ts", System.currentTimeMillis());
@@ -294,6 +309,8 @@ public class test_review_log3 {
         for (int i = 0; i < 30; i++)
             svc.onPositionUpdate(last = new HashMap<>(p));
         final Object set_ts = last.get("mock_location_set_ts"); // what the screen reads: > 0 only when a provider took the fix
+        assertTrue("premise: setMock ran to its end and said so (0 = no provider): " + set_ts, set_ts instanceof Number);
+        assertFalse("premise: setMock did not throw:\n" + text(), text().contains("onPositionUpdate exception"));
         assertFalse("premise: no test provider took any of the 30 fixes", set_ts instanceof Number && ((Number) set_ts).longValue() > 0);
         final String s = text();
         final String hb = svc.hb_facts();
