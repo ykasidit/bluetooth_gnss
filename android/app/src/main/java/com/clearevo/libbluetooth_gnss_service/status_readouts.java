@@ -104,6 +104,11 @@ public final class status_readouts {
         return i != null && i >= 0 && i < by_num.length ? by_num[i] : null;
     }
 
+    /** fix_label()'s word for quality 0. */
+    public static boolean is_no_fix_label(String label) {
+        return "No fix".equals(label);
+    }
+
     /** The GGA quality number of a fix type (number, or the parser's FixType name); null if unknown. */
     public static Integer fix_num(Object q) {
         Integer i = null;

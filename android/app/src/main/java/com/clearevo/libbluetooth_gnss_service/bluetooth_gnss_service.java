@@ -3748,6 +3748,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     // once per change of fix type, while sending; updateNotification never throws
     void notif_fix(String f) {
+        // "No fix" is the title's word, after its 5 s: never beside "Sending location" (R6-A3)
+        if (status_readouts.is_no_fix_label(f)) {
+            if (m_notif_bad_ns != 0)
+                return; // the fix is going: the title's change tells it, a short gap writes nothing
+            f = null; // a usable fix whose GGA says 0: no type claimed
+        }
         if (java.util.Objects.equals(f, m_notif_fix))
             return;
         m_notif_fix = f;

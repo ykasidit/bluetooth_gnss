@@ -107,6 +107,11 @@ int _sessionGen = 0;
 const int startGraceChecks = 3;
 int _startGrace = 0;
 
+/// The DEMO state the offset / antenna / hold banners speak of: the running session's, else
+/// the one the Connect button would start ("local" = shown here only, nothing sent or moved).
+String demoForBanners() =>
+    sessionSeen ? demoSession.value : demoSessionOf(sourceOf(prefService.get('source')), prefService.get('demo_mock'));
+
 void paramMapSubscribe(String param) {
   if (!paramMap.containsKey(param)) {
     paramMap[param] = ValueNotifier<dynamic>('');
@@ -305,6 +310,12 @@ Future<void> connect() async {
     dlog("connect: service answered ${ret ? "connecting" : "refused"} (source $source)");
     if (ret) {
       status = "Connecting...";
+      // at once, not at the next 2 s check: the idle screen's Connect button could be tapped
+      // again ("Already connecting") and Cancel was not on screen (R6-A2)
+      if (connectState.value.index <= ConnectState.ReadyToConnect.index) {
+        dlog("ui state: ${connectState.value.name} -> ${ConnectState.Connecting.name}");
+        connectState.value = ConnectState.Connecting;
+      }
     } else {
       status = "Could not start the connection";
       _startGrace = 0;
@@ -457,6 +468,9 @@ Future<void> _checkConnectStateOnce() async {
     } catch (e) {
       logError("clear_last_end failed: $e");
     }
+  }
+  if (gen != _sessionGen && state.index <= ConnectState.ReadyToConnect.index) {
+    return; // read before the Connect tap: the session it started is not "no session" (R6-A2)
   }
   if (connectState.value != state) {
     dlog("ui state: ${connectState.value.name} -> ${state.name}");
