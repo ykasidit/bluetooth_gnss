@@ -1252,24 +1252,31 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     double hdop = object.getDouble("hdop");
                     double vdop = Double.NaN;
                     try{vdop = object.getDouble("vdop");}catch (Exception e){};
-                    double accuracy = hdop * get_connected_device_CEP();
-                    double vaccuracy = vdop * get_connected_device_CEP();
+                    final status_readouts.accuracy acc = status_readouts.pick(qstarz_param_map, get_connected_device_CEP());
+                    status_readouts.put_accuracy(acc, qstarz_param_map);
+                    double accuracy = acc.h;
+                    double vaccuracy = acc.v;
                     int satellite_count_used = object.getInt("satellite_count_used");
                     long new_ts = (object.getLong("timestamp_s")*1000L) + object.getLong("millisecond");
                     try {
                         String time_str = QstarzUtils.getQstarzDatetime(object.getLong("timestamp_s"), object.getLong("millisecond"));//convertUnixTimeStampToSQLDateTime(new_ts);
                         object.put("time", time_str);
+                        qstarz_param_map.put("time", time_str); // "Device time" row (master had it)
                     } catch (Exception e) {};
                     //d(TAG, "time: "+time_str);
 
                     try {
                         setMock(lat, lon, (float) accuracy, (float) vaccuracy, float_height_m, heading_degrees, (float) kmh_to_m_s(float_speed_kmh), false, satellite_count_used, hdop, "QSTARZ_BLE", new_ts, qstarz_param_map);
+                    } catch (Exception e) {
+                        // as the NMEA path: the screen still gets this packet
+                        Log.repeat(TAG, "qstarz setMock " + fail_key(e), "qstarz setMock exception: " + Log.short_stack(e, 6));
                     } finally {
                         note_fix_state(true, mock_taken(qstarz_param_map));
                     }
                 } else {
                     note_fix_state(false, false);
                 }
+                put_status(qstarz_param_map, object.opt("fix_quality"));
 
                 try {
                     if (mainActivity != null) {
@@ -2628,7 +2635,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             @Override
                             public void run() {
                                 log(TAG, "activate_mock_location 1");
-                                updateNotification("Sending location to your apps", "From " + dev_label(), "");
+                                updateNotification("Sending location to your apps", status_readouts.notif_text(m_notif_fix, dev_label()), "");
                             }
                         }
                 );
@@ -2643,7 +2650,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             new Runnable() {
                                 @Override
                                 public void run() {
-                                    updateNotification("Sending location to your apps", "From " + dev_label(), "");
+                                    updateNotification("Sending location to your apps", status_readouts.notif_text(m_notif_fix, dev_label()), "");
                                 }
                             }
                     );
@@ -2795,9 +2802,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final boolean alt_is_ellipsoidal;
         final int n_sats;
         final long gnss_ts;
+        final status_readouts.accuracy acc; // values and their sources, for the UI
 
         fix(double lat, double lon, double alt, boolean alt_is_ellipsoidal, double hdop, double vdop, double speed_m_s,
-            double bearing, double accuracy, double vaccuracy, int n_sats, long gnss_ts) {
+            double bearing, status_readouts.accuracy acc, int n_sats, long gnss_ts) {
             this.lat = lat;
             this.lon = lon;
             this.alt = alt;
@@ -2806,24 +2814,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             this.vdop = vdop;
             this.speed_m_s = speed_m_s;
             this.bearing = bearing;
-            this.accuracy = accuracy;
-            this.vaccuracy = vaccuracy;
+            this.acc = acc;
+            this.accuracy = acc.h;
+            this.vaccuracy = acc.v;
             this.n_sats = n_sats;
             this.gnss_ts = gnss_ts;
         }
     }
 
-    static double ubx_acc(Map<String, Object> p, String key) {
-        Object v = p.get(key);
-        if (v instanceof String) {
-            try {
-                return Double.parseDouble((String) v);
-            } catch (NumberFormatException e) {
-                return Double.NaN;
-            }
-        }
-        return v instanceof Number ? ((Number) v).doubleValue() : Double.NaN;
-    }
 
     // Pure: the parser state at an RMC -> the fix to mock and log, or null when there is none.
     static fix fix_from_params(Map<String, Object> p, double cep, String[] sats_used_keys) {
@@ -2845,13 +2843,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         double speed = getDoubleOrNaN(p, "speed_over_ground") * 0.514444; // knots -> m/s
         // VTG's true_course, else RMC's course
         double bearing = getDoubleOrNaN(p, p.containsKey("true_course") ? "true_course" : "course");
-        double acc = ubx_acc(p, "UBX_POSITION_hAcc");
-        double vacc = ubx_acc(p, "UBX_POSITION_vAcc");
-        if (Double.isNaN(acc))
-            acc = hdop * cep;
-        if (Double.isNaN(vacc))
-            vacc = vdop * cep;
-        return new fix(((Number) la).doubleValue(), ((Number) lo).doubleValue(), alt, ell, hdop, vdop, speed, bearing, acc, vacc, n_sats,
+        // GST, else PUBX, else DOP x CEP: the rule is in status_readouts.pick
+        final status_readouts.accuracy acc = status_readouts.pick(p, cep);
+        return new fix(((Number) la).doubleValue(), ((Number) lo).doubleValue(), alt, ell, hdop, vdop, speed, bearing, acc, n_sats,
                 gnss_time_ms(p, ((Number) ts).longValue()));
     }
 
@@ -2909,6 +2903,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             Log.repeat(TAG, "onPositionUpdate " + fail_key(e), "bluetooth_gnss_service onPositionUpdate exception: " + Log.short_stack(e, 6));
         }
         note_fix_state(f != null, mock_taken(params_map));
+        if (f != null)
+            status_readouts.put_accuracy(f.acc, params_map);
+        put_status(params_map, params_map.get("ANY_fix_quality"));
 
         //log(TAG, "service: on_updated_nmea_params() act");
 
@@ -2920,6 +2917,35 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         } catch (Exception e) {
             event_fail(TAG, "fix to activity", e); // per fix
         }
+    }
+
+    status_readouts.rates m_rates; // read path only; no initializer (tests build the service without its constructor)
+    volatile String m_notif_fix; // fix type in the notification, null = none known
+
+    // One fix arrived: update rate and data rate for the UI, the fix type for the notification.
+    void put_status(Map<String, Object> out, Object fix_quality) {
+        try {
+            if (m_rates == null)
+                m_rates = new status_readouts.rates();
+            status_readouts.rate_add(m_rates, System.nanoTime(), m_rx_bytes);
+            status_readouts.put_rates(m_rates, out);
+            notif_fix(status_readouts.fix_label(fix_quality));
+        } catch (Throwable tr) {
+            Log.repeat(TAG, "put_status " + fail_key(tr), "put_status exception: " + Log.short_stack(tr, 6));
+        }
+    }
+
+    // once per change of fix type, while sending; updateNotification never throws
+    void notif_fix(String f) {
+        if (java.util.Objects.equals(f, m_notif_fix))
+            return;
+        m_notif_fix = f;
+        if (!is_mock_location_active() || m_handler == null)
+            return;
+        m_handler.post(() -> {
+            if (is_mock_location_active() && !closing)
+                updateNotification("Sending location to your apps", status_readouts.notif_text(m_notif_fix, dev_label()), "");
+        });
     }
 
     public int get_ntrip_cb_count()

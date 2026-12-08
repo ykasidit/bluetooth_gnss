@@ -90,7 +90,7 @@ pub fn parse_ubx_pkt(pkt: &[u8]) -> Result<Map<String, Value>> {
     let class = pkt[2];
     let id = pkt[3];
     let payload_len = (pkt[4] as usize) | ((pkt[5] as usize) << 8);
-    let payload = &pkt[6..6 + payload_len];
+    let payload = pkt.get(6..6 + payload_len).ok_or_else(|| anyhow!("UBX packet shorter than its length"))?;
 
     match (class, id) {
         (0x01, 0x07) => {
@@ -100,6 +100,7 @@ pub fn parse_ubx_pkt(pkt: &[u8]) -> Result<Map<String, Value>> {
                 .map_err(|e| anyhow!("NAV-PVT parse error: {e}"))?;
             Ok(nav_pvt.to_json())
         }
+        (0x0A, 0x04) => crate::status_fields::mon_ver_json(payload),
         _ => {
             let mut ret = Map::new();
             ret.insert("type".to_string(), Value::from("ubx"));

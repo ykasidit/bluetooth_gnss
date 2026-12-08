@@ -11,6 +11,7 @@ import 'package:pref/pref.dart';
 import 'app_log.dart';
 import 'const.dart';
 import 'gnss_view.dart';
+import 'status_logic.dart';
 import 'ui_logic.dart';
 
 /// What other apps get now, for the big status block.
@@ -246,6 +247,10 @@ StreamSubscription<dynamic> initEventChannels() {
         } else {
           paramMap[k]!.value = v;
         }
+      }
+      // a value the receiver stopped sending is unknown, not its last value
+      for (final k in keysToClear(channel_paramMap)) {
+        paramMap[k]?.value = null;
       }
       if (hasGga) {
         paramMap["ALL_GGA_count"]?.value = gga;

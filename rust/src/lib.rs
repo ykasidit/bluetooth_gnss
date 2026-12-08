@@ -9,6 +9,7 @@ mod protocol;
 mod ubx_parser;
 mod parser;
 pub mod diag;
+mod status_fields;
 
 extern crate jni;
 
@@ -205,3 +206,6 @@ pub fn feed_guarded(ctx: &mut State, data: &[u8], hint: ProtocolHint, parse: imp
 
 #[cfg(test)]
 mod sky_tests;
+
+#[cfg(test)]
+mod status_fields_tests;

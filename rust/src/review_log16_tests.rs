@@ -111,7 +111,14 @@ fn l16_checked_mixed_ubx_nmea_stream_is_counted_and_tells_no_event() {
             e.extend(ubx(0x02, 0x15, &[0x0Au8; 16 + 32 * 10])); // payload full of line feeds
             e.extend(ubx(0x02, 0x13, &[0xB5u8; 48])); // payload full of sync bytes
             e.extend(ubx(0x01, 0x14, &[0u8; 36]));
-            e.extend(ubx(0x0A, 0x04, b"ROM CORE 3.01 (107888)\0FWVER=HPG 1.32\0"));
+            // MON-VER as the receiver lays it out: sw char[30], hw char[10], extensions char[30]
+            let mut mv = b"ROM CORE 3.01 (107888)".to_vec();
+            mv.resize(30, 0);
+            mv.extend_from_slice(b"00190000\0\0");
+            let mut ext = b"FWVER=HPG 1.32".to_vec();
+            ext.resize(30, 0);
+            mv.extend(ext);
+            e.extend(ubx(0x0A, 0x04, &mv));
             e
         },
         epochs,

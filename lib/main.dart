@@ -41,6 +41,9 @@ const Map<String, Object> appDefaults = {
     "mock_alt_offset_meters": "0.0",
     'app_theme': defaultThemeId,
     'app_font': defaultFontId,
+    'coord_format': "dd",
+    'len_unit': "metric",
+    'time_ref': "utc",
 };
 
 final PageLogger pageLogger = PageLogger();

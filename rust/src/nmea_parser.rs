@@ -215,6 +215,7 @@ fn fix_fields_ok(sentence_id: &str, line: &str) -> bool {
             && opt(g(8), unsigned) && opt(g(9), signed_decimal) && opt(g(11), signed_decimal),
         "GSA" => f.len() >= 18 && (3..=14).all(|i| g(i).is_empty() || (digits(g(i)) && g(i).len() <= 3))
             && (15..=17).all(|i| opt(g(i), unsigned)),
+        "GST" => crate::status_fields::gst_fields_ok(line),
         "VTG" => f.len() >= 9 && opt(g(1), course_ok) && opt(g(5), unsigned) && opt(g(7), unsigned),
         _ => true,
     }
@@ -235,6 +236,8 @@ pub struct Shapes {
     pub blanked: u64,
     /// times nmea's satellites() panicked (more than 58 in view), ever
     pub sat_panics: u64,
+    /// GST / GGA differential values that expire when their sentence stops
+    pub fresh: crate::status_fields::Fresh,
 }
 
 /// Satellites and per-system positions for the UI, kept out of `params` (which is sent whole
@@ -253,7 +256,7 @@ pub struct Sky {
 
 impl Shapes {
     pub fn new() -> Self {
-        Shapes { last: HashMap::new(), pending: HashMap::new(), tracks: HashMap::new(), track_time: HashMap::new(), sky: Sky::default(), blanked: 0, sat_panics: 0 }
+        Shapes { last: HashMap::new(), pending: HashMap::new(), tracks: HashMap::new(), track_time: HashMap::new(), sky: Sky::default(), blanked: 0, sat_panics: 0, fresh: Default::default() }
     }
 
     pub fn clear(&mut self) {
@@ -262,6 +265,7 @@ impl Shapes {
         self.tracks.clear();
         self.track_time.clear();
         self.sky = Sky::default();
+        self.fresh = Default::default();
     }
 }
 
@@ -449,6 +453,8 @@ fn locked_fields(id: &str) -> &'static [usize] {
     match id {
         "RMC" => &[1, 3, 5],
         "GGA" => &[1, 2, 4],
+        // GST: only the time (its sigmas are printed free-width by some receivers)
+        "GST" => &[1],
         _ => &[],
     }
 }
@@ -536,6 +542,15 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
         }
     }
     let nmea_str: &str = if blanked.is_empty() { nmea_str } else { &blanked };
+    if sentence_id == "GST" {
+        // nmea 0.7's Nmea::parse refuses GST (unsupported): read it here, the same rules as RMC/GGA
+        let key = &nmea_str[1..6.min(nmea_str.len())];
+        if !shape_ok(shapes, key, sentence_id, nmea_str) {
+            return Err(anyhow!("{sentence_id} field shape changed"));
+        }
+        crate::status_fields::gst_to_params(&mut shapes.fresh, params, nmea_str);
+        return Ok(ret);
+    }
     if sentence_id == "GSV" && !gsv_pages_ok(nmea_str) {
         return Err(anyhow!("GSV page number out of range"));
     }
@@ -557,6 +572,7 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
         ParseResult::DPT(_) => {}
         ParseResult::GBS(_) => {}
         ParseResult::GGA(gga) => {
+	    crate::status_fields::gga_diff_to_params(&mut shapes.fresh, params, nmea_str);
 	    if gga.fix_type.is_some_and(|f| f.is_valid()) {
 		sky_pos(&mut shapes.sky, talker_id, gga.latitude, gga.longitude);
 	    }
@@ -655,6 +671,7 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
             put_param(params, TALKER_NONE.to_string(), "speed_over_ground".to_string(), Value::from(parser.speed_over_ground));
             put_param(params, TALKER_NONE.to_string(), "true_course".to_string(), Value::from(parser.true_course));
 
+	    crate::status_fields::fresh_epoch(&mut shapes.fresh, params);
 	    let mut psd = serde_json::to_value(&params)?;
 	    if let Value::Object(st) = &mut psd {
 		if shapes.sky.gsv_cycle != shapes.sky.sent_cycle {

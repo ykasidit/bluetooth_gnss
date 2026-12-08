@@ -513,6 +513,12 @@ class JavaSide {
     m["speed_mph"] = speedMs * 2.23694;
     m["n_sats"] = r.nSats;
     m["accuracy"] = f32(hdop * simCep);
+    // status_readouts.put_accuracy: no GST / PUBX from this receiver, so DOP x CEP
+    m["accuracy_h_m"] = hdop * simCep;
+    m["accuracy_h_src"] = "HDOP x CEP";
+    m["accuracy_v_m"] = f32(r.vdop) * simCep;
+    m["accuracy_v_src"] = "VDOP x CEP";
+    m["accuracy_3d_m"] = sqrt(pow(hdop * simCep, 2) + pow(f32(r.vdop) * simCep, 2));
     m["logfile_folder"] = "/storage/emulated/0/Android/data/com.clearevo.bluetooth_gnss/files";
     m["logfile_trace"] = "app_trace.txt";
     m["logfile_trace_n_bytes"] = 123456 + n;
@@ -692,6 +698,13 @@ Future<void> openMenuItem(WidgetTester tester, String label) async {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
   }
+  // a long drawer at large text scrolls, and builds its items lazily
+  final drawerList = find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable));
+  if (find.text(label).evaluate().isEmpty && drawerList.evaluate().isNotEmpty) {
+    await tester.scrollUntilVisible(find.text(label), 100, scrollable: drawerList.first);
+  }
+  await tester.ensureVisible(find.text(label).last);
+  await tester.pump();
   await tester.tap(find.text(label).last);
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
