@@ -11,7 +11,7 @@ import 'channels.dart';
 import 'alarm_logic.dart' show alarmArgs;
 import 'alarm_view.dart' show pollAlarms;
 import 'recording_logic.dart';
-import 'output_settings.dart' show outputArgs;
+import 'output_settings.dart' show outputArgs, nmeaOutWanted;
 import 'connection_reach.dart';
 import 'const.dart';
 import 'mock_options_logic.dart';
@@ -114,6 +114,13 @@ int _startGrace = 0;
 const int refusalHoldChecks = 5;
 String _refusal = "";
 int _refusalChecks = 0;
+
+/// What the session the Connect button would start gives other apps (idleSendKind), from the
+/// settings at each check: the idle card listens, it does not read settings in build (R9-B1).
+final ValueNotifier<String> idleSend = ValueNotifier("sends");
+
+String idleSendNow() => idleSendKind(demoSessionOf(sourceOf(prefService.get('source')), prefService.get('demo_mock')), prefService.get(prefMockSend),
+    nmeaOut: nmeaOutWanted(outputArgs(prefService)));
 
 void connectRefused(String why) {
   _refusal = why;
@@ -463,6 +470,10 @@ Future<void> _checkConnectStateOnce() async {
       checklist.value = rows;
     }
     await _pollLastEnd();
+    final send = idleSendNow();
+    if (idleSend.value != send) {
+      idleSend.value = send;
+    }
   }
   if (state != ConnectState.ReadyToConnect) {
     _refusalChecks = 0; // the setup's own instruction, or a session: the refusal is old news

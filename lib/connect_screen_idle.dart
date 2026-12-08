@@ -10,7 +10,6 @@ import 'channels.dart';
 import 'mock_guide.dart';
 import 'mock_options.dart' show MockOptionsBanner;
 import 'mock_options_logic.dart';
-import 'connection_reach.dart';
 import 'receiver_picker.dart';
 import 'ui_logic.dart';
 import 'l10n.dart';
@@ -55,7 +54,7 @@ class ConnectCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: ListenableBuilder(
-          listenable: Listenable.merge([connectState, checklist, selectedReceiverName, connectStatus]),
+          listenable: Listenable.merge([connectState, checklist, selectedReceiverName, connectStatus, idleSend]),
           builder: (context, _) {
             final state = connectState.value;
             final name = selectedReceiverName.value;
@@ -88,8 +87,7 @@ class ConnectCard extends StatelessWidget {
                 ),
                 if (state == ConnectState.ReadyToConnect) ...[
                   const SizedBox(height: 12),
-                  MockWarning(
-                      kind: idleSendKind(demoSessionOf(sourceOf(prefService.get('source')), prefService.get('demo_mock')), prefService.get(prefMockSend))),
+                  MockWarning(kind: idleSend.value),
                 ],
               ],
             );

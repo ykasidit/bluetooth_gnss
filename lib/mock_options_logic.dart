@@ -29,12 +29,17 @@ bool mockSendOf(Object? v) => v is bool ? v : true;
 /// What the session the Connect button would start gives other apps: positions ("sends"),
 /// nothing because it is a DEMO replay shown here only ("demo"), or nothing because "Send
 /// positions to Android" is off ("off"). [demo] as demoSessionOf() answers.
-String idleSendKind(String demo, Object? mockSend) => demo == "local" ? "demo" : (mockSendOf(mockSend) ? "sends" : "off");
+/// With sending off but the NMEA output on ([nmeaOut]) the apps that read it still get the
+/// receiver's sentences ("nmea"): the output has its own switch (R9-B1).
+String idleSendKind(String demo, Object? mockSend, {bool nmeaOut = false}) =>
+    demo == "local" ? "demo" : (mockSendOf(mockSend) ? "sends" : (nmeaOut ? "nmea" : "off"));
 
 /// The idle screen's line for a session that sends nothing; "" when it sends (R8-A2).
 String idleNoSendText(String kind) => switch (kind) {
       "demo" => tr("DEMO replay shown here only: other apps get no position from it."),
       "off" => tr("Sending to Android is turned off in Settings: other apps get no position from this app."),
+      "nmea" => tr(
+          "Sending to Android is turned off in Settings: apps that use Android's location get no position from this app. The NMEA output is on: while connected it sends the receiver's sentences."),
       _ => "",
     };
 
