@@ -340,7 +340,7 @@ public class rfcomm_conn_mgr implements gnss_link {
                                 try {
                                     deliver_rx(read_buf, nread, 0, m_rfcomm_to_tcp_callbacks, NativeParser::feed_bytes);
                                 } catch (Exception e) {
-                                    Log.d(TAG, "WARNING: NativeParser parse read_buff failed: "+Log.getStackTraceString(e));
+                                    bluetooth_gnss_service.event_fail(TAG, "NativeParser parse read_buff", e); // per read
                                 }
 
                                 /*if (!incoming_thread.isAlive())
@@ -629,7 +629,25 @@ public class rfcomm_conn_mgr implements gnss_link {
 
     CountDownLatch ble_connecting_latch;
     final int CONNECT_BLE_TIMEOUT_SECS = 15;
+    // the quiet switch of the thread that started this GATT connect (the link's connect thread):
+    // the GATT callbacks run on a binder thread and write under it, so a quiet retry stays quiet
+    volatile java.util.concurrent.atomic.AtomicBoolean m_gatt_switch = null;
+
+    // runs a GATT callback's body under the link's switch, then puts the binder thread's back
+    void on_binder(Runnable body) {
+        final java.util.concurrent.atomic.AtomicBoolean link = m_gatt_switch;
+        final java.util.concurrent.atomic.AtomicBoolean own = Log.quiet_switch();
+        if (link != null)
+            Log.restore_quiet(link);
+        try {
+            body.run();
+        } finally {
+            Log.restore_quiet(own);
+        }
+    }
+
     private void connect_ble(BluetoothDevice device) throws Exception {
+        m_gatt_switch = Log.quiet_switch();
         close_gatt();
         ble_connecting_latch = new CountDownLatch(1);
         bluetoothGatt = device.connectGatt(m_context, false, gattCallback);
@@ -653,88 +671,82 @@ public class rfcomm_conn_mgr implements gnss_link {
 
         @Override
         public void onConnectionStateChange(@NonNull BluetoothGatt gatt, int status, int newState) {
-            super.onConnectionStateChange(gatt, status, newState);
-            log(TAG, "ble onConnectionStateChange: "+newState);
-            m_ble_conn_state = newState;
-            if (newState == BluetoothGatt.STATE_CONNECTED) {
-                log(TAG, "Connected to GATT server, discovering services...");
-                gatt.discoverServices();
-            } else if (newState == BluetoothGatt.STATE_DISCONNECTED) {
-                ble_connecting_latch.countDown();
-                log(TAG, "Disconnected from GATT server");
-                ble_link_lost();
-            }
+            on_binder(() -> gatt_state_change(gatt, newState));
         }
 
         @Override
         public void onServicesDiscovered(@NonNull BluetoothGatt gatt, int status) {
-            super.onServicesDiscovered(gatt, status);
-            log("ble onServicesDiscovered() gatt scan status: "+status);
-            BluetoothGattCharacteristic tx = null;
-            if (status == BluetoothGatt.GATT_SUCCESS) {
-                BluetoothGattService service = gatt.getService(nordic_uart_service_uuid);
-                if (service != null) {
-                    // Auto-detect: Qstarz characteristic first, then NUS TX
-                    tx = service.getCharacteristic(qstarz_chrc_tx_uuid);
-                    if (tx != null) {
-                        log(TAG, "Qstarz TX Characteristic found (6E400004), enabling notifications...");
-                    } else {
-                        tx = service.getCharacteristic(nus_chrc_tx_uuid);
-                        if (tx != null)
-                            log(TAG, "NUS TX Characteristic found (6E400003), enabling notifications for BLE NMEA...");
-                    }
-                } else {
-                    log(TAG, "no Nordic UART service on this BLE device");
-                }
-            }
-            if (tx != null) {
-                final BluetoothGattCharacteristic chrc = tx;
-                ble_link_ready(() -> enableTxNotifications(gatt, chrc)); // releases connect()
-            } else {
-                log("ble: no usable link (status "+status+") - closing connection");
-                close_gatt();
-                ble_connecting_latch.countDown(); // connect() sees no watcher and fails
-            }
-        }
-
-        @Override
-        public void onCharacteristicRead(@NonNull BluetoothGatt gatt, @NonNull BluetoothGattCharacteristic characteristic, int status) {
-            super.onCharacteristicRead(gatt, characteristic, status);
-
-            if (status == BluetoothGatt.GATT_SUCCESS && qstarz_chrc_tx_uuid.equals(characteristic.getUuid())) {
-                // Read the data from the TX characteristic
-                byte[] data = characteristic.getValue();
-                if (data == null) {
-                    data = new byte[]{};
-                }
-                //Log.d(TAG, "onCharacteristicRead data len: " + data.length);
-            }
+            on_binder(() -> gatt_services(gatt, status));
         }
 
         @Override
         public void onCharacteristicChanged(@NonNull BluetoothGatt gatt, @NonNull BluetoothGattCharacteristic characteristic) {
-            super.onCharacteristicChanged(gatt, characteristic);
-
-            UUID chrcUuid = characteristic.getUuid();
-            byte[] data = characteristic.getValue();
-            if (data == null) {
-                data = new byte[]{};
-            }
-            int protocolHint;
-            if (qstarz_chrc_tx_uuid.equals(chrcUuid)) {
-                protocolHint = 1; // QstarzBleChunk
-            } else if (nus_chrc_tx_uuid.equals(chrcUuid)) {
-                protocolHint = 0; // AutoDetectStream (NMEA)
-            } else {
-                return; // unknown characteristic, ignore
-            }
-
-            try {
-                deliver_rx(data, data.length, protocolHint, m_rfcomm_to_tcp_callbacks, NativeParser::feed_bytes);
-            } catch (Exception e) {
-                Log.d(TAG, "WARNING: feed_bytes BLE parse exception: "+Log.getStackTraceString(e));
-            }
+            on_binder(() -> gatt_changed(characteristic));
         }
     };
+
+    void gatt_state_change(BluetoothGatt gatt, int newState) {
+        log(TAG, "ble onConnectionStateChange: "+newState);
+        m_ble_conn_state = newState;
+        if (newState == BluetoothGatt.STATE_CONNECTED) {
+            log(TAG, "Connected to GATT server, discovering services...");
+            gatt.discoverServices();
+        } else if (newState == BluetoothGatt.STATE_DISCONNECTED) {
+            ble_connecting_latch.countDown();
+            log(TAG, "Disconnected from GATT server");
+            ble_link_lost();
+        }
+    }
+
+    void gatt_services(BluetoothGatt gatt, int status) {
+        log("ble onServicesDiscovered() gatt scan status: "+status);
+        BluetoothGattCharacteristic tx = null;
+        if (status == BluetoothGatt.GATT_SUCCESS) {
+            BluetoothGattService service = gatt.getService(nordic_uart_service_uuid);
+            if (service != null) {
+                // Auto-detect: Qstarz characteristic first, then NUS TX
+                tx = service.getCharacteristic(qstarz_chrc_tx_uuid);
+                if (tx != null) {
+                    log(TAG, "Qstarz TX Characteristic found (6E400004), enabling notifications...");
+                } else {
+                    tx = service.getCharacteristic(nus_chrc_tx_uuid);
+                    if (tx != null)
+                        log(TAG, "NUS TX Characteristic found (6E400003), enabling notifications for BLE NMEA...");
+                }
+            } else {
+                log(TAG, "no Nordic UART service on this BLE device");
+            }
+        }
+        if (tx != null) {
+            final BluetoothGattCharacteristic chrc = tx;
+            ble_link_ready(() -> enableTxNotifications(gatt, chrc)); // releases connect()
+        } else {
+            log("ble: no usable link (status "+status+") - closing connection");
+            close_gatt();
+            ble_connecting_latch.countDown(); // connect() sees no watcher and fails
+        }
+    }
+
+    void gatt_changed(BluetoothGattCharacteristic characteristic) {
+        UUID chrcUuid = characteristic.getUuid();
+        byte[] data = characteristic.getValue();
+        if (data == null) {
+            data = new byte[]{};
+        }
+        int protocolHint;
+        if (qstarz_chrc_tx_uuid.equals(chrcUuid)) {
+            protocolHint = 1; // QstarzBleChunk
+        } else if (nus_chrc_tx_uuid.equals(chrcUuid)) {
+            protocolHint = 0; // AutoDetectStream (NMEA)
+        } else {
+            return; // unknown characteristic, ignore
+        }
+
+        try {
+            deliver_rx(data, data.length, protocolHint, m_rfcomm_to_tcp_callbacks, NativeParser::feed_bytes);
+        } catch (Exception e) {
+            bluetooth_gnss_service.event_fail(TAG, "feed_bytes BLE parse", e); // per notification
+        }
+    }
 
 }

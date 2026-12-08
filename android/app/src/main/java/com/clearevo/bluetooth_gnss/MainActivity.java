@@ -558,7 +558,7 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
 
                         }
                     } catch (Exception e) {
-                        Log.d(TAG, "handlemessage MESSAGE_PARAMS_MAP exception: " + Log.getStackTraceString(e));
+                        bluetooth_gnss_service.event_fail(TAG, "handlemessage MESSAGE_PARAMS_MAP", e); // per event
                     }
                 } else if (inputMessage.what == MESSAGE_SETTINGS_MAP) {
                     Log.d(TAG, "mainactivity handler got settings map");
@@ -570,7 +570,7 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
                             m_settings_events_sink.success(params_map);
                         }
                     } catch (Exception e) {
-                        Log.d(TAG, "handlemessage MESSAGE_SETTINGS_MAP exception: " + Log.getStackTraceString(e));
+                        bluetooth_gnss_service.event_fail(TAG, "handlemessage MESSAGE_SETTINGS_MAP", e);
                     }
                 }
             }
@@ -644,7 +644,7 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
             Message msg = m_handler.obtainMessage(MESSAGE_PARAMS_MAP, params_map);
             msg.sendToTarget();
         } catch (Exception e) {
-            Log.d(TAG, "on_updated_nmea_params sink update exception: " + Log.getStackTraceString(e));
+            bluetooth_gnss_service.event_fail(TAG, "on_updated_nmea_params sink update", e); // per event
         }
     }
 
@@ -654,7 +654,7 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
             Message msg = m_handler.obtainMessage(MESSAGE_DEVICE_MESSAGE, message_map);
             msg.sendToTarget();
         } catch (Exception e) {
-            Log.d(TAG, "on_updated_nmea_params sink update exception: " + Log.getStackTraceString(e));
+            bluetooth_gnss_service.event_fail(TAG, "device message sink update", e); // per message
         }
     }
 

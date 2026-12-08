@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:pref/pref.dart';
 
+import 'app_log.dart';
 import 'channels.dart';
 import 'const.dart';
 import 'ui_logic.dart';
@@ -231,7 +232,7 @@ Future<void> connect() async {
   try {
     await methodChannel.invokeMethod('clear_last_end');
   } catch (e) {
-    dlog("clear_last_end failed: $e");
+    logError("clear_last_end failed: $e");
   }
 
   String status = "unknown";
@@ -388,7 +389,7 @@ Future<void> _checkConnectStateOnce() async {
     try {
       await methodChannel.invokeMethod('clear_last_end');
     } catch (e) {
-      dlog("clear_last_end failed: $e");
+      logError("clear_last_end failed: $e");
     }
   }
   if (connectState.value != state) {
@@ -419,7 +420,7 @@ Future<(List<String>, bool)> _permissionsState() async {
       return (missing is List ? missing.whereType<String>().toList() : <String>[], m["blocked"] == true);
     }
   } catch (e) {
-    dlog("permissions_state failed: $e");
+    logError("permissions_state failed: $e");
   }
   return (await checkPermissions(), false);
 }
@@ -429,7 +430,7 @@ Future<void> requestPermissions() async {
   try {
     await methodChannel.invokeMethod('request_permissions');
   } catch (e) {
-    dlog("request_permissions failed: $e");
+    logError("request_permissions failed: $e");
   }
 }
 
@@ -440,7 +441,7 @@ Future<List<PairedDevice>> getPairedDevices() async {
       return l.map(PairedDevice.fromMap).whereType<PairedDevice>().toList();
     }
   } catch (e) {
-    dlog("get_bd_list failed: $e");
+    logError("get_bd_list failed: $e");
   }
   final m = await getBdMap(); // the older call: names only
   return m.entries.map((e) => PairedDevice(e.key, e.value)).toList();
@@ -450,7 +451,7 @@ Future<bool> openSystem(String method) async {
   try {
     return (await methodChannel.invokeMethod<bool>(method)) ?? false;
   } catch (e) {
-    dlog("$method failed: $e");
+    logError("$method failed: $e");
     return false;
   }
 }
@@ -484,7 +485,7 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
       return ConnectState.Connected;
     }
   } catch (e) {
-    dlog("WARNING: check is_bt_connected failed: $e");
+    logError("WARNING: check is_bt_connected failed: $e");
     isBtConnected.value = false;
   }
 
@@ -497,7 +498,7 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
       return ConnectState.Connecting;
     }
   } catch (e) {
-    dlog("WARNING: check is_conn_thread_alive failed: $e");
+    logError("WARNING: check is_conn_thread_alive failed: $e");
     isBtConnThreadConnecting.value = false;
   }
 
@@ -508,7 +509,7 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
       return ConnectState.Connecting;
     }
   } catch (e) {
-    dlog("WARNING: check is_auto_reconnecting failed: $e");
+    logError("WARNING: check is_auto_reconnecting failed: $e");
   }
 
   ConnectState ret = ConnectState.PendingRequirements;

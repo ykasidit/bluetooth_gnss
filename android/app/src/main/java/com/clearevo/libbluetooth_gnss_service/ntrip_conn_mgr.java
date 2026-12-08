@@ -231,11 +231,15 @@ public class ntrip_conn_mgr {
                             } else {
                                 Log.d(TAG, "m_conn_state_watcher ending with exception: " + Log.getStackTraceString(e));
                                 m_read_timed_out = sock_is_reader_thread.m_end instanceof java.net.SocketTimeoutException;
+                                // written before the callback: it lifts a quiet retry's switch on this
+                                // thread, and the "done" line then came once per retry (L23-J2)
+                                Log.d(TAG, "ntrip m_conn_state_watcher "+hashCode()+" done");
                                 try {
                                     if (m_cb != null) {
                                         m_cb.on_target_tcp_disconnected();
                                     }
                                 } catch (Exception ee) {}
+                                return;
                             }
                             break;
                         }

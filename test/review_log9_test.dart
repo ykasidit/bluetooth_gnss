@@ -93,8 +93,8 @@ void main() {
       if (k % 10 == 9) await tester.runAsync(checkConnectState);
     }
     final morning = dlogs().skip(before).toList();
-    expect(morning, ["ui state: Connecting -> Connected", "send state: waiting -> sending"],
-        reason: "the link's two changes, each once: $morning");
+    // L23: the fix state is the service's line (it writes it again after a retry over FIX_KEEP_NS, L9)
+    expect(morning, ["ui state: Connecting -> Connected"], reason: "the link's change, once: $morning");
     expect(dlogs().any((x) => x.contains("48.1") || x.contains("11.5")), isFalse, reason: "no position");
   });
 }

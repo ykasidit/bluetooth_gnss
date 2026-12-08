@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:pref/pref.dart';
 
+import 'app_log.dart';
 import 'const.dart';
 import 'gnss_view.dart';
 import 'ui_logic.dart';
@@ -15,58 +16,27 @@ import 'ui_logic.dart';
 /// What other apps get now, for the big status block.
 final ValueNotifier<(SendState, double)> sendStateNotifier = ValueNotifier((SendState.waiting, 0));
 
-/// The send state last written to the trace. "stale" is written only once it lasts
-/// [staleLogSecs]: a receiver with a 3-5 s fix interval goes sending / stale on every fix.
-/// A change away from a state that held under [sendSteadySecs] (not the first since the
-/// last steady one) is counted, not written: a receiver at the edge of a fix flips
-/// sending / noFix every few seconds (L4-D1).
-SendState _loggedSend = SendState.waiting;
-SendState _sendPrev = SendState.waiting;
-DateTime _sendSince = DateTime.fromMillisecondsSinceEpoch(0);
+/// The send state in the trace is written by the service (Java), not here: it tells no fix /
+/// sent / not taken (note_fix_state, with the flap count kept across a 10 min episode), GGA
+/// without RMC, and every change of the link. Dart wrote the same changes again as "send
+/// state: A -> B" (two lines per change; L23-D1). Only what Java cannot see is written here:
+/// no location reached this screen for [staleLogSecs] (events stopped on the way: the app
+/// paused, the channel stuck, or the receiver silent) and the state it came back in.
 const double staleLogSecs = 30;
-const int sendSteadySecs = 30;
-int _sendFlaps = 0;
+bool _staleLogged = false;
 
 void _logSend((SendState, double) v) {
-  if (v.$1 == _loggedSend) {
-    // after counted flips, the state it settles in is written once it holds (L5-D1)
-    if (_sendFlaps > 0 && DateTime.now().difference(_sendSince).inSeconds >= sendSteadySecs) {
-      _sendFlaps = 0;
-      dlog("send state: ${v.$1.name} (steady for $sendSteadySecs s after it came and went)");
+  if (v.$1 == SendState.stale) {
+    if (!_staleLogged && v.$2 >= staleLogSecs) {
+      _staleLogged = true;
+      dlog("send state: no location reached the screen for ${v.$2.round()} s");
     }
     return;
   }
-  if (v.$1 == SendState.stale && v.$2 < staleLogSecs) {
-    return;
+  if (_staleLogged) {
+    _staleLogged = false;
+    dlog("send state: locations reach the screen again (${v.$1.name})");
   }
-  final now = DateTime.now();
-  // waiting (no link) is never part of a flap: a link coming or going is always written
-  final flap = _loggedSend != SendState.waiting &&
-      _sendPrev != SendState.waiting &&
-      v.$1 != SendState.waiting &&
-      now.difference(_sendSince).inSeconds < sendSteadySecs;
-  final age = v.$1 == SendState.stale ? " (last sent ${v.$2.round()} s ago)" : "";
-  final line = "send state: ${_loggedSend.name} -> ${v.$1.name}$age";
-  _sendPrev = _loggedSend;
-  _loggedSend = v.$1;
-  _sendSince = now;
-  if (!flap) {
-    _sendFlaps = 0;
-    dlog(line); // what other apps get, once per change
-    return;
-  }
-  _sendFlaps++;
-  if (_sendFlaps == 1 || _isPowerOf10(_sendFlaps)) {
-    dlog("send state: comes and goes (each under $sendSteadySecs s), changes so far: $_sendFlaps; now: $line");
-  }
-}
-
-bool _isPowerOf10(int n) {
-  var p = 10;
-  while (p < n) {
-    p *= 10;
-  }
-  return p == n;
 }
 
 void _setSend((SendState, double) v) {
@@ -223,7 +193,7 @@ StreamSubscription<dynamic> initEventChannels() {
           MESSAGE_LIST_CACHE.removeAt(0);
         }
       } catch (e) {
-        dlog('parse msg exception: $e');
+        logError("parse msg exception: $e");
       }
       return; //update messages only
     } else {
@@ -289,7 +259,7 @@ StreamSubscription<dynamic> initEventChannels() {
       }
     }
   }, onError: (dynamic error) {
-    dlog('Received error: ${error.message}');
+    logError("Received error: ${error is PlatformException ? error.message : error}");
   });
 }
 
@@ -311,8 +281,7 @@ Future<String> getLogDir() async {
   try {
     ret = await methodChannel.invokeMethod<String>('get_log_dir');
   } catch (e, trace) {
-    String status = "warning: get_log_dir exception: $e trace: $trace";
-    dlog(status);
+    logError("warning: get_log_dir exception: $e", trace);
   }
   return ret ?? "";
 }
@@ -323,8 +292,7 @@ Future<Map<String, String>> getBdMap() async {
     var oret = await methodChannel.invokeMethod<Map<dynamic, dynamic>>('get_bd_map');
     ret = Map<String, String>.from(oret!);
   } catch (e, trace) {
-    String status = "warning: get_bd_map exception: $e trace: $trace";
-    dlog(status);
+    logError("warning: get_bd_map exception: $e", trace);
   }
   return ret;
 }
@@ -334,8 +302,7 @@ Future<bool> isBluetoothOn() async {
   try {
     ret = await methodChannel.invokeMethod<bool>('is_bluetooth_on');
   } catch (e, trace) {
-    String status = "is_bluetooth_on error: '${e}': $trace";
-    dlog(status);
+    logError("is_bluetooth_on error: '$e'", trace);
   }
   return ret!;
 }
@@ -346,8 +313,7 @@ Future<List<String>> checkPermissions() async {
     var ret0 = await methodChannel.invokeMethod<List<dynamic>>('check_permissions_not_granted');
     ret = List<String>.from(ret0!);
   } catch (e, trace) {
-    String status = "check_permissions_not_granted error: '${e}': $trace";
-    (status);
+    logError("check_permissions_not_granted error: '$e'", trace);
   }
   return ret;
 }
@@ -359,8 +325,7 @@ Future<bool> isLocationEnabled() async {
     ret = await methodChannel.invokeMethod<bool>('is_location_enabled');
     //dlog("is_location_enabled got ret: $ret");
   } catch (e, trace) {
-    String status = "is_location_enabled exception: '${e}': $trace";
-    dlog(status);
+    logError("is_location_enabled exception: '$e'", trace);
   }
   return ret!;
 }
@@ -372,8 +337,7 @@ Future<bool> isCoarseLocationEnabled() async {
     ret = await methodChannel.invokeMethod<bool>('is_coarse_location_enabled');
     //dlog("is_coarse_location_enabled got ret: $ret");
   } catch (e, trace) {
-    String status = "is_coarse_location_enabled exception: '${e}': $trace";
-    dlog(status);
+    logError("is_coarse_location_enabled exception: '$e'", trace);
   }
   return ret!;
 }
@@ -385,8 +349,7 @@ Future<bool> isMockLocationEnabled() async {
     ret = await methodChannel.invokeMethod<bool>('is_mock_location_enabled');
     //dlog("is_mock_location_enabled got ret $ret");
   } catch (e, trace) {
-    String status = "is_mock_location_enabled exception: '${e}': $trace";
-    dlog(status);
+    logError("is_mock_location_enabled exception: '$e'", trace);
   }
   return ret!;
 }
@@ -410,8 +373,7 @@ Future<bool> clearTraceFile() async {
     return ret ?? false;
     //dlog("is_location_enabled got ret: $ret");
   } catch (e, trace) {
-    String status = "WARNING: clearTraceFiled exception: '${e}': $trace";
-    dlog(status);
+    logError("WARNING: clearTraceFile exception: '$e'", trace);
   }
   return false;
 }
@@ -426,7 +388,7 @@ Future<List<Map<String, dynamic>>> listUsbDevices() async {
         if (e is Map) Map<String, dynamic>.from(e)
     ];
   } catch (e) {
-    dlog("list_usb_devices exception: $e");
+    logError("list_usb_devices exception: $e");
   }
   return [];
 }
@@ -438,7 +400,7 @@ Future<bool> requestUsbPermission(String name) async {
     final ret = await methodChannel.invokeMethod<bool>('request_usb_permission', {"name": name});
     return ret ?? false;
   } catch (e) {
-    dlog("request_usb_permission exception: $e");
+    logError("request_usb_permission exception: $e");
   }
   return false;
 }
