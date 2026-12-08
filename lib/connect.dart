@@ -437,11 +437,13 @@ Future<void> _checkConnectStateOnce() async {
     }
     await _pollLastEnd();
   }
+  var starting = false;
   if (state.index > ConnectState.ReadyToConnect.index) {
     _startGrace = 0; // the service has the session: from here its word counts
   } else if (gen == _sessionGen) {
     if (_startGrace > 0) {
       _startGrace--; // just started: the service has no connect thread yet (R6-B1)
+      starting = connectState.value == ConnectState.Connecting;
     } else {
       sessionSeen = false;
       if (sessionReceiverName.value.isNotEmpty) {
@@ -469,8 +471,10 @@ Future<void> _checkConnectStateOnce() async {
       logError("clear_last_end failed: $e");
     }
   }
-  if (gen != _sessionGen && state.index <= ConnectState.ReadyToConnect.index) {
-    return; // read before the Connect tap: the session it started is not "no session" (R6-A2)
+  if ((gen != _sessionGen || starting) && state.index <= ConnectState.ReadyToConnect.index) {
+    // read before the Connect tap, or before the service has its connect thread: the session
+    // the tap started is not "no session", and the idle screen must not come back (R6-A2, R7-A1)
+    return;
   }
   if (connectState.value != state) {
     dlog("ui state: ${connectState.value.name} -> ${state.name}");

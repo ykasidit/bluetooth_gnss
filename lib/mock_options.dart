@@ -202,7 +202,7 @@ class MockOptionsBanner extends StatelessWidget {
           color: cs.errorContainer,
           child: ListTile(
             leading: Icon(Icons.warning_amber, color: cs.onErrorContainer),
-            title: Text(lines.join(".\n"), style: TextStyle(color: cs.onErrorContainer)),
+            title: Text(lines.join("\n"), style: TextStyle(color: cs.onErrorContainer)),
             // under the text, not trailing: two notices at text 1.5 on a phone left a one-word column
             subtitle: Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: _remove, child: Text(tr("Turn off")))),
           ),
