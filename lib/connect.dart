@@ -98,6 +98,10 @@ final ValueNotifier<String> sessionReceiverName = ValueNotifier("");
 /// name, and its session must not be taken for a new one at every check.
 bool sessionSeen = false;
 
+/// Counts the sessions this app started: a check that began before connect() named the session
+/// read the service as it was before, and must not take the session's name away.
+int _sessionGen = 0;
+
 void paramMapSubscribe(String param) {
   if (!paramMap.containsKey(param)) {
     paramMap[param] = ValueNotifier<dynamic>('');
@@ -248,6 +252,7 @@ Future<void> connect() async {
   connectSelectedDevice.value = await getSelectedBdSummary(prefService);
   sessionReceiverName.value = selectedReceiverName.value;
   sessionSeen = true;
+  _sessionGen++;
   demoSession.value = demoSessionOf(source, prefService.get('demo_mock'));
   final btScan = source == "bt" ? btScanArgs(bdaddr, await getBdMap(), prefService) : const <String, Object?>{};
   mockStatusReset(); // also puts every param value back to "none" // not the last session's "sent"
@@ -373,6 +378,7 @@ Future<void> checkConnectStateFresh() async {
 }
 
 Future<void> _checkConnectStateOnce() async {
+  final gen = _sessionGen;
   mockStatusTick(DateTime.now().millisecondsSinceEpoch);
   await pollAlarms(); // also on the idle screen: a lost link without auto-reconnect
   final rows = <CheckRow>[];
@@ -411,7 +417,7 @@ Future<void> _checkConnectStateOnce() async {
     }
     await _pollLastEnd();
   }
-  if (state.index <= ConnectState.ReadyToConnect.index) {
+  if (state.index <= ConnectState.ReadyToConnect.index && gen == _sessionGen) {
     sessionSeen = false;
     if (sessionReceiverName.value.isNotEmpty) {
       sessionReceiverName.value = ""; // no session
