@@ -1,6 +1,7 @@
 // Corrections (NTRIP) logic for the screens (WP1, Dec 2026): pure functions, no Flutter, no IO.
 import 'dart:math' show asin, cos, sqrt;
 import 'l10n.dart';
+import 'ntrip_profiles.dart' show ntripPortOf;
 
 /// One stream from a caster's sourcetable STR row (https://software.rtcm-ntrip.org/wiki/STR):
 /// 1 mountpoint, 2 identifier, 3 format, 4 format details, 5 carrier, 6 nav systems,
@@ -217,7 +218,7 @@ bool sourceDiffers(SessionSource s, {required bool on, required String type, req
   if (!on) {
     return false;
   }
-  return s.type != type || s.host != host.trim() || s.port != int.tryParse(port.trim()) || s.tls != tls || (type != 'tcp' && s.mount != mount.trim());
+  return s.type != type || s.host != host.trim() || s.port != ntripPortOf(port) || s.tls != tls || (type != 'tcp' && s.mount != mount.trim());
 }
 
 /// The detail rows of the Corrections section: label and value, unknown as "-".
