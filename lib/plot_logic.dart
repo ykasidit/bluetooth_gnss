@@ -480,6 +480,8 @@ Map<String, Object?> storedToJson(StoredPoint p) => {
       "at_ms": p.atMs,
     };
 
+const int _dateMaxMs = 8640000000000000; // DateTime's range, ms either side of 1970
+
 double? _optD(Object? v) => v is num && v.isFinite ? v.toDouble() : null;
 
 /// A stored point read back; null for anything that is not one (a hand-edited or damaged
@@ -490,7 +492,8 @@ StoredPoint? storedFromJson(Object? o) {
   }
   final lat = _optD(o["lat"]), lon = _optD(o["lon"]);
   final n = o["n"], at = o["at_ms"];
-  if (lat == null || lon == null || !_isLatLon(lat, lon) || n is! int || n < 1 || at is! int) {
+  // a time DateTime cannot hold would throw where the point is shown or shared
+  if (lat == null || lon == null || !_isLatLon(lat, lon) || n is! int || n < 1 || at is! int || at.abs() > _dateMaxMs) {
     return null;
   }
   final span = o["span_s"], fix = o["fix"], ref = o["height_ref"];

@@ -32,9 +32,18 @@ String nmeaOutKindPref(String kind) => "nmea_out_s_${kind.toLowerCase()}";
 
 /// A port the server or client may use, or null.
 int? nmeaOutPort(Object? v) {
-  final n = v is int ? v : int.tryParse("${v ?? ""}".trim());
+  // decimal digits only, as Java Long.parseLong: int.tryParse alone takes "0x2776" (R10-B1)
+  final t = "${v ?? ""}".trim();
+  final n = v is int ? v : (_decimal.hasMatch(t) ? int.tryParse(t) : null);
   return n != null && n >= nmeaOutPortMin && n <= 65535 ? n : null;
 }
+
+final RegExp _decimal = RegExp(r'^[+-]?[0-9]+$');
+
+/// A host the service takes (Java nmea_out_rules.host, [s] trimmed): printable ASCII without a
+/// blank, '/' or '@', at most 253 characters.
+bool nmeaOutHostOk(String s) =>
+    s.isNotEmpty && s.length <= 253 && !s.runes.any((c) => c <= 0x20 || c >= 0x7f || c == 0x2f || c == 0x40);
 
 String? validateNmeaOutPort(String? v) =>
     nmeaOutPort(v) == null ? tr("A port from {nmeaOutPortMin} to 65535", {"nmeaOutPortMin": nmeaOutPortMin}) : null;
@@ -45,7 +54,7 @@ String? validateNmeaOutHost(String? v) {
   if (s.isEmpty) {
     return null; // the client stays off
   }
-  if (s.length > 253 || RegExp(r"[\s/@]").hasMatch(s)) {
+  if (!nmeaOutHostOk(s)) {
     return tr("A host name or address only, like 192.168.1.20");
   }
   return null;
@@ -71,10 +80,7 @@ Map<String, Object?> outputArgs(BasePrefService p) {
 /// The session these connect args start sends NMEA out, as Java nmea_out_rules.from_args / any():
 /// a switch whose port or host is not usable is off, and so is an output with no sentence chosen.
 bool nmeaOutWanted(Map<String, Object?> a) {
-  bool hostOk(Object? v) {
-    final s = v is String ? v.trim() : "";
-    return s.isNotEmpty && s.length <= 253 && !s.runes.any((c) => c <= 0x20 || c >= 0x7f || c == 0x2f || c == 0x40);
-  }
+  bool hostOk(Object? v) => v is String && nmeaOutHostOk(v.trim());
 
   final known = {for (final (k, _) in nmeaOutKinds) k};
   final s = a["nmea_out_sentences"];
