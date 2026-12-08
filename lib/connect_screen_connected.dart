@@ -160,7 +160,7 @@ class GlanceGrid extends StatelessWidget {
     final lu = lenUnitOf(PrefService.of(context).get('len_unit'));
     return liveParams(["ANY_fix_quality", "fix_quality", "mock_location_set_accuracy", "n_sats", "speed_kmh", "ANY_alt", "hdop"], (context, v, live) {
       final sp = v["speed_kmh"];
-      final (acc, accU) = lenText(v["mock_location_set_accuracy"], lu, 1);
+      final (acc, accU) = lenGlance(v["mock_location_set_accuracy"], lu);
       final (alt, altU) = lenText(v["ANY_alt"], lu, 1);
       return ReadoutGrid(children: [
         BigReadout(tr("Fix"), fixQualityText(fixQualityOf(v)), dim: !live),

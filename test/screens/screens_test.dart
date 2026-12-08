@@ -31,6 +31,7 @@ import 'package:pref/pref.dart';
 import '../support/fake_platform.dart';
 import 'wp10_shots.dart';
 import 'wp11_shots.dart';
+import 'package:bluetooth_gnss/ntrip_settings.dart' show ensureProfiles;
 import 'ntrip_shots.dart';
 import 'wp2_shots.dart';
 import 'wp3_shots.dart';
@@ -92,6 +93,7 @@ void main() {
     await app.prefService.remove("target_bdaddr");
     await app.prefService.setDefaultValues(app.appDefaults);
     await app.migrateNtripSwitch(app.prefService);
+    await ensureProfiles(app.prefService); // as main() does: Settings shows the choices' values
     fp.bdMap = {glo: "Garmin GLO 2", "66:77:88:99:AA:BB": "Earbuds", "12:34:56:78:9A:BC": "Car audio"};
     fp.bdClass = {"66:77:88:99:AA:BB": 0x0400, "12:34:56:78:9A:BC": 0x0400};
     fp.permissionsMissing = ["android.permission.BLUETOOTH_CONNECT", "android.permission.ACCESS_FINE_LOCATION"];
@@ -623,7 +625,10 @@ Future<void> reachShots(WidgetTester tester, String outDir) async {
     await tester.pump(const Duration(milliseconds: 400)); // the dialog's fade-in
     await shot("reach_usb_port");
     await tester.tapAt(const Offset(2, 2));
+    await tester.pump(); // starts the fade-out; the timed pump then ends it (fake clock)
+    await tester.pump(const Duration(milliseconds: 400));
     await io();
+    expect(find.byType(Dialog), findsNothing, reason: 'the port question is still over the next shots');
 
     await tester.pumpWidget(wrap(Scaffold(
         appBar: AppBar(title: const Text("Settings")),
@@ -638,7 +643,10 @@ Future<void> reachShots(WidgetTester tester, String outDir) async {
     await tester.pump(const Duration(milliseconds: 400)); // the dialog's fade-in
     await shot("reach_demo_mock_warning");
     await tester.tap(find.text("Cancel"));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     await io();
+    expect(find.byType(Dialog), findsNothing, reason: 'the DEMO warning is still over the next shots');
 
     await app.prefService.set("source", "demo");
     demoSession.value = "local";

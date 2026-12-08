@@ -411,7 +411,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
     final small = Theme.of(context).textTheme.bodySmall;
     return Scaffold(
       appBar: AppBar(
-        title: Text(sel.isEmpty ? tr("Recorded files") : "${sel.length} selected"),
+        title: Text(sel.isEmpty ? tr("Recorded files") : tr("{n} selected", {"n": sel.length})),
         actions: [
           if (sel.isNotEmpty) ...[
             IconButton(icon: const Icon(Icons.share), tooltip: tr("Share selected"), onPressed: () => _share(sel)),
@@ -449,9 +449,13 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
                       contentPadding: const EdgeInsets.only(left: 4, right: 4),
                       horizontalTitleGap: 4,
                       leading: Checkbox(value: _sel.contains(f.name), onChanged: (_) => _toggle(f.name)),
-                      title: Text(f.name, style: Theme.of(context).textTheme.bodyMedium),
+                      // one line: the end of the name tells the two files of a recording apart
+                      title: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(f.name, style: Theme.of(context).textTheme.bodyMedium, softWrap: false)),
                       subtitle: Text("${recKindLabel(f.kind)}, ${sizeText(f.bytes)}\n${localStamp(f.modified)}"
-                          "${open.contains(f.name) ? ", recording now" : ""}"),
+                          "${open.contains(f.name) ? tr(", recording now") : ""}"),
                       onTap: () => _toggle(f.name),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         IconButton(icon: const Icon(Icons.share), tooltip: tr("Share"), onPressed: () => _share([f])),
