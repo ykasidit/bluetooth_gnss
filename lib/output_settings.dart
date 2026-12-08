@@ -23,7 +23,7 @@ List<(String, String)> get nmeaOutKinds => [
   ("VTG", tr("VTG - speed and course")),
   ("GSA", tr("GSA - satellites used, DOP")),
   ("GSV", tr("GSV - satellites in view")),
-  ("GLL", "GLL - position"),
+  ("GLL", tr("GLL - position")),
   ("OTHER", tr("Other sentences (GST, ZDA, proprietary ones)")),
 ];
 

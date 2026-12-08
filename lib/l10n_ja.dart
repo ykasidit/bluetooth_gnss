@@ -364,6 +364,7 @@ const Map<String, String> jaText = {
   "G-sensor Z": "G センサー Z",
   "GGA - position, fix quality": "GGA - 位置、測位品質",
   "GGA count": "GGA 数",
+  "GLL - position": "GLL - 位置",
   "GNSS Time at Mock": "送信時の GNSS 時刻",
   "GNSS bearing (deg)": "GNSS の方位 (度)",
   "GPX: include satellites, DOP and accuracy": "GPX: 衛星、DOP、精度を含める",

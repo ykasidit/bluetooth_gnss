@@ -41,6 +41,9 @@ class SettingsScreen extends StatefulWidget {
 
 class SettingsScreenState extends State<SettingsScreen> {
   bool loading = false;
+
+  /// Each test offset field's last stored text and its key's count (R10-A1).
+  final Map<String, (String, int)> _offsetShown = {};
   //String log_bt_rx_log_uri = ""; - use simpler log_dir from main instead - easier to let users save and share debug logs
   Stream<dynamic>? event_stream;
   StreamSubscription<dynamic>? event_stream_sub;
@@ -289,8 +292,14 @@ class SettingsScreenState extends State<SettingsScreen> {
               ValueListenableBuilder<DateTime>(
                   valueListenable: setLiveArgsTs,
                   builder: (BuildContext context, DateTime setTs, Widget? child) {
+                    // a new field only when the value was changed from outside (Clear, Remove
+                    // offset, the map): one per keystroke closed the keyboard (R10-A1)
+                    final stored = "${prefService.get<Object>(key) ?? ''}";
+                    final shown = _offsetShown[key];
+                    final gen = shown == null ? 0 : (shown.$1 == stored ? shown.$2 : shown.$2 + 1);
+                    _offsetShown[key] = (stored, gen);
                     return PrefText(
-                      key: ValueKey('${key}_${setTs.millisecondsSinceEpoch}'),
+                      key: ValueKey('${key}_$gen'),
                       pref: key,
                       decoration: InputDecoration(
                         labelText: label,
@@ -305,7 +314,10 @@ class SettingsScreenState extends State<SettingsScreen> {
                       hintText: hint,
                       validator: validateDouble,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                      onChange: (s) async => await setLiveArgs(),
+                      onChange: (s) async {
+                        _offsetShown[key] = (s, _offsetShown[key]?.$2 ?? 0); // typed here: the field has it
+                        await setLiveArgs();
+                      },
                     );
                   }),
             Padding(
