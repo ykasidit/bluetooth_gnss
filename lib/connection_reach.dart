@@ -350,6 +350,7 @@ class DemoSettings extends StatelessWidget {
         context: context,
         builder: (context) => AlertDialog(
           title: Text(tr("Send DEMO positions to other apps?")),
+          scrollable: true, // a small landscape screen with large text: the whole text stays reachable
           content: Text(demoMockWarning),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr("Cancel"))),

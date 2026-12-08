@@ -198,7 +198,9 @@ class SettingsScreenState extends State<SettingsScreen> {
           subtitle: Text(tr("Latitude / longitude on screen and in Copy")),
           pref: 'coord_format',
           items: [
-            for (final e in coordFormatLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+            // one line on a narrow phone: the example shrinks instead of wrapping over the underline
+            for (final e in coordFormatLabels.entries)
+              DropdownMenuItem(value: e.key, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(e.value, maxLines: 1))),
           ],
         ),
         PrefDropdown<String>(

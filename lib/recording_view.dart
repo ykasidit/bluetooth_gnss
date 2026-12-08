@@ -379,6 +379,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
         context: context,
         builder: (c) => AlertDialog(
               title: Text(del.length == 1 ? tr("Delete this file?") : tr("Delete {del} files?", {"del": del.length})),
+              scrollable: true, // a small landscape screen with large text: the whole text stays reachable
               content: Text(tr("{total}. This cannot be undone.{kept}", {"total": sizeText(total), "kept": del.length < fs.length ? tr(" The file being recorded is kept.") : ""})),
               actions: [
                 TextButton(onPressed: () => Navigator.of(c).pop(false), child: Text(tr("Cancel"))),

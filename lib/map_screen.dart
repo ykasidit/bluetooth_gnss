@@ -401,6 +401,7 @@ class MapScreenState extends State<MapScreen> {
         context: context,
         builder: (context) => AlertDialog(
           title: Text(tr("Move the position for testing?")),
+          scrollable: true, // a small landscape screen with large text: the whole text stays reachable
           content: Text(tr("Every app will get a position {lonM} of the receiver, until you remove the offset. Use this only to check that your map app follows.", {"lonM": offsetText(latM, lonM)})),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr("Cancel"))),

@@ -517,6 +517,8 @@ List<Widget> getDevSepcificRows(BuildContext context) {
       [tr("Reference station"), "diff_station"],
       [tr("Update rate (Hz)"), "rx_rate_hz"],
       [tr("Data rate (B/s)"), "rx_bytes_per_s"],
+      // a Bluetooth LE receiver with the standard Battery Service; "-" for every other receiver
+      [tr("Receiver battery (%)"), "rx_battery_pct"],
     ];
     return [
       const ReceiverInfoRows(),

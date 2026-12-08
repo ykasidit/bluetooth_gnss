@@ -284,6 +284,7 @@ class _StoredCard extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(tr("Delete every stored point?")),
+        scrollable: true, // a small landscape screen with large text: the whole text stays reachable
         content: Text(tr("{storedPoints} points will be deleted. Share them first to keep a copy.", {"storedPoints": storedPoints.value.length})),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr("Cancel"))),

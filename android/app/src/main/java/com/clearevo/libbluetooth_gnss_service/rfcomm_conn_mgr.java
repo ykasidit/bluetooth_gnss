@@ -630,6 +630,9 @@ public class rfcomm_conn_mgr implements gnss_link {
 
     void close_gatt()
     {
+        ble_battery.reset();
+        m_batt_read_ns = 0;
+        m_batt_notifying = false;
         if (bluetoothGatt != null) {
             try {
                 bluetoothGatt.disconnect();
@@ -695,9 +698,79 @@ public class rfcomm_conn_mgr implements gnss_link {
 
         @Override
         public void onCharacteristicChanged(@NonNull BluetoothGatt gatt, @NonNull BluetoothGattCharacteristic characteristic) {
-            on_binder(() -> gatt_changed(characteristic));
+            on_binder(() -> {
+                gatt_changed(characteristic);
+                battery_reread(gatt);
+            });
+        }
+
+        @Override
+        public void onDescriptorWrite(BluetoothGatt gatt, BluetoothGattDescriptor descriptor, int status) {
+            // the data notifications are on: GATT is free for the one battery question
+            on_binder(() -> battery_step(gatt, descriptor.getCharacteristic().getUuid(), null, status));
+        }
+
+        @Override
+        public void onCharacteristicRead(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, int status) {
+            on_binder(() -> battery_step(gatt, characteristic.getUuid(), characteristic.getValue(), status));
         }
     };
+
+    // Battery Service of a BLE receiver (ble_battery): asked only after the data link is set
+    // up (GATT runs one request at a time), never needed for the link itself. Binder thread.
+    volatile long m_batt_read_ns = 0; // monotonic, 0 = never asked
+    volatile boolean m_batt_notifying = false;
+
+    // what follows a finished GATT request on characteristic `uuid` (value null = a descriptor write)
+    void battery_step(BluetoothGatt gatt, UUID uuid, byte[] value, int status) {
+        try {
+            if (closed)
+                return;
+            if (battery_note(uuid, value, status)) {
+                // answered: a receiver that can notify changes is asked to, once
+                final BluetoothGattCharacteristic c = battery_chrc(gatt);
+                if (c != null && !m_batt_notifying && (c.getProperties() & BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0) {
+                    m_batt_notifying = true;
+                    enableTxNotifications(gatt, c);
+                }
+            } else if (value == null && (qstarz_chrc_tx_uuid.equals(uuid) || nus_chrc_tx_uuid.equals(uuid))) {
+                battery_read(gatt);
+            }
+        } catch (Throwable t) {
+            bluetooth_gnss_service.event_fail(TAG, "ble battery", t);
+        }
+    }
+
+    // a read answer or notification of the battery level; true when it was one and was taken
+    boolean battery_note(UUID uuid, byte[] value, int status) {
+        if (!ble_battery.LEVEL.equals(uuid) || value == null || status != BluetoothGatt.GATT_SUCCESS)
+            return false;
+        ble_battery.note(value);
+        return true;
+    }
+
+    BluetoothGattCharacteristic battery_chrc(BluetoothGatt gatt) {
+        final BluetoothGattService svc = gatt.getService(ble_battery.SERVICE);
+        return svc == null ? null : svc.getCharacteristic(ble_battery.LEVEL);
+    }
+
+    void battery_read(BluetoothGatt gatt) {
+        final BluetoothGattCharacteristic c = battery_chrc(gatt);
+        if (c == null)
+            return;
+        m_batt_read_ns = System.nanoTime();
+        gatt.readCharacteristic(c);
+    }
+
+    // a receiver that does not notify its level is asked again every ble_battery.REREAD_NS
+    void battery_reread(BluetoothGatt gatt) {
+        try {
+            if (!closed && ble_battery.reread_due(m_batt_read_ns, System.nanoTime(), m_batt_notifying))
+                battery_read(gatt);
+        } catch (Throwable t) {
+            bluetooth_gnss_service.event_fail(TAG, "ble battery", t);
+        }
+    }
 
     void gatt_state_change(BluetoothGatt gatt, int newState) {
         log(TAG, "ble onConnectionStateChange: "+newState);
@@ -744,6 +817,8 @@ public class rfcomm_conn_mgr implements gnss_link {
     void gatt_changed(BluetoothGattCharacteristic characteristic) {
         UUID chrcUuid = characteristic.getUuid();
         byte[] data = characteristic.getValue();
+        if (battery_note(chrcUuid, data, BluetoothGatt.GATT_SUCCESS))
+            return;
         if (data == null) {
             data = new byte[]{};
         }

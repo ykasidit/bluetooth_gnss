@@ -158,6 +158,7 @@ class NtripProfileBar extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(tr("Delete profile?")),
+        scrollable: true, // a small landscape screen with large text: the whole text stays reachable
         content: Text(tr("\"{a}\" and its saved password are removed from this phone.", {"a": profileLabel(a)})),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr("Cancel"))),
@@ -430,6 +431,7 @@ Future<void> showExport(BuildContext context) async {
                   context: context,
                   builder: (context) => AlertDialog(
                     title: Text(tr("Include the password?")),
+                    scrollable: true, // a small landscape screen with large text: the whole text stays reachable
                     content: Text(tr("Anyone who sees this link or QR code can use your caster account.")),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr("Cancel"))),

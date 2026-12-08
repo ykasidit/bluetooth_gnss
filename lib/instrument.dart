@@ -38,6 +38,26 @@ class SectionCard extends StatelessWidget {
   }
 }
 
+final Map<(String, TextStyle, TextScaler), double> _wordWidths = {};
+
+/// Width of the longest word of [text]: the least a label needs to wrap between words only.
+/// Cached (labels are few and fixed; cleared at 512 entries): rows rebuild at the fix rate.
+double longestWordWidth(String text, TextStyle style, TextScaler scaler) {
+  final key = (text, style, scaler);
+  final hit = _wordWidths[key];
+  if (hit != null) {
+    return hit;
+  }
+  final tp = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, textScaler: scaler)..layout();
+  final w = tp.minIntrinsicWidth.ceilToDouble() + 1;
+  tp.dispose();
+  if (_wordWidths.length >= 512) {
+    _wordWidths.clear();
+  }
+  _wordWidths[key] = w;
+  return w;
+}
+
 /// label ............ value unit
 class Readout extends StatelessWidget {
   final String label;
@@ -51,7 +71,9 @@ class Readout extends StatelessWidget {
     final it = instrumentText(context);
     final dis = Theme.of(context).disabledColor;
     // value at its own width (up to 60 %), right-aligned against one unit column; the label
-    // gets the rest, so decimal points of same-precision values line up
+    // gets the rest, so decimal points of same-precision values line up. The label always
+    // keeps room for its longest word: a long value wraps before "Longitude" breaks in two.
+    final word = longestWordWidth(label, it.label, MediaQuery.textScalerOf(context));
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: LayoutBuilder(
@@ -59,7 +81,7 @@ class Readout extends StatelessWidget {
           Expanded(child: Text(label, style: it.label)),
           const SizedBox(width: 8),
           ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: c.maxWidth * 0.6),
+            constraints: BoxConstraints(maxWidth: math.max(c.maxWidth * 0.25, math.min(c.maxWidth * 0.6, c.maxWidth - 52 - word))),
             child: Text(value, textAlign: TextAlign.end, style: dim ? it.value.copyWith(color: dis) : it.value, softWrap: true),
           ),
           SizedBox(width: 44, child: Padding(padding: const EdgeInsets.only(left: 6), child: Text(unit, style: it.unit))),

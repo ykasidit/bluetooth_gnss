@@ -82,17 +82,20 @@ class SatTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final it = instrumentText(context);
     final sc = systemColors(context);
-    Widget h(String s) => Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(s, style: it.label, textAlign: TextAlign.end));
+    // a header word stays whole on a narrow phone: it shrinks instead of breaking ("C/" "N0")
+    Widget h(String s) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: Text(s, style: it.label, maxLines: 1)));
     Widget c(String s) => Text(s, style: it.value.copyWith(fontSize: 14), textAlign: TextAlign.end);
     return Table(
       defaultVerticalAlignment: TableCellVerticalAlignment.middle,
       columnWidths: const {
-        0: FlexColumnWidth(2.4),
+        0: FlexColumnWidth(2.2),
         1: FlexColumnWidth(1),
-        2: FlexColumnWidth(1.2),
+        2: FlexColumnWidth(1.1),
         3: FlexColumnWidth(1.2),
-        4: FlexColumnWidth(1.2),
-        5: FlexColumnWidth(1),
+        4: FlexColumnWidth(1.3),
+        5: FlexColumnWidth(1.2),
       },
       children: [
         TableRow(children: [
@@ -108,7 +111,12 @@ class SatTable extends StatelessWidget {
             Row(children: [
               Container(width: 8, height: 8, color: sc.of(s.sys)),
               const SizedBox(width: 4),
-              Flexible(child: Text(systemNames[s.sys] ?? s.sys, style: it.label, overflow: TextOverflow.ellipsis)),
+              // the name shrinks rather than being cut ("GLON...")
+              Flexible(
+                  child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(systemNames[s.sys] ?? s.sys, style: it.label, maxLines: 1))),
             ]),
             c("${s.prn}"),
             c(fixed(s.el, 0)),

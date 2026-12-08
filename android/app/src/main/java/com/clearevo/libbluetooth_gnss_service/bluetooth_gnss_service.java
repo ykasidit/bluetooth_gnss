@@ -3509,6 +3509,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 m_rates = new status_readouts.rates();
             status_readouts.rate_add(m_rates, System.nanoTime(), m_rx_bytes);
             status_readouts.put_rates(m_rates, out);
+            ble_battery.put(out); // a BLE receiver with the Battery Service; nothing otherwise
             notif_fix(status_readouts.fix_label(fix_quality));
         } catch (Throwable tr) {
             Log.repeat(TAG, "put_status " + fail_key(tr), "put_status exception: " + Log.short_stack(tr, 6));

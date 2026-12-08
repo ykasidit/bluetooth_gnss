@@ -278,6 +278,7 @@ const Map<String, String> jaText = {
   "Dark navy (default)": "ダークネイビー (デフォルト)",
   "Data": "データ",
   "Data rate (B/s)": "データ速度 (B/s)",
+  "Receiver battery (%)": "受信機のバッテリー (%)",
   "Dead reckoning": "推測航法",
   "Deg min (48° 07.038')": "度分 (48° 07.038')",
   "Deg min sec (48° 07' 02.3\")": "度分秒 (48° 07' 02.3\")",
