@@ -110,18 +110,32 @@ int _startGrace = 0;
 
 /// Why the last Connect tap started nothing (receiver unplugged, the service refused). The next
 /// checks would write "Ready to connect" over it within 2 s: it stays for this many checks
-/// (10 s), until the setup is no longer ready or until the next Connect tap (R8-A1).
+/// (10 s), until the setup is no longer ready, another receiver is chosen (R9-A1) or until the
+/// next Connect tap (R8-A1).
 const int refusalHoldChecks = 5;
 String _refusal = "";
 int _refusalChecks = 0;
+String _refusalFor = ""; // the receiver choice the refused tap was about (R9-A1)
+
+/// The receiver Connect would use, as the settings name it. Compared only, never shown or logged.
+String _receiverKey() {
+  final source = sourceOf(prefService.get('source'));
+  return source == "bt" ? "bt|${getSelectedBdaddr(prefService)}" : "$source|${streamName(source, sourcePrefs(prefService))}";
+}
 
 void connectRefused(String why) {
   _refusal = why;
   _refusalChecks = refusalHoldChecks;
+  _refusalFor = _receiverKey();
   connectStatus.value = why;
 }
 
-String _readyStatus() => _refusalChecks > 0 ? _refusal : tr("Ready to connect");
+String _readyStatus() {
+  if (_refusalChecks > 0 && _refusalFor != _receiverKey()) {
+    _refusalChecks = 0; // another receiver was chosen since: the refusal is not about it
+  }
+  return _refusalChecks > 0 ? _refusal : tr("Ready to connect");
+}
 
 /// The DEMO state the offset / antenna / hold banners speak of: the running session's, else
 /// the one the Connect button would start ("local" = shown here only, nothing sent or moved).
