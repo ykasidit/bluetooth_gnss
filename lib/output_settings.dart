@@ -227,6 +227,9 @@ class _OutputStatusPageState extends State<OutputStatusPage> {
   Future<void> _poll() async {
     try {
       final r = await methodChannel.invokeMethod<Object?>('nmea_out_status');
+      if (!mounted) {
+        return; // the page went while the service answered: its notifier is disposed
+      }
       if (r is Map) {
         _status.value = r;
       }

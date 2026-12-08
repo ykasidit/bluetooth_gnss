@@ -2460,8 +2460,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         java.util.TreeMap<String, Object> m = new java.util.TreeMap<>(args);
         if (m.containsKey(NTRIP_ARG_PASS))
             m.put(NTRIP_ARG_PASS, "***");
-        // users share the trace: no account, position, caster or home network host, mountpoint or file path (Log.scrub shortens addresses)
-        for (String k : new String[]{NTRIP_ARG_USER, NTRIP_ARG_HOST, NTRIP_ARG_MOUNTPOINT, "ref_lat_lon", ntrip_cfg.K_GGA_POS, BT_ARG_TCP_HOST, BT_ARG_LOG_BT_RX_URI, "usb_device_name", nmea_out_rules.ARG_CLIENT_HOST}) {
+        // users share the trace: no account, position, caster or home network host, mountpoint, file path or typed height (Log.scrub shortens addresses)
+        for (String k : new String[]{NTRIP_ARG_USER, NTRIP_ARG_HOST, NTRIP_ARG_MOUNTPOINT, "ref_lat_lon", ntrip_cfg.K_GGA_POS, BT_ARG_TCP_HOST, BT_ARG_LOG_BT_RX_URI, "usb_device_name", nmea_out_rules.ARG_CLIENT_HOST, mock_opts.ARG_ANTENNA_H}) {
             Object v = m.get(k);
             if (v != null)
                 m.put(k, v.toString().isEmpty() ? "(empty)" : "(set)");
@@ -2970,9 +2970,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
 
         long intent_pos_broadcast_ts = System.currentTimeMillis();
-        try {
-            Intent intent = new Intent();
-            intent.setAction(POSITION_UPDATE_INTENT_ACTION);
+        // "Send positions to Android" off = shown in this app only: a broadcast reaches other apps too
+        if (mo.send) try {
             JSONObject jo = new JSONObject();
             try {jo.put("java_ts", intent_pos_broadcast_ts);} catch (Exception e) {}
             try {jo.put("system_ts", intent_pos_broadcast_ts);} catch (Exception e) {}
@@ -2984,8 +2983,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             try {jo.put("bearing", mock_bearing);} catch (Exception e) {}
             try {jo.put("speed_m_s", speed_m_s);} catch (Exception e) {}
             try {jo.put("n_sats", n_sats);} catch (Exception e) {}
-            intent.putExtra(INTENT_EXTRA_DATA_JSON_KEY, jo.toString());
-            getApplicationContext().sendBroadcast(intent);
+            send_json_broadcast(POSITION_UPDATE_INTENT_ACTION, jo.toString());
         } catch (Throwable tr) {
             Log.repeat(TAG, "broadcast " + fail_key(tr), "WARNING: broadcast position intent failed exception: " + Log.short_stack(tr, 6));
         }
@@ -3491,6 +3489,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 + speed_m_s + "," + bearing + "," + segment + "\n";
     }
 
+    // the one place a position leaves the app as a broadcast (tests replace it)
+    void send_json_broadcast(String action, String json) {
+        Intent intent = new Intent();
+        intent.setAction(action);
+        intent.putExtra(INTENT_EXTRA_DATA_JSON_KEY, json);
+        getApplicationContext().sendBroadcast(intent);
+    }
+
     public void onPositionUpdate(HashMap<String, Object> params_map) {
 
         if (closing)
@@ -3516,11 +3522,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
         //log(TAG, "service: onPositionUpdate() start");
         // a DEMO replay reaches other apps (this broadcast, the mock providers) only if the person turned that on
-        if (connect_reach.demo_may_mock(m_source, m_demo_mock)) try {
-            Intent intent = new Intent();
-            intent.setAction(PARSED_NMEA_UPDATE_INTENT_ACTION);
-            intent.putExtra(INTENT_EXTRA_DATA_JSON_KEY, jo.toString());
-            getApplicationContext().sendBroadcast(intent);
+        // nor with "Send positions to Android" off: shown in this app only
+        if (connect_reach.demo_may_mock(m_source, m_demo_mock) && mock_opts.or_default(m_mock_opts).send) try {
+            send_json_broadcast(PARSED_NMEA_UPDATE_INTENT_ACTION, jo.toString());
         } catch (Throwable tr) {
             Log.repeat(TAG, "broadcast " + fail_key(tr), "WARNING: broadcast position intent failed exception: " + Log.short_stack(tr, 6));
         }

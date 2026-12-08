@@ -149,7 +149,7 @@ public class Log {
     static final java.util.regex.Pattern P_IPV6 = java.util.regex.Pattern.compile(
             "(?<![\\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:%\\w+)?(?![\\w:])");
     static final java.util.regex.Pattern P_URI = java.util.regex.Pattern.compile(
-            "\\b(content|file|https?)://[^\\s\"']*");
+            "(?i)\\b(content|file|https?|ntrip|tcp)://[^\\s\"']*"); // corrections links carry the account and the caster
 
     // an IPv6 literal has "::" or a group of 3-4 hex digits with a letter: never a time (12:34:56)
     static String mask_ipv6(String s) {
