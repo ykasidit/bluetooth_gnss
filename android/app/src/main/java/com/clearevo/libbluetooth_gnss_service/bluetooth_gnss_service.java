@@ -611,7 +611,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     void rec_mark(String what) {
         final String old = m_rec_marker;
-        m_rec_marker = (old == null ? "" : old) + track_rules.marker(what, System.currentTimeMillis());
+        m_rec_marker = track_rules.markers_add(old, track_rules.marker(what, System.currentTimeMillis()));
     }
 
     // close() for a lost link while auto-reconnect goes on: the reader is gone, so written here
@@ -663,8 +663,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // every MB written: roll over at the maximum size, delete the oldest recordings over the cap
     void rec_housekeeping() {
         try {
-            if (track_rules.roll_due(log_bt_rx_bytes_written, m_rec_max_file_mb) || track_rules.roll_due(m_rec_csv_bytes, m_rec_max_file_mb)) {
-                log(TAG, "recording: a file reached " + m_rec_max_file_mb + " MB - continuing in new files");
+            final int roll_mb = track_rules.roll_mb(m_rec_max_file_mb, m_rec_space_mb);
+            if (track_rules.roll_due(log_bt_rx_bytes_written, roll_mb) || track_rules.roll_due(m_rec_csv_bytes, roll_mb)) {
+                log(TAG, "recording: a file reached " + roll_mb + " MB - continuing in new files");
                 prepare_log_output_streams(); // also checks the cap
                 return;
             }
@@ -2901,8 +2902,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (mo.send && (m_gms_ok || !registered_test_providers.isEmpty())) send: synchronized (m_mock_lock) {
         if (closing)
             return; // close() deactivated while this fix was on its way
-        if (!mock_opts.or_default(m_mock_opts).send)
-            break send; // switched off while this fix was on its way: deactivated, stays so (R2-C1)
+        if (!mock_opts.or_default(m_mock_opts).send) {
+            // switched off while this fix was on its way: deactivated, stays so (R2-C1), and
+            // the event must not say "sent" (R3-C1)
+            out_object.put("mock_location_set_ts", 0L);
+            out_object.put("mock_send_off", true);
+            break send;
+        }
         LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         String lost_provider = null;
         for (String provider : providers_to_mock) {
@@ -2971,7 +2977,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
         long intent_pos_broadcast_ts = System.currentTimeMillis();
         // "Send positions to Android" off = shown in this app only: a broadcast reaches other apps too
-        if (mo.send) try {
+        try {
             JSONObject jo = new JSONObject();
             try {jo.put("java_ts", intent_pos_broadcast_ts);} catch (Exception e) {}
             try {jo.put("system_ts", intent_pos_broadcast_ts);} catch (Exception e) {}
@@ -2983,7 +2989,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             try {jo.put("bearing", mock_bearing);} catch (Exception e) {}
             try {jo.put("speed_m_s", speed_m_s);} catch (Exception e) {}
             try {jo.put("n_sats", n_sats);} catch (Exception e) {}
-            send_json_broadcast(POSITION_UPDATE_INTENT_ACTION, jo.toString());
+            if (mo.send)
+                broadcast_if_sending(POSITION_UPDATE_INTENT_ACTION, jo.toString());
         } catch (Throwable tr) {
             Log.repeat(TAG, "broadcast " + fail_key(tr), "WARNING: broadcast position intent failed exception: " + Log.short_stack(tr, 6));
         }
@@ -3489,6 +3496,16 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 + speed_m_s + "," + bearing + "," + segment + "\n";
     }
 
+    // The switch is read under the lock its turning off deactivates under (mock_opts_set), so
+    // once that returned no position leaves; a copy read earlier in the fix is stale (R3-C1).
+    void broadcast_if_sending(String action, String json) {
+        final Object lock = m_mock_lock;
+        synchronized (lock == null ? this : lock) { // null: a test built the service without its constructor
+            if (mock_opts.or_default(m_mock_opts).send)
+                send_json_broadcast(action, json);
+        }
+    }
+
     // the one place a position leaves the app as a broadcast (tests replace it)
     void send_json_broadcast(String action, String json) {
         Intent intent = new Intent();
@@ -3523,8 +3540,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         //log(TAG, "service: onPositionUpdate() start");
         // a DEMO replay reaches other apps (this broadcast, the mock providers) only if the person turned that on
         // nor with "Send positions to Android" off: shown in this app only
-        if (connect_reach.demo_may_mock(m_source, m_demo_mock) && mock_opts.or_default(m_mock_opts).send) try {
-            send_json_broadcast(PARSED_NMEA_UPDATE_INTENT_ACTION, jo.toString());
+        if (connect_reach.demo_may_mock(m_source, m_demo_mock)) try {
+            broadcast_if_sending(PARSED_NMEA_UPDATE_INTENT_ACTION, jo.toString());
         } catch (Throwable tr) {
             Log.repeat(TAG, "broadcast " + fail_key(tr), "WARNING: broadcast position intent failed exception: " + Log.short_stack(tr, 6));
         }

@@ -614,16 +614,17 @@ public class rfcomm_conn_mgr implements gnss_link {
     // Descriptor UUID for enabling notifications
     private static final UUID CLIENT_CHARACTERISTIC_CONFIG_UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
 
-    private void enableTxNotifications(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic) {
+    // false = the subscription was not even sent (no CCCD, or Android refused the write)
+    private boolean enableTxNotifications(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic) {
         // Enable notification locally
         gatt.setCharacteristicNotification(characteristic, true);
 
         // Write to the descriptor to enable notification on the remote side
         BluetoothGattDescriptor descriptor = characteristic.getDescriptor(CLIENT_CHARACTERISTIC_CONFIG_UUID);
-        if (descriptor != null) {
-            descriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
-            gatt.writeDescriptor(descriptor);
-        }
+        if (descriptor == null)
+            return false;
+        descriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+        return gatt.writeDescriptor(descriptor);
     }
 
     int m_ble_conn_state = BluetoothGatt.STATE_DISCONNECTED;
@@ -731,8 +732,12 @@ public class rfcomm_conn_mgr implements gnss_link {
                 final BluetoothGattCharacteristic c = battery_chrc(gatt);
                 if (c != null && !m_batt_notifying && (c.getProperties() & BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0) {
                     m_batt_notifying = true;
-                    enableTxNotifications(gatt, c);
+                    if (!enableTxNotifications(gatt, c))
+                        m_batt_notifying = false; // no subscription: the 5 min re-read goes on (R3-C3)
                 }
+            } else if (value == null && ble_battery.LEVEL.equals(uuid)) {
+                if (status != BluetoothGatt.GATT_SUCCESS)
+                    m_batt_notifying = false; // the receiver refused the subscription
             } else if (value == null && (qstarz_chrc_tx_uuid.equals(uuid) || nus_chrc_tx_uuid.equals(uuid))) {
                 battery_read(gatt);
             }

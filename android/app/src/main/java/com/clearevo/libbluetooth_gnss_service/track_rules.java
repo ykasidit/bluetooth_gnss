@@ -63,6 +63,15 @@ public final class track_rules {
         return speed_m_s * 3.6 >= min_kmh;
     }
 
+    // With a space cap the session's files must roll, or the cap (closed files only) never
+    // frees anything in one long session: the person's size when it fits the cap twice, else
+    // a quarter of the cap (raw log + CSV open = at most half of it). 0 = no limit.
+    public static int roll_mb(int max_file_mb, int space_mb) {
+        if (space_mb <= 0 || max_file_mb > 0 && 2L * max_file_mb <= space_mb)
+            return max_file_mb;
+        return Math.max(1, space_mb / 4);
+    }
+
     public static boolean roll_due(long bytes, int max_mb) {
         return max_mb > 0 && bytes >= max_mb * MB;
     }
@@ -129,6 +138,20 @@ public final class track_rules {
 
     // a lost link with auto-reconnect keeps the session's files (one file per session, a new
     // segment when the link is back); anything else closes them
+    public static final int MARKERS_MAX = 16; // marker lines waiting for the reader, newest kept
+    static final String MARKER_HEAD = "\r\n# Bluetooth GNSS: ";
+
+    // the markers waiting for the reader's next bytes plus one more; no bytes may come for days
+    public static String markers_add(String old, String add) {
+        String s = (old == null ? "" : old) + add;
+        int n = 0;
+        for (int i = s.indexOf(MARKER_HEAD); i >= 0; i = s.indexOf(MARKER_HEAD, i + 1))
+            n++;
+        for (; n > MARKERS_MAX; n--)
+            s = s.substring(s.indexOf(MARKER_HEAD, 1));
+        return s;
+    }
+
     public static boolean keep_files_on_close(boolean link_lost, boolean auto_reconnecting) {
         return link_lost && auto_reconnecting;
     }
