@@ -65,7 +65,14 @@ fn feed_qstarz_ble_chunk_inner(ctx: &mut State, data: &[u8]) -> String {
         let fourth_pkt = &buf[3];
 
         // Check pattern: first chunk starts with fix_status 1/2/3, third chunk has zeros at [16],[17]
+        // The 58-byte packet over 20-byte notifications is 20 + 20 + 18 bytes, or 20 + 20 + 20 when
+        // a 19-byte tail chunk follows (the captures in the tests below and in qstarz_parser.rs).
+        // A window that starts mid-packet (link start, a lost notification) has an 18- or 19-byte
+        // chunk first, second or third and must not match: it gave a "3D" fix at 0, 0 made of
+        // other fields' bytes (R11-C1).
         if first_pkt.len() == 20
+            && buf[1].len() == 20
+            && (third_pkt.len() == 18 || third_pkt.len() == 20)
             && (first_pkt[0] == 1 || first_pkt[0] == 2 || first_pkt[0] == 3)
             && third_pkt.len() >= 18
             && third_pkt[16] == 0
