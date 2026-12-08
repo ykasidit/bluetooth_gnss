@@ -259,7 +259,10 @@ public class rfcomm_conn_mgr implements gnss_link {
                         throw new Exception("create rfcommsocket failed - got null ret from alternative0 sock create to dev");
                 }
                 Log.d(TAG, "calling m_bluetooth_socket.connect() START m_target_bt_server_dev: name: " + m_target_bt_server_dev.getName() + " bdaddr: " + m_target_bt_server_dev.getAddress());
-                m_bluetooth_socket.connect();
+                final BluetoothSocket sock = m_bluetooth_socket;
+                sock.connect();
+                if (closed) // close() ran while connect() blocked (Disconnect, the service's connect watchdog)
+                    throw new Exception("closed while connecting");
                 Log.d(TAG, "calling m_bluetooth_socket.connect() DONE m_target_bt_server_dev: name: " + m_target_bt_server_dev.getName() + " bdaddr: " + m_target_bt_server_dev.getAddress());
                 if (m_rfcomm_to_tcp_callbacks != null)
                     m_rfcomm_to_tcp_callbacks.on_rfcomm_connected();
