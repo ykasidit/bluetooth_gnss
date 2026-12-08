@@ -68,6 +68,22 @@ Map<String, Object?> outputArgs(BasePrefService p) {
   };
 }
 
+/// The session these connect args start sends NMEA out, as Java nmea_out_rules.from_args / any():
+/// a switch whose port or host is not usable is off, and so is an output with no sentence chosen.
+bool nmeaOutWanted(Map<String, Object?> a) {
+  bool hostOk(Object? v) {
+    final s = v is String ? v.trim() : "";
+    return s.isNotEmpty && s.length <= 253 && !s.runes.any((c) => c <= 0x20 || c >= 0x7f || c == 0x2f || c == 0x40);
+  }
+
+  final known = {for (final (k, _) in nmeaOutKinds) k};
+  final s = a["nmea_out_sentences"];
+  final any = s == null || "$s".split(",").any((k) => known.contains(k.trim().toUpperCase()));
+  final server = a["nmea_out_server"] == true && nmeaOutPort(a["nmea_out_port"] ?? nmeaOutDefaultPort) != null;
+  final client = a["nmea_out_client"] == true && nmeaOutPort(a["nmea_out_client_port"] ?? nmeaOutDefaultPort) != null && hostOk(a["nmea_out_client_host"]);
+  return (server || client) && any;
+}
+
 String _num(Object? v) => v is num ? "${v.toInt()}" : "-";
 
 /// The service's status as rows (label, value); unknown = "-".
