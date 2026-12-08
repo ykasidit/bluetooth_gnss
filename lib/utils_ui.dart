@@ -9,10 +9,13 @@ import 'l10n.dart';
 const double defaultChecklistIconSize = 35;
 const double defaultConnectStateIconSize = 60;
 
-Future<void> toast(String msg) async {
+/// A toast in the chosen language; the trace gets the English (logs stay English ASCII).
+Future<void> toastTr(String en, [Map<String, Object?> args = const {}]) => toast(tr(en, args), log: trIn(langEn, en, args));
+
+Future<void> toast(String msg, {String? log}) async {
   try {
     await methodChannel.invokeMethod("toast", {"msg": msg});
-    dlog("toast: $msg");
+    dlog("toast: ${log ?? msg}");
   } catch (e) {
     print("WARNING: toast failed exception: $e");
   }

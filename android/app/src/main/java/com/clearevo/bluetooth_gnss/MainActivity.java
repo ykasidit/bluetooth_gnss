@@ -371,6 +371,9 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                 } else if (call.method.equals("is_auto_reconnecting")) {
                                     bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
                                     return_success_val = s != null && s.is_auto_reconnecting();
+                                } else if (call.method.equals("demo_session")) {
+                                    bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+                                    return_success_val = s == null ? "" : s.demo_session();
                                 } else if (call.method.equals("open_phone_settings")) {
                                     return_success_val = open_phone_settings();
                                 } else if (call.method.equals("open_phone_developer_settings")) {

@@ -343,7 +343,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
           }
         }
         result = exportResultText(st.points, st.segments, st.skipped);
-        dlog("recorded files: made a ${trackFormatLabel(format)} file from ${csvs.length} recordings: $result");
+        dlog("recorded files: made a ${trackFormatLabel(format)} file from ${csvs.length} recordings: ${st.points} points, ${st.segments} segments, ${st.skipped} damaged rows skipped");
         files.add(XFile(dst, mimeType: trackFormatMime(format), name: name));
         files.addAll([for (final f in raw) XFile(f.path, mimeType: "text/plain", name: f.name)]);
       }

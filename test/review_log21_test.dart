@@ -29,7 +29,7 @@ import 'package:latlong2/latlong.dart';
 import 'support/fake_platform.dart';
 
 /// A tile server behind a link that fails in the way [mode] names, as dart:io reports it:
-/// "dns" (no network: the lookup fails at once), "timeout" (a weak link: the connect times out
+/// "dns" (no network: the lookup fails after a while), "timeout" (a weak link: the connect times out
 /// after a while; the local port differs per try), "reset" (the link drops mid-request),
 /// "handshake" (a captive portal breaks TLS), "429" (the server refuses with a text body),
 /// "html" (a captive portal answers 200 with its login page).
@@ -50,6 +50,10 @@ class _TileClient implements HttpClient {
     final wait = Duration(milliseconds: 50 + net.rnd.nextInt(500));
     switch (net.mode) {
       case "dns":
+        // the resolver gives up after a while, as the other kinds do: a failure thrown in the
+        // caller's turn reached the trace only for tiles dropped in that same turn (0 to
+        // hundreds by machine load), and "the failure is named" below needs at least one
+        await Future<void>.delayed(wait);
         throw const SocketException("Failed host lookup: 'tile.openstreetmap.org'",
             osError: OSError("No address associated with hostname", 7));
       case "timeout":

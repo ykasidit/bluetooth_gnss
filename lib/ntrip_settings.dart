@@ -17,7 +17,7 @@ import 'connect.dart' show ntripImport;
 import 'corrections_view.dart' show activeProfile;
 import 'ntrip_logic.dart';
 import 'ntrip_profiles.dart';
-import 'utils_ui.dart' show toast;
+import 'utils_ui.dart' show toastTr;
 import 'l10n.dart';
 
 /// Bumped when a profile is switched or imported: the Settings fields are rebuilt with it
@@ -121,7 +121,7 @@ class NtripProfileBar extends StatelessWidget {
         ? copyProfile(l, a)
         : addProfile(l, NtripProfile(id: 0, name: tr("Caster {l}", {"l": nextId(l)}), host: '', port: '2101'));
     if (r == null) {
-      await toast(tr("At most {profilesMax} profiles", {"profilesMax": profilesMax}));
+      await toastTr("At most {profilesMax} profiles", {"profilesMax": profilesMax});
       return;
     }
     await _activate(p, r.$1, r.$2);
@@ -151,7 +151,7 @@ class NtripProfileBar extends StatelessWidget {
     }
     final a = activeProfile(p);
     if (l.length <= 1) {
-      await toast(tr("The last profile cannot be deleted"));
+      await toastTr("The last profile cannot be deleted");
       return;
     }
     final ok = await showDialog<bool>(
@@ -330,7 +330,7 @@ Future<String?> showStreamChooser(BuildContext context, List<StreamRow> rows) {
 Future<bool> confirmImport(BuildContext context, String link) async {
   final x = parseNtripUrl(link);
   if (x == null) {
-    await toast(tr("Not a corrections link (ntrip://... or tcp://...)"));
+    await toastTr("Not a corrections link (ntrip://... or tcp://...)");
     return false;
   }
   if (!context.mounted) {
@@ -364,11 +364,11 @@ Future<bool> confirmImport(BuildContext context, String link) async {
   final l = await saveActive(p);
   final r = addProfile(l, x);
   if (r == null) {
-    await toast(tr("At most {profilesMax} profiles", {"profilesMax": profilesMax}));
+    await toastTr("At most {profilesMax} profiles", {"profilesMax": profilesMax});
     return false;
   }
   await _activate(p, r.$1, r.$2);
-  await toast(tr("Profile added"));
+  await toastTr("Profile added");
   return true;
 }
 
@@ -450,7 +450,7 @@ Future<void> showExport(BuildContext context) async {
             OutlinedButton(
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: link));
-                  await toast(tr("Link copied"));
+                  await toastTr("Link copied");
                 },
                 child: Text(tr("Copy link"))),
             OutlinedButton(onPressed: () async => await Share.share(link), child: Text(tr("Share link"))),
@@ -568,10 +568,13 @@ class _NtripImportListenerState extends State<NtripImportListener> {
     _asking = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       ntripImport.value = null;
-      if (mounted) {
-        await confirmImport(context, link);
+      try {
+        if (mounted) {
+          await confirmImport(context, link);
+        }
+      } finally {
+        _asking = false; // a failed import must not block every later link
       }
-      _asking = false;
       if (mounted) {
         _on(); // a link that came while this one was asked about
       }

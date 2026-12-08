@@ -524,7 +524,9 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
       if (sessionReceiverName.value.isEmpty) {
         sessionReceiverName.value = selectedReceiverName.value; // a session the service already had
         sessionPlotReset(); // or one it started (Tasker, boot): not the last session's track
-        demoSession.value = demoSessionOf(sourceOf(prefService.get('source')), prefService.get('demo_mock'));
+        // from the session itself: it was started from the saved connection, the settings may differ
+        final demo = await methodChannel.invokeMethod('demo_session');
+        demoSession.value = demo is String ? demo : demoSessionOf(sourceOf(prefService.get('source')), prefService.get('demo_mock'));
       }
       return ConnectState.Connected;
     }

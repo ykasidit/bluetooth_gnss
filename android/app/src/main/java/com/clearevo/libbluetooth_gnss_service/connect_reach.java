@@ -98,6 +98,15 @@ public final class connect_reach {
         return !bluetooth_gnss_service.SOURCE_DEMO.equals(source) || demo_mock;
     }
 
+    // what the app labels the running session with: "" not a replay, "local" shown in the app
+    // only, "sent" also sent to other apps (the app's own settings can differ from a session
+    // the service started from the saved connection)
+    public static String demo_session(String source, boolean demo_mock) {
+        if (!bluetooth_gnss_service.SOURCE_DEMO.equals(source))
+            return "";
+        return demo_mock ? "sent" : "local";
+    }
+
     // notification title once the link is up
     public static String connected_title(String source, boolean demo_mock) {
         if (!bluetooth_gnss_service.SOURCE_DEMO.equals(source))

@@ -341,8 +341,15 @@ NtripProfile? parseNtripUrl(String s) {
   if (port < 1 || port > 65535) {
     return null;
   }
-  final q = u.queryParameters;
-  final mount = u.pathSegments.where((x) => x.isNotEmpty).join('/');
+  final Map<String, String> q;
+  final String mount;
+  try {
+    // both decode percent escapes and throw on bytes that are not UTF-8 (%FF)
+    q = u.queryParameters;
+    mount = u.pathSegments.where((x) => x.isNotEmpty).join('/');
+  } on FormatException {
+    return null;
+  }
   if (tcp && mount.isNotEmpty) {
     return null;
   }
