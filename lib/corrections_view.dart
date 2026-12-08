@@ -70,7 +70,7 @@ class CorrectionsDetails extends StatelessWidget {
           final types = rtcmTypeLines(s['types']);
           final reason = s['reason'];
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (!connected && reason is String && reason.isNotEmpty) Readout(tr("Why"), reason),
+            if (!connected && reason is String && reason.isNotEmpty) Readout(tr("Why"), trFrom(reason)),
             for (final (l, v) in correctionsRows(s, connected: connected)) Readout(l, v),
             if (types.isNotEmpty) ...[
               const SizedBox(height: 6),

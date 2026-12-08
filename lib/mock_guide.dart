@@ -175,9 +175,12 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
             child: Text(
-                _guide.fromMaker
-                    ? tr("These steps are from the maker's own help pages. Your phone's version may differ.")
-                    : tr("These steps could not be confirmed on the maker's own pages. If your phone differs, search the web below."),
+                // the generic steps are Google's (Android Developers, AOSP): no maker's page was read for this phone
+                _guide.id == genericGuide.id
+                    ? tr("These steps are from Google's Android pages, not from your phone's maker. If your phone differs, search the web below.")
+                    : _guide.fromMaker
+                        ? tr("These steps are from the maker's own help pages. Your phone's version may differ.")
+                        : tr("These steps could not be confirmed on the maker's own pages. If your phone differs, search the web below."),
                 style: t.bodySmall),
           ),
           const SizedBox(height: 12),
