@@ -3,6 +3,14 @@
 Date: 2026-12-08. Written by Claude (Fable 5.2). Research only: no code changed, nothing built.
 Our side read at commit 492fca6 (branch ccr-ed5eb3b0-n72kvm); `origin/master` checked for anything it had.
 
+**Refreshed 2026-12-08 by Claude (Opus 5.5) at commit 11c00e2**, after work packages WP1-WP11 were built. Only the
+"Ours" column was re-checked (every row, against lib/, the Java sources and rust/src); the competitor columns and
+sources are unchanged from the survey. Evidence is a file:line or a symbol at 11c00e2. "Have" means built and
+covered by PC tests; most of it is NOT verified on a phone or a receiver (CLAUDE.md lists, per work package, what
+is "unverified on a phone"). Rows that the WP12 builder is adding (live GPX / GeoJSON / KML / NMEA recording with
+per-format switches, map layers of recorded and opened files) are marked **Building (WP12)**. What is still
+Partial or Missing is in `remaining_gaps.md`.
+
 ## How this was done, and its limits
 
 - Play listings: fetched as plain HTML on 2026-12-08 (`hl=en&gl=US`), description and "What's new" read from the page.
@@ -66,9 +74,11 @@ Our side read at commit 492fca6 (branch ccr-ed5eb3b0-n72kvm); `origin/master` ch
 - `RFC` = .../libbluetooth_gnss_service/rfcomm_conn_mgr.java
 - `USB` = .../libbluetooth_gnss_service/usb_serial_conn.java
 - `ACT` = android/app/src/main/java/com/clearevo/bluetooth_gnss/MainActivity.java
+- Other Java files are named by file only (all in `.../libbluetooth_gnss_service/` unless they are `ble_scan.java`,
+  `Util.java`, `Autostart.java`, which are in `.../bluetooth_gnss/`).
 - `lib/...` = Dart; `rust/src/...` = parser
 
-Ours: **Have** / **Partial** / **Missing**. "n/a" in the last column of section 2 means vendor-locked or not meaningful for a bridge.
+Ours: **Have** / **Partial** / **Missing** / **Building (WP12)**. "n/a" = vendor-locked or not a bridge's job (reason given).
 
 ---
 
@@ -78,137 +88,137 @@ Ours: **Have** / **Partial** / **Missing**. "n/a" in the last column of section 
 
 | Feature | Which apps have it | Ours |
 |---|---|---|
-| Bluetooth Classic (SPP) | GC (GC-P), LEF (LEF-P), GM (GM-D), DRG (DRG-P), EOS (EOS-L 3.2), BEF (BEF-P), SWM (SWM-M 16) | **Have** - RFC; picker lib/receiver_picker.dart:96-150 |
-| Bluetooth LE | GC, PRO only: "BLE support for Qstarz and RaceBox Mini/Micro" (GC-P); GM "Bluetooth LE" (GM-D); SWM (SWM-M 16.1) | **Partial** - BLE Nordic UART + Qstarz characteristic (SVC:74-76, RFC:635), but only for devices already paired in Android: the list is `getBondedDevices` (ACT:992, 1041). RaceBox not handled |
-| BLE scan in the app, connect without pairing | SWM: "scanning for Bluetooth LE GNSS receivers ... may be connected without pairing" (SWM-C); GC/GM scan: unverified | **Missing** - no scan (ACT:992) |
-| USB serial (OTG) | GC free (GC-W "USB"); GM (GM-D); SWM (SWM-M 16) ; DRG says not supported (DRG-P) | **Partial** - beta; CDC-ACM promised, single bulk-interface devices tried (USB:29-31); picker lib/receiver_picker.dart:174-258 |
-| USB vendor chips: FTDI, Silicon Labs CP210x, Prolific PL2303, WCH, ST, Mediatek, u-blox | GC lists all of these (GC-P) | **Partial** - CDC only; FTDI/CP210x/PL2303/CH34x need their own setup requests, not sent (USB:29-31, lib/receiver_picker.dart:253 says "may not work") |
-| USB: choose interface | GM "interface selection" (GM-D) | **Missing** - picks the first CDC data interface (USB:103-116) |
-| Baud rate choice | GM (GM-D); LEF "Baud Rate" (LEF-R); GC: a review says wrong baud shows garbage in Terminal (unverified detail) | **Have** (USB) - 4800..921600, lib/ui_logic.dart:279, lib/receiver_picker.dart:234 |
-| "Serial interfaces" (device serial ports, e.g. head units) | GC "Serial interfaces" (GC-P) | **Missing** |
-| TCP/IP client to an NMEA server | GC PRO (GC-P); GM "TCP/IP" (GM-D) | **Have** (beta, free) - tcp_conn.java; lib/receiver_picker.dart:262-309 |
-| Receiver chooser from paired devices, last used remembered | DRG (DRG-G "Select device"), EOS (EOS-G), LEF (LEF-M 3.3), all others | **Have** - lib/receiver_picker.dart:96-150 ("Last used") |
-| Pair a new device from inside the app flow | SWM/GC: unverified | **Have** - opens Android's Bluetooth settings, lib/receiver_picker.dart:134 |
-| Secure / insecure RFCOMM choice | LEF "Bluetooth Connection Method: Secure via Reflection" (LEF-E) | **Have** - lib/settings_screen.dart:329-332 |
-| Auto-reconnect when the link drops | DRG "Automatic reconnect interval" (seconds, 0 = off) and "Number of connection retries" (DRG-G); BEF "self-healing Bluetooth and corrections" (BEF-I 2.0.0); GM "Reconnect all button" (GM-P what's new); EOS "Auto-Connect GNSS" (EOS-L 3.3) | **Partial** - on/off, fixed 15 s (SVC:458; lib/settings_screen.dart:262). No interval or retry count setting |
-| Connect at boot | GC "Auto-start on device boot" (GC-P); DRG "Automatic startup at boot" (DRG-G) | **Have** - Autostart.java:23; lib/settings_screen.dart:263 (Android 14+ caveat stated) |
-| After reboot, a notification offers to restart | RTKP (RTKP-P what's new) | **Missing** - on Android 14+ the boot start can be refused; we only say "open the app once" (lib/settings_screen.dart:265) |
-| Start another app after connecting | DRG "App to be started after Bluetooth connection" (DRG-G); EOS auto-launch Esri app (EOS-L 4.1, EOS-M) | **Missing** |
-| Start/stop by intent (Tasker) | DRG service start intent "DroggerGpsService" (DRG-G); others unverified | **Have, more** - bluetooth.CONNECT (with JSON config overrides), bluetooth.DISCONNECT, tasker.MOCK: ACT:426-445, AndroidManifest.xml:72-87 |
-| Simulation input source / load own NMEA file to replay | GC "Eigene NMEA Simulation laden" (GC-W); "Simulation" input source (Play review via search, unverified) | **Missing** |
-| Internal phone GPS as the position source for NTRIP | LEF (permission text: phone location "instead of using data from the external receiver", LEF-P) | **Missing** (see NTRIP GGA source) |
+| Bluetooth Classic (SPP) | GC (GC-P), LEF (LEF-P), GM (GM-D), DRG (DRG-P), EOS (EOS-L 3.2), BEF (BEF-P), SWM (SWM-M 16) | **Have** - RFC; picker lib/receiver_picker.dart:76-137 |
+| Bluetooth LE | GC, PRO only: "BLE support for Qstarz and RaceBox Mini/Micro" (GC-P); GM "Bluetooth LE" (GM-D); SWM (SWM-M 16.1) | **Partial** - Nordic UART + Qstarz characteristics (RFC:6-7, 744), paired or found by the in-app scan (`BleScanSection`, lib/connection_reach.dart:419). RaceBox not handled (no hit for "racebox") |
+| BLE scan in the app, connect without pairing | SWM: "scanning for Bluetooth LE GNSS receivers ... may be connected without pairing" (SWM-C); GC/GM scan: unverified | **Have** - ble_scan.java:142 (bounded scan, `neverForLocation` on 12+), lib/connection_reach.dart:419 (WP8). Unverified on a phone |
+| USB serial (OTG) | GC free (GC-W "USB"); GM (GM-D); SWM (SWM-M 16) ; DRG says not supported (DRG-P) | **Have** (BETA tag kept until the owner tests it, lib/receiver_picker.dart:65) - USB; CDC-ACM plus vendor chips (next row) |
+| USB vendor chips: FTDI, Silicon Labs CP210x, Prolific PL2303, WCH, ST, Mediatek, u-blox | GC lists all of these (GC-P) | **Have** - FTDI / CP210x / PL2303 / CH34x set-up in usb_chips.java:7-46 (WP8); ST, Mediatek and u-blox native USB enumerate as CDC-ACM (assumed, not checked per chip). Unverified on hardware |
+| USB: choose interface | GM "interface selection" (GM-D) | **Have** - port question on multi-port devices, `usb_port` (lib/receiver_picker.dart:214; USB:148 `usb_chips.MAX_PORTS`) |
+| Baud rate choice | GM (GM-D); LEF "Baud Rate" (LEF-R); GC: a review says wrong baud shows garbage in Terminal (unverified detail) | **Have** (USB) - `usb_baud`, lib/receiver_picker.dart:188, 237 |
+| "Serial interfaces" (device serial ports, e.g. head units) | GC "Serial interfaces" (GC-P) | **Missing** - no /dev/tty* source (grep finds none) |
+| TCP/IP client to an NMEA server | GC PRO (GC-P); GM "TCP/IP" (GM-D) | **Have** (beta, free) - tcp_conn.java; picker "Network" tab |
+| Receiver chooser from paired devices, last used remembered | DRG (DRG-G "Select device"), EOS (EOS-G), LEF (LEF-M 3.3), all others | **Have** - lib/receiver_picker.dart:99-107 ("Last used") |
+| Pair a new device from inside the app flow | SWM/GC: unverified | **Have** - "Not listed? Pair a new receiver", lib/receiver_picker.dart:137; BLE scan for non-bonding receivers |
+| Secure / insecure RFCOMM choice | LEF "Bluetooth Connection Method: Secure via Reflection" (LEF-E) | **Have** - lib/settings_screen.dart:289 (`secure`), SVC:310 |
+| Auto-reconnect when the link drops | DRG "Automatic reconnect interval" (seconds, 0 = off) and "Number of connection retries" (DRG-G); BEF "self-healing Bluetooth and corrections" (BEF-I 2.0.0); GM "Reconnect all button" (GM-P what's new); EOS "Auto-Connect GNSS" (EOS-L 3.3) | **Have** - interval 5/15/30/60 s and give-up count (`reconnect_interval_secs`, `reconnect_max_tries`: lib/connection_reach.dart:57-58, 231; SVC:1022 `m_reconnect_tries`); hung connects given up after 60 s (`connect_give_up`, R4-C) |
+| Connect at boot | GC "Auto-start on device boot" (GC-P); DRG "Automatic startup at boot" (DRG-G) | **Have** - Autostart.java; lib/settings_screen.dart:178 (Android 14+ caveat stated) |
+| After reboot, a notification offers to restart | RTKP (RTKP-P what's new) | **Have** - "Tap to connect your receiver" notification when Android 14+ refuses the boot start, connect_reach.java:125 (WP8). Unverified on a phone |
+| Start another app after connecting | DRG "App to be started after Bluetooth connection" (DRG-G); EOS auto-launch Esri app (EOS-L 4.1, EOS-M) | **Have** - `OpenAppTile` lib/connection_reach.dart:253; connect_reach.java:16, 80 `open_app_action` (once per session the person started; never for boot/Tasker). Unverified on a phone |
+| Start/stop by intent (Tasker) | DRG service start intent "DroggerGpsService" (DRG-G); others unverified | **Have, more** - bluetooth.CONNECT (with JSON config overrides), bluetooth.DISCONNECT, tasker.MOCK: ACT:528-560, AndroidManifest.xml |
+| Simulation input source / load own NMEA file to replay | GC "Eigene NMEA Simulation laden" (GC-W); "Simulation" input source (Play review via search, unverified) | **Have** - DEMO source, bundled track or a picked file: demo_replay.java:16, SVC:3677, `DemoSettings` / `DemoBanner` lib/connection_reach.dart:314, 491 (labelled DEMO; mocked only with `demo_mock`) |
+| Internal phone GPS as the position source for NTRIP | LEF (permission text: phone location "instead of using data from the external receiver", LEF-P) | **Missing** - GGA to the caster is the receiver's or a typed position only (ntrip_cfg.java:17 `GGA_RX`, `GGA_FIXED`); CLAUDE.md WP1: "Not built: phone location as the GGA source" |
 | Instrument model profiles (per-vendor decoding) | SWM "Instrument Model", "Generic NMEA" (SWM-M 16.1) | n/a as a list; we auto-detect NMEA / UBX / Qstarz (rust/src/protocol.rs) - **Have** in effect |
-| Binary protocol instead of NMEA | DRG: UBX NAV-PVT, NAV-SAT, CFG-PMS, MON-VER, HNR-PVT, "NMEA message unnecessary" (DRG-P); GC PRO "Analysis of NMEA binary messages" (GC-P); GM: "proprietary binary messages are not supported yet" (GM-D) | **Partial** - Qstarz binary (rust/src/qstarz_parser.rs), UBX NAV-PVT only (rust/src/ubx_parser.rs:96); the mock still needs NMEA RMC |
-| High rate (10 Hz and more) | DRG "10 Hz or higher", 18 Hz presets (DRG-P, DRG-G) | **Have** - no rate limit in the path; long run at 10 Hz (tool/longrun.sh, CLAUDE.md). Above 10 Hz untested |
-| Connection status: data rate and total bytes | GM "Connected with data rate and total data received" (GM-D); DRG receive-buffer graph and "Msg Err/Total" (DRG-G) | **Missing** on screen - bytes only for the rx log (lib/connect_screen_connected.dart:474); parser error counts exist only in the trace (rust/src/diag.rs) |
+| Binary protocol instead of NMEA | DRG: UBX NAV-PVT, NAV-SAT, CFG-PMS, MON-VER, HNR-PVT, "NMEA message unnecessary" (DRG-P); GC PRO "Analysis of NMEA binary messages" (GC-P); GM: "proprietary binary messages are not supported yet" (GM-D) | **Partial** - Qstarz binary is a full position source (rust/src/qstarz_parser.rs); UBX: NAV-PVT decoded (rust/src/ubx_parser.rs:96) and MON-VER (rust/src/status_fields.rs:168), but the mock still needs NMEA RMC (CLAUDE.md "no mock without RMC"); NAV-SAT / HNR-PVT not decoded |
+| High rate (10 Hz and more) | DRG "10 Hz or higher", 18 Hz presets (DRG-P, DRG-G) | **Have** - no rate limit in the path; long run at 10 Hz (tool/longrun.sh); measured rate shown (`rx_rate_hz`). Above 10 Hz untested |
+| Connection status: data rate and total bytes | GM "Connected with data rate and total data received" (GM-D); DRG receive-buffer graph and "Msg Err/Total" (DRG-G) | **Have** - `FixRateLine` lib/status_view.dart:17-35 (rate Hz, B/s); "Packets" good/bad lib/connect_screen_connected.dart:540 (`rx_pkts` / `rx_bad`, rust/src/status_fields.rs:261). No receive-buffer graph |
 
 ### 1.2 NTRIP / corrections
 
 | Feature | Which apps have it | Ours |
 |---|---|---|
-| NTRIP client | LEF, GM, EOS, BEF, SWM, DRG (RW models only, DRG-P), RTKP; BEU for GNSS Surveyor (BEU-H). GC: none listed | **Have** - NTR; lib/settings_screen.dart:314-324, 416-499 |
-| Saved profiles (several casters) | LEF "Save Profiles / Save Current Settings" (LEF-M 3.2); GM "+" next to NTRIP Connections, Edit/Delete (GM-D); EOS "Save as New Profile", "Differential Profile" (EOS-R, EOS-L 3.5); SWM add, remove, copy (SWM-C, SWM-M 16.3); BEF/BEU multiple profiles (BEU-H 3.3.3); RTKP unlimited in PRO, one free (RTKP-P) | **Missing** - one set of fields (lib/settings_screen.dart:418-454) |
-| Share / import a profile by QR code or URL | BEF "QR-code NTRIP profile sharing", "QR/URL NTRIP credential import" (BEF-I 2.0.5, 2.0.0); EOS by MDM (EOS-M) | **Missing** (Tasker `config` JSON can set them: ACT:436-443) |
-| Provider directory / marketplace | BEF "provider directory including an RTK Marketplace" (BEF-I 2.0.0) | **Missing** - n/a: a commercial directory |
-| Mountpoint list from the sourcetable | LEF "Refresh Stream List", stream picker (LEF-M 3.4; "pick a stream from list in settings menu", LEF-P via search, unverified); GM "source table fetch button" (GM-D); EOS mountpoint picker (EOS-R); BEF "NTRIP source table browsing" (BEF-I 2.0.6); RTKP PRO "Mountpoint browser" (RTKP-P) | **Have** - "Choose stream...", lib/settings_screen.dart:383-414, 188-211 |
-| Nearest stream by distance | RTKP PRO "pick the nearest base station by distance" (RTKP-P) | **Have, free** - lib/settings_screen.dart:132-177, 474-477 |
+| NTRIP client | LEF, GM, EOS, BEF, SWM, DRG (RW models only, DRG-P), RTKP; BEU for GNSS Surveyor (BEU-H). GC: none listed | **Have** - NTR; lib/ntrip_settings.dart, lib/settings_screen.dart:423-427 |
+| Saved profiles (several casters) | LEF "Save Profiles / Save Current Settings" (LEF-M 3.2); GM "+" next to NTRIP Connections, Edit/Delete (GM-D); EOS "Save as New Profile", "Differential Profile" (EOS-R, EOS-L 3.5); SWM add, remove, copy (SWM-C, SWM-M 16.3); BEF/BEU multiple profiles (BEU-H 3.3.3); RTKP unlimited in PRO, one free (RTKP-P) | **Have** - lib/ntrip_profiles.dart (`ntrip_profiles` pref, cap 50, `ensureProfiles` migration) (WP1) |
+| Share / import a profile by QR code or URL | BEF "QR-code NTRIP profile sharing", "QR/URL NTRIP credential import" (BEF-I 2.0.5, 2.0.0); EOS by MDM (EOS-M) | **Have** - `ntrip://` / `tcp://` link and QR (`parseNtripUrl`, `QrView`: lib/ntrip_settings.dart:331, 471); import by VIEW intent or paste (lib/connect.dart:47); password only after a confirmation. No in-app camera scanner (another app scans the QR) |
+| Provider directory / marketplace | BEF "provider directory including an RTK Marketplace" (BEF-I 2.0.0) | **Missing** - n/a: a commercial directory of paid services |
+| Mountpoint list from the sourcetable | LEF "Refresh Stream List", stream picker (LEF-M 3.4; "pick a stream from list in settings menu", LEF-P via search, unverified); GM "source table fetch button" (GM-D); EOS mountpoint picker (EOS-R); BEF "NTRIP source table browsing" (BEF-I 2.0.6); RTKP PRO "Mountpoint browser" (RTKP-P) | **Have** - "Choose stream...", full-screen chooser lib/ntrip_settings.dart:277-300, lib/settings_screen.dart:423 |
+| Nearest stream by distance | RTKP PRO "pick the nearest base station by distance" (RTKP-P) | **Have, free** - `parseStreamRows(nearestFirst)` lib/ntrip_logic.dart:32-48, `list_nearest_streams_first` |
 | Mountpoint map | none verified in any of these apps | **Missing** (nobody to match) |
-| Stream details in the list (format, systems, carrier) | not verified for any app | **Partial** - name, identifier, lat/lon, km (lib/settings_screen.dart:198-202); format and nav-system fields are not shown |
-| Test the caster login before connecting | not verified elsewhere | **Have** - "Test", lib/settings_screen.dart:462-465 |
-| NTRIP v1 | all NTRIP apps | **Have** - HTTP/1.0 request, NTR:313 |
-| NTRIP v2 (request side) | LEF "Network Protocol" choice (LEF-M), v2 named in what's new 2026-12-01 (LEF-P); GM "V1 & V2" (GM-P); SWM "NTRIP V2 is now supported" (SWM-C); RTKP "NTRIP 1.0/2.0" (RTKP-P) | **Partial** - we always send a v1 request (NTR:313) but read an HTTP/1.1 "200 OK" answer and its header (NTR:196-200, 263-276); chunked transfer is refused (CLAUDE.md L17). No Ntrip-Version header, no v2 switch |
-| TLS / HTTPS | BEF "HTTPS/TLS for NTRIP" (BEF-I 2.0.5); EOS `diffHTTPSEnabled` (EOS-M), "Protocol: HTTP" choice (EOS-R); LEF "NTRIP over SSL/TLS" (LEF-P what's new April 2026, via search, unverified) | **Partial** - TLS only when the port is 443 (NTR:110-113); no switch for another port |
-| Direct IP / raw TCP corrections (no NTRIP login) | EOS "DIP" tab (EOS-L 4.3.1); SWM "Direct TCP/IP connection for GNSS corrections" (SWM-P what's new) | **Missing** |
-| Corrections from USB serial (radio) | GM "Correction input from USB Serial" (GM-P what's new); BEF "UHF radio support" (BEF-I 1.2.0, receiver side) | **Missing** |
-| PointPerfect (SPARTN over internet, subscription) | GM (GM-D) | **Missing** - n/a: a vendor subscription with its own key file |
-| L-band / Atlas / SBAS source choice | BEF (BEF-P), EOS Atlas subscription (EOS-L 4.1) | n/a: receiver hardware |
-| Send GGA to the caster: switch | GM "Send NMEA GGA to Base Station" (GM-D); SWM "Send NMEA GGA to Base Station" (SWM-M 16.3); BEF "Send GGA" (BEF-R); EOS sends automatically (EOS-R) | **Partial** - always on, no switch (SVC:98, 1232) |
-| GGA source: receiver / manual lat-lon / phone | LEF "Reported Location": "Get from External Receiver", "Manual Lat-Lon" + "Reported Latitude/Longitude" (LEF-R, LEF-M), phone location (LEF-P) | **Partial** - receiver's own GGA only (SVC:1236-1241). The "Reference position" field is used only to sort streams (lib/settings_screen.dart:137, 478) |
-| GGA interval | BEF "NTRIP GGA reports to every 10 seconds" (BEF-I 1.4.2); LEF/GM/SWM interval: unverified | **Partial** - fixed 29 s (SVC:101) |
-| NTRIP auto-reconnect | RTKP "automatic reconnect with backoff" (RTKP-P); BEF "Improved NTRIP reconnection", "More reliable RTK reconnects" (BEF-I); GM client "stays connected to the caster even when the receiver is not connected" (GM-D) | **Have** - retried at most every 10 s while the receiver sends GGA (SVC:398-414), failures counted (CLAUDE.md L2-L5). No backoff |
-| Auto-start corrections with the session | EOS "Auto-start streaming" (EOS-R) | **Have** - starts with the session when configured (SVC:1229-1231) |
+| Stream details in the list (format, systems, carrier) | not verified for any app | **Have** - `streamDetail` lib/ntrip_logic.dart:81 (format, carrier, systems, distance); search over them lib/ntrip_settings.dart:300 |
+| Test the caster login before connecting | not verified elsewhere | **Have** - "Test", lib/settings_screen.dart:427 |
+| NTRIP v1 | all NTRIP apps | **Have** - NTR:433-445 |
+| NTRIP v2 (request side) | LEF "Network Protocol" choice (LEF-M), v2 named in what's new 2026-12-01 (LEF-P); GM "V1 & V2" (GM-P); SWM "NTRIP V2 is now supported" (SWM-C); RTKP "NTRIP 1.0/2.0" (RTKP-P) | **Have** - Auto / 1.0 / 2.0 per profile (`ntrip_version`, lib/ntrip_settings.dart:231); `Ntrip-Version: Ntrip/2.0` NTR:445; chunked body decoded (chunked_input.java, NTR:267, 301). Unverified against real casters |
+| TLS / HTTPS | BEF "HTTPS/TLS for NTRIP" (BEF-I 2.0.5); EOS `diffHTTPSEnabled` (EOS-M), "Protocol: HTTP" choice (EOS-R); LEF "NTRIP over SSL/TLS" (LEF-P what's new April 2026, via search, unverified) | **Have** - TLS switch on any port (`ntrip_tls`, lib/ntrip_settings.dart:226). Unverified against a real TLS caster |
+| Direct IP / raw TCP corrections (no NTRIP login) | EOS "DIP" tab (EOS-L 4.3.1); SWM "Direct TCP/IP connection for GNSS corrections" (SWM-P what's new) | **Have** - profile type "tcp" (`ntrip_type`, lib/ntrip_settings.dart:216; ntrip_cfg.java:137) |
+| Corrections from USB serial (radio) | GM "Correction input from USB Serial" (GM-P what's new); BEF "UHF radio support" (BEF-I 1.2.0, receiver side) | **Missing** - corrections come from NTR only |
+| PointPerfect (SPARTN over internet, subscription) | GM (GM-D) | **Missing** - see remaining_gaps.md (a subscription the person brings; not judged n/a) |
+| L-band / Atlas / SBAS source choice | BEF (BEF-P), EOS Atlas subscription (EOS-L 4.1) | n/a: a setting of the receiver hardware |
+| Send GGA to the caster: switch | GM "Send NMEA GGA to Base Station" (GM-D); SWM "Send NMEA GGA to Base Station" (SWM-M 16.3); BEF "Send GGA" (BEF-R); EOS sends automatically (EOS-R) | **Have** - `ntrip_gga` switch, lib/ntrip_settings.dart:240-246 |
+| GGA source: receiver / manual lat-lon / phone | LEF "Reported Location": "Get from External Receiver", "Manual Lat-Lon" + "Reported Latitude/Longitude" (LEF-R, LEF-M), phone location (LEF-P) | **Partial** - receiver or typed position (`ntrip_gga_src`, `ntrip_gga_pos`: lib/ntrip_settings.dart:252-259; ntrip_cfg.java:141); phone location not built |
+| GGA interval | BEF "NTRIP GGA reports to every 10 seconds" (BEF-I 1.4.2); LEF/GM/SWM interval: unverified | **Have** - 1/5/10/29 s (`ntrip_gga_every`, lib/ntrip_settings.dart:266; SVC:1937-1939) |
+| NTRIP auto-reconnect | RTKP "automatic reconnect with backoff" (RTKP-P); BEF "Improved NTRIP reconnection", "More reliable RTK reconnects" (BEF-I); GM client "stays connected to the caster even when the receiver is not connected" (GM-D) | **Partial** - retried every 10 s while the session runs (SVC:536-558), failures counted quietly (CLAUDE.md L2-L8); fixed 10 s, no backoff; the corrections stream ends with the receiver link (GM keeps it) |
+| Auto-start corrections with the session | EOS "Auto-start streaming" (EOS-R) | **Have** - SVC:539-548 (`start_ntrip_conn_if_specified`) |
 | NTRIP ends when the receiver disconnects | SWM (SWM-M 16.3) | **Have** (close() ends both) |
-| Status: connected, bytes or packets received | LEF RTCM byte counts, gauge bars (LEF-R, LEF-M 3.4); SWM byte counter B/s (SWM-R); EOS streaming timer, blinking Tx LED (EOS-R); GM status per stream (GM-D) | **Partial** - state line and packet count (lib/connect_screen_connected.dart:304-307); no bytes, no rate, no time connected |
-| RTCM message type statistics | LEF "Added RTCM message stats" (LEF-P what's new 2026-11-28) | **Missing** |
-| Age of corrections | EOS "Age" (EOS-R, EOS-L 4.2.1), `diffAge` (EOS-X); GM "age of differential" (GM-D); RTKP "age of corrections" (RTKP-P); SWM in the NMEA data (SWM-R) | **Missing** - GGA fields 13/14 are not read (no hit for age/station in rust/src/nmea_parser.rs) |
-| Reference station ID | EOS "Station ID" (EOS-R), `diffID` (EOS-X); GM "reference station ID" (GM-D) | **Missing** |
-| Correction type and constellations/frequencies in use | EOS "RTK Status" tab (EOS-R, EOS-L 4.2.3) | **Missing** |
-| RTK diagnostics with cause and corrective action | EOS "RTK Diagnostics" (EOS-L 4.2.3.1); BEF "NTRIP Checklist now includes diagnostics" (BEF-I, via search) | **Partial** - one state line with reasons (lib/ui_logic.dart:234); failures in the trace (CLAUDE.md L2-L18) |
-| "Apply Base Antenna PCO" | SWM (SWM-M 16.3) | **Missing** - n/a for a bridge (it edits the RTCM stream) |
-| NTRIP server / caster (send the receiver's data out as a base) | GM NTRIP Server v1/v2 (GM-D); DRG RW "Ntrip client, server, simple caster" (DRG-P) | **Missing** |
-| Base / rover setup, P2P link | GM base mode (GM-D); DRG RW "P2P communication" (DRG-P); BEF base/rover (BEF-I 1.2.0) | **Missing** - n/a mostly: receiver configuration |
+| Status: connected, bytes or packets received | LEF RTCM byte counts, gauge bars (LEF-R, LEF-M 3.4); SWM byte counter B/s (SWM-R); EOS streaming timer, blinking Tx LED (EOS-R); GM status per stream (GM-D) | **Have** - received, rate B/s, connected for, last data: `correctionsRows` lib/ntrip_logic.dart:225-232 from ntrip_stats.java; `CorrectionsStatusLine` lib/corrections_view.dart:27 |
+| RTCM message type statistics | LEF "Added RTCM message stats" (LEF-P what's new 2026-11-28) | **Have** - RTCM3 framed with CRC24Q, 64 types counted (ntrip_stats.java), named on screen (`rtcmName`, `rtcmTypeLines` lib/ntrip_logic.dart:112-148; lib/corrections_view.dart:80) |
+| Age of corrections | EOS "Age" (EOS-R, EOS-L 4.2.1), `diffAge` (EOS-X); GM "age of differential" (GM-D); RTKP "age of corrections" (RTKP-P); SWM in the NMEA data (SWM-R) | **Have** - GGA field 13 `diff_age_s` (rust/src/status_fields.rs), lib/corrections_view.dart:89 |
+| Reference station ID | EOS "Station ID" (EOS-R), `diffID` (EOS-X); GM "reference station ID" (GM-D) | **Have** - GGA field 14 `diff_station`, lib/corrections_view.dart:90 |
+| Correction type and constellations/frequencies in use | EOS "RTK Status" tab (EOS-R, EOS-L 4.2.3) | **Partial** - each RTCM type is named with its system and MSM level (`rtcmName` lib/ntrip_logic.dart:112-117); no summary of systems / frequencies in the stream or used in the fix |
+| RTK diagnostics with cause and corrective action | EOS "RTK Diagnostics" (EOS-L 4.2.3.1); BEF "NTRIP Checklist now includes diagnostics" (BEF-I, via search) | **Partial** - why the stream is down (`ntrip_reason.of`, ntrip_reason.java:29; "Why" row lib/corrections_view.dart:76) and the session/settings mismatch notice; no "what to do" per cause, no check of the RTK fix chain (corrections arriving but no float/fixed) |
+| "Apply Base Antenna PCO" | SWM (SWM-M 16.3) | **Missing** - n/a: it edits the RTCM stream (surveying workflow) |
+| NTRIP server / caster (send the receiver's data out as a base) | GM NTRIP Server v1/v2 (GM-D); DRG RW "Ntrip client, server, simple caster" (DRG-P) | **Missing** (CLAUDE.md WP6: "Not built: NTRIP server") |
+| Base / rover setup, P2P link | GM base mode (GM-D); DRG RW "P2P communication" (DRG-P); BEF base/rover (BEF-I 1.2.0) | **Missing** - P2P radio link n/a (vendor hardware); u-blox base set-up is a gap under 1.6 |
 
 ### 1.3 Status readouts
 
 | Feature | Which apps have it | Ours |
 |---|---|---|
-| Position (lat/lon), speed, time | all | **Have** - lib/connect_screen_connected.dart:203-211 |
-| Fix type incl. DGPS / RTK float / RTK fixed | GM (GM-R), EOS (EOS-L 4.2.1), SWM (SWM-R), LEF (LEF-R), DRG "DGNSS/FLOAT/FIXED" (DRG-G), BEF (BEF-R), RTKP (RTKP-P) | **Have** - lib/ui_logic.dart:215 (`fixQualityText`), glance tile lib/connect_screen_connected.dart:136 |
-| Fix status in the app header at all times | EOS "Status: Fixed" next to the logo (EOS-L 3.5) | **Partial** - on the main screen's glance grid only |
-| Fix status in the notification | GM "live notification of fix status" (GM-P what's new); SWM notification "showing the current position" (SWM-M 16.1) | **Partial** - "Sending location to your apps" / "Not sending location" (SVC:2414, 2540), no fix type |
-| HDOP / VDOP / PDOP | EOS (EOS-W, EOS-X), GM "DOP" (GM-D), SWM "DOP" (SWM-M 17.1) | **Have** - lib/connect_screen_connected.dart:212-214 |
-| Estimated accuracy from the receiver (GST: H RMS, V RMS, 3D RMS) | EOS "H RMS", "V RMS", 3D RMS (EOS-L 4.2.1, EOS-X); GM decodes GST, "estimated accuracy" (GM-D); SWM "Horizontal/Vertical Accuracy", GST required (SWM-M 16.1, SWM-R); RTKP "sigma H" (RTKP-P) | **Partial** - u-blox PUBX,00 hAcc/vAcc when sent, else HDOP x CEP (SVC:2757-2762). GST is parsed by the crate and dropped (rust/src/nmea_parser.rs:584) |
-| Satellites used / in view | all status apps | **Have** - lib/connect_screen_connected.dart:138; lib/instrument.dart:114 |
-| Per constellation used / in view | EOS under the sky plot (EOS-L 4.2.2), GC "GNSS System" per satellite (GC-W), GCMD (GCMD-P) | **Have** - `SatSummaryRow` lib/instrument.dart:114; lib/gnss_view.dart:61 |
-| Satellite list: ID, SNR, elevation, azimuth, system, in-use | GC (GC-W), DRG "SID, Azim, Elev, S/N" (DRG-G) | **Partial** - bars with number + C/N0 + used (lib/instrument.dart:138) and the sky plot; no table with elevation/azimuth numbers |
-| SNR bar graph | EOS (EOS-G), SWM scrollable (SWM-M 17.2), GM (GM-D), RTKP colour bars (RTKP-P) | **Have** - lib/instrument.dart:138 |
-| Sky plot | EOS, SWM, GM, RTKP "compass-oriented", GCMD colour by constellation | **Have** - lib/instrument.dart:227 (north-up, not compass-oriented) |
-| Signals per frequency band (L1/L2/L5) | DRG RW "2 frequency reception status display" (DRG-P); EOS "Channels SNR Quality" (EOS-L 4.2.3) | **Missing** - one C/N0 per satellite (lib/gnss_view.dart:13) |
-| Measured update rate (Hz) | DRG header "Update rate ... real measured value" (DRG-G) | **Missing** |
-| Altitude: MSL, ellipsoidal, geoid separation | GM (GM-D), EOS (EOS-X `mslHeight`, `undulation`), SWM | **Have** - lib/connect_screen_connected.dart:205-207 |
-| UTM coordinates | GM (GM-D), SWM "Show UTM Coordinates" (SWM-M 19) | **Missing** |
-| Coordinate format choice (decimal / DMS / DM) | GCMD (GCMD-P); SWM "Latitude/Longitude: Sets the format" (SWM-M 19); EOS "lat/long projection" (EOS-L 4.1) | **Missing** - decimal degrees, 7 decimals (lib/gnss_view.dart:109) |
-| Speed unit | SWM, GCMD (km/h, m/s) | **Have** - Automatic / km/h / mph / knots, lib/settings_screen.dart:267-276 |
-| Elevation / accuracy units (m, ft, ft-in) | SWM "Elevation" unit (SWM-M 19); EOS units for elevation (EOS-L 4.1); BEF "accuracy display in decimal feet and feet/inches" (BEF-I 2.0.0) | **Missing** - metres only |
-| Local time / UTC switch | GCMD (GCMD-P what's new) | **Partial** - UTC only (lib/gnss_view.dart:124) |
-| Course / heading | all dashboards | **Have** - only when moving, lib/gnss_view.dart:144-150 |
-| Compass (phone sensor) for heading when stationary | DRG "Built-in sensor compass" (DRG-G) | **Missing** - sensor bearing is commented out (lib/connect_screen_connected.dart:423) |
-| Receiver battery level | SWM "GNSS battery level ... for compatible Bluetooth LE receivers" (SWM-C); GEO `battery` extra | **Partial** - Qstarz only (lib/connect_screen_connected.dart:414) |
-| Receiver model, hardware and firmware version | DRG "Receiver Version" panel, MON-VER (DRG-G, DRG-P); EOS settings "general info and firmware" (EOS-L 4.1); BEF health (BEF-P) | **Missing** - UBX-MON-VER is polled (SVC:1021) but nothing parses or shows it (rust/src/ubx_parser.rs:96 handles NAV-PVT only) |
-| Position scatter / deviation plot, precision statistics | BEF "deviation plot screen" (BEF-I 1.2.1); BEU Surveyor accuracy-over-time plot (BEU-H); RTKP "Validation mode": sigma E/N/U, CEP50, CEP95, DRMS, error ellipse; PRO E/N/U chart, session history (RTKP-P) | **Missing** |
-| Trip dashboard: distance, session time, avg/max speed, ascent | GCMD (GCMD-P); BEF speed/heading/altitude widgets (BEF-I 1.3.4) | **Missing** - n/a mostly: the map app does this |
-| Position status "sent to Android" with age and reason | DRG "Mock Enabled/Disabled" (DRG-G); GM status of "Mock Location" (GM-D) | **Have, more** - sending / stale / no fix / not sent / no RMC with age: lib/ui_logic.dart:111-135; lib/connect_screen_connected.dart:59-100 |
-| What exactly was sent (time, lat, lon, accuracy, bearing) | EOS "Extras" button shows published keys (EOS-X) | **Have** - "Sent to Android (advanced)", lib/connect_screen_connected.dart:447-479 |
+| Position (lat/lon), speed, time | all | **Have** - lib/connect_screen_connected.dart (Position section), lib/gnss_view.dart |
+| Fix type incl. DGPS / RTK float / RTK fixed | GM (GM-R), EOS (EOS-L 4.2.1), SWM (SWM-R), LEF (LEF-R), DRG "DGNSS/FLOAT/FIXED" (DRG-G), BEF (BEF-R), RTKP (RTKP-P) | **Have** - `fixQualityText` lib/ui_logic.dart:232, glance tile lib/connect_screen_connected.dart:167 |
+| Fix status in the app header at all times | EOS "Status: Fixed" next to the logo (EOS-L 3.5) | **Partial** - `FixRateLine` under the status verdict (lib/status_view.dart:17-35) at the top of the main screen; it scrolls away and is not on the Map / Log / Settings pages; AppBar shows only the title (lib/home.dart:196-198) |
+| Fix status in the notification | GM "live notification of fix status" (GM-P what's new); SWM notification "showing the current position" (SWM-M 16.1) | **Have** - fix type once per change (`m_notif_fix`, SVC:3887; R6-A), "No fix - no location sent" after 5 s (SVC:3556-3571). Unverified on a phone |
+| HDOP / VDOP / PDOP | EOS (EOS-W, EOS-X), GM "DOP" (GM-D), SWM "DOP" (SWM-M 17.1) | **Have** - Position section, lib/connect_screen_connected.dart |
+| Estimated accuracy from the receiver (GST: H RMS, V RMS, 3D RMS) | EOS "H RMS", "V RMS", 3D RMS (EOS-L 4.2.1, EOS-X); GM decodes GST, "estimated accuracy" (GM-D); SWM "Horizontal/Vertical Accuracy", GST required (SWM-M 16.1, SWM-R); RTKP "sigma H" (RTKP-P) | **Have** - GST keys rust/src/status_fields.rs:6; H / V / 3D with source (`status_readouts.pick`, status_readouts.java:57; lib/status_view.dart:46-56) |
+| Satellites used / in view | all status apps | **Have** - glance grid, lib/instrument.dart `SatSummaryRow` |
+| Per constellation used / in view | EOS under the sky plot (EOS-L 4.2.2), GC "GNSS System" per satellite (GC-W), GCMD (GCMD-P) | **Have** - `SatSummaryRow` lib/instrument.dart; lib/gnss_view.dart |
+| Satellite list: ID, SNR, elevation, azimuth, system, in-use | GC (GC-W), DRG "SID, Azim, Elev, S/N" (DRG-G) | **Have** - `SatTable` lib/status_view.dart:77-105 (WP2) |
+| SNR bar graph | EOS (EOS-G), SWM scrollable (SWM-M 17.2), GM (GM-D), RTKP colour bars (RTKP-P) | **Have** - lib/instrument.dart (Signal levels) |
+| Sky plot | EOS, SWM, GM, RTKP "compass-oriented", GCMD colour by constellation | **Have** - lib/instrument.dart (north-up only; not compass-oriented) |
+| Signals per frequency band (L1/L2/L5) | DRG RW "2 frequency reception status display" (DRG-P); EOS "Channels SNR Quality" (EOS-L 4.2.3) | **Missing** - one C/N0 per satellite (lib/gnss_view.dart); no GSV signal ID (rust/src/nmea_parser.rs has none) |
+| Measured update rate (Hz) | DRG header "Update rate ... real measured value" (DRG-G) | **Have** - `rx_rate_hz`, lib/status_view.dart:33, lib/ublox_card.dart:190 |
+| Altitude: MSL, ellipsoidal, geoid separation | GM (GM-D), EOS (EOS-X `mslHeight`, `undulation`), SWM | **Have** - lib/connect_screen_connected.dart:261 and Position rows |
+| UTM coordinates | GM (GM-D), SWM "Show UTM Coordinates" (SWM-M 19) | **Have** - `Utm` lib/coord_format.dart:69-79 (Norway/Svalbard zones) |
+| Coordinate format choice (decimal / DMS / DM) | GCMD (GCMD-P); SWM "Latitude/Longitude: Sets the format" (SWM-M 19); EOS "lat/long projection" (EOS-L 4.1) | **Have** - `CoordFormat { dd, dm, dms }` lib/coord_format.dart:6, `coord_format` pref |
+| Speed unit | SWM, GCMD (km/h, m/s) | **Have** - lib/settings_screen.dart:180-181 |
+| Elevation / accuracy units (m, ft, ft-in) | SWM "Elevation" unit (SWM-M 19); EOS units for elevation (EOS-L 4.1); BEF "accuracy display in decimal feet and feet/inches" (BEF-I 2.0.0) | **Partial** - metres or decimal feet (`LenUnit`, lib/coord_format.dart:149-174); no feet-and-inches, no US survey foot |
+| Local time / UTC switch | GCMD (GCMD-P what's new) | **Have** - `TimeRef { utc, local }` lib/coord_format.dart:178, `time_ref` |
+| Course / heading | all dashboards | **Have** - only when moving (lib/gnss_view.dart) |
+| Compass (phone sensor) for heading when stationary | DRG "Built-in sensor compass" (DRG-G) | **Have** - optional compass bearing when stopped (compass_shell.java:17, `mock_opts.bearing_pick` mock_opts.java:214), source shown (`BearingSrcReadout` lib/mock_options.dart:236). Unverified on a phone |
+| Receiver battery level | SWM "GNSS battery level ... for compatible Bluetooth LE receivers" (SWM-C); GEO `battery` extra | **Have** - BLE Battery Service (ble_battery.java:17, `rx_battery_pct`, lib/connect_screen_connected.dart:535) and Qstarz (lib/connect_screen_connected.dart:499). BLE sequence unverified on a device |
+| Receiver model, hardware and firmware version | DRG "Receiver Version" panel, MON-VER (DRG-G, DRG-P); EOS settings "general info and firmware" (EOS-L 4.1); BEF health (BEF-P) | **Have** (u-blox) - MON-VER parsed (rust/src/status_fields.rs:168), shown lib/status_view.dart:67; other makers' version sentences not read |
+| Position scatter / deviation plot, precision statistics | BEF "deviation plot screen" (BEF-I 1.2.1); BEU Surveyor accuracy-over-time plot (BEU-H); RTKP "Validation mode": sigma E/N/U, CEP50, CEP95, DRMS, error ellipse; PRO E/N/U chart, session history (RTKP-P) | **Have** - `PlotScreen` lib/plot_screen.dart:65-136 (mean, std. dev. E/N/U, DRMS, 2DRMS, CEP50/95, 95 % ellipse, windows 1 min - all) (WP11). No accuracy-over-time chart, no session history |
+| Trip dashboard: distance, session time, avg/max speed, ascent | GCMD (GCMD-P); BEF speed/heading/altitude widgets (BEF-I 1.3.4) | **Missing** |
+| Position status "sent to Android" with age and reason | DRG "Mock Enabled/Disabled" (DRG-G); GM status of "Mock Location" (GM-D) | **Have, more** - sending / stale / no fix / not sent / no RMC / turned off with age (lib/ui_logic.dart; lib/connect_screen_connected.dart Status section) |
+| What exactly was sent (time, lat, lon, accuracy, bearing) | EOS "Extras" button shows published keys (EOS-X) | **Have** - "Sent to Android (advanced)" rows, lib/connect_screen_connected.dart:549; `AltSentReadout` lib/mock_options.dart:223 |
 
 ### 1.4 Logging, export, share
 
 | Feature | Which apps have it | Ours |
 |---|---|---|
-| Raw receiver data (NMEA) to a file | LEF "Log NMEA position data ... to a file" (LEF-P); GC terminal "Speichern (Log)" (GC-W); SWM "Record raw data ... for post-processing" (SWM-M, RawData folder); DRG RW "Get and save u-blox RAW messages" (DRG-P); BEU Surveyor UBX, RINEX export (BEU-H) | **Have** - `<time>_rx.txt` (SVC:1428), switch lib/settings_screen.dart:333-337 |
-| Position log as CSV | DRG CSV (DRG-G); BEF "CSV logging" (BEF-I 1.0.4); RTKP PRO CSV export | **Have** - CSV header SVC:2767 |
-| GPX track log | DRG GPX 1.0 / 1.1 (DRG-G); BEF GPX 1.0/1.1 export (BEF-N); BEU zipped GPX (BEU-H); GCMD GPX (GCMD-P); SWM GPX for tracks (SWM-C) | **Missing** |
-| KML track log | BEU KML with altitude mode (BEU-I, BEU-H); SWM KMZ | **Missing** |
-| Log options: interval, speed filter, include speed/direction/accuracy, max file size, space cap with auto-delete | DRG: "Frequency of logging", "Speed filter(km/h)", "Save speed and direction", "Save accuracy", "Maximum a log size(MB)", "Size of log space(MB)" (DRG-G) | **Partial** - one switch; stops under 200 MB free (SVC:1354-1366). No interval, filter, size cap or auto-delete |
-| Log list in the app: view, share, delete | DRG "Log list" with trash and share (DRG-G); GC share from Terminal (GC-W); GCMD track history, rename, map preview (GCMD-P); BEU trips on map and graphs (BEU-H) | **Missing** - the folder and file names are shown as text (lib/connect_screen_connected.dart:470-476); no list, share or delete |
-| Pause / resume logging, markers in the raw log on link loss | BEU (BEU-I 3.3.4) | **Missing** |
+| Raw receiver data (NMEA) to a file | LEF "Log NMEA position data ... to a file" (LEF-P); GC terminal "Speichern (Log)" (GC-W); SWM "Record raw data ... for post-processing" (SWM-M, RawData folder); DRG RW "Get and save u-blox RAW messages" (DRG-P); BEU Surveyor UBX, RINEX export (BEU-H) | **Have** - rx log (`log_bt_rx`), also "Save to a file" on the Receiver data page (lib/rx_data_screen.dart:416); per-format switch **Building (WP12)**. No RINEX |
+| Position log as CSV | DRG CSV (DRG-G); BEF "CSV logging" (BEF-I 1.0.4); RTKP PRO CSV export | **Have** - location CSV with `segment` column (track_rules.java; CLAUDE.md WP5); own switch **Building (WP12)** |
+| GPX track log | DRG GPX 1.0 / 1.1 (DRG-G); BEF GPX 1.0/1.1 export (BEF-N); BEU zipped GPX (BEU-H); GCMD GPX (GCMD-P); SWM GPX for tracks (SWM-C) | **Have** as export (GPX 1.1 / 1.0 made from the CSV on share, `readTrackPoints` lib/track_export.dart:100; lib/recording_view.dart:3); live GPX recording **Building (WP12)** |
+| KML track log | BEU KML with altitude mode (BEU-I, BEU-H); SWM KMZ | **Have** as export (path only, lib/recording_view.dart:268); live KML recording **Building (WP12)**. No KMZ |
+| Log options: interval, speed filter, include speed/direction/accuracy, max file size, space cap with auto-delete | DRG: "Frequency of logging", "Speed filter(km/h)", "Save speed and direction", "Save accuracy", "Maximum a log size(MB)", "Size of log space(MB)" (DRG-G) | **Have** - `rec_interval_s`, `rec_min_speed_kmh`, `rec_max_file_mb`, `rec_space_mb` (lib/recording_view.dart:146-161), GPX speed/course and accuracy switches (lib/recording_view.dart:168-169); oldest-first delete (`track_rules.over_cap`, track_rules.java:102) |
+| Log list in the app: view, share, delete | DRG "Log list" with trash and share (DRG-G); GC share from Terminal (GC-W); GCMD track history, rename, map preview (GCMD-P); BEU trips on map and graphs (BEU-H) | **Have** - `RecordedFilesScreen` lib/recording_view.dart:180 (size, date, share, delete, multi-select). No rename; map preview of a file **Building (WP12)** |
+| Pause / resume logging, markers in the raw log on link loss | BEU (BEU-I 3.3.4) | **Have** - `rec_pause` (ACT:354; lib/recording_view.dart:55), `# Bluetooth GNSS: <event>` markers (`track_rules.markers_add`, track_rules.java:145) |
 | NTRIP data to a file | LEF "save NMEA & NTRIP data to file system" (2021 changelog via search, unverified) | **Missing** |
-| Share current position | not verified elsewhere | **Have** - share link + copy, lib/connect_screen_connected.dart:164-190 |
-| Debug log, capture and share | RTKP "Debug log", "Report a problem", automatic problem detection saves the last 5 minutes (RTKP-P); Trimble "Share log file" (outside the list) | **Have, more** - always-on scrubbed trace, Mark problem, Report by GitHub issue or file: lib/log_viewer.dart:405-473. Note: the share still sends plain text (lib/log_viewer.dart:439); CLAUDE.md line 15 says gzip, not in the code yet |
-| Waypoints / saved points | GCMD waypoints; BEF "stored locations" (BEF-I 1.2.0) | **Missing** - n/a mostly: a GIS app's job |
+| Share current position | not verified elsewhere | **Have** - share link + copy, lib/connect_screen_connected.dart:202-215 |
+| Debug log, capture and share | RTKP "Debug log", "Report a problem", automatic problem detection saves the last 5 minutes (RTKP-P); Trimble "Share log file" (outside the list) | **Have, more** - always-on scrubbed trace, Mark problem, Report (lib/log_viewer.dart:28-98, 461), whole trace shared as `.txt.gz` (lib/log_share.dart:1-14) |
+| Waypoints / saved points | GCMD waypoints; BEF "stored locations" (BEF-I 1.2.0) | **Have** - "Store point" (mean of the scatter), up to 200, map markers, CSV share (lib/plot_screen.dart:4, 85; `stored_points` lib/session_plot.dart:85) |
 
 ### 1.5 Alarms and alerts
 
 | Feature | Which apps have it | Ours |
 |---|---|---|
-| User-configurable alarms with thresholds | EOS: differential status, H RMS, 3D RMS, PDOP, minimum satellites, differential age (EOS-M `alarmDiffStatus`, `alarmHRMSValue`, `alarm3DRMSValue`, `alarmPDOPValue`, `alarmSatsValue`, `alarmDiffAgeValue`) | **Missing** (no sound or vibration code anywhere in lib/ or the Java sources) |
-| Alarm presets | EOS profiles: Submeter, Forestry, Subfoot, RTK, All Off (EOS-M, via search summary for the names) | **Missing** |
-| Sound when the receiver link is lost | EOS `alarmLostConnectionEnabled` (EOS-M) | **Missing** - notification text changes only (SVC:1047, 1466) |
-| Continuous sound vs once | EOS `alarmContinuousAlertEnabled` (EOS-M) | **Missing** |
-| Notification when an alarm starts and clears | EOS `alarmLocalNotificationEnabled` (EOS-M); BEF "notifications" (BEF-I 1.0.4) | **Partial** - the ongoing notification's text follows the state (SVC:2414, 2540); no alerting notification |
-| Visual alarm in the app | EOS "audible and visual alarms" (EOS-G) | **Partial** - status block colour and words (lib/connect_screen_connected.dart:34-57), `LastEndBanner` (lib/banners.dart:16) |
-| Minimum accuracy / maximum correction age gate for recording | SWM "minimum accuracy and maximum age of differential for point recording" (SWM-P what's new); GCMD accuracy and step filters | n/a: recording is the GIS app's; the alarm above covers the bridge side |
+| User-configurable alarms with thresholds | EOS: differential status, H RMS, 3D RMS, PDOP, minimum satellites, differential age (EOS-M `alarmDiffStatus`, `alarmHRMSValue`, `alarm3DRMSValue`, `alarmPDOPValue`, `alarmSatsValue`, `alarmDiffAgeValue`) | **Have** - `alarm_rules.step` alarm_rules.java:471 (link, no position, RTK fixed lost / not fixed, corrections down / old, accuracy, PDOP, satellites), `AlarmSettings` lib/alarm_view.dart:114 (WP3) |
+| Alarm presets | EOS profiles: Submeter, Forestry, Subfoot, RTK, All Off (EOS-M, via search summary for the names) | **Have** - Navigation / Sub-metre / RTK / All off (lib/alarm_view.dart, CLAUDE.md WP3) |
+| Sound when the receiver link is lost | EOS `alarmLostConnectionEnabled` (EOS-M) | **Have** - ToneGenerator on the alarm stream, alarm_shell.java:10, 42. Unverified on a phone |
+| Continuous sound vs once | EOS `alarmContinuousAlertEnabled` (EOS-M) | **Have** - repeat every 15 s or once (CLAUDE.md WP3) |
+| Notification when an alarm starts and clears | EOS `alarmLocalNotificationEnabled` (EOS-M); BEF "notifications" (BEF-I 1.0.4) | **Have** - own channel `BLUETOOTH_GNSS_ALARMS` (alarm_shell.java:33) |
+| Visual alarm in the app | EOS "audible and visual alarms" (EOS-G) | **Have** - `AlarmRow` lib/alarm_view.dart:57 on the connected, connecting and idle screens |
+| Minimum accuracy / maximum correction age gate for recording | SWM "minimum accuracy and maximum age of differential for point recording" (SWM-P what's new); GCMD accuracy and step filters | **Missing** - we record tracks now (WP5), so this applies to us; recording filters are interval and minimum speed only (lib/recording_view.dart:146-151) |
 
 ### 1.6 Terminal, commands, receiver configuration
 
 | Feature | Which apps have it | Ours |
 |---|---|---|
-| Live NMEA terminal (view raw data) | GC "NMEA Terminal" (GC-W); EOS "Terminal" page (EOS-L 4.4); LEF data stream panel with GGA/GSA/GSV (LEF-R) | **Missing** - the Log page shows the app trace, which by rule holds no NMEA (lib/home.dart:111; CLAUDE.md) |
-| Save and share from the terminal | GC (GC-W) | **Missing** |
-| Send commands to the receiver | EOS "Terminal emulator to send configuration commands" (EOS-P) | **Missing** - the app only sends three fixed UBX frames to u-blox at connect (SVC:1020-1022) |
-| Decode / analyse binary messages on screen | GC PRO (GC-P, GC-W) | **Missing** |
-| u-blox: rover rate, base (survey-in or fixed), upload a config file, RAWX+SFRBX over USB, save to flash | GM (GM-D) | **Missing** |
-| Septentrio: rover/base, ports | GM (GM-D) | **Missing** - n/a unless asked: one vendor |
-| Own-hardware settings: power mode, update rate, GNSS selection, elevation mask, minimum signal, A-GNSS | DRG for DG-PRO1 (DRG-G) | n/a: vendor-locked (u-blox M8 in their product, their defaults) |
+| Live NMEA terminal (view raw data) | GC "NMEA Terminal" (GC-W); EOS "Terminal" page (EOS-L 4.4); LEF data stream panel with GGA/GSA/GSV (LEF-R) | **Have** - `ReceiverDataScreen` lib/rx_data_screen.dart:58 (pause, filter by id, counts), rx_tap.java, rx_frames.java (WP4) |
+| Save and share from the terminal | GC (GC-W) | **Have** - Copy / Share / Save, lib/rx_data_screen.dart:207-226, 416 |
+| Send commands to the receiver | EOS "Terminal emulator to send configuration commands" (EOS-P) | **Have** - text (CR LF, NMEA checksum) or hex, a file, presets: `rxSend` lib/rx_data_screen.dart:27, 266-268 |
+| Decode / analyse binary messages on screen | GC PRO (GC-P, GC-W) | **Partial** - frames named (UBX class/id, RTCM type: rx_frames.java:296-298) and checksum-checked; fields not decoded on the page (NAV-PVT values appear only as the position) |
+| u-blox: rover rate, base (survey-in or fixed), upload a config file, RAWX+SFRBX over USB, save to flash | GM (GM-D) | **Partial** - `UbloxCard` lib/ublox_card.dart:80: rate, message switches, save (CFG-CFG), legacy and CFG-VALSET by protocol (lib/ublox_cfg.dart); a file of UBX frames can be sent (lib/rx_data_logic.dart:346). No base mode (survey-in / fixed), no RAWX/SFRBX switch, no read-back (CFG-VALGET). Unverified on hardware |
+| Septentrio: rover/base, ports | GM (GM-D) | **Missing** |
+| Own-hardware settings: power mode, update rate, GNSS selection, elevation mask, minimum signal, A-GNSS | DRG for DG-PRO1 (DRG-G) | n/a: vendor-locked (their product's settings) |
 | Firmware update of the receiver | EOS (EOS-L 4.1), BEF (BEF-P), BEU (BEU-I) | n/a: vendor-locked |
 | Tokens / activations / subscriptions on the receiver | BEF Flex Tokens (BEF-P), EOS activations, Atlas (EOS-L 4.1) | n/a: vendor-locked |
 | Tilt compensation, smart handle, laser offset, utility locator | EOS (EOS-P), BEF laser offsets (BEF-I 1.1.0) | n/a: vendor hardware |
@@ -218,62 +228,62 @@ Ours: **Have** / **Partial** / **Missing**. "n/a" in the last column of section 
 
 | Feature | Which apps have it | Ours |
 |---|---|---|
-| Mock location to all apps | all | **Have** - SVC:2139-2260 |
-| Location extras on the mocked Location (metadata for GIS apps) | EOS: satellites, totalSatInView, pdop, hdop, vdop, diffAge, diffStatus, diffID, 3drms, vrms, hrms, mslHeight, undulation, receiverModel, mockProvider, utcTime, x/y/zOffset, antHeight (EOS-X); the same idea in Trimble Mobile Manager and Geode Connect (GEO) | **Partial** - only `satellites` (SVC:2240-2243) |
-| NMEA over TCP, app as server | GM "TCP Server" (GM-D) | **Missing** |
-| NMEA over TCP, app as client | DRG "Output service type: TCP client", Host, TCP port, per-sentence switches GGA/VTG/RMC/GSA/GSV/GLL, retry every 100 ms (DRG-G); GM "TCP Client" (GM-D) | **Missing** |
+| Mock location to all apps | all | **Have** - `lm_test_provider` SVC:2964, `fused_mock` SVC:2999 |
+| Location extras on the mocked Location (metadata for GIS apps) | EOS: satellites, totalSatInView, pdop, hdop, vdop, diffAge, diffStatus, diffID, 3drms, vrms, hrms, mslHeight, undulation, receiverModel, mockProvider, utcTime, x/y/zOffset, antHeight (EOS-X); the same idea in Trimble Mobile Manager and Geode Connect (GEO) | **Partial** - every key except x/y/zOffset and antHeight: location_extras.java:14-140, SVC:3079 (WP6; CLAUDE.md "Not built: antenna offset extras") |
+| NMEA over TCP, app as server | GM "TCP Server" (GM-D) | **Have** - nmea_out.java:38-43, 259 (loopback unless allowed, 8 clients), `OutputSettings` lib/output_settings.dart:147. Unverified on a phone |
+| NMEA over TCP, app as client | DRG "Output service type: TCP client", Host, TCP port, per-sentence switches GGA/VTG/RMC/GSA/GSV/GLL, retry every 100 ms (DRG-G); GM "TCP Client" (GM-D) | **Have** - TCP client with per-sentence switches (nmea_out.java, nmea_out_rules.java:73-86); retry every 5 s |
 | NTRIP server output | GM (GM-D), DRG RW (DRG-P) | **Missing** |
 | UDP output | not verified in any of these apps | **Missing** (nobody to match) |
 | Bluetooth output to another device/app | DRG: "use direct Bluetooth connection with other apps" (DRG-G; how is not described: unverified) | **Missing** |
-| Direct link to a named GIS app without mock location | GM "SW Maps Link" (GM-D); EOS WebSocket to ArcGIS Field Maps (EOS-P what's new); BEF Field Maps metadata (BEF-P what's new); DRG AgriBus-NAVI (DRG-P) | **Missing** - n/a: private integrations between two vendors |
-| Broadcast intent with position JSON for developers | DRG developer notes (service intent, DRG-G); EOS documents extras for programmers (EOS-P) | **Have** - POSITION_UPDATE and PARSED_NMEA_UPDATE broadcasts, SVC:174-175, 2284-2297, 2808-2810; said in About, lib/home.dart:79 |
-| Multiple apps reading the receiver at once | EOS setting "allow multiple apps to access the Eos receiver's data concurrently" (EOS-L 4.1) | **Have** in effect (mock + broadcasts); a TCP server would make it explicit |
-| HTML5 browser page with live GNSS data | EOS "Integrated Browser for HTML5 apps" (EOS-P) | n/a |
+| Direct link to a named GIS app without mock location | GM "SW Maps Link" (GM-D); EOS WebSocket to ArcGIS Field Maps (EOS-P what's new); BEF Field Maps metadata (BEF-P what's new); DRG AgriBus-NAVI (DRG-P) | **Missing** - n/a: private two-vendor integrations without a public protocol; the Location extras and TCP output cover apps that read those |
+| Broadcast intent with position JSON for developers | DRG developer notes (service intent, DRG-G); EOS documents extras for programmers (EOS-P) | **Have** - POSITION_UPDATE (SVC:197, 3303 `broadcast_if_sending`) and PARSED_NMEA_UPDATE |
+| Multiple apps reading the receiver at once | EOS setting "allow multiple apps to access the Eos receiver's data concurrently" (EOS-L 4.1) | **Have** - mock + broadcasts + NMEA TCP server (up to 8 clients) |
+| HTML5 browser page with live GNSS data | EOS "Integrated Browser for HTML5 apps" (EOS-P) | n/a: an embedded browser is a platform for Eos's own web apps, not a bridge function; the TCP output serves other apps |
 
 ### 1.8 Mock location options
 
 | Feature | Which apps have it | Ours |
 |---|---|---|
-| Mock on/off switch separate from the connection | GM "Mock Location" switch (GM-D); LEF "GPS Mock Locations" (LEF-E); EOS "Replace Device Location" (EOS-L 3.3); DRG shows Enabled/Disabled (DRG-G) | **Missing** - a connection always mocks (when Android allows) |
-| Providers: gps + network + fused, and Play services' mock mode | not verified for any competitor | **Have** - SVC:2052, 2071-2091, 2139 |
-| Accuracy value: from the receiver's estimate | EOS "hrms ... passed on as Accuracy in mock provider" (EOS-X); SWM (SWM-R) | **Partial** - PUBX hAcc, else HDOP x CEP with a CEP setting (SVC:2757-2762; lib/settings_screen.dart:295-307). No GST |
-| Altitude sent: ellipsoidal or orthometric, user's choice | EOS "Altitude Reference": Ellipsoidal / Orthometric (EOS-L 3.4); SWM "Record GNSS Orthometric Height" (SWM-M 19) | **Partial** - fixed rule: ellipsoidal when GGA has the separation, else MSL (SVC:2742-2743); shown as "Mock altitude type" (lib/connect_screen_connected.dart:467). No setting; AOSP documents Location altitude as WGS84 ellipsoidal |
-| Geoid model files for orthometric height | EOS downloadable models, e.g. GEOID18 (EOS-L 3.4, EOS-M); SWM GTX files (SWM-M 19); BEF "optional geoid models" (BEF-I 1.0.4) | **Missing** - we pass on the receiver's own separation |
-| Antenna / pole height | SWM "Instrument height" (SWM-M 16.1); EOS pole height (EOS-L 4.1), `antHeight` (EOS-X); BEF pole height sync (BEF-P what's new) | **Missing** (the altitude test offset can stand in: lib/settings_screen.dart:346) |
-| Position shift / datum shift | EOS "Compute and apply Position Shifts", "Set Datum Shifts", 14-parameter transformations (EOS-P, EOS-W) | **Partial** - lat/lon/alt offsets in metres, labelled as test offsets, with a banner (lib/settings_screen.dart:342-376; lib/banners.dart:58). No datum transformation |
-| Time: GNSS time or system time, time offset | not verified elsewhere | **Partial** - time offset has a field (lib/settings_screen.dart:343); system-time mode exists in the service (SVC:108) but is fixed on from Dart (lib/connect.dart:256, lib/main.dart:37), no switch |
-| Low-speed filters: stationary noise filter, course low-pass | DRG "Stationary noise filter", "COG low pass filter" 1-5 (DRG-G) | **Partial** - bearing is sent only above 1.5 m/s (SVC:2025); no position hold, no course filter |
-| Bearing from the phone compass when stationary | DRG (DRG-G) | **Missing** |
-| Setup help for mock location | BEF "A new checklist ... walks users through enabling mock location" (BEF-N); EOS first-run message opens settings (EOS-L 3.3) | **Have, more** - checklist with per-row actions (lib/connect_screen_idle.dart:142-226), guide per phone maker (lib/mock_guide.dart, lib/oem_guides.dart) |
-| "Does my map app follow?" check | not verified elsewhere | **Have** - lib/connect_screen_connected.dart:345-356 |
-| Battery-optimisation exemption guidance | named as a needed step for LEF and GM by a third-party guide (LEF-R, GM-R) | **Missing** - no checklist row, no request (no hit for battery optimisation in lib/ or Java) |
+| Mock on/off switch separate from the connection | GM "Mock Location" switch (GM-D); LEF "GPS Mock Locations" (LEF-E); EOS "Replace Device Location" (EOS-L 3.3); DRG shows Enabled/Disabled (DRG-G) | **Have** - "Send positions to Android" (`mock_send`, lib/mock_options_logic.dart:6; `MockOptionsSettings` lib/mock_options.dart:55) (WP7) |
+| Providers: gps + network + fused, and Play services' mock mode | not verified for any competitor | **Have** - SVC:2964 `lm_test_provider`, SVC:2999 `fused_mock` |
+| Accuracy value: from the receiver's estimate | EOS "hrms ... passed on as Accuracy in mock provider" (EOS-X); SWM (SWM-R) | **Have** - GST, then PUBX, then DOP x CEP (`status_readouts.pick`, status_readouts.java:57) |
+| Altitude sent: ellipsoidal or orthometric, user's choice | EOS "Altitude Reference": Ellipsoidal / Orthometric (EOS-L 3.4); SWM "Record GNSS Orthometric Height" (SWM-M 19) | **Have** - `mock_alt_ref` ellipsoidal / MSL (lib/mock_options_logic.dart:7; lib/mock_options.dart:140), shown by `AltSentReadout` |
+| Geoid model files for orthometric height | EOS downloadable models, e.g. GEOID18 (EOS-L 3.4, EOS-M); SWM GTX files (SWM-M 19); BEF "optional geoid models" (BEF-I 1.0.4) | **Missing** - the receiver's own geoid separation is used |
+| Antenna / pole height | SWM "Instrument height" (SWM-M 16.1); EOS pole height (EOS-L 4.1), `antHeight` (EOS-X); BEF pole height sync (BEF-P what's new) | **Have** - `mock_antenna_height_m` subtracted after a confirmation, banner while set (lib/mock_options_logic.dart:8; `_AntennaDialog` lib/mock_options.dart:275). Not sent as the `antHeight` extra |
+| Position shift / datum shift | EOS "Compute and apply Position Shifts", "Set Datum Shifts", 14-parameter transformations (EOS-P, EOS-W) | **Partial** - lat/lon/alt test offsets in metres with confirmation and banner (lib/ui_logic.dart:265; lib/banners.dart); no datum transformation |
+| Time: GNSS time or system time, time offset | not verified elsewhere | **Have** - phone-clock switch (`mock_timestamp_use_system_time`, lib/mock_options_logic.dart:11) and the time offset field |
+| Low-speed filters: stationary noise filter, course low-pass | DRG "Stationary noise filter", "COG low pass filter" 1-5 (DRG-G) | **Partial** - stationary hold below 1/2/3/5 km/h (`mock_opts.hold_step`, mock_opts.java:149; `HeldLine` lib/mock_options.dart:249); no course low-pass filter |
+| Bearing from the phone compass when stationary | DRG (DRG-G) | **Have** - `mock_compass_bearing` (mock_opts.java:18, 214; compass_shell.java). Unverified on a phone |
+| Setup help for mock location | BEF "A new checklist ... walks users through enabling mock location" (BEF-N); EOS first-run message opens settings (EOS-L 3.3) | **Have, more** - checklist with per-row actions (lib/connect_screen_idle.dart), guide per phone maker (lib/mock_guide.dart, lib/oem_guides.dart) |
+| "Does my map app follow?" check | not verified elsewhere | **Have** - lib/connect_screen_connected.dart:432 |
+| Battery-optimisation exemption guidance | named as a needed step for LEF and GM by a third-party guide (LEF-R, GM-R) | **Have** - checklist row and button (lib/connect_screen_idle.dart:246; `battery_optimization_ignored` lib/connect.dart:834-838) |
 
 ### 1.9 Map
 
 | Feature | Which apps have it | Ours |
 |---|---|---|
-| Map with the receiver's position | EOS "Map View" (EOS-L 4.2.4), DRG (DRG-G), SWM, GCMD | **Have** - OSM, lib/map_screen.dart:38 |
-| Accuracy circle | not verified elsewhere | **Have** - lib/map_screen.dart:62 |
-| Track trace on the map | DRG, 1800 points (DRG-G); GCMD | **Missing** |
+| Map with the receiver's position | EOS "Map View" (EOS-L 4.2.4), DRG (DRG-G), SWM, GCMD | **Have** - OSM, `osmTiles` lib/map_screen.dart:46-47, `MapScreen` :337 |
+| Accuracy circle | not verified elsewhere | **Have** - lib/map_screen.dart:70 |
+| Track trace on the map | DRG, 1800 points (DRG-G); GCMD | **Have** - session track up to `trackMax` 3600 points, lib/map_screen.dart:210-220, lib/session_plot.dart:13 (WP11); tracks of recorded / opened files **Building (WP12)** |
 | Satellite imagery | DRG "Picture" switch (Google) (DRG-G); EOS Google Maps (EOS-G) | **Missing** - constraint: needs a tile source whose terms allow it |
-| Offline maps | BEU Mapbox offline (BEU-H); SWM mbtiles | **Missing** - n/a mostly |
-| Compass on the map, north-up toggle | DRG (DRG-G) | **Partial** - north-up button when rotated (lib/map_screen.dart:471-476), heading cone when moving |
-| Positions by system | not verified elsewhere | **Have** - lib/map_screen.dart:185, 381 |
-| Scale bar, zoom, follow | common | **Have** - lib/map_screen.dart:434 |
+| Offline maps | BEU Mapbox offline (BEU-H); SWM mbtiles | **Missing** |
+| Compass on the map, north-up toggle | DRG (DRG-G) | **Partial** - north-up button when rotated (lib/map_screen.dart:584), heading cone when moving; the map does not turn with the phone's compass |
+| Positions by system | not verified elsewhere | **Have** - lib/map_screen.dart:176-181 |
+| Scale bar, zoom, follow | common | **Have** - lib/map_screen.dart:539, 595 |
 
 ### 1.10 App shell: look, language, access, price
 
 | Feature | Which apps have it | Ours |
 |---|---|---|
-| Dark and light themes | SWM "Dark mode" (SWM-C); RTKP light/dark (RTKP-P); BEU day/night (BEU-H) | **Have** - lib/app_theme.dart:9-10 |
-| Font choice | not seen elsewhere | **Have** - lib/settings_screen.dart:285-293 |
-| Keep display on (setting) | SWM "Setting to keep display on" (SWM-P what's new) | **Partial** - always on while connected and visible (lib/connect.dart:470), no setting |
-| App language choice / localisation | RTKP "choose app language" (RTKP-P); DRG has Japanese and English guides (DRG-G); GC site in German (GC-W) | **Missing** - English only (lib/connect_screen_connected.dart:124: no supportedLocales) |
-| Landscape, large fonts | RTKP (RTKP-P) | **Have** - wide layout at 900 px (lib/home.dart), tested at 640x360 with text 1.3 (CLAUDE.md UX rounds) |
-| Screen reader support | GCMD "Better TalkBack support" (GCMD-P) | **Partial** - six semantic labels in lib/; not reviewed with TalkBack |
-| Home-screen widget / quick-settings tile | not verified in any app (BEF "widgets" are in-app, BEF-I 1.3.4) | **Missing** (nobody to match) |
+| Dark and light themes | SWM "Dark mode" (SWM-C); RTKP light/dark (RTKP-P); BEU day/night (BEU-H) | **Have** - lib/app_theme.dart; `app_theme` lib/settings_screen.dart:191 |
+| Font choice | not seen elsewhere | **Have** - `app_font` lib/settings_screen.dart:200 |
+| Keep display on (setting) | SWM "Setting to keep display on" (SWM-P what's new) | **Have** - `keep_screen_on` lib/lang_settings.dart:13 (WP10) |
+| App language choice / localisation | RTKP "choose app language" (RTKP-P); DRG has Japanese and English guides (DRG-G); GC site in German (GC-W) | **Have** - English and Japanese, `app_lang` auto/en/ja (lib/lang_settings.dart:12, 41; lib/l10n.dart, lib/l10n_ja.dart; Java ui_text_ja.java). Japanese not yet checked by a native reader; no other language |
+| Landscape, large fonts | RTKP (RTKP-P) | **Have** - wide layout at 900 px (lib/home.dart), 640x360 with text 1.3-1.5 tested (CLAUDE.md UX / R rounds) |
+| Screen reader support | GCMD "Better TalkBack support" (GCMD-P) | **Partial** - TalkBack labels for status block, bars, sky plot, checklist (lib/a11y_text.dart; WP10); never run with TalkBack on a phone |
+| Home-screen widget / quick-settings tile | not verified in any app (BEF "widgets" are in-app, BEF-I 1.3.4) | **Missing** (nobody to match; no TileService / AppWidgetProvider in android/app/src/main) |
 | In-app help, link to guide | DRG help button (DRG-P); GC video tutorials (GC-W) | **Have** - lib/help_screen.dart; lib/mock_guide.dart |
-| Settings pushed by MDM / loaded from a URL | EOS MDM (EOS-M); BEF "URL-based method for loading app and GNSS receiver settings" (BEF-N) | **Missing** (Tasker JSON overrides only) |
+| Settings pushed by MDM / loaded from a URL | EOS MDM (EOS-M); BEF "URL-based method for loading app and GNSS receiver settings" (BEF-N) | **Partial** - NTRIP profiles by `ntrip://` link / QR (lib/connect.dart:47); Tasker JSON overrides (ACT:559). No Android managed configurations (MDM), no settings file / URL for the whole app |
 | Usage statistics / crash reporting to the developer | RTKP Crashlytics, usage-statistics switch (RTKP-P) | none by design - nothing is uploaded unless the person taps Report |
 | Price | GC: ads + IAP, PRO for BLE/TCP/binary (GC-P); LEF: IAP "subscription for the premium features" (LEF-P; which features: unverified); GM: IAP flag on Play, docs call it free with a paid PointPerfect subscription (GM-P, GM-R); RTKP: one-time PRO (RTKP-P); DRG, EOS, BEF, SWM, GCMD: no ads/IAP flag | **Have, better** - free, no ads, no purchases, GPL v2 source |
 | Works with any receiver | EOS: Arrow/Skadi only (EOS-P); BEF: Flex only (BEF-P); DRG: tested with its own only (DRG-P) | **Have** - any NMEA receiver |
@@ -284,11 +294,19 @@ Nothing on `origin/master` is missing here. master had the same settings (its "D
 corrections"), the same detail rows, and a "Messages" tab that showed the same trace file. One row was dropped
 on the way: Qstarz "Device Time" (`QSTARZ_timestamp`, master lib/connect_screen_connected.dart:253); the Qstarz
 keys were renamed and the time row is not in the current list (lib/connect_screen_connected.dart:399-415).
+**Refresh (11c00e2): back** - "Device time" row, lib/connect_screen_connected.dart:484.
 The `check_settings_location` pref of master is gone from settings on purpose (it was commented out there too).
 
 ---
 
 ## 2. Missing / Partial, as work packages
+
+> **Refresh note (11c00e2):** this section is the plan as the survey wrote it, kept for its reasoning and
+> constraints. WP1-WP11 have since been built (CLAUDE.md has a bullet per package); what they left open, and the
+> rows that were never planned, are in `remaining_gaps.md`. The "WP12. Small items" below is the survey's list and
+> is NOT the WP12 now being built (live GPX / GeoJSON / KML / NMEA recording and map layers of files); of its
+> items, the `.txt.gz` log share, the GGA switch and interval, the fix type in the notification, the stream
+> format/systems and the Qstarz device time are all done; only the compass-oriented sky plot is open.
 
 Sizes: S = up to a day, M = a few days, L = a week or more, each with its tests. Order inside a package = value first.
 User groups: CAR = tablets as car navigation (largest, Japan, Fire); GIS = field GIS with Bad Elf and similar;
@@ -550,3 +568,17 @@ already mask them); the long run counts elements with the map excluded.
   https://play.google.com/store/apps/details?id=com.limosoftware.blue_gps
 - Trimble Mobile Manager: location extras through the mock provider, "Share log file".
   https://play.google.com/store/apps/details?id=com.trimble.trimblemobilemanager
+
+---
+
+## 5. Unverified candidates
+
+Added at the refresh. Features these apps may have that are not rows above, because none of the sources listed in
+this file was re-read to confirm them (the refresh read no external page). Do not plan on any of them until a
+listed source, or a new one read for the purpose, shows the feature; then move it into section 1 with its key.
+
+| Candidate | App | Why it is only a candidate |
+|---|---|---|
+| Forwarding the corrections stream to TCP clients (an RTCM output beside the NMEA output) | GM | Recalled from general knowledge of GNSS Master's output options; GM-D was read for NMEA TCP server/client and NTRIP server only, and this was not seen there |
+| Accuracy-over-time chart in a status app (not only in a surveying mode) | RTKP | RTKP-P names an E/N/U chart for PRO; whether it is accuracy over time or position over time is not stated in the listing |
+| Receiver-side data logging controlled from the app (log stored on the receiver, downloaded later) | BEF, BEU | Bad Elf receivers are known to log on the device; BEF-I / BEU-H were read for app features and do not confirm an app-side control in the versions read |
