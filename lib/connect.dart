@@ -417,6 +417,9 @@ Future<void> _checkConnectStateOnce() async {
       sessionReceiverName.value = ""; // no session
     }
   }
+  if (state != ConnectState.Connecting && sessionRecording.value != RecState.off) {
+    sessionRecording.value = RecState.off; // Connected: the RecordingCard says it; idle: no session
+  }
   if (state != ConnectState.Connected) {
     mockStatusReset(); // link lost: no "sent" line from the last link
   } else if (lastEnd.value.$1.isNotEmpty) {
@@ -507,6 +510,25 @@ Future<void> _pollNtrip() async {
   }
 }
 
+/// The running session's recording while the screen is Connecting: its files stay open over a
+/// lost link (the RecordingCard and its event keys belong to the Connected screen).
+final ValueNotifier<RecState> sessionRecording = ValueNotifier(RecState.off);
+
+/// The session's own word while connecting or between two tries; null when it has none.
+Future<Object?> _connectingInfo() async {
+  Object? info;
+  try {
+    info = await methodChannel.invokeMethod<Object?>('session_info');
+  } catch (e) {
+    logError("session_info failed: $e");
+  }
+  final r = sessionRecOf(info);
+  if (sessionRecording.value != r) {
+    sessionRecording.value = r;
+  }
+  return info;
+}
+
 Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
   try {
     isBtConnected.value =
@@ -550,6 +572,7 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
             false;
     if (isBtConnThreadConnecting.value) {
       connectStatus.value = "Connecting...";
+      await _connectingInfo();
       return ConnectState.Connecting;
     }
   } catch (e) {
@@ -560,7 +583,8 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
   try {
     // auto-reconnect between two tries: still a session, so Disconnect stays on screen
     if (await methodChannel.invokeMethod('is_auto_reconnecting') as bool? ?? false) {
-      connectStatus.value = reconnectLostText(reconnectSecsOf(prefService.get('reconnect_interval_secs')));
+      // the running session's interval: the settings may have changed since it started
+      connectStatus.value = reconnectLostText(sessionReconnectSecs(await _connectingInfo(), prefService.get('reconnect_interval_secs')));
       return ConnectState.Connecting;
     }
   } catch (e) {

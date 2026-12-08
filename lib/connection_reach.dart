@@ -35,6 +35,12 @@ int giveUpOf(Object? v) {
   return giveUpChoices.contains(n) ? n : 0;
 }
 
+/// The interval of the running session (the service's session_info), else the setting's.
+int sessionReconnectSecs(Object? info, Object? pref) {
+  final v = info is Map ? info["reconnect_secs"] : null;
+  return v is int && reconnectIntervals.contains(v) ? v : reconnectSecsOf(pref);
+}
+
 /// The Connecting screen between two tries (same words as connect_reach.reconnect_text).
 String reconnectLostText(int secs) => "Link lost. Trying again every $secs seconds.";
 

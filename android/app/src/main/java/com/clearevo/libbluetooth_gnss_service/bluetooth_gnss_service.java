@@ -807,6 +807,17 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return m_reconnect_secs > 0 ? m_reconnect_secs : connect_reach.DEFAULT_RECONNECT_SECS;
     }
 
+    // For the Connecting screen (asked every 2 s while not connected; writes nothing to the trace):
+    // the running session's own reconnect interval, and whether its recording is still open
+    // (kept over a lost link). The settings may differ from the session's (changed since, Tasker).
+    public HashMap<String, Object> session_info() {
+        final HashMap<String, Object> m = new HashMap<>();
+        m.put("reconnect_secs", reconnect_secs());
+        m.put("recording", m_log_bt_rx_fos != null);
+        m.put("rec_paused", m_rec_paused);
+        return m;
+    }
+
     // a new start's reach settings (the person's start: open an app once at its first link)
     void reach_args(Map<String, Object> a) {
         m_reconnect_secs = connect_reach.reconnect_secs(a.get(connect_reach.ARG_RECONNECT_SECS));
@@ -1185,8 +1196,19 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m.put("connected", up);
         m.put("count", m_ntrip_cb_count);
         final ntrip_cfg c = m_ntrip_cfg;
-        if (c != null)
+        if (c != null) {
             m.put("type", c.type);
+            // the session's own source, for the screen only (never logged): the settings may
+            // have changed since this session read them (R4-A5)
+            final boolean on = m_all_ntrip_params_specified && !m_disable_ntrip;
+            m.put("session_on", on);
+            if (on) {
+                m.put("host", c.host);
+                m.put("port", c.port);
+                m.put("mount", c.mount);
+                m.put("tls", c.tls);
+            }
+        }
         String why = up ? null : m_ntrip_reason;
         if (!up && why == null && c != null && m_all_ntrip_params_specified && !m_disable_ntrip && is_bt_connected()
                 && ntrip_cfg.starts_on_receiver_gga(c) && m_ntrip_conn_mgr == null && m_gga_count == 0)
@@ -1732,8 +1754,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     } finally {
                         note_fix_state(true, mock_taken(qstarz_param_map));
                     }
+                    notif_usable(true);
                 } else {
                     note_fix_state(false, false);
+                    notif_usable(false); // as the NMEA path: "No fix" in the notification after 5 s
                 }
                 put_status(qstarz_param_map, object.opt("fix_quality"));
                 m_alarm_vals = alarm_rules.vals_from(qstarz_param_map, object.optInt("satellite_count_used", -1), System.nanoTime());

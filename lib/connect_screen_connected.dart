@@ -10,6 +10,7 @@ import 'channels.dart';
 import 'coord_format.dart';
 import 'gnss_view.dart';
 import 'corrections_view.dart';
+import 'ntrip_logic.dart' show sessionSource, sourceDiffers;
 import 'ntrip_profiles.dart' show profileLabel, profileReady, typeTcp;
 import 'instrument.dart';
 import 'map_screen.dart';
@@ -358,18 +359,31 @@ class CorrectionsSection extends StatelessWidget {
       key: sectionKeys["corrections"],
       title: tr("Corrections (NTRIP)"),
       child: ListenableBuilder(
-        listenable: Listenable.merge([isNtripConnected, ntripPacketsCount]),
+        listenable: Listenable.merge([isNtripConnected, ntripPacketsCount, ntripStatus]),
         builder: (context, _) {
           final prof = activeProfile(p);
-          final tcp = prof.type == typeTcp;
-          final configured = profileReady(prof);
           final enabled = !(p.get('disable_ntrip') as bool? ?? false);
+          // the running session's own source: the settings are read once, at its start
+          final sess = sessionSource(ntripStatus.value);
+          final differ = sess != null &&
+              sourceDiffers(sess, on: enabled && profileReady(prof), type: prof.type, host: prof.host, port: prof.port, mount: prof.mount, tls: prof.tls);
+          final tcp = differ ? sess.type == typeTcp : prof.type == typeTcp;
+          final configured = differ ? sess.on : profileReady(prof);
+          final host = differ ? (sess.on ? "${sess.host}:${sess.port}${sess.tls ? " (TLS)" : ""}" : "-") : (g('ntrip_host').isEmpty ? "-" : "${g('ntrip_host')}:${g('ntrip_port')}${prof.tls ? " (TLS)" : ""}");
+          final mount = differ ? sess.mount : g('ntrip_mountpoint');
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Readout(tr("State"), ntripLine(configured: configured, enabled: enabled, connected: isNtripConnected.value, packets: ntripPacketsCount.value)),
-            Readout(tr("Profile"), profileLabel(prof)),
-            Readout(
-                tcp ? tr("Source (TCP)") : tr("Caster"), g('ntrip_host').isEmpty ? "-" : "${g('ntrip_host')}:${g('ntrip_port')}${prof.tls ? " (TLS)" : ""}"),
-            if (!tcp) Readout(tr("Stream"), g('ntrip_mountpoint').isEmpty ? tr("None") : g('ntrip_mountpoint')),
+            Readout(tr("State"), ntripLine(configured: configured, enabled: differ ? sess.on : enabled, connected: isNtripConnected.value, packets: ntripPacketsCount.value)),
+            if (differ)
+              Padding(
+                key: const ValueKey("corrections_settings_differ"),
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(tr("The corrections settings differ from this connection's. They apply from the next connection."),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: statusColors(context).warn)),
+              )
+            else
+              Readout(tr("Profile"), profileLabel(prof)),
+            Readout(tcp ? tr("Source (TCP)") : tr("Caster"), host),
+            if (!tcp) Readout(tr("Stream"), mount.isEmpty ? tr("None") : mount),
             Readout(tr("Correction packets received"), "${ntripPacketsCount.value}"),
             const CorrectionsDetails(),
           ]);

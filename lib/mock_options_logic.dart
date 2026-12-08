@@ -69,18 +69,29 @@ Map<String, Object> mockOptArgs(Object? Function(String) get) => {
     };
 
 /// Banner lines for options that move or freeze the position other apps get; empty = no banner.
+/// With "Send positions to Android" off nothing is sent: the lines say what they still change.
 List<String> mockShiftNotices(Object? Function(String) get) {
   final out = <String>[];
+  final send = mockSendOf(get(prefMockSend));
   final h = antennaHOf(get(prefMockAntennaH));
   if (h > 0) {
-    out.add(tr("Antenna height {h} m is subtracted from the altitude sent to other apps", {"h": h.toStringAsFixed(2)}));
+    out.add(send
+        ? tr("Antenna height {h} m is subtracted from the altitude sent to other apps", {"h": h.toStringAsFixed(2)})
+        : tr("Antenna height {h} m is subtracted from the altitude shown and recorded here", {"h": h.toStringAsFixed(2)}));
   }
   final k = holdKmhOf(get(prefMockHoldKmh));
   if (k > 0) {
-    out.add(tr("The position sent to other apps is held while slower than {k} km/h", {"k": k}));
+    out.add(send
+        ? tr("The position sent to other apps is held while slower than {k} km/h", {"k": k})
+        : tr("The position shown and recorded here is held while slower than {k} km/h", {"k": k}));
   }
   return out;
 }
+
+/// The test-offset banner's text.
+String offsetNotice(Object? send) => mockSendOf(send)
+    ? tr("A test offset moves the position sent to other apps")
+    : tr("A test offset moves the position shown and recorded here");
 
 /// Which altitude apps get, in words, from the service's alt_type and the setting.
 String altSentText(Object? altType, Object? ref) {
@@ -109,7 +120,10 @@ String bearingSrcText(Object? src) {
 }
 
 /// The status block's line while a position is held.
-String heldText(Object? kmh) {
+String heldText(Object? kmh, {Object? send}) {
   final k = holdKmhOf(kmh);
-  return tr("Held while stopped{h}: other apps get the stop position, not the live one.", {"h": k > 0 ? tr(" (below {k} km/h)", {"k": k}) : ""});
+  final h = k > 0 ? tr(" (below {k} km/h)", {"k": k}) : "";
+  return mockSendOf(send)
+      ? tr("Held while stopped{h}: other apps get the stop position, not the live one.", {"h": h})
+      : tr("Held while stopped{h}: the stop position is shown and recorded, not the live one.", {"h": h});
 }

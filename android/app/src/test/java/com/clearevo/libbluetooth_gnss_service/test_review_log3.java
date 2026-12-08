@@ -328,7 +328,8 @@ public class test_review_log3 {
     // NMEA. The heartbeat's "fixes sent" also stays 0 for a Qstarz session that does send.
     @Test
     public void l3_j6_a_qstarz_session_without_a_fix_says_so_in_the_trace() throws Exception {
-        final bluetooth_gnss_service svc = service();
+        // the Qstarz path reads the monotonic clock for the notification (R4-A4): a JVM clock
+        final bluetooth_gnss_service svc = (bluetooth_gnss_service) test_review_round1.alloc(test_review_r3a.svc_clock.class);
         final JSONObject q = new JSONObject("{\"fix_status\":1,\"fix_status_matched\":\"Fix not available\",\"rcr\":84,\"millisecond\":700,"
                 + "\"latitude\":0.0,\"longitude\":0.0,\"timestamp_s\":1726303552,\"float_speed_kmh\":0.0,\"float_height_m\":0.0,"
                 + "\"heading_degrees\":0.0,\"hdop\":99.0,\"vdop\":99.0,\"satellite_count_view\":3,\"satellite_count_used\":0,"

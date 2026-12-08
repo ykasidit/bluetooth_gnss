@@ -100,6 +100,7 @@ class FakePlatform {
   Object? rxPickReply; // rx_pick_file's answer: null = cancelled
   bool? rxLogOn; // the last rx_log_set
   bool? recPaused; // the last rec_pause (WP5 recording)
+  Map<String, Object?>? sessionInfo; // session_info's answer, null = no service
 
   /// One line from the receiver, as rx_tap.poll_map hands it over.
   void rxLine(String kind, String id, String text, {String info = "", int cs = 0, int ts = 0}) =>
@@ -208,6 +209,8 @@ class FakePlatform {
         return demoSession;
       case "is_auto_reconnecting":
         return autoReconnecting;
+      case "session_info": // the running session's own word (R4-A2, R4-A3)
+        return sessionInfo;
       case "check_permissions_not_granted":
         return permissionsMissing;
       case "permissions_state":

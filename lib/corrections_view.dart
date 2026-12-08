@@ -29,14 +29,15 @@ class CorrectionsStatusLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = PrefService.of(context);
-    final on = correctionsOn(p) && !(p.get('disable_ntrip') as bool? ?? false);
-    if (!on) {
-      return const SizedBox.shrink();
-    }
-    final ready = profileReady(activeProfile(p));
+    final prefOn = correctionsOn(p) && !(p.get('disable_ntrip') as bool? ?? false);
+    final prefReady = profileReady(activeProfile(p));
     return ListenableBuilder(
       listenable: Listenable.merge([isNtripConnected, ntripStatus]),
       builder: (context, _) {
+        // the running session's switch when the service says it: the settings may have changed since
+        final sess = sessionSource(ntripStatus.value);
+        final on = sess?.on ?? prefOn;
+        final ready = sess != null && sess.on ? true : prefReady;
         final line = correctionsLine(on: on, ready: ready, connected: isNtripConnected.value, status: ntripStatus.value);
         if (line == null) {
           return const SizedBox.shrink();

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:pref/pref.dart';
 
 import 'alarm_view.dart' show AlarmRow;
+import 'recording_logic.dart';
 import 'ui_logic.dart';
 import 'l10n.dart';
 
@@ -36,6 +37,19 @@ class ConnectScreenConnecting extends StatelessWidget {
               builder: (context, st, _) => st.startsWith("Link lost")
                   ? Padding(padding: const EdgeInsets.only(top: 12), child: Text(trFrom(st), style: t.bodyLarge, textAlign: TextAlign.center))
                   : const SizedBox.shrink(),
+            ),
+            // the session's recording stays open over a lost link: said here, where its card is not
+            ValueListenableBuilder<RecState>(
+              valueListenable: sessionRecording,
+              builder: (context, r, _) {
+                final line = connectingRecText(r);
+                return line == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        key: const ValueKey("connecting_recording"),
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(line, style: t.bodyLarge, textAlign: TextAlign.center));
+              },
             ),
             const SizedBox(height: 12),
             Text(connectingAdvice(sourceOf(PrefService.of(context).get('source'))), style: t.bodyLarge, textAlign: TextAlign.center),

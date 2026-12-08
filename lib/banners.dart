@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'channels.dart';
 import 'connect.dart';
 import 'main.dart';
+import 'mock_options_logic.dart';
 import 'ui_logic.dart';
 import 'l10n.dart';
 
@@ -71,7 +72,7 @@ class OffsetBanner extends StatelessWidget {
           color: cs.errorContainer,
           child: ListTile(
             leading: Icon(Icons.warning_amber, color: cs.onErrorContainer),
-            title: Text(tr("A test offset moves the position sent to other apps"), style: TextStyle(color: cs.onErrorContainer)),
+            title: Text(offsetNotice(prefService.get(prefMockSend)), style: TextStyle(color: cs.onErrorContainer)),
             trailing: TextButton(onPressed: removeOffsets, child: Text(tr("Remove offset"))),
           ),
         );
