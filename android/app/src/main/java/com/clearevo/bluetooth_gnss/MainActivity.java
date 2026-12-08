@@ -126,6 +126,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     HashMap<String, Object> connectArgs = call.arguments();
                                     // service read from this to get args for intent/autostart cases; "open an app" is the person's own start only
                                     Util.save_connect_args(getApplicationContext(), com.clearevo.libbluetooth_gnss_service.connect_reach.args_to_save(connectArgs));
+                                    bluetooth_gnss_service.start_mark(connectArgs); // a Disconnect from here on cancels this start
                                     final Context context = getApplicationContext();
                                     new Thread() {
                                         public void run() {
@@ -185,6 +186,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                 } else if (call.method.equals("disconnect")) {
                                     try {
                                         Log.d(TAG, "disconnect0");
+                                        bluetooth_gnss_service.user_stop(); // a start still on its way is not taken up
                                         if (m_service != null && mBound) {
                                             Log.d(TAG, "disconnect1");
                                             try {
@@ -569,6 +571,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                     }
                 }
 
+                bluetooth_gnss_service.start_mark(connectArgs);
                 final Context context = getApplicationContext();
                 new Thread() {
                     public void run() {
@@ -586,6 +589,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
             intent.setAction(null);
         } else if ("bluetooth.DISCONNECT".equals(action)) {
             Log.d(TAG, "handleExternalIntent: disconnect");
+            bluetooth_gnss_service.user_stop();
             try {
                 // also while not bound yet (the app was in the background: onStart's bind lands later)
                 final bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
