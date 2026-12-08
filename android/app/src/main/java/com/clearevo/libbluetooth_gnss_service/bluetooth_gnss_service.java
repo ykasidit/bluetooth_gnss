@@ -1019,6 +1019,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             } else if (g_rfcomm_mgr != null && g_rfcomm_mgr.is_connected()) {
                 log(TAG, "already connected");
                 return 2;
+            } else if (close_hung(null) >= CONNECT_ABANDONED_MAX) {
+                // each would add a connect thread and a closer that never end (R7-C1)
+                throw new Exception("closes of earlier links have not ended - no new link until one does");
             } else if (!SOURCE_BT.equals(m_source)) {
                 log(TAG, "connecting to the " + m_source + " source (beta)");
                 if (g_rfcomm_mgr != null)
@@ -1558,8 +1561,25 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        if (closer.isAlive())
+        if (closer.isAlive()) {
+            close_hung(closer);
             Log.repeat(TAG, LINK_CLOSE_KEY, "link: closing the link during its connect try did not end within " + LINK_CLOSE_WAIT_MS + " ms - left to end on its own");
+        }
+    }
+
+    // Closers a wedged stack has not answered, each with its connect thread behind it. Bounded
+    // like the watchdog's given-up tries: connect() opens no link while CONNECT_ABANDONED_MAX
+    // of them are alive (R7-C1). Made at first use (tests skip the constructor).
+    java.util.ArrayList<Thread> m_close_hung;
+
+    // adds a closer (null = none) and answers how many are still alive; takes no other lock, calls nothing out
+    synchronized int close_hung(Thread add) {
+        if (m_close_hung == null)
+            m_close_hung = new java.util.ArrayList<>();
+        m_close_hung.removeIf(t -> !t.isAlive());
+        if (add != null)
+            m_close_hung.add(add);
+        return m_close_hung.size();
     }
 
     void toast(String msg)
