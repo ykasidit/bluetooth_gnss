@@ -90,7 +90,8 @@ void main() {
     expect(s, contains("connect: service answered connecting (source tcp)"));
     expect(s, contains("setting: tcp_host = (set)"));
     expect(s, isNot(contains("roe-farm")));
-    expect(fp.dlogCount, lessThanOrEqualTo(6), reason: s);
+    // 7: Disconnect runs its check at once (R8-A3), so that check's once-per-change lines are here
+    expect(fp.dlogCount, lessThanOrEqualTo(7), reason: s);
   });
 
   // Checked (PASSES): the app goes to the background and comes back 50 times (a car tablet's

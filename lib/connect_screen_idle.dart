@@ -9,6 +9,8 @@ import 'banners.dart';
 import 'channels.dart';
 import 'mock_guide.dart';
 import 'mock_options.dart' show MockOptionsBanner;
+import 'mock_options_logic.dart';
+import 'connection_reach.dart';
 import 'receiver_picker.dart';
 import 'ui_logic.dart';
 import 'l10n.dart';
@@ -80,13 +82,14 @@ class ConnectCard extends StatelessWidget {
                             await onConnectTap(() => pickReceiver(context));
                           } catch (e) {
                             dlog("connect tap: $e");
-                            connectStatus.value = "$e";
+                            connectRefused("$e");
                           }
                         },
                 ),
                 if (state == ConnectState.ReadyToConnect) ...[
                   const SizedBox(height: 12),
-                  const MockWarning(),
+                  MockWarning(
+                      kind: idleSendKind(demoSessionOf(sourceOf(prefService.get('source')), prefService.get('demo_mock')), prefService.get(prefMockSend))),
                 ],
               ],
             );
@@ -98,10 +101,20 @@ class ConnectCard extends StatelessWidget {
 }
 
 class MockWarning extends StatelessWidget {
-  const MockWarning({super.key});
+  /// idleSendKind(): what the session Connect would start gives other apps.
+  final String kind;
+  const MockWarning({super.key, this.kind = "sends"});
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    if (kind != "sends") {
+      // no "only while connected" promise: this session sends other apps nothing (R8-A2)
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(Icons.info_outline, color: Theme.of(context).colorScheme.tertiary),
+        const SizedBox(width: 16),
+        Expanded(child: Text(idleNoSendText(kind), style: t.bodyMedium)),
+      ]);
+    }
     return ExpansionTile(
       tilePadding: EdgeInsets.zero,
       leading: Icon(Icons.info_outline, color: Theme.of(context).colorScheme.tertiary),

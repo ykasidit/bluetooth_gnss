@@ -108,6 +108,21 @@ int _sessionGen = 0;
 const int startGraceChecks = 3;
 int _startGrace = 0;
 
+/// Why the last Connect tap started nothing (receiver unplugged, the service refused). The next
+/// checks would write "Ready to connect" over it within 2 s: it stays for this many checks
+/// (10 s), until the setup is no longer ready or until the next Connect tap (R8-A1).
+const int refusalHoldChecks = 5;
+String _refusal = "";
+int _refusalChecks = 0;
+
+void connectRefused(String why) {
+  _refusal = why;
+  _refusalChecks = refusalHoldChecks;
+  connectStatus.value = why;
+}
+
+String _readyStatus() => _refusalChecks > 0 ? _refusal : tr("Ready to connect");
+
 /// The DEMO state the offset / antenna / hold banners speak of: the running session's, else
 /// the one the Connect button would start ("local" = shown here only, nothing sent or moved).
 String demoForBanners() =>
@@ -157,6 +172,7 @@ Future<void> onConnectTap(Future<String?> Function() pick) async {
 }
 
 Future<void> _onConnectTap(Future<String?> Function() pick) async {
+  _refusalChecks = 0; // a new tap: the last refusal is over
   switch (connectState.value) {
     case ConnectState.Loading:
       return;
@@ -186,6 +202,8 @@ Future<void> disconnect() async {
     //call it in any case just to be sure service it is stopped (.close()) method called
     _startGrace = 0; // the person's stop: the start is over
     await methodChannel.invokeMethod('disconnect');
+    // now, not at the next 2 s check: the screen went on saying "Sending location" (R8-A3)
+    await checkConnectStateFresh();
   } on Exception catch (e, trace) {
     dlog("WARNING: disconnect failed exception: $e $trace");
   }
@@ -327,7 +345,11 @@ Future<void> connect() async {
     dlog("connect: $status\n${t.toString().split("\n").take(8).join("\n")}");
   }
 
-  connectStatus.value = status;
+  if (_startGrace == 0 && connectState.value.index <= ConnectState.ReadyToConnect.index) {
+    connectRefused(status);
+  } else {
+    connectStatus.value = status;
+  }
 }
 
 /// The source prefs as plain values for the pure source functions.
@@ -401,6 +423,9 @@ Future<void> checkConnectStateFresh() async {
 Future<void> _checkConnectStateOnce() async {
   final gen = _sessionGen;
   bool held = false;
+  if (_refusalChecks > 0) {
+    _refusalChecks--;
+  }
   mockStatusTick(DateTime.now().millisecondsSinceEpoch);
   await pollAlarms(); // also on the idle screen: a lost link without auto-reconnect
   final rows = <CheckRow>[];
@@ -438,6 +463,9 @@ Future<void> _checkConnectStateOnce() async {
       checklist.value = rows;
     }
     await _pollLastEnd();
+  }
+  if (state != ConnectState.ReadyToConnect) {
+    _refusalChecks = 0; // the setup's own instruction, or a session: the refusal is old news
   }
   if (state.index > ConnectState.ReadyToConnect.index) {
     _startGrace = 0; // the service has the session: from here its word counts
@@ -708,7 +736,7 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
       rows.add(CheckRow(CheckId.receiver, CheckMark.done, tr("Receiver: {name}", {"name": name})));
       if (prefService.get('demo_mock') != true) {
         // shown here only: Android's mock location setting is not needed
-        connectStatus.value = tr("Ready to connect");
+        connectStatus.value = _readyStatus();
         connectSelectedDevice.value = selected;
         return ConnectState.ReadyToConnect;
       }
@@ -769,7 +797,7 @@ Future<ConnectState> _checkMock(List<CheckRow> rows, String selected) async {
     rows.add(CheckRow(CheckId.mock, CheckMark.done, tr("Mock location app: Bluetooth GNSS")));
   }
   rows.add(await _batteryRow());
-  connectStatus.value = tr("Ready to connect");
+  connectStatus.value = _readyStatus();
   connectSelectedDevice.value = selected;
 
   return ConnectState.ReadyToConnect;
