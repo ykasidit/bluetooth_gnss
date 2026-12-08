@@ -32,6 +32,7 @@ import '../support/fake_platform.dart';
 import 'wp11_shots.dart';
 import 'ntrip_shots.dart';
 import 'wp2_shots.dart';
+import 'wp3_shots.dart';
 import 'wp5_shots.dart';
 import 'wp9_shots.dart';
 import 'wp6_shots.dart';
@@ -369,6 +370,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await wp5Shots(tester, outDir);
+  });
+
+  testWidgets('alarms (WP3)', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await wp3Shots(tester, outDir);
   });
 
   testWidgets('output to other apps (WP6)', (tester) async {

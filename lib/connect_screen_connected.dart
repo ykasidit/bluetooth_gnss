@@ -20,6 +20,7 @@ import 'status_view.dart';
 import 'connection_reach.dart';
 import 'recording_view.dart';
 import 'ublox_card.dart';
+import 'alarm_view.dart' show AlarmRow;
 import 'ui_logic.dart';
 import 'utils_ui.dart';
 
@@ -357,6 +358,7 @@ class CorrectionsSection extends StatelessWidget {
 List<Widget> connectedRows(BuildContext context) {
   final t = Theme.of(context).textTheme;
   return <Widget>[
+    const AlarmRow(),
     const OffsetBanner(),
     KeyedSubtree(key: sectionKeys["status"], child: const SendStatusBlock()),
     const SectionCard(title: "At a glance", child: GlanceGrid()),

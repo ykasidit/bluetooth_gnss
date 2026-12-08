@@ -8,6 +8,8 @@ import 'package:pref/pref.dart';
 
 import 'app_log.dart';
 import 'channels.dart';
+import 'alarm_logic.dart' show alarmArgs;
+import 'alarm_view.dart' show pollAlarms;
 import 'recording_logic.dart';
 import 'output_settings.dart' show outputArgs;
 import 'connection_reach.dart';
@@ -258,6 +260,7 @@ Future<void> connect() async {
           ...reachArgs(prefService),
           ...recArgs(prefService),
           ...outputArgs(prefService),
+          ...alarmArgs(prefService.get),
           'secure': prefService.get('secure') ?? true,
           "device_cep": prefService.get('device_cep') ?? "5.0",
           'reconnect': prefService.get('reconnect') ??
@@ -363,6 +366,7 @@ Future<void> checkConnectStateFresh() async {
 
 Future<void> _checkConnectStateOnce() async {
   mockStatusTick(DateTime.now().millisecondsSinceEpoch);
+  await pollAlarms(); // also on the idle screen: a lost link without auto-reconnect
   final rows = <CheckRow>[];
   ConnectState state = await _checkUpdateSelectedDev(rows);
   if (state.index <= ConnectState.ReadyToConnect.index) {

@@ -32,6 +32,9 @@ void main() {
       // output to other apps (WP6): switches and port numbers (the client host is masked)
       "nmea_out_server", "nmea_out_lan", "nmea_out_port", "nmea_out_client", "nmea_out_client_port", "nmea_out_s_gga", "nmea_out_s_rmc",
       "nmea_out_s_vtg", "nmea_out_s_gsa", "nmea_out_s_gsv", "nmea_out_s_gll", "nmea_out_s_other",
+      // alarms (WP3): switches and thresholds from fixed lists; none is a position
+      "alarm_link", "alarm_nofix_s", "alarm_rtk_lost", "alarm_rtk_notfixed_s", "alarm_ntrip_down_s", "alarm_corr_age_s",
+      "alarm_acc_cm", "alarm_pdop", "alarm_sats_min", "alarm_sound", "alarm_vibrate", "alarm_notify", "alarm_repeat",
     };
     final keys = <String>{...otherSettings};
     final main = File("lib/main.dart").readAsStringSync();

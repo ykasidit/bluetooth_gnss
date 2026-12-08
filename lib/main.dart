@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:pref/pref.dart';
 import 'ntrip_settings.dart' show ensureProfiles;
+import 'alarm_logic.dart' show alarmDefaults;
 import 'app_log.dart';
 import 'app_theme.dart';
 import 'channels.dart';
@@ -67,6 +68,7 @@ const Map<String, Object> appDefaults = {
     'nmea_out_s_gsv': true,
     'nmea_out_s_gll': true,
     'nmea_out_s_other': true,
+    ...alarmDefaults, // every alarm off
 };
 
 final PageLogger pageLogger = PageLogger();

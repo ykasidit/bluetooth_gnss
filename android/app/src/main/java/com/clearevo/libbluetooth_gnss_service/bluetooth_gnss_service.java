@@ -218,6 +218,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             m_link_drops = 0;
             closing = false;
             m_link_lost = false;
+            m_alarm_session++; // alarms from an earlier session end quietly
             gga_only_reset();
             rec_new_session();
         }
@@ -264,6 +265,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     reach_args(connectArgs);
                     rec_args(connectArgs);
                     nmea_out_args(connectArgs);
+                    m_alarm_cfg = alarm_rules.from_args(connectArgs);
                     m_log_bt_rx_log_uri = (String) connectArgs.get(BT_ARG_LOG_BT_RX_URI);
                     m_disable_ntrip = arg_bool(connectArgs, NTRIP_ARG_DISABLE, false);
                     try {
@@ -1309,6 +1311,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final int st = !usable ? 1 : taken ? 2 : 3;
         if (st == 2)
             m_fixes_sent++;
+        // the "no position" alarm: a fix sent, or a usable one when nothing may be sent (DEMO unmocked)
+        if (st == 2 || st == 3 && !connect_reach.demo_may_mock(m_source, m_demo_mock))
+            m_alarm_pos_ns = System.nanoTime();
         if (st == m_fix_state) {
             if (m_fix_flapping && System.nanoTime() - m_fix_state_ns >= FIX_STEADY_NS) {
                 m_fix_flapping = false; // the count goes on through the episode
@@ -1683,6 +1688,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     note_fix_state(false, false);
                 }
                 put_status(qstarz_param_map, object.opt("fix_quality"));
+                m_alarm_vals = alarm_rules.vals_from(qstarz_param_map, object.optInt("satellite_count_used", -1), System.nanoTime());
                 put_log_files(qstarz_param_map);
 
                 try {
@@ -2068,6 +2074,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // One loop, its own state in a local struct; a throw is logged once per kind and the loop goes on.
     void watch_loop() {
         final app_trace.watch w = new app_trace.watch(System.nanoTime());
+        final alarm_shell.loop alarms = new alarm_shell.loop();
         long next_record = System.nanoTime();
         String last_err = null;
         while (m_watch_thread == Thread.currentThread()) {
@@ -2082,6 +2089,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 ntrip_tick(now);
                 for (String line : app_trace.watch_step(w, now, m_link_up_ns, m_last_rx_ns, bluetooth_gnss_service::parser_diag, this::hb_facts))
                     log(TAG, line);
+                alarm_shell.tick(this, alarms, now);
                 if (now - next_record >= 0) {
                     next_record = now + RECORD_EVERY_NS;
                     run_record(session_live());
@@ -2094,6 +2102,31 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 last_err = e;
             }
         }
+        alarm_shell.end(this, alarms);
+    }
+
+    // ---- alarms (WP3): rules in alarm_rules, Android side in alarm_shell; no initializers (tests
+    // build the service without its constructor). The gens are written by the main thread only.
+    volatile alarm_rules.cfg m_alarm_cfg;          // null = all off
+    volatile alarm_rules.vals m_alarm_vals;        // the last position event's values
+    volatile long m_alarm_pos_ns;                  // the last position sent (0 = none)
+    volatile int m_alarm_session, m_alarm_stop, m_alarm_silence;
+    volatile List<alarm_rules.item> m_alarm_view;  // published by the watch loop
+    volatile boolean m_alarm_silenced;
+
+    /** Settings > Alarms changed: applies to the running session at the next tick. */
+    public void set_alarms(Map<String, Object> args) {
+        m_alarm_cfg = alarm_rules.from_args(args);
+    }
+
+    /** The person's Disconnect: alarms end quietly (a lost link is not "lost" once they stopped it). */
+    public void alarm_user_stop() {
+        m_alarm_stop++;
+    }
+
+    /** Silence: no more sound or vibration for the alarms shown now. */
+    public void alarm_silence() {
+        m_alarm_silence++;
     }
 
     // never throws (tests build this service without a context)
@@ -3359,6 +3392,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (f != null)
             status_readouts.put_accuracy(f.acc, params_map);
         put_status(params_map, params_map.get("ANY_fix_quality"));
+        m_alarm_vals = alarm_rules.vals_from(params_map, f == null ? -1 : f.n_sats, System.nanoTime());
         put_log_files(params_map);
 
         //log(TAG, "service: on_updated_nmea_params() act");

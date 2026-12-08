@@ -4,6 +4,7 @@ import 'package:bluetooth_gnss/main.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 
+import 'alarm_view.dart' show AlarmRow;
 import 'banners.dart';
 import 'channels.dart';
 import 'mock_guide.dart';
@@ -21,6 +22,7 @@ class ConnectScreenIdle extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const AlarmRow(),
           const LastEndBanner(),
           const OffsetBanner(),
           const ConnectCard(),

@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- partial wake lock while the receiver link is up (screen off: navigation app in front, logging) -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- alarms (Settings > Alarms): vibration, a normal permission -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
     <!-- all API levels: Android 12+ shows no dialog at all for FINE requested without COARSE -->

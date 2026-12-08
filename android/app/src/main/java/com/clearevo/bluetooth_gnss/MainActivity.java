@@ -27,6 +27,8 @@ import android.net.Uri;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
+import com.clearevo.libbluetooth_gnss_service.alarm_rules;
+import com.clearevo.libbluetooth_gnss_service.alarm_shell;
 import com.clearevo.libbluetooth_gnss_service.Log;
 import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
 import com.clearevo.libbluetooth_gnss_service.ntrip_cfg;
@@ -179,7 +181,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                         if (m_service != null && mBound) {
                                             Log.d(TAG, "disconnect1");
                                             try {
-                                                m_service.stop_auto_reconnect_thread();
+                                                m_service.alarm_user_stop(); m_service.stop_auto_reconnect_thread();
                                             } catch (Throwable tr) {}
                                             try {
                                                 m_service.close();
@@ -292,6 +294,20 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     final java.util.Map<String, Object> st = com.clearevo.libbluetooth_gnss_service.nmea_out.status(com.clearevo.libbluetooth_gnss_service.nmea_out.current());
                                     st.put("extras", new java.util.HashMap<>(bluetooth_gnss_service.g_last_extras));
                                     return_success_val = st;
+                                } else if (call.method.equals("alarm_status")) {
+                                    // every 2 s: writes nothing to the trace
+                                    return_success_val = alarm_shell.status(Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance));
+                                } else if (call.method.equals("set_alarms")) {
+                                    bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+                                    if (s != null)
+                                        s.set_alarms(call.arguments());
+                                    Util.update_saved_args(getApplicationContext(), call.arguments(), alarm_rules.ARGS); // boot / Tasker starts
+                                    return_success_val = true;
+                                } else if (call.method.equals("alarm_silence")) {
+                                    bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+                                    if (s != null)
+                                        s.alarm_silence();
+                                    return_success_val = s != null;
                                 } else if (call.method.equals("take_ntrip_import")) {
                                     // an ntrip:// link opened from a QR scanner or a browser, once
                                     final String u = m_ntrip_import;
@@ -557,7 +573,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                 // also while not bound yet (the app was in the background: onStart's bind lands later)
                 final bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
                 if (s != null) {
-                    try { s.stop_auto_reconnect_thread(); } catch (Throwable tr) {}
+                    try { s.alarm_user_stop(); s.stop_auto_reconnect_thread(); } catch (Throwable tr) {}
                     try { s.close(); } catch (Throwable tr) {}
                 }
                 Intent serviceIntent = new Intent(getApplicationContext(), bluetooth_gnss_service.class);
