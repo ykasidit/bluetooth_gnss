@@ -92,6 +92,7 @@ class FakePlatform {
   int rxDroppedBytes = 0;
   bool rxWritable = true; // false = a Bluetooth LE link
   final List<(Uint8List, String)> rxSent = [];
+  void Function(Uint8List data)? rxOnSend; // a receiver that answers a write (u-blox ACKs)
   Object? rxPickReply; // rx_pick_file's answer: null = cancelled
   bool? rxLogOn; // the last rx_log_set
   bool? recPaused; // the last rec_pause (WP5 recording)
@@ -283,6 +284,7 @@ class FakePlatform {
         if (!rxWritable) return "no_writes";
         if (data.isEmpty || data.length > 64 * 1024) return "bad_size";
         rxSent.add((data, a["kind"] as String));
+        rxOnSend?.call(data);
         return "sent";
       case "rx_log_set":
         rxLogOn = (call.arguments as Map<Object?, Object?>)["on"] as bool;

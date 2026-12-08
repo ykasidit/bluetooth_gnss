@@ -33,6 +33,7 @@ import 'wp11_shots.dart';
 import 'ntrip_shots.dart';
 import 'wp2_shots.dart';
 import 'wp5_shots.dart';
+import 'wp9_shots.dart';
 
 const outDir = String.fromEnvironment('SCREENS_OUT');
 const glo = "00:11:22:33:44:55";
@@ -367,6 +368,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await wp5Shots(tester, outDir);
+  });
+
+  testWidgets('u-blox configuration (WP9)', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await wp9Shots(tester, outDir);
   });
 }
 

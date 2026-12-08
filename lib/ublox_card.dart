@@ -1,0 +1,206 @@
+// The "u-blox receiver" card on the connected screen: shown only when the receiver answered
+// MON-VER. Output rate, GST / GSV / GSA / PUBX on or off, save to flash. Every write is shown
+// as its exact bytes and confirmed first, goes through the Receiver data page's send path
+// (rxSend, kind "preset": refused when not connected or the link takes no writes), and waits
+// for the receiver's ACK-ACK / ACK-NAK read from the same tap (rx_tap.java, rx_frames.java).
+// The trace gets message names, sizes and the result only (ubxLogText).
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:bluetooth_gnss/channels.dart';
+import 'package:bluetooth_gnss/connect_screen_connected.dart';
+import 'package:bluetooth_gnss/instrument.dart';
+import 'package:bluetooth_gnss/rx_data_logic.dart';
+import 'package:bluetooth_gnss/rx_data_screen.dart';
+import 'package:bluetooth_gnss/status_logic.dart';
+import 'package:bluetooth_gnss/ublox_cfg.dart';
+import 'package:bluetooth_gnss/ui_logic.dart';
+// ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
+import 'package:flutter/material.dart';
+import 'package:pref/pref.dart';
+
+/// The tap, as the card uses it: open, poll, close. Tests pass their own.
+class UbxIo {
+  final Future<String> Function(Uint8List data) send;
+  final Future<List<RxLine>> Function() poll;
+  final Future<void> Function() open;
+  final Future<void> Function() close;
+  const UbxIo(this.send, this.poll, this.open, this.close);
+}
+
+Future<List<RxLine>> _tapPoll() async {
+  try {
+    return rxPollFrom(await methodChannel.invokeMethod<Object?>("rx_tap_poll"))?.lines ?? const [];
+  } catch (_) {
+    return const [];
+  }
+}
+
+Future<void> _tapCall(String m) async {
+  try {
+    await methodChannel.invokeMethod<Object?>(m);
+  } catch (_) {
+    // the tap closes itself 10 s after the last poll
+  }
+}
+
+final UbxIo ubxTapIo = UbxIo((d) => rxSend(d, "preset"), _tapPoll, () => _tapCall("rx_tap_open"), () => _tapCall("rx_tap_close"));
+
+/// Sends [plan]'s frames one by one, each after the previous one's ACK (an ACK names only the
+/// message class and id, so two writes in flight could not be told apart). Stops at the first
+/// that is not sent, refused or unanswered within [waitMs] (a monotonic Stopwatch).
+Future<UbxOutcome> ubxRun(UbxPlan plan, UbxIo io, {int waitMs = ubxAckWaitMs, int pollMs = ubxAckPollMs}) async {
+  await io.open(); // drains what waited: an old ACK cannot answer this write
+  try {
+    var sent = 0;
+    for (final c in plan.cmds) {
+      final st = await io.send(c.bytes);
+      if (st != "sent") {
+        return UbxOutcome(UbxResult.notSent, sent, sendStatus: st);
+      }
+      sent++;
+      // bounded twice: by polls (each [pollMs] apart) and by the monotonic clock (slow polls)
+      final clock = Stopwatch()..start();
+      UbxResult? r;
+      for (var k = 0; r == null && k * pollMs < waitMs && clock.elapsedMilliseconds < waitMs; k++) {
+        await Future<void>.delayed(Duration(milliseconds: pollMs));
+        r = ubxAnswer(await io.poll(), c);
+      }
+      if (r != UbxResult.accepted) {
+        return UbxOutcome(r ?? UbxResult.noAnswer, sent);
+      }
+    }
+    return UbxOutcome(UbxResult.accepted, sent);
+  } finally {
+    await io.close();
+  }
+}
+
+class UbloxCard extends StatefulWidget {
+  final UbxIo? io; // tests
+  const UbloxCard({super.key, this.io});
+
+  @override
+  State<UbloxCard> createState() => _UbloxCardState();
+}
+
+class _UbloxCardState extends State<UbloxCard> {
+  final ValueNotifier<String> _result = ValueNotifier("");
+  UbxPort? _port; // Gen 9: the port the person picked; null = the default for the source
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _result.dispose();
+    super.dispose();
+  }
+
+  UbxPort _portFor(BuildContext context) => _port ?? ubxDefaultPort(sourceOf(PrefService.of(context).get('source')));
+
+  Future<void> _apply(UbxPlan? plan) async {
+    if (plan == null || _busy) {
+      return;
+    }
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+              title: Text("${plan.title}?"),
+              content: SingleChildScrollView(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                // the bytes first: on a small screen with large text the explanation scrolls
+                const Text("Bytes sent to the receiver:"),
+                for (final cmd in plan.cmds)
+                  SelectableText("${cmd.name}: ${ubxHex(cmd.bytes)}", style: const TextStyle(fontFamily: "monospace", fontSize: 12)),
+                const SizedBox(height: 10),
+                Text(plan.detail),
+              ])),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(c, false), child: const Text("Cancel")),
+                FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text("Send")),
+              ],
+            ));
+    if (ok != true || !mounted) {
+      return;
+    }
+    setState(() => _busy = true);
+    _result.value = "${plan.title}: sent, waiting for the receiver's answer...";
+    final o = await ubxRun(plan, widget.io ?? ubxTapIo);
+    dlog(ubxLogText(plan, o));
+    if (!mounted) {
+      return;
+    }
+    _result.value = ubxOutcomeText(plan.title, o);
+    setState(() => _busy = false);
+  }
+
+  Widget _row(BuildContext context, String label, String sub, List<Widget> buttons) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: t.titleSmall),
+          if (sub.isNotEmpty) Text(sub, style: t.bodySmall),
+          const SizedBox(height: 4),
+          Wrap(spacing: 8, runSpacing: 4, children: buttons),
+        ]));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return liveParams(["rx_model", "rx_fw", "rx_hw", "rx_protver"], (context, v, live) {
+      if (!ubxCardVisible(v)) {
+        return const SizedBox.shrink();
+      }
+      final gen = ubxGenOf(v["rx_protver"]);
+      final t = Theme.of(context).textTheme;
+      final port = _portFor(context);
+      String? txt(String k) => v[k] is String && (v[k] as String).isNotEmpty ? v[k] as String : null;
+      final model = txt("rx_model") ?? "model not reported";
+      final pv = txt("rx_protver") == null ? "no protocol version reported" : "protocol ${txt("rx_protver")}";
+      Widget btn(String label, UbxPlan? p) => OutlinedButton(onPressed: _busy || p == null ? null : () => _apply(p), child: Text(label));
+      final children = <Widget>[
+        Readout("Receiver", "$model, $pv"),
+        Readout(
+            "Configured with",
+            switch (gen) {
+              UbxGen.legacy => "CFG-RATE / CFG-MSG",
+              UbxGen.valset => "CFG-VALSET",
+              UbxGen.unknown => "-",
+            }),
+      ];
+      if (gen == UbxGen.unknown) {
+        children.add(Text("The protocol version is not one the app knows, so it offers no settings for this receiver.", style: t.bodySmall));
+      } else {
+        children.addAll([
+          Text("Each change is shown with its exact bytes before it is sent. Changes last until the receiver is powered off "
+              "unless you save them to its flash.", style: t.bodySmall),
+          if (gen == UbxGen.valset) ...[
+            const SizedBox(height: 8),
+            Text("Receiver port the phone is connected to", style: t.titleSmall),
+            Text("Generation 9 receivers set messages per port; the app cannot tell which one this link uses.", style: t.bodySmall),
+            const SizedBox(height: 4),
+            SegmentedButton<UbxPort>(
+              segments: [for (final p in UbxPort.values) ButtonSegment(value: p, label: Text(ubxPortLabels[p]!))],
+              selected: {port},
+              onSelectionChanged: _busy ? null : (s) => setState(() => _port = s.first),
+            ),
+          ],
+          _row(context, "Output rate", "", [for (final hz in ubxRatesHz) btn("$hz Hz", ubxPlanRate(gen, hz))]),
+          // its own builder: the measured rate changes every second, the buttons do not
+          liveParams(["rx_rate_hz"], (context, r, live) => Readout("Measured rate", rateText(r["rx_rate_hz"]), unit: "Hz", dim: !live)),
+          for (final m in ubxMsgs)
+            _row(context, m.name, m.id == "pubx" ? "${m.what}. The app also asks for it at each connection (CFG-MSG)." : m.what, [
+              btn("On", ubxPlanMsg(gen, m.id, true, port)),
+              btn("Off", ubxPlanMsg(gen, m.id, false, port)),
+            ]),
+          _row(context, "Keep after power off", "Writes the receiver's current configuration to its flash.",
+              [btn("Save to flash", ubxPlanSave(gen))]),
+        ]);
+      }
+      children.add(ValueListenableBuilder<String>(
+          valueListenable: _result,
+          builder: (context, s, _) => s.isEmpty ? const SizedBox.shrink() : Padding(padding: const EdgeInsets.only(top: 6), child: Text(s, style: t.bodyMedium))));
+      return SectionCard(title: "u-blox receiver", child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children));
+    });
+  }
+}

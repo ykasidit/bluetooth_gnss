@@ -19,6 +19,7 @@ import 'status_logic.dart';
 import 'status_view.dart';
 import 'connection_reach.dart';
 import 'recording_view.dart';
+import 'ublox_card.dart';
 import 'ui_logic.dart';
 import 'utils_ui.dart';
 
@@ -366,6 +367,7 @@ List<Widget> connectedRows(BuildContext context) {
     KeyedSubtree(key: sectionKeys["map"], child: const MapPreviewSection()),
     const AutoConnectOffer(),
     const CorrectionsSection(),
+    const UbloxCard(),
     Card(
       child: ExpansionTile(
         title: const Text('Receiver details'),
