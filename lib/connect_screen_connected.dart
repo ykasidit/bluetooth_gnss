@@ -15,6 +15,7 @@ import 'ntrip_profiles.dart' show profileLabel, profileReady, typeTcp;
 import 'instrument.dart';
 import 'map_screen.dart';
 import 'banners.dart';
+import 'mock_options.dart';
 import 'status_logic.dart';
 import 'status_view.dart';
 import 'connection_reach.dart';
@@ -50,6 +51,7 @@ Color _sendColor(BuildContext context, SendState s) {
     case SendState.waiting:
       return Theme.of(context).colorScheme.outline;
     case SendState.demoLocal:
+    case SendState.off:
       return Theme.of(context).colorScheme.tertiary;
   }
 }
@@ -62,6 +64,8 @@ IconData _sendIcon(SendState s) {
       return Icons.hourglass_top;
     case SendState.demoLocal:
       return Icons.play_circle_outline;
+    case SendState.off:
+      return Icons.location_disabled;
     default:
       return Icons.warning_amber_rounded;
   }
@@ -91,6 +95,7 @@ class SendStatusBlock extends StatelessWidget {
               const FixRateLine(),
               const SizedBox(height: 6),
               Text(sendStateDetail(s, age, source: sourceOf(PrefService.of(context).get('source'))), style: t.bodyLarge),
+              const HeldLine(), // a held (frozen) position is never just "sent" (WP7)
               const CorrectionsStatusLine(),
               const SizedBox(height: 6),
               ValueListenableBuilder<String>(
@@ -125,7 +130,7 @@ Widget liveParams(List<String> keys, Widget Function(BuildContext, Map<String, d
   return ListenableBuilder(
     listenable: Listenable.merge([sendStateNotifier, ...ns.values]),
     builder: (context, _) {
-      final live = const {SendState.sending, SendState.demoLocal}.contains(sendStateNotifier.value.$1);
+      final live = const {SendState.sending, SendState.demoLocal, SendState.off}.contains(sendStateNotifier.value.$1);
       return b(context, {for (final e in ns.entries) e.key: e.value.value}, live);
     },
   );
@@ -357,6 +362,7 @@ List<Widget> connectedRows(BuildContext context) {
   final t = Theme.of(context).textTheme;
   return <Widget>[
     const OffsetBanner(),
+    const MockOptionsBanner(),
     KeyedSubtree(key: sectionKeys["status"], child: const SendStatusBlock()),
     const SectionCard(title: "At a glance", child: GlanceGrid()),
     const RecordingCard(),
@@ -519,6 +525,7 @@ List<Widget> getStatRows(BuildContext context) {
     ["Sent: alt (m)", "mock_location_set_alt"],
     ["Sent: bearing (deg)", "mock_location_set_bearing"],
     ["Mock altitude type", "alt_type"],
+    ...mockStatRows, // WP7: which altitude, antenna height, held, bearing source
     ["GGA count", "ALL_GGA_count"], // summed over talkers in channels.dart
     ["RMC count", "ALL_RMC_count"],
     ["Log folder", "logfile_folder"],
@@ -530,5 +537,5 @@ List<Widget> getStatRows(BuildContext context) {
     ["Location log size", "logfile_location_n_bytes"],
   ];
   List<Widget> ret = paramRowList(context, m);
-  return ret;
+  return [const AltSentReadout(), const BearingSrcReadout(), ...ret];
 }

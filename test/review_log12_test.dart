@@ -29,6 +29,8 @@ void main() {
       "rec_interval_s", "rec_min_speed_kmh", "rec_max_file_mb", "rec_space_mb", "track_speed", "track_accuracy",
       // corrections profiles (WP1): a profile number, choices from fixed lists, switches
       "ntrip_profile_active", "ntrip_type", "ntrip_tls", "ntrip_version", "ntrip_gga", "ntrip_gga_src", "ntrip_gga_every",
+      // mock location options (WP7): switches and choices from fixed lists (the antenna height is masked)
+      "mock_send", "mock_alt_ref", "mock_hold_kmh", "mock_compass_bearing",
     };
     final keys = <String>{...otherSettings};
     final main = File("lib/main.dart").readAsStringSync();

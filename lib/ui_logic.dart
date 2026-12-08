@@ -109,7 +109,8 @@ bool _neverReceiver(int major) =>
 String shortAddr(String addr) => addr.length <= 5 ? addr : "...${addr.substring(addr.length - 5)}";
 
 /// demoLocal: a DEMO replay that is shown here only, by the person's choice (nothing to fix).
-enum SendState { waiting, sending, stale, noFix, notSent, noRmc, demoLocal }
+/// off: "Send positions to Android" is off in Settings (WP7).
+enum SendState { waiting, sending, stale, noFix, notSent, noRmc, demoLocal, off }
 
 /// What other apps get right now, from the last engine event and the clock.
 /// [lastEv]: status, mock_location_set_ts, mock_location_system_ts of the last event, or empty.
@@ -122,6 +123,9 @@ enum SendState { waiting, sending, stale, noFix, notSent, noRmc, demoLocal }
   }
   if (lastEv["mock_demo_not_sent"] == true) {
     return (SendState.demoLocal, 0);
+  }
+  if (lastEv["mock_send_off"] == true) {
+    return (SendState.off, 0);
   }
   final ts = lastEv["mock_location_set_ts"];
   if (ts is! int) {
@@ -152,6 +156,8 @@ String sendStateTitle(SendState s) {
       return "The receiver sends no RMC sentence - nothing is sent";
     case SendState.demoLocal:
       return "DEMO - shown here only, nothing is sent";
+    case SendState.off:
+      return "Not sending to Android - turned off in Settings";
   }
 }
 
@@ -173,6 +179,8 @@ String sendStateDetail(SendState s, double ageSecs, {String source = "bt"}) {
       return "Position data (GGA) arrives, but Android needs the RMC sentence. Turn on RMC output in the receiver's settings if it has one.";
     case SendState.demoLocal:
       return "The positions come from a recorded file. Other apps get nothing unless you turn that on in Settings > DEMO replay.";
+    case SendState.off:
+      return "The receiver is connected and shown here. Apps that use Android's location get nothing until you turn on Settings > Sent to Android > Send positions to Android.";
   }
 }
 

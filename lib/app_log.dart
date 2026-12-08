@@ -115,6 +115,7 @@ const Set<String> secretSettings = {
   // corrections profiles (WP1): every saved caster with its login, and a typed position
   "ntrip_profiles",
   "ntrip_gga_pos",
+  "mock_antenna_height_m", // a typed number (WP7): only "set" in the trace
 };
 
 String settingLogText(String key, Object? value) {

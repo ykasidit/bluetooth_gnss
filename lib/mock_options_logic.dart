@@ -1,0 +1,114 @@
+// Mock location options (WP7): what goes to Android and how. Pure: prefs in, args / texts out.
+// The service applies them (mock_opts.java); the widgets are in mock_options.dart.
+
+/// Pref keys, also the arg names the service reads (mock_opts.java ARG_*).
+const prefMockSend = "mock_send";
+const prefMockAltRef = "mock_alt_ref";
+const prefMockAntennaH = "mock_antenna_height_m";
+const prefMockHoldKmh = "mock_hold_kmh";
+const prefMockCompass = "mock_compass_bearing";
+const prefMockSystemTime = "mock_timestamp_use_system_time";
+
+const altEllipsoidal = "ellipsoidal";
+const altMsl = "msl";
+
+const Map<String, String> altRefLabels = {
+  altEllipsoidal: "Ellipsoidal (WGS84)",
+  altMsl: "Mean sea level, as the receiver reports",
+};
+
+/// Offered hold speeds in km/h; 0 = off (mock_opts.HOLD_KMH).
+const List<int> holdKmhChoices = [0, 1, 2, 3, 5];
+
+/// mock_opts.ANTENNA_H_MAX_M
+const double antennaHMax = 100;
+
+bool mockSendOf(Object? v) => v is bool ? v : true;
+
+String altRefOf(Object? v) => v == altMsl ? altMsl : altEllipsoidal;
+
+/// The stored antenna height in metres; anything unusable is 0 (none).
+double antennaHOf(Object? v) {
+  final d = v is num ? v.toDouble() : double.tryParse("${v ?? ''}".trim());
+  if (d == null || d.isNaN || d.isInfinite || d < 0 || d > antennaHMax) {
+    return 0;
+  }
+  return d;
+}
+
+int holdKmhOf(Object? v) {
+  final n = v is num ? v : num.tryParse("${v ?? ''}");
+  return n != null && holdKmhChoices.contains(n) ? n.toInt() : 0;
+}
+
+/// The typed antenna height: null = fine, else why not.
+String? antennaHError(String? s) {
+  final t = (s ?? "").trim();
+  if (t.isEmpty) {
+    return null; // empty = none
+  }
+  final d = double.tryParse(t);
+  if (d == null || d.isNaN || d.isInfinite) {
+    return "A number of metres, for example 1.8";
+  }
+  if (d < 0 || d > antennaHMax) {
+    return "Between 0 and ${antennaHMax.toStringAsFixed(0)} m";
+  }
+  return null;
+}
+
+/// What the connect and live args carry (the service reads the same names).
+Map<String, Object> mockOptArgs(Object? Function(String) get) => {
+      prefMockSend: mockSendOf(get(prefMockSend)),
+      prefMockAltRef: altRefOf(get(prefMockAltRef)),
+      prefMockAntennaH: antennaHOf(get(prefMockAntennaH)),
+      prefMockHoldKmh: holdKmhOf(get(prefMockHoldKmh)),
+      prefMockCompass: get(prefMockCompass) == true,
+      prefMockSystemTime: get(prefMockSystemTime) is bool ? get(prefMockSystemTime) as bool : true,
+    };
+
+/// Banner lines for options that move or freeze the position other apps get; empty = no banner.
+List<String> mockShiftNotices(Object? Function(String) get) {
+  final out = <String>[];
+  final h = antennaHOf(get(prefMockAntennaH));
+  if (h > 0) {
+    out.add("Antenna height ${h.toStringAsFixed(2)} m is subtracted from the altitude sent to other apps");
+  }
+  final k = holdKmhOf(get(prefMockHoldKmh));
+  if (k > 0) {
+    out.add("The position sent to other apps is held while slower than $k km/h");
+  }
+  return out;
+}
+
+/// Which altitude apps get, in words, from the service's alt_type and the setting.
+String altSentText(Object? altType, Object? ref) {
+  if (altType == "ellipsoidal") {
+    return "Ellipsoidal (WGS84)";
+  }
+  if (altType != "orthometric") {
+    return "-";
+  }
+  return altRefOf(ref) == altEllipsoidal ? "Mean sea level (the receiver sent no geoid separation)" : "Mean sea level";
+}
+
+/// The setting's subtitle: what Android apps expect and what they get.
+String altRefHelp(String ref) => ref == altMsl
+    ? "Apps get the receiver's mean-sea-level height. Android documents Location altitude as WGS84 ellipsoidal, so apps that convert it themselves will be off by the geoid separation."
+    : "Android's convention. Sent when the receiver reports its geoid separation (NMEA GGA); otherwise the mean-sea-level height is sent and Sent to Android says so.";
+
+String bearingSrcText(Object? src) {
+  switch (src) {
+    case "course":
+      return "Receiver's course (moving)";
+    case "compass":
+      return "Phone compass (stopped)";
+  }
+  return "-";
+}
+
+/// The status block's line while a position is held.
+String heldText(Object? kmh) {
+  final k = holdKmhOf(kmh);
+  return "Held while stopped${k > 0 ? " (below $k km/h)" : ""}: other apps get the stop position, not the live one.";
+}

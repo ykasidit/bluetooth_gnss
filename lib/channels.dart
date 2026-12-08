@@ -12,6 +12,7 @@ import 'app_log.dart';
 import 'connection_reach.dart';
 import 'const.dart';
 import 'gnss_view.dart';
+import 'mock_options.dart' show mockHeldFrom;
 import 'session_plot.dart';
 import 'status_logic.dart';
 import 'ui_logic.dart';
@@ -86,6 +87,9 @@ String? mockStatusFor(Map<String, dynamic> ev, int nowMs) {
   if (ev["mock_demo_not_sent"] == true) {
     return "DEMO - shown here only, not sent";
   }
+  if (ev["mock_send_off"] == true) {
+    return "OFF - sending to Android is turned off in Settings";
+  }
   final ts = ev["mock_location_set_ts"];
   if (ts is! int) {
     return null;
@@ -100,6 +104,8 @@ String? mockStatusFor(Map<String, dynamic> ev, int nowMs) {
   final ok = secsAgo < 3.0;
   if (!ok) {
     state += " (expired)";
+  } else if (ev["mock_held"] == true) {
+    state += " (held while stopped)";
   }
   return "${ok ? okMark : errorMark} - $state";
 }
@@ -169,6 +175,7 @@ void mockStatusReset() {
     return;
   }
   _lastMockEv = {};
+  mockHeldFrom(const {});
   mockLocationSetStatus.value = waitingDev;
 }
 
@@ -211,7 +218,10 @@ StreamSubscription<dynamic> initEventChannels() {
           "mock_location_set_ts": channel_paramMap["mock_location_set_ts"],
           "mock_location_system_ts": channel_paramMap["mock_location_system_ts"],
           "mock_demo_not_sent": channel_paramMap["mock_demo_not_sent"],
+          "mock_send_off": channel_paramMap["mock_send_off"],
+          "mock_held": channel_paramMap["mock_held"],
         };
+        mockHeldFrom(channel_paramMap);
         _setSend(sendState(_lastMockEv, DateTime.now().millisecondsSinceEpoch));
       }
       final sats = parseSats(channel_paramMap["sats"]);

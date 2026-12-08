@@ -157,7 +157,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             BT_ARG_MOCK_TIMESTAMP_OFFSET_SECS,
             BT_ARG_MOCK_LAT_OFFSET_METERS,
             BT_ARG_MOCK_LON_OFFSET_METERS,
-            BT_ARG_MOCK_ALT_OFFSET_METERS
+            BT_ARG_MOCK_ALT_OFFSET_METERS,
+            mock_opts.ARG_SEND,
+            mock_opts.ARG_ALT_REF,
+            mock_opts.ARG_ANTENNA_H,
+            mock_opts.ARG_HOLD_KMH,
+            mock_opts.ARG_COMPASS,
     };
 
 
@@ -201,6 +206,37 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         mock_lat_offset_meters = arg_double(connectArgs, BT_ARG_MOCK_LAT_OFFSET_METERS, 0);
         mock_lon_offset_meters = arg_double(connectArgs, BT_ARG_MOCK_LON_OFFSET_METERS, 0);
         mock_alt_offset_meters = arg_double(connectArgs, BT_ARG_MOCK_ALT_OFFSET_METERS, 0);
+        mock_opts_set(mock_opts.from_args(connectArgs));
+    }
+
+    // mock options (WP7): no initializers (tests build the service without its constructor)
+    volatile mock_opts.opts m_mock_opts;
+    volatile mock_opts.hold m_hold; // written by the fix path; setLiveArgs only drops it
+    volatile compass_shell m_compass;
+    volatile boolean m_compass_tried;
+    String m_mock_opts_logged;
+
+    void mock_opts_set(mock_opts.opts o) {
+        final mock_opts.opts was = mock_opts.or_default(m_mock_opts);
+        m_mock_opts = o;
+        m_hold = null; // a changed setting starts a new anchor
+        final String line = mock_opts.for_log(o);
+        if (!line.equals(m_mock_opts_logged)) {
+            m_mock_opts_logged = line;
+            log(TAG, "mock options: " + line);
+        }
+        if (was.send && !o.send)
+            deactivate_mock_location(); // apps stop getting our positions at once
+        if (!o.compass)
+            compass_stop();
+    }
+
+    void compass_stop() {
+        final compass_shell c = m_compass;
+        m_compass = null;
+        m_compass_tried = false;
+        if (c != null)
+            c.stop();
     }
 
     @Override
@@ -1286,7 +1322,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // A receiver at the edge of a fix flips every few seconds: a change away from a state that held
     // under FIX_STEADY_NS (not the session's first) is counted, not written (L4-J5).
     void note_fix_state(boolean usable, boolean taken) {
-        final int st = !usable ? 1 : taken ? 2 : 3;
+        final int st = !usable ? 1 : taken ? 2 : !mock_opts.or_default(m_mock_opts).send ? 4 : 3;
         if (st == 2)
             m_fixes_sent++;
         if (st == m_fix_state) {
@@ -1317,12 +1353,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
 
     static String fix_state_word(int st) {
-        return st == 1 ? "no fix" : st == 2 ? "sent" : "not taken";
+        return st == 1 ? "no fix" : st == 2 ? "sent" : st == 4 ? "not sent (off)" : "not taken";
     }
 
     static String fix_state_line(int st) {
         return st == 1 ? "position: no valid fix from the receiver, nothing sent"
                 : st == 2 ? "position: valid fix, sent to Android"
+                : st == 4 ? "position: valid fix, not sent: sending to Android is off in Settings"
                 : "position: valid fix, but no Android location provider took it";
     }
 
@@ -1374,6 +1411,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_link_up_ns = 0;
         link_wake(false);
         deactivate_mock_location();
+        compass_stop();
 
 
         boolean was_connected = false;
@@ -2689,9 +2727,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (m_link_wake != null)
             link_wake(true); // re-takes it after the 12 h safety timeout in long sessions
         long system_ts = System.currentTimeMillis();
-        long system_ts_nanos = SystemClock.elapsedRealtimeNanos();
-        activate_mock_location(); //this will check a static flag and not re-activate if already active
-        LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        final mock_opts.opts mo = mock_opts.or_default(m_mock_opts);
+        final long system_ts_nanos = mo.send ? SystemClock.elapsedRealtimeNanos() : 0; // read before activation, as before
+        if (mo.send)
+            activate_mock_location(); //this will check a static flag and not re-activate if already active
         long mock_base_ts = (mock_location_timestamp_use_system_time? system_ts : gnss_ts);
         long mock_set_ts = mock_base_ts + ((long)(mock_timestamp_offset_secs*1000.0));
         out_object.put("mock_location_system_ts", system_ts);
@@ -2699,7 +2738,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         out_object.put("mock_location_timestamp_use_system_time", mock_location_timestamp_use_system_time);
         out_object.put("mock_location_base_ts", mock_base_ts);
         out_object.put("mock_timestamp_offset_secs", mock_timestamp_offset_secs);
-        out_object.put("mock_location_set_ts", reported_mock_ts(registered_test_providers, mock_set_ts));
+        // "Send positions to Android" off: connected and shown here, no provider gets it
+        out_object.put("mock_location_set_ts", mo.send ? reported_mock_ts(registered_test_providers, mock_set_ts) : 0L);
+        if (!mo.send)
+            out_object.put("mock_send_off", true);
 
         out_object.put("mock_location_base_lat", latitude);
         out_object.put("mock_location_base_lon", longitude);
@@ -2707,9 +2749,24 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         out_object.put("mock_lat_offset_meters", mock_lat_offset_meters);
         out_object.put("mock_lon_offset_meters", mock_lon_offset_meters);
         out_object.put("mock_alt_offset_meters", mock_alt_offset_meters);
+        // stationary hold (off by default): the anchor is sent while slower than the chosen speed
+        mock_opts.hold h = m_hold;
+        if (h == null) {
+            h = new mock_opts.hold();
+            m_hold = h;
+        }
+        final boolean held = mock_opts.hold_step(h, latitude, longitude, speed_m_s, mo.hold_kmh, System.nanoTime());
+        if (held) {
+            latitude = h.lat;
+            longitude = h.lon;
+        }
+        // always present: the screen keeps a key's last value, so "held" must also say "not held"
+        out_object.put("mock_held", held);
+        out_object.put("mock_hold_kmh", mo.hold_kmh);
+        out_object.put("mock_antenna_height_m", mo.antenna_h_m);
         longitude += offset_lon_deg(mock_lon_offset_meters, latitude); // at the receiver's latitude
         latitude += mock_lat_offset_meters*latlonMetersToDegMultiplier;
-        altitude += mock_alt_offset_meters;
+        altitude = mock_opts.alt_sent(altitude, mo.antenna_h_m, mock_alt_offset_meters);
         out_object.put("mock_location_set_lat", latitude);
         out_object.put("mock_location_set_lon", longitude);
         out_object.put("mock_location_set_accuracy", accuracy);
@@ -2719,11 +2776,28 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         //out_object.put("mock_location_sensor_bearing", sensor_azimuth);
         out_object.put("mock_location_set_bearing", null);
         /// ////// modern way
-        double mock_bearing = Double.NaN;
+        double mock_bearing = mock_bearing_for(bearing_degrees, speed_m_s);
+        double bearing_kind = Double.isNaN(mock_bearing) ? 0 : 1;
+        if (Double.isNaN(mock_bearing) && mo.send && mo.compass) {
+            final compass_shell c = compass_get();
+            if (c != null) {
+                final double az = c.az_mag;
+                final boolean fresh = mock_opts.compass_fresh(az, c.at_ns, c.accuracy, System.nanoTime());
+                final double[] bp = mock_opts.bearing_pick(mock_bearing, true, fresh, az,
+                        fresh ? compass_shell.declination(latitude, longitude, altitude, system_ts) : Double.NaN);
+                mock_bearing = bp[0];
+                bearing_kind = bp[1];
+            }
+        }
+        if (!Double.isNaN(mock_bearing))
+            out_object.put("mock_location_set_bearing", mock_bearing);
+        final String bsrc = mock_opts.bearing_src(bearing_kind);
+        out_object.put("mock_location_bearing_src", bsrc == null ? "none" : bsrc);
 
-        synchronized (m_mock_lock) {
+        if (mo.send) synchronized (m_mock_lock) {
         if (closing)
             return; // close() deactivated while this fix was on its way
+        LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         String lost_provider = null;
         for (String provider : providers_to_mock) {
             try {
@@ -2745,11 +2819,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     newLocation.setVerticalAccuracyMeters(vaccuracy);
                 }
 
-                mock_bearing = mock_bearing_for(bearing_degrees, speed_m_s);
-                if (!Double.isNaN(mock_bearing)) {
+                if (!Double.isNaN(mock_bearing))
                     newLocation.setBearing((float) mock_bearing);
-                    out_object.put("mock_location_set_bearing", mock_bearing);
-                }
 
                 if (mock_speed_valid(speed_m_s))
                     newLocation.setSpeed(speed_m_s);
@@ -2843,6 +2914,21 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 Log.repeat(TAG, "flush bt rx " + fail_key(e), "WARNING: write bt rx file exception: " + Log.short_stack(e, 6));
             }
         }
+    }
+
+    // the rotation vector sensor, started at the first fix that wants it (once per session)
+    compass_shell compass_get() {
+        final compass_shell c = m_compass;
+        if (c != null || m_compass_tried || closing)
+            return c;
+        m_compass_tried = true;
+        try {
+            m_compass = compass_shell.start(this, m_handler);
+        } catch (Throwable tr) {
+            m_compass = null;
+        }
+        log(TAG, m_compass == null ? "compass bearing: no rotation vector sensor, no bearing when stopped" : "compass bearing: sensor started");
+        return m_compass;
     }
 
     private void deactivate_mock_location() {
@@ -3228,10 +3314,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     // Pure: the parser state at an RMC -> the fix to mock and log, or null when there is none.
     static fix fix_from_params(Map<String, Object> p, double cep, String[] sats_used_keys) {
+        return fix_from_params(p, cep, sats_used_keys, mock_opts.ALT_ELLIPSOIDAL);
+    }
+
+    // alt_ref: mock_opts.ALT_ELLIPSOIDAL (when the receiver gave its geoid separation) or ALT_MSL
+    static fix fix_from_params(Map<String, Object> p, double cep, String[] sats_used_keys, String alt_ref) {
         Object ts = p.get("lat_ts"), la = p.get("lat"), lo = p.get("lon");
         if (!(ts instanceof Number) || ((Number) ts).longValue() <= 0 || !(la instanceof Number) || !(lo instanceof Number) || !mock_fix_usable(p))
             return null;
-        boolean ell = p.containsKey("ellipsoidal_height");
+        boolean ell = mock_opts.alt_is_ellipsoidal(p, alt_ref);
         double alt = getDoubleOrNaN(p, ell ? "ellipsoidal_height" : "alt");
         int n_sats = 0;
         for (String sk : sats_used_keys) {
@@ -3301,7 +3392,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
         fix f = null;
         try {
-            f = fix_from_params(params_map, get_connected_device_CEP(), SATS_USED_KEYS);
+            f = fix_from_params(params_map, get_connected_device_CEP(), SATS_USED_KEYS, mock_opts.or_default(m_mock_opts).alt_ref);
             if (f != null)
                 setMock(f.lat, f.lon, (float) f.accuracy, (float) f.vaccuracy, f.alt, f.bearing, (float) f.speed_m_s, f.alt_is_ellipsoidal, f.n_sats, f.hdop, "", f.gnss_ts, params_map);
         } catch (Exception e) {
