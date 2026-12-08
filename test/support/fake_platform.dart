@@ -77,6 +77,7 @@ class FakePlatform {
   Map<Object?, Object?>? lastConnectArgs;
   List<Map<String, Object?>> usbDevices = []; // list_usb_devices
   bool usbAllow = true; // the answer to Android's USB permission dialog
+  int freeBytes = 64 << 30; // usable_bytes: free space where the log share file goes
   Map<Object?, Object?>? lastLiveArgs; // the last setLiveArgs from Dart
 
   int get methodCalls => calls.values.fold(0, (a, b) => a + b);
@@ -177,10 +178,13 @@ class FakePlatform {
       case "open_device_info_settings":
       case "open_phone_developer_settings":
       case "open_phone_blueooth_settings":
+      case "open_battery_optimization_settings":
         opened.add(call.method);
         return true;
       case "is_bluetooth_on":
         return bluetoothOn;
+      case "usable_bytes":
+        return freeBytes;
       case "list_usb_devices":
         return [for (final d in usbDevices) Map<String, Object?>.from(d)];
       case "request_usb_permission":

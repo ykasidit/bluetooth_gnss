@@ -200,6 +200,15 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     return_success_val = true;
                                 } else if (call.method.equals("open_app_settings")) {
                                     return_success_val = start_settings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+                                } else if (call.method.equals("open_battery_optimization_settings")) {
+                                    // the list page needs no permission; the direct "allow?" request needs
+                                    // REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, which Play restricts
+                                    return_success_val = start_settings(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                            || start_settings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+                                } else if (call.method.equals("usable_bytes")) {
+                                    String dir = call.argument("dir");
+                                    // getUsableSpace() is 0 for a missing dir: that is "unknown", not "full"
+                                    return_success_val = dir == null || !new File(dir).isDirectory() ? -1L : new File(dir).getUsableSpace();
                                 } else if (call.method.equals("request_enable_bluetooth")) {
                                     return_success_val = start_settings(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
                                 } else if (call.method.equals("open_device_info_settings")) {
