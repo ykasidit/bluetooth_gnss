@@ -12,6 +12,9 @@ const absentIsUnknown = [
   // the recording's files: sent only while one is open
   "logfile_rx", "logfile_rx_n_bytes", "logfile_location", "logfile_location_n_bytes", "logfile_paused", "logfile_files", "logfile_files_n_bytes",
   "gnss_week_rollover", // sent only with a fix whose date the service corrected
+  // a binary position (NAV-PVT, RaceBox) has no height in a 2D fix and no PDOP when unknown;
+  // a Qstarz packet without a fix has no height
+  "ANY_alt", "ANY_ellipsoidal_height", "ANY_geoidal_height", "ANY_pdop",
 ];
 
 /// One GPS week-number era (1024 weeks) in ms, as Java gnss_time.ERA_MS.

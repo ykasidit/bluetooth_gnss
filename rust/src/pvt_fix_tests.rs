@@ -440,3 +440,64 @@ fn quality_words() {
     p.diff = false;
     assert_eq!(quality(&p), 1);
 }
+
+/// The ANY_ keys the screen (Dart) and the service's rules read of an RMC's state, which a
+/// binary position must carry too. A list of keys, not of values: each pairs a plain key.
+const ANY_TWINS: [&str; 4] = ["alt", "ellipsoidal_height", "geoidal_height", "pdop"];
+
+// R19-B2: the NMEA path writes every GGA / GSA value as "<key>" and "ANY_<key>" (put_param);
+// the screen reads ANY_alt (the Altitude tile), ANY_ellipsoidal_height, ANY_geoidal_height and
+// ANY_pdop (Position section; the service's PDOP alarm), and a binary-only receiver showed "-"
+// for all four although its NAV-PVT carried them.
+#[test]
+fn r19_b2_a_binary_position_carries_the_any_keys_the_screen_reads() {
+    let mut c = PvtCtx::default();
+    let s = pvt_state(
+        &mut c,
+        &nav_pvt(&nav_pvt_payload(92)).unwrap(),
+        1,
+        &HashMap::new(),
+    );
+    for k in ANY_TWINS {
+        assert!(s.get(k).is_some(), "premise: the frame carries {k}");
+        assert_eq!(
+            s.get(&format!("ANY_{k}")),
+            s.get(k),
+            "ANY_{k} as the NMEA state has it"
+        );
+    }
+    assert_eq!(
+        s["ANY_alt"].as_f64().unwrap(),
+        49.0,
+        "mean sea level, as GGA's altitude"
+    );
+    assert_eq!(s["ANY_pdop"].as_f64().unwrap(), 1.3);
+    // RaceBox too
+    let s = pvt_state(
+        &mut c,
+        &racebox(&racebox_payload()).unwrap(),
+        1,
+        &HashMap::new(),
+    );
+    assert_eq!(s.get("ANY_alt"), s.get("alt"));
+    assert!(s["ANY_alt"].as_f64().is_some());
+}
+
+// negative: what the frame does not give stays unknown, never 0
+#[test]
+fn r19_b2_no_any_key_for_a_value_the_frame_lacks() {
+    let mut c = PvtCtx::default();
+    let mut raw = nav_pvt_payload(92);
+    raw[20] = 2; // a 2D fix has no height
+    raw[76..78].copy_from_slice(&9999u16.to_le_bytes()); // pDOP 99.99: "none"
+    let s = pvt_state(&mut c, &nav_pvt(&raw).unwrap(), 1, &HashMap::new());
+    assert_eq!(s["status"], "Valid", "premise");
+    for k in ANY_TWINS {
+        assert!(s.get(k).is_none(), "premise: no {k}");
+        assert!(s.get(&format!("ANY_{k}")).is_none(), "no ANY_{k} either");
+    }
+    raw[21] = 0; // no fix: no position, no height
+    let s = pvt_state(&mut c, &nav_pvt(&raw).unwrap(), 1, &HashMap::new());
+    assert_eq!(s["status"], "Invalid", "premise");
+    assert!(s.get("ANY_alt").is_none());
+}
