@@ -36,12 +36,14 @@
     <restriction android:key="list_nearest_streams_first" android:restrictionType="bool" android:title="list_nearest_streams_first" />
     <restriction android:key="log_bt_rx" android:restrictionType="bool" android:title="log_bt_rx" />
     <restriction android:key="map_base" android:restrictionType="string" android:title="map_base" />
+    <restriction android:key="map_compass" android:restrictionType="bool" android:title="map_compass" />
     <restriction android:key="map_custom_credit" android:restrictionType="string" android:title="map_custom_credit" />
     <restriction android:key="map_custom_url" android:restrictionType="string" android:title="map_custom_url" />
     <restriction android:key="mock_alt_offset_meters" android:restrictionType="string" android:title="mock_alt_offset_meters" />
     <restriction android:key="mock_alt_ref" android:restrictionType="string" android:title="mock_alt_ref" />
     <restriction android:key="mock_antenna_height_m" android:restrictionType="string" android:title="mock_antenna_height_m" />
     <restriction android:key="mock_compass_bearing" android:restrictionType="bool" android:title="mock_compass_bearing" />
+    <restriction android:key="mock_course_filter" android:restrictionType="integer" android:title="mock_course_filter" />
     <restriction android:key="mock_hold_kmh" android:restrictionType="integer" android:title="mock_hold_kmh" />
     <restriction android:key="mock_lat_offset_meters" android:restrictionType="string" android:title="mock_lat_offset_meters" />
     <restriction android:key="mock_lon_offset_meters" android:restrictionType="string" android:title="mock_lon_offset_meters" />
@@ -69,6 +71,7 @@
     <restriction android:key="ntrip_mountpoint" android:restrictionType="string" android:title="ntrip_mountpoint" />
     <restriction android:key="ntrip_pass" android:restrictionType="string" android:title="ntrip_pass" />
     <restriction android:key="ntrip_port" android:restrictionType="string" android:title="ntrip_port" />
+    <restriction android:key="ntrip_rec" android:restrictionType="bool" android:title="ntrip_rec" />
     <restriction android:key="ntrip_tls" android:restrictionType="bool" android:title="ntrip_tls" />
     <restriction android:key="ntrip_type" android:restrictionType="string" android:title="ntrip_type" />
     <restriction android:key="ntrip_user" android:restrictionType="string" android:title="ntrip_user" />
@@ -90,6 +93,7 @@
     <restriction android:key="reconnect_max_tries" android:restrictionType="integer" android:title="reconnect_max_tries" />
     <restriction android:key="ref_lat_lon" android:restrictionType="string" android:title="ref_lat_lon" />
     <restriction android:key="secure" android:restrictionType="bool" android:title="secure" />
+    <restriction android:key="sky_compass" android:restrictionType="bool" android:title="sky_compass" />
     <restriction android:key="source" android:restrictionType="string" android:title="source" />
     <restriction android:key="speed_unit" android:restrictionType="string" android:title="speed_unit" />
     <restriction android:key="target_bdaddr" android:restrictionType="string" android:title="target_bdaddr" />

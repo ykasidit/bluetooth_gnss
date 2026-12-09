@@ -119,6 +119,10 @@ final Map<String, SettingSpec> settingSpecs = {
   'app_font': _one(fontIds),
   'app_lang': _one(langChoices),
   'keep_screen_on': _b,
+  'sky_compass': _b,
+  'ntrip_rec': _b,
+  'mock_course_filter': _ints([0, 1, 2, 3, 4, 5]), // courseFilterChoices (WP14)
+  'map_compass': _b,
   'coord_format': _one(["dd", "dm", "dms"]),
   'len_unit': _one(["metric", "feet"]),
   'time_ref': _one(["utc", "local"]),
