@@ -354,6 +354,8 @@ class FakePlatform {
         return btConnected && rxLogOn != false;
       case "rx_pick_file":
         return rxPickReply;
+      case "settings_args": // the settings a start from outside the app uses (R15-B1)
+        return true;
       case "setLiveArgs":
         lastLiveArgs = call.arguments as Map<Object?, Object?>;
         return 0;

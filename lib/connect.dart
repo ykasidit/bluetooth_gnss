@@ -3,7 +3,7 @@ import 'package:bluetooth_gnss/main.dart';
 import 'package:bluetooth_gnss/utils.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show listEquals, setEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals, setEquals;
 import 'package:pref/pref.dart';
 
 import 'app_log.dart';
@@ -339,6 +339,7 @@ Future<void> connect() async {
   sessionReceiverName.value = selectedReceiverName.value;
   sessionSeen = true;
   sessionLinkSource = source;
+  sessionMock.value = null; // this start runs as the settings say
   _sessionGen++;
   _startGrace = startGraceChecks;
   demoSession.value = demoSessionOf(source, prefService.get('demo_mock'));
@@ -557,6 +558,7 @@ Future<void> _checkConnectStateOnce() async {
     } else {
       sessionSeen = false;
       sessionLinkSource = "";
+      sessionMock.value = null;
       if (sessionReceiverName.value.isNotEmpty) {
         sessionReceiverName.value = ""; // no session
       }
@@ -681,7 +683,34 @@ final ValueNotifier<RecState> linkedRecording = ValueNotifier(RecState.off);
 /// not offer them for deletion while no position event names them (R6-B2). Screen only.
 final ValueNotifier<Set<String>> sessionRecFiles = ValueNotifier(const {});
 
+/// What the running session does to the position it sends, under the settings' names (the
+/// service's session_info "mock"); null = no session seen, or it runs as the settings say.
+/// A Tasker "config" can start a session the stored settings do not describe (R15-B2): the
+/// banners read this first. Screen only.
+final ValueNotifier<Map<String, Object?>?> sessionMock = ValueNotifier(null);
+
+/// The session's value for a "Sent to Android" setting, else the stored setting.
+Object? sessionOrPref(String key) {
+  final m = sessionMock.value;
+  return m != null && m.containsKey(key) ? m[key] : prefService.get(key);
+}
+
+void _setSessionMock(Object? info) {
+  // the session's own source: one the service started (Tasker, tile, boot) or the app was
+  // reopened on may not be the one Settings holds (R15-B3)
+  final src = info is Map ? info["source"] : null;
+  if (sessionSeen && src is String && sourceOf(src) == src) {
+    sessionLinkSource = src;
+  }
+  final raw = info is Map ? info["mock"] : null;
+  final m = raw is Map ? <String, Object?>{for (final e in raw.entries) if (e.key is String) e.key as String: e.value} : null;
+  if (!mapEquals(sessionMock.value, m)) {
+    sessionMock.value = m;
+  }
+}
+
 void _setRecFiles(Object? info) {
+  _setSessionMock(info);
   final f = sessionRecFilesOf(info);
   if (!setEquals(sessionRecFiles.value, f)) {
     sessionRecFiles.value = f;
@@ -917,6 +946,7 @@ Future<void> setLiveArgs() async {
     'mock_alt_offset_meters':
         double.parse(prefService.get('mock_alt_offset_meters') ?? "0.0"),
   });
+  sessionMock.value = null; // the session now runs as the settings say
   setLiveArgsTs.value = DateTime.timestamp();
   dlog("live settings sent to the service");
 }

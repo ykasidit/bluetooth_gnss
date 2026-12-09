@@ -1155,6 +1155,26 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (m_log_bt_rx_fos != null)
             files.addAll(rec_file_names());
         m.put("rec_files", files);
+        m.put("mock", session_mock());
+        if (m_source != null)
+            m.put("source", m_source); // the hints are about this link, not the one Settings holds now (R15-B3)
+        return m;
+    }
+
+    // What this session does to the position it sends, under the settings' names: the banners
+    // read it, since a Tasker "config" can start a session the stored settings do not describe
+    // (R15-B2). Screen only, never logged.
+    HashMap<String, Object> session_mock() {
+        final HashMap<String, Object> m = new HashMap<>();
+        final mock_opts.opts o = mock_opts.or_default(m_mock_opts);
+        m.put(mock_opts.ARG_SEND, o.send);
+        m.put(mock_opts.ARG_ANTENNA_H, o.antenna_h_m);
+        m.put(mock_opts.ARG_HOLD_KMH, o.hold_kmh);
+        m.put(BT_ARG_MOCK_LAT_OFFSET_METERS, mock_lat_offset_meters);
+        m.put(BT_ARG_MOCK_LON_OFFSET_METERS, mock_lon_offset_meters);
+        m.put(BT_ARG_MOCK_ALT_OFFSET_METERS, mock_alt_offset_meters);
+        final datum.params d = m_datum;
+        m.put(datum.ARG, d == null ? "off" : d.id);
         return m;
     }
 

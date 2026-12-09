@@ -13,6 +13,7 @@ import 'channels.dart';
 import 'compass.dart' show compassPrefsLoad;
 import 'experimental.dart';
 import 'map_base.dart' show mapBaseLoad;
+import 'saved_args.dart' show followSettings;
 import 'settings_transfer.dart' show applyManagedConfig;
 import 'home.dart';
 import 'l10n.dart';
@@ -155,6 +156,7 @@ Future<void> main() async {
   WidgetsBinding.instance.addObserver(LangObserver());
   logSettingChanges(prefService, appDefaults.keys);
   log_dir = await getLogDir();
+  followSettings(prefService); // Tasker / tile / widget / boot starts use the settings as they are now (R15-B1)
   runApp(App());
   unawaited(tellServiceLang());
   unawaited(tellServiceExperimental(prefService)); // kept by the service for starts with the app closed
