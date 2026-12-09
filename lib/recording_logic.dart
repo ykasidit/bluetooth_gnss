@@ -59,7 +59,7 @@ String minSpeedLabel(int k) => k == 0 ? tr("Off") : "$k km/h";
 String maxFileLabel(int mb) => mb == 0 ? tr("No limit") : tr("{mb} MB, then a new file", {"mb": mb});
 String spaceLabel(int mb) => mb == 0 ? tr("No limit (stops under 200 MB free)") : tr("{MB}, oldest deleted first", {"MB": mb >= 1000 ? "${mb ~/ 1000} GB" : "$mb MB"});
 
-enum RecKind { positions, raw, gpx, geojson, kml, nmea }
+enum RecKind { positions, raw, gpx, geojson, kml, nmea, corrections }
 
 const Map<String, RecKind> _suffixKind = {
   "location.csv": RecKind.positions,
@@ -68,12 +68,14 @@ const Map<String, RecKind> _suffixKind = {
   "track.geojson": RecKind.geojson,
   "track.kml": RecKind.kml,
   "receiver.nmea": RecKind.nmea,
+  "rtcm.bin": RecKind.corrections,
 };
 
-final RegExp _recorded = RegExp(r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(_\d+)?_(rx\.txt|location\.csv|track\.gpx|track\.geojson|track\.kml|receiver\.nmea)$");
+final RegExp _recorded = RegExp(r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(_\d+)?_(rx\.txt|location\.csv|track\.gpx|track\.geojson|track\.kml|receiver\.nmea|rtcm\.bin)$");
 
 /// The recordings the service writes (`<stamp>_location.csv`, `_rx.txt`, `_track.gpx`,
-/// `_track.geojson`, `_track.kml`, `_receiver.nmea`); null for the trace and anything else.
+/// `_track.geojson`, `_track.kml`, `_receiver.nmea`, and the corrections data `_rtcm.bin`, WP14);
+/// null for the trace and anything else.
 RecKind? recordedKind(String name) {
   final m = _recorded.firstMatch(name);
   return m == null ? null : _suffixKind[m.group(2)];
@@ -86,6 +88,7 @@ String recKindLabel(RecKind k) => switch (k) {
       RecKind.geojson => tr("Track (GeoJSON)"),
       RecKind.kml => tr("Track (KML)"),
       RecKind.nmea => tr("Receiver NMEA"),
+      RecKind.corrections => tr("Corrections data (RTCM)"),
     };
 
 /// The short name of a file kind on the recording card.
@@ -96,9 +99,10 @@ String recKindShort(RecKind k) => switch (k) {
       RecKind.geojson => "GeoJSON",
       RecKind.kml => "KML",
       RecKind.nmea => "NMEA",
+      RecKind.corrections => "RTCM",
     };
 
-/// A kind the map draws, as a layer format; null for the raw log (any bytes).
+/// A kind the map draws, as a layer format; null for the raw log and the corrections data (any bytes).
 LayerFormat? recLayerFormat(RecKind k) => switch (k) {
       RecKind.positions => LayerFormat.csv,
       RecKind.raw => null,
@@ -106,6 +110,7 @@ LayerFormat? recLayerFormat(RecKind k) => switch (k) {
       RecKind.geojson => LayerFormat.geojson,
       RecKind.kml => LayerFormat.kml,
       RecKind.nmea => LayerFormat.nmea,
+      RecKind.corrections => null,
     };
 
 String recKindMime(RecKind k) => switch (k) {
@@ -115,6 +120,7 @@ String recKindMime(RecKind k) => switch (k) {
       RecKind.geojson => "application/geo+json",
       RecKind.kml => "application/vnd.google-earth.kml+xml",
       RecKind.nmea => "text/plain",
+      RecKind.corrections => "application/octet-stream",
     };
 
 class RecFile {

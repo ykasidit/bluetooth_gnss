@@ -14,8 +14,10 @@ import java.util.Map;
  * Connect lists the same names (support article 17090). "satellites" stays an int: Android's own
  * Location documentation names that extra as an int, and the app sent it so before.
  *
- * A value the receiver did not send is left out, never 0 or NaN. Not sent (no value of ours means
- * what the source means): xOffset, yOffset, zOffset, antHeight.
+ * A value the receiver did not send is left out, never 0 or NaN. antHeight (metres, WP14) is the
+ * antenna or pole height set in "Sent to Android", only while it is set (the altitude sent already
+ * has it subtracted). Not sent: xOffset, yOffset, zOffset (the app has no horizontal or vertical
+ * antenna offset setting, and no value of ours means what they mean).
  */
 public final class location_extras {
     private location_extras() {
@@ -169,6 +171,9 @@ public final class location_extras {
         final String m = model(p.get("rx_model"));
         if (m != null)
             x.put("receiverModel", m);
+        final double ant = num(p, "mock_antenna_height_m");
+        if (finite(ant) && ant > 0 && ant <= mock_opts.ANTENNA_H_MAX_M)
+            x.put("antHeight", dec(ant, 3));
         x.put("mockProvider", MOCK_PROVIDER);
         final String t = utc_time(p);
         if (t != null)

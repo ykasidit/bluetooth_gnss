@@ -83,12 +83,29 @@ public final class track_rules {
         return max_mb > 0 && bytes >= max_mb * MB;
     }
 
-    // the files this app records: <yyyy-MM-dd_HH-mm-ss>_rx.txt, _location.csv, and (WP12)
-    // _track.gpx, _track.geojson, _track.kml, _receiver.nmea
-    static final Pattern RECORDED = Pattern.compile("\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}(_\\d+)?_(rx\\.txt|location\\.csv|track\\.gpx|track\\.geojson|track\\.kml|receiver\\.nmea)");
+    // the files this app records: <yyyy-MM-dd_HH-mm-ss>_rx.txt, _location.csv, (WP12)
+    // _track.gpx, _track.geojson, _track.kml, _receiver.nmea, and (WP14) _rtcm.bin
+    static final Pattern RECORDED = Pattern.compile("\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}(_\\d+)?_(rx\\.txt|location\\.csv|track\\.gpx|track\\.geojson|track\\.kml|receiver\\.nmea|rtcm\\.bin)");
+
+    // the corrections data file (WP14): opened at a recording's first corrections bytes
+    public static final String RTCM_SUFFIX = "_rtcm.bin";
 
     // every file name a recording of [stamp] can have
-    public static final String[] SUFFIXES = {"_rx.txt", "_location.csv", "_track.gpx", "_track.geojson", "_track.kml", "_receiver.nmea"};
+    public static final String[] SUFFIXES = {"_rx.txt", "_location.csv", "_track.gpx", "_track.geojson", "_track.kml", "_receiver.nmea", RTCM_SUFFIX};
+
+    /** The corrections data file of a raw log's file set: <stamp>_rtcm.bin; null for another name. */
+    public static String rtcm_name(String rx_name) {
+        if (rx_name == null || !rx_name.endsWith("_rx.txt") || !is_recorded_name(rx_name))
+            return null;
+        return rx_name.substring(0, rx_name.length() - "_rx.txt".length()) + RTCM_SUFFIX;
+    }
+
+    /** The corrections data file of the recording [stamp] (the raw log may be off); null for a stamp that is not one. */
+    public static String rtcm_name_for(String stamp) {
+        if (stamp == null || !is_recorded_name(stamp + RTCM_SUFFIX))
+            return null;
+        return stamp + RTCM_SUFFIX;
+    }
 
     public static boolean is_recorded_name(String name) {
         return name != null && RECORDED.matcher(name).matches();

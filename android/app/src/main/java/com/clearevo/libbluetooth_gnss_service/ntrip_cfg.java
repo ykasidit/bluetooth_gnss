@@ -14,7 +14,7 @@ public final class ntrip_cfg {
     public static final String TYPE_TCP = "tcp"; // a raw TCP corrections stream: no request, no login
 
     public static final int V_AUTO = 0, V1 = 1, V2 = 2;
-    public static final int GGA_RX = 0, GGA_FIXED = 1;
+    public static final int GGA_RX = 0, GGA_FIXED = 1, GGA_PHONE = 2;
     public static final long GGA_EVERY_DEF_MS = 29_000;
     public static final long GGA_EVERY_MIN_MS = 1_000;
     public static final long GGA_EVERY_MAX_MS = 600_000;
@@ -131,6 +131,16 @@ public final class ntrip_cfg {
         return Math.max(GGA_EVERY_MIN_MS, Math.min(GGA_EVERY_MAX_MS, ms));
     }
 
+    /** "fixed", "phone", else the receiver (absent or unknown: as before these choices). */
+    static int src_of(Object v) {
+        final String s = trim(v);
+        if ("fixed".equalsIgnoreCase(s))
+            return GGA_FIXED;
+        if ("phone".equalsIgnoreCase(s))
+            return GGA_PHONE;
+        return GGA_RX;
+    }
+
     public static ntrip_cfg from_args(Map<String, ?> a) {
         if (a == null)
             return of("", -1, "", "", "");
@@ -138,7 +148,7 @@ public final class ntrip_cfg {
         final int port = port_of(a.get(bluetooth_gnss_service.NTRIP_ARG_PORT));
         final boolean tls = bool_of(a.get(K_TLS), port == 443);
         final double[] pos = pos_of(a.get(K_GGA_POS));
-        final int src = "fixed".equalsIgnoreCase(trim(a.get(K_GGA_SRC))) ? GGA_FIXED : GGA_RX;
+        final int src = src_of(a.get(K_GGA_SRC));
         return new ntrip_cfg(type, trim(a.get(bluetooth_gnss_service.NTRIP_ARG_HOST)), port,
                 trim(a.get(bluetooth_gnss_service.NTRIP_ARG_MOUNTPOINT)),
                 str(a.get(bluetooth_gnss_service.NTRIP_ARG_USER)), str(a.get(bluetooth_gnss_service.NTRIP_ARG_PASS)),
@@ -168,13 +178,19 @@ public final class ntrip_cfg {
         return c != null && c.gga_on && c.gga_src == GGA_FIXED && !Double.isNaN(c.gga_lat);
     }
 
+    /** A GGA from the phone's own position (phone_fix) is sent. */
+    public static boolean sends_phone_gga(ntrip_cfg c) {
+        return c != null && c.gga_on && c.gga_src == GGA_PHONE;
+    }
+
     /** For the trace: kinds and switches only, never host, stream, user, password or position. */
     public static String for_log(ntrip_cfg c) {
         if (c == null)
             return "ntrip: none";
         return "ntrip: " + c.type + (TYPE_TCP.equals(c.type) ? "" : ", version " + (c.version == V_AUTO ? "auto" : c.version == V2 ? "2.0" : "1.0"))
                 + ", TLS " + (c.tls ? "on" : "off") + ", GGA " + (!c.gga_on ? "off" : (c.gga_src == GGA_FIXED
-                ? (Double.isNaN(c.gga_lat) ? "fixed position (none typed)" : "fixed position") : "from the receiver")
+                ? (Double.isNaN(c.gga_lat) ? "fixed position (none typed)" : "fixed position")
+                : c.gga_src == GGA_PHONE ? "the phone's position" : "from the receiver")
                 + " every " + (c.gga_every_ms / 1000) + " s")
                 + ", user " + (c.user.isEmpty() ? "(empty)" : "(set)");
     }

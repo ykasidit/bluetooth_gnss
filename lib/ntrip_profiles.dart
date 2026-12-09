@@ -26,8 +26,9 @@ const Map<String, String> profilePrefs = {
 const typeNtrip = 'ntrip', typeTcp = 'tcp';
 const versions = ['auto', '1', '2'];
 Map<String, String> get versionLabels => {'auto': tr("Automatic (2.0, else 1.0)"), '1': 'NTRIP 1.0', '2': 'NTRIP 2.0'};
-const ggaSources = ['receiver', 'fixed'];
-Map<String, String> get ggaSourceLabels => {'receiver': tr("The receiver's position"), 'fixed': tr("A position I type")};
+const ggaSources = ['receiver', 'fixed', 'phone'];
+Map<String, String> get ggaSourceLabels =>
+    {'receiver': tr("The receiver's position"), 'fixed': tr("A position I type"), 'phone': tr("The phone's position")};
 const ggaIntervals = [1, 5, 10, 29];
 const profilesMax = 50;
 const nameMax = 40;

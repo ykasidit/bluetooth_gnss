@@ -70,6 +70,8 @@ const Map<String, Object> appDefaults = {
     "mock_antenna_height_m": "0.0",
     "mock_hold_kmh": 0,
     "mock_compass_bearing": false,
+    "mock_course_filter": 0, // off (WP14)
+    "ntrip_rec": false, // corrections data not saved (WP14)
     'app_theme': defaultThemeId,
     'app_font': defaultFontId,
     prefAppLang: langAuto, // follows the phone's language
