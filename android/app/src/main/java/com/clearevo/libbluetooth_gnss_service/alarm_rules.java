@@ -327,6 +327,8 @@ public final class alarm_rules {
     }
 
     /** All alarms' state, owned by the watch loop. */
+    static final long EPOCH_GAP_MAX_NS = 30_000_000_000L; // a longer gap between position events is a stop
+
     public static final class state {
         final one[] a = new one[IDS.length];
         boolean started; // gens adopted
@@ -339,6 +341,7 @@ public final class alarm_rules {
         boolean silenced;      // the person silenced the alarms shown now
         long last_sound;       // the last alert of any alarm: "repeat" is every REPEAT_NS, not per alarm
         String cfg_told;
+        long epoch_ns, epoch_gap_ns; // the last position event and the gap before it (0 = not known)
         List<item> view = Collections.emptyList();
 
         public state() {
@@ -404,7 +407,9 @@ public final class alarm_rules {
                 break;
             case NOFIX: {
                 final long from = Math.max(in.link_up_ns, in.last_pos_ns);
-                holds = in.link_up && now - from >= c.nofix_s * 1_000_000_000L;
+                // never under the receiver's own interval and a second (R30-B4): a fix every 10 s
+                // that arrives a little late is not "no position for 10 s"
+                holds = in.link_up && now - from >= Math.max(c.nofix_s * 1_000_000_000L, s.epoch_gap_ns == 0 ? 0 : s.epoch_gap_ns + 1_000_000_000L);
                 known = in.link_up;
                 since = from;
                 hold = HOLD_NONE;
@@ -536,6 +541,8 @@ public final class alarm_rules {
         }
         if (in.session != s.session) {
             s.session = in.session;
+            s.epoch_ns = 0;
+            s.epoch_gap_ns = 0;
             end_all_quietly(s, o, "a new session");
         }
         if (in.stop != s.stop) {
@@ -553,6 +560,13 @@ public final class alarm_rules {
             }
         }
         // session facts the conditions read
+        if (in.v != null && in.v.at_ns != s.epoch_ns) {
+            final long g = in.v.at_ns - s.epoch_ns;
+
+            if (s.epoch_ns != 0 && g > 0 && g <= EPOCH_GAP_MAX_NS)
+                s.epoch_gap_ns = g;
+            s.epoch_ns = in.v.at_ns;
+        }
         if (in.link_up) {
             s.had_link = true;
             s.link_down_ns = 0;

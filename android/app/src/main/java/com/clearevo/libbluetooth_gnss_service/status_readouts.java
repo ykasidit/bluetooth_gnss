@@ -99,7 +99,21 @@ public final class status_readouts {
         final double ref = num(p, "lat_ts"), ts = num(p, key + "_ts");
         if (Double.isNaN(ref) || Double.isNaN(ts))
             return true;
-        return Math.abs(ref - ts) <= PUBX_FRESH_MS;
+        return Math.abs(ref - ts) <= PUBX_FRESH_MS || since_prev_rmc(p, ref, ts);
+    }
+
+    public static final String K_PREV_RMC = "rmc_prev_at_ms"; // nmea_parser.rs: when the previous RMC arrived
+    public static final long EPOCH_MAX_MS = 31_000; // RMC further apart are not a fix interval (30 s and its jitter)
+
+    /**
+     * A value stamped `ts` arrived since the previous RMC, so at this RMC (`ref`) it is this or the
+     * previous epoch's, as Rust `still_fresh` counts: a receiver that sends RMC first has its GGA
+     * and PUBX,00 one whole interval old at each RMC (R30-B3: never fresh at one fix per 10 s).
+     */
+    static boolean since_prev_rmc(Map<String, Object> p, double ref, double ts) {
+        final double prev = num(p, K_PREV_RMC);
+
+        return !Double.isNaN(prev) && prev > 0 && prev < ref && ref - prev <= EPOCH_MAX_MS && ts >= prev && ts <= ref;
     }
 
     static String pvt_src(Map<String, Object> p) {

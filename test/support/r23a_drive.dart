@@ -145,7 +145,7 @@ Future<void> _ggaOnly(R22aDrive d) async {
   await _connect(d);
   await _expand(d, "Sent to Android (advanced)");
   for (var n = 4; n < 24; n++) {
-    // gga_only_due: after 3 s without RMC from the link start, at most one a second
+    // gga_only_due: after 11 s without RMC from the link start (two RMC intervals and a second once the interval is known), at most one a second
     d.fp.send({"GP_GGA_count": n, "gga_only": true});
     await d.tester.pump(const Duration(milliseconds: 500));
     await d.tester.pump(const Duration(milliseconds: 500));

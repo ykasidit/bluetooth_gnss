@@ -2039,10 +2039,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     // A receiver that sends GGA but no RMC is never mocked (RMC carries the fix status); the
     // screen must still hear that NMEA arrives. Read thread only.
-    static final long GGA_ONLY_AFTER_NS = 3_000_000_000L; // no RMC for this long
+    static final long GGA_ONLY_AFTER_NS = 3_000_000_000L; // no RMC for this long, at the least
+    // while the receiver's RMC interval is not known (no two RMC yet): covers one RMC per 10 s
+    static final long GGA_ONLY_FIRST_NS = 11_000_000_000L;
+    static final long RMC_RHYTHM_MAX_NS = 30_000_000_000L; // a longer gap between two RMC is a stop, not an interval
     static final long GGA_ONLY_EVERY_NS = 1_000_000_000L; // at most one such event a second
     long m_gga_count = 0;
     long m_last_rmc_ns = 0; // 0 = none this session
+    long m_rmc_gap_ns; // between the last two RMC, 0 = not known (a duration, not a stamp)
+    boolean m_rmc_late_told; // "an RMC came after all" is written once a session
     long m_last_gga_only_ns = 0;
     long m_session_ns = System.nanoTime();
 
@@ -2144,6 +2149,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
         m_gga_count = 0;
         m_last_rmc_ns = 0;
+        m_rmc_gap_ns = 0;
+        m_rmc_late_told = false;
         m_last_gga_only_ns = 0;
         m_session_ns = System.nanoTime();
     }
@@ -2153,9 +2160,25 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
      * the first one, from the session start (GGA often comes before the RMC of its epoch), and
      * none sent for GGA_ONLY_EVERY_NS.
      */
-    static boolean gga_only_due(long last_rmc_ns, long session_ns, long last_sent_ns, long now_ns) {
+    /** The gap between the last two RMC: learned from a new RMC, kept over a gap that is no rhythm. */
+    static long rmc_gap_step(long gap_ns, long last_rmc_ns, long now_ns) {
+        final long g = now_ns - last_rmc_ns;
+
+        return last_rmc_ns != 0 && g > 0 && g <= RMC_RHYTHM_MAX_NS ? g : gap_ns;
+    }
+
+    /**
+     * How long without an RMC means "the receiver sends none": two of its own RMC intervals and a
+     * second, at least GGA_ONLY_AFTER_NS (R30-B1: an RMC every 5 s beside GGA at 1 Hz was
+     * "GGA but no RMC"); `unknown_ns` while no interval is known.
+     */
+    static long rmc_wait_ns(long gap_ns, long unknown_ns) {
+        return gap_ns <= 0 ? unknown_ns : Math.max(GGA_ONLY_AFTER_NS, 2 * gap_ns + 1_000_000_000L);
+    }
+
+    static boolean gga_only_due(long last_rmc_ns, long session_ns, long last_sent_ns, long now_ns, long rmc_gap_ns) {
         final long since = last_rmc_ns != 0 ? last_rmc_ns : session_ns;
-        if (now_ns - since < GGA_ONLY_AFTER_NS)
+        if (now_ns - since < rmc_wait_ns(last_rmc_ns != 0 ? rmc_gap_ns : 0, GGA_ONLY_FIRST_NS))
             return false;
         return last_sent_ns == 0 || now_ns - last_sent_ns >= GGA_ONLY_EVERY_NS;
     }
@@ -2591,7 +2614,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     if (nmea_name.startsWith("GGA")) {
                         m_gga_count++;
                         final long now_ns = System.nanoTime();
-                        if (gga_only_due(m_last_rmc_ns, m_session_ns, m_last_gga_only_ns, now_ns)) {
+                        if (gga_only_due(m_last_rmc_ns, m_session_ns, m_last_gga_only_ns, now_ns, m_rmc_gap_ns)) {
                             m_last_gga_only_ns = now_ns;
                             if (!m_gga_only_told) {
                                 m_gga_only_told = true;
@@ -2622,7 +2645,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             }
                         }
                     } else if (nmea_name.equals("RMC")) {
-                        m_last_rmc_ns = System.nanoTime();
+                        final long rmc_ns = System.nanoTime();
+                        m_rmc_gap_ns = rmc_gap_step(m_rmc_gap_ns, m_last_rmc_ns, rmc_ns);
+                        m_last_rmc_ns = rmc_ns;
+                        if (m_gga_only_told && !m_rmc_late_told) {
+                            // slower than the first wait covers: the "no RMC" line above was early
+                            m_rmc_late_told = true;
+                            Log.always(TAG, "position: an RMC sentence arrived after all: the receiver sends RMC");
+                        }
                         //log(TAG, "got rmc: " + object);
                         JSONObject params_state = object.getJSONObject("state");
                         if (params_state == null) {
@@ -2648,7 +2678,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     void on_pvt(JSONObject object) throws Exception {
         final String feature = pvt_rules.feature(object.optString("type"));
         final long now = System.nanoTime();
-        final int d = pvt_rules.decide(exp_allows(feature), m_last_rmc_ns, now);
+        final int d = pvt_rules.decide(exp_allows(feature), m_last_rmc_ns, now, rmc_wait_ns(m_rmc_gap_ns, GGA_ONLY_FIRST_NS));
         if (d == pvt_rules.NMEA_PRESENT)
             return;
         if (d == pvt_rules.OFF) {

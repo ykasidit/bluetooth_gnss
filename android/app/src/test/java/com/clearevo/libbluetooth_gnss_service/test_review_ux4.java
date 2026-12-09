@@ -36,7 +36,7 @@ public class test_review_ux4 {
         recording_service svc = (recording_service) test_review_round1.alloc(recording_service.class);
         svc.events = new ArrayList<>();
         svc.gga_only_reset();
-        svc.m_session_ns -= 4_000_000_000L; // the session began 4 s ago: past the first-RMC wait
+        svc.m_session_ns -= 12_000_000_000L; // the session began 12 s ago: past the first-RMC wait
         for (int i = 1; i <= 30; i++) {
             // the parser's object for a GGA, as nmea_parser.rs builds it ("state" only rides on an RMC)
             JSONObject o = new JSONObject("{\"type\":\"nmea\",\"name\":\"GGA\",\"talker\":\"GP\","
@@ -50,11 +50,11 @@ public class test_review_ux4 {
     @Test
     public void gga_only_due_rules() {
         final long S = 1_000_000_000L, t = 100 * S;
-        assertFalse("session 1 s old, no RMC yet: the epoch's RMC may still come", bluetooth_gnss_service.gga_only_due(0, t - S, 0, t));
-        assertTrue("session 3 s old, no RMC, nothing sent", bluetooth_gnss_service.gga_only_due(0, t - 3 * S, 0, t));
-        assertFalse("sent 0.5 s ago", bluetooth_gnss_service.gga_only_due(0, t - 10 * S, t - S / 2, t));
-        assertTrue("sent 1 s ago", bluetooth_gnss_service.gga_only_due(0, t - 10 * S, t - S, t));
-        assertFalse("RMC 1 s ago: the normal path reports", bluetooth_gnss_service.gga_only_due(t - S, t - 10 * S, 0, t));
-        assertTrue("RMC stopped 3 s ago", bluetooth_gnss_service.gga_only_due(t - 3 * S, t - 10 * S, 0, t));
+        assertFalse("session 1 s old, no RMC yet: the epoch's RMC may still come", bluetooth_gnss_service.gga_only_due(0, t - S, 0, t, 0));
+        assertTrue("session 11 s old (R30-B1: an RMC every 10 s may still come), no RMC, nothing sent", bluetooth_gnss_service.gga_only_due(0, t - 11 * S, 0, t, 0));
+        assertFalse("sent 0.5 s ago", bluetooth_gnss_service.gga_only_due(0, t - 20 * S, t - S / 2, t, 0));
+        assertTrue("sent 1 s ago", bluetooth_gnss_service.gga_only_due(0, t - 20 * S, t - S, t, 0));
+        assertFalse("RMC 1 s ago: the normal path reports", bluetooth_gnss_service.gga_only_due(t - S, t - 10 * S, 0, t, S));
+        assertTrue("RMC at 1 Hz stopped 3 s ago", bluetooth_gnss_service.gga_only_due(t - 3 * S, t - 10 * S, 0, t, S));
     }
 }
