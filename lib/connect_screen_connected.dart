@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bluetooth_gnss/app_theme.dart';
 import 'package:bluetooth_gnss/connect.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
@@ -25,6 +27,9 @@ import 'alarm_view.dart' show AlarmRow;
 import 'ui_logic.dart';
 import 'utils_ui.dart';
 import 'l10n.dart';
+import 'trip_view.dart';
+import 'compass.dart';
+import 'main.dart' show prefService;
 
 class ConnectScreenConnected extends StatelessWidget {
   const ConnectScreenConnected({super.key});
@@ -146,7 +151,7 @@ Widget liveParams(List<String> keys, Widget Function(BuildContext, Map<String, d
 
 /// Section keys: the drawer scrolls the main screen to them.
 final Map<String, GlobalKey> sectionKeys = {
-  for (final k in const ["status", "position", "signals", "sky", "map", "corrections"]) k: GlobalKey(debugLabel: k),
+  for (final k in const ["status", "position", "signals", "sky", "trip", "map", "corrections"]) k: GlobalKey(debugLabel: k),
 };
 
 /// The phone's own region: the MaterialApp has no supportedLocales, so its locale is always en_US.
@@ -313,7 +318,10 @@ class SignalsSection extends StatelessWidget {
                 SatSummaryRow(sats),
                 const SizedBox(height: 8),
                 SignalBars(sats),
-                Text(tr("Under each bar: satellite number, then C/N0. Filled: used in the fix. Outline: tracked, not used."),
+                Text(
+                    sats.any((s) => s.sigs.isNotEmpty)
+                        ? tr("Under each bar: satellite number, band, then C/N0; one bar per band the receiver reports. Filled: used in the fix. Outline: tracked, not used.")
+                        : tr("Under each bar: satellite number, then C/N0. Filled: used in the fix. Outline: tracked, not used."),
                     style: instrumentText(context).unit),
                 ExpansionTile(
                   title: Text(tr("Satellite table"), style: instrumentText(context).label),
@@ -335,15 +343,40 @@ class SkySection extends StatelessWidget {
     return SectionCard(
       key: sectionKeys["sky"],
       title: tr("Sky view"),
-      child: ListenableBuilder(
-        listenable: Listenable.merge([satsInView, satsStale]),
-        builder: (context, _) {
-          final sats = satsInView.value;
-          if (sats.every((s) => skyXY(s) == null)) {
-            return Text(tr("No satellite positions yet (elevation and azimuth come from GSV)."), style: instrumentText(context).label);
-          }
-          return _staleWrap(context, satsStale.value, SkyPlot(sats));
-        },
+      trailing: ValueListenableBuilder<bool>(
+        valueListenable: skyCompass,
+        builder: (context, on, _) => IconButton(
+          key: const ValueKey("sky_compass"),
+          tooltip: on ? tr("Turned with the phone: tap for north up") : tr("North up: tap to turn with the phone"),
+          isSelected: on,
+          icon: Icon(on ? Icons.explore : Icons.explore_outlined),
+          onPressed: () => unawaited(compassSet(prefService, skyCompass, prefSkyCompass, !on)),
+        ),
+      ),
+      child: CompassHold(
+        on: skyCompass,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([satsInView, satsStale, skyCompass, compassShown]),
+          builder: (context, _) {
+            final sats = satsInView.value;
+            if (sats.every((s) => skyXY(s) == null)) {
+              return Text(tr("No satellite positions yet (elevation and azimuth come from GSV)."), style: instrumentText(context).label);
+            }
+            final c = compassShown.value;
+            final turned = skyCompass.value && c != null && !c.none;
+            final plot = _staleWrap(context, satsStale.value, SkyPlot(sats, heading: turned ? c.heading : null));
+            if (!skyCompass.value) {
+              return plot;
+            }
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              plot,
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(compassNote(c), key: const ValueKey("sky_compass_note"), style: instrumentText(context).label),
+              ),
+            ]);
+          },
+        ),
       ),
     );
   }
@@ -405,6 +438,7 @@ List<Widget> connectedRows(BuildContext context) {
     const PositionSection(),
     const SignalsSection(),
     const SkySection(),
+    const TripSection(),
     KeyedSubtree(key: sectionKeys["map"], child: const MapPreviewSection()),
     const AutoConnectOffer(),
     const CorrectionsSection(),

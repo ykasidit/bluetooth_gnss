@@ -20,6 +20,7 @@ import 'recording_logic.dart';
 import 'track_export.dart';
 import 'utils_ui.dart';
 import 'l10n.dart';
+import 'fix_badge.dart';
 
 const _recKeys = ["logfile_location", "logfile_location_n_bytes", "logfile_rx", "logfile_rx_n_bytes", "logfile_paused"];
 
@@ -418,6 +419,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
       appBar: AppBar(
         title: Text(sel.isEmpty ? tr("Recorded files") : tr("{n} selected", {"n": sel.length})),
         actions: [
+          const FixBadge(),
           if (sel.isNotEmpty) ...[
             IconButton(icon: const Icon(Icons.share), tooltip: tr("Share selected"), onPressed: () => _share(sel)),
             IconButton(icon: const Icon(Icons.delete_outline), tooltip: tr("Delete selected"), onPressed: () => _delete(sel)),

@@ -146,23 +146,76 @@ Utm? utmOf(Object? latV, Object? lonV) {
   return Utm(zone, band, easting, northing);
 }
 
-enum LenUnit { metric, feet }
+/// metric; international feet (decimal); feet and inches (international foot); US survey feet.
+enum LenUnit { metric, feet, feetInches, usFeet }
 
-LenUnit lenUnitOf(Object? pref) => pref == "feet" ? LenUnit.feet : LenUnit.metric;
+/// Pref values of [LenUnit] (Settings > Look, alarm args): anything unknown is metric.
+const Map<LenUnit, String> lenUnitPref = {LenUnit.metric: "metric", LenUnit.feet: "feet", LenUnit.feetInches: "ft_in", LenUnit.usFeet: "us_ft"};
 
-Map<String, String> get lenUnitLabels => {"metric": tr("Metres"), "feet": tr("Feet")};
+LenUnit lenUnitOf(Object? pref) => switch (pref) {
+      "feet" => LenUnit.feet,
+      "ft_in" => LenUnit.feetInches,
+      "us_ft" => LenUnit.usFeet,
+      _ => LenUnit.metric,
+    };
+
+Map<String, String> get lenUnitLabels => {
+      "metric": tr("Metres"),
+      "feet": tr("Feet"),
+      "ft_in": tr("Feet and inches"),
+      "us_ft": tr("US survey feet"),
+    };
 
 /// International foot.
 const metresPerFoot = 0.3048;
 
+/// US survey foot (1200/3937 m, NIST; still used by some US state plane grids).
+const metresPerUsFoot = 1200 / 3937;
+
+/// Inch (international).
+const metresPerInch = 0.0254;
+
+/// True for every unit shown in feet (decimal or with inches).
+bool isFeetUnit(LenUnit u) => u != LenUnit.metric;
+
+/// Numbers of [u] in one metre: charts and rings draw in these (feet and inches draw in feet).
+double lenPerMetre(LenUnit u) => switch (u) {
+      LenUnit.metric => 1.0,
+      LenUnit.usFeet => 1 / metresPerUsFoot,
+      _ => 1 / metresPerFoot,
+    };
+
+/// The unit word after a decimal number of [u] ("m", "ft", "ftUS"; feet and inches: "ft").
+String lenSym(LenUnit u) => switch (u) {
+      LenUnit.metric => "m",
+      LenUnit.usFeet => "ftUS",
+      _ => "ft",
+    };
+
+/// Feet and inches: `5' 3.2"`, `-0' 0.5"`; the inch decimals follow [digits] of a metre value
+/// (2 -> 1 decimal, 3 -> 2). Rounded as a whole, so never `12.0"`.
+String feetInchesText(double metres, int digits) {
+  final d = digits <= 1 ? 0 : (digits - 1).clamp(0, 3);
+  final scale = math.pow(10, d).toInt();
+  final total = (metres.abs() / metresPerInch * scale).round();
+  final perFoot = 12 * scale;
+  final ft = total ~/ perFoot;
+  final inch = (total % perFoot) / scale;
+  final sign = metres < 0 && total > 0 ? "-" : "";
+  return "$sign$ft' ${inch.toStringAsFixed(d)}\"";
+}
+
 /// A length from metres in [u] with fixed decimals, and its unit; ("-", unit) when unknown.
+/// Feet and inches carry their marks in the value and an empty unit.
 (String, String) lenText(Object? metres, LenUnit u, int digits) {
-  final unit = u == LenUnit.feet ? "ft" : "m";
+  final unit = u == LenUnit.feetInches ? "" : lenSym(u);
   if (metres is! num || !metres.isFinite) {
     return ("-", unit);
   }
-  final v = u == LenUnit.feet ? metres / metresPerFoot : metres.toDouble();
-  return (v.toStringAsFixed(digits), unit);
+  if (u == LenUnit.feetInches) {
+    return (feetInchesText(metres.toDouble(), digits), unit);
+  }
+  return ((metres * lenPerMetre(u)).toStringAsFixed(digits), unit);
 }
 
 /// A length for the big tiles: one decimal from 1 up, two below, three where two would read
@@ -171,7 +224,7 @@ const metresPerFoot = 0.3048;
   if (metres is! num || !metres.isFinite) {
     return lenText(metres, u, 1);
   }
-  final v = (u == LenUnit.feet ? metres / metresPerFoot : metres).abs();
+  final v = (metres * lenPerMetre(u)).abs();
   return lenText(metres, u, v >= 0.995 || v == 0 ? 1 : (v >= 0.095 ? 2 : 3));
 }
 

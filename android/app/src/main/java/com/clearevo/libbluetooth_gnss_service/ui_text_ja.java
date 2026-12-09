@@ -41,6 +41,8 @@ final class ui_text_ja {
         {"Corrections older than {s} s", "補正情報が {s} 秒より古い"},
         {"Accuracy worse than {m} m", "精度が {m} m より悪い"},
         {"Accuracy worse than {m} ft", "精度が {m} ft より悪い"},
+        {"Accuracy worse than {m} ftUS", "精度が {m} ftUS より悪い"},
+        {"Accuracy worse than {m}' {v}\"", "精度が {m}' {v}\" より悪い"},
         {"PDOP above {v}", "PDOP が {v} を超えています"},
         {"Fewer than {n} satellites used", "使用衛星が {n} 未満"},
         {"Receiver link back after {s} s", "受信機の接続が {s} 秒後に復帰"},

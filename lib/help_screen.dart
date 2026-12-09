@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'connect.dart' show openSystem;
 import 'mock_guide.dart';
 import 'l10n.dart';
+import 'fix_badge.dart';
 
 class HelpScreen extends StatelessWidget {
   const HelpScreen({super.key});
@@ -16,7 +17,7 @@ class HelpScreen extends StatelessWidget {
     Widget h(String s) => Padding(padding: const EdgeInsets.fromLTRB(0, 16, 0, 4), child: Text(s, style: t.titleMedium));
     Widget p(String s) => Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(s, style: t.bodyLarge));
     return Scaffold(
-      appBar: AppBar(title: Text(tr("Help"))),
+      appBar: AppBar(title: Text(tr("Help")), actions: const [FixBadge()]),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

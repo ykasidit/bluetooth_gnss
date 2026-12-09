@@ -10,6 +10,7 @@ import 'alarm_logic.dart' show alarmDefaults;
 import 'app_log.dart';
 import 'app_theme.dart';
 import 'channels.dart';
+import 'compass.dart' show compassPrefsLoad;
 import 'home.dart';
 import 'l10n.dart';
 import 'lang_settings.dart';
@@ -25,6 +26,8 @@ String log_dir = "";
 /// The settings' values before the person changes them.
 const Map<String, Object> appDefaults = {
     'reconnect': false,
+    'sky_compass': false, // the sky plot turns with the phone's compass (WP15); north up by default
+    'map_compass': false, // the full map turns with the phone's compass (WP15)
     'reconnect_interval_secs': 15,
     'reconnect_max_tries': 0, // never give up
     'demo_mock': false, // a DEMO replay is not sent to other apps unless the person turns it on
@@ -108,6 +111,7 @@ Future<void> main() async {
   await migrateNtripSwitch(prefService);
   await ensureProfiles(prefService); // the caster set up before becomes profile 1
   themeId.value = (prefService.get('app_theme') ?? defaultThemeId).toString();
+  compassPrefsLoad(prefService);
   fontId.value = (prefService.get('app_font') ?? defaultFontId).toString();
   langPref.value = langPrefOf(prefService.get(prefAppLang));
   applyLang();

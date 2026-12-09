@@ -21,6 +21,7 @@ import 'instrument.dart';
 import 'plot_logic.dart';
 import 'session_plot.dart';
 import 'l10n.dart';
+import 'fix_badge.dart';
 
 /// Window choices: seconds of fix time back from the newest sample, 0 = every sample kept.
 List<(int, String)> get plotWindows => [(60, "1 min"), (300, "5 min"), (900, "15 min"), (3600, "1 h"), (0, tr("All"))];
@@ -38,7 +39,7 @@ Future<void> openPlot(BuildContext context) => Navigator.of(context)
 class PlotPage extends StatelessWidget {
   const PlotPage({super.key});
   @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: Text(tr("Position scatter"))), body: const PlotScreen());
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: Text(tr("Position scatter")), actions: const [FixBadge()]), body: const PlotScreen());
 }
 
 /// Colour of a sample by fix type: RTK fixed / float in the state colours, others the theme's.
@@ -267,7 +268,7 @@ class _StatsCard extends StatelessWidget {
         len(tr("CEP50 (half the points within)"), s.cep50),
         len(tr("CEP95 (95 % within)"), s.cep95),
         len(tr("Farthest from the mean"), s.n < 2 ? null : s.maxH),
-        Readout(tr("95 % ellipse"), ell, unit: s.ellA == null ? "" : (u == LenUnit.feet ? "ft" : "m")),
+        Readout(tr("95 % ellipse"), ell, unit: s.ellA == null ? "" : lenText(0, u, 1).$2),
         Readout(tr("Ellipse major axis"), s.ellDeg == null ? "-" : s.ellDeg!.toStringAsFixed(0), unit: s.ellDeg == null ? "" : "deg"),
       ]),
     );
@@ -374,8 +375,8 @@ List<Color> deviationColors(ThemeData th) => th.brightness == Brightness.dark
 
 /// Text of a ring's radius: "0.05 m", "2 ft".
 String ringLabel(double m, LenUnit u) {
-  final v = u == LenUnit.feet ? m / metresPerFoot : m;
-  final unit = u == LenUnit.feet ? "ft" : "m";
+  final v = m * lenPerMetre(u);
+  final unit = lenSym(u);
   // up to 3 decimals, trailing zeros cut: 0.25, 0.5, 1.25, 20
   var t = v.toStringAsFixed(3);
   t = t.replaceFirst(RegExp(r"\.?0+$"), "");
@@ -395,8 +396,8 @@ class ScatterPainter extends CustomPainter {
     final c = size.center(Offset.zero);
     final half = size.shortestSide / 2 - 4;
     // the radius in the chosen unit is a plain number: rings at quarters of it
-    final rUnit = niceUp((u == LenUnit.feet ? plotRadiusM(s) / metresPerFoot : plotRadiusM(s)));
-    final rM = u == LenUnit.feet ? rUnit * metresPerFoot : rUnit;
+    final rUnit = niceUp(plotRadiusM(s) * lenPerMetre(u));
+    final rM = rUnit / lenPerMetre(u);
     final k = half / rM; // px per metre
     final grid = Paint()
       ..color = cs.outlineVariant
@@ -495,8 +496,8 @@ class DeviationPainter extends CustomPainter {
         maxAbs = math.max(maxAbs, s.u[i].abs());
       }
     }
-    final yUnit = niceUp(math.max(u == LenUnit.feet ? maxAbs / metresPerFoot : maxAbs, 0.001));
-    final yM = u == LenUnit.feet ? yUnit * metresPerFoot : yUnit;
+    final yUnit = niceUp(math.max(maxAbs * lenPerMetre(u), 0.001));
+    final yM = yUnit / lenPerMetre(u);
     double y(double m) => h / 2 - m / yM * (h / 2);
     final t0 = s.ms[0], span = math.max(1.0, s.ms[s.n - 1] - t0);
     double x(double ms) => left + (ms - t0) / span * w;
