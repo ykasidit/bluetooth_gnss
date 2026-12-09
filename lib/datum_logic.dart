@@ -127,8 +127,9 @@ Map<String, Object> datumArgs(Object? Function(String) get) {
 
 /// The banner's line while a transformation is on; null when off. With sending off nothing
 /// leaves the app, and a DEMO replay shown here only is never transformed.
-String? datumNotice(Object? Function(String) get, {required bool send, String demo = ""}) {
-  final id = datumArgs(get)[prefDatum] as String;
+/// [id0] = the running session's own datum id when known, instead of the settings'.
+String? datumNotice(Object? Function(String) get, {required bool send, String demo = "", Object? id0}) {
+  final id = id0 is String ? datumOf(id0) : datumArgs(get)[prefDatum] as String;
   if (id == datumOff) {
     return null;
   }

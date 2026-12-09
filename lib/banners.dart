@@ -43,7 +43,7 @@ class LastEndBanner extends StatelessWidget {
 
 Map<String, String?> offsetPrefs() => {
       for (final k in const ["mock_lat_offset_meters", "mock_lon_offset_meters", "mock_alt_offset_meters"])
-        k: prefService.get(k) as String?,
+        k: sessionOrPref(k)?.toString(), // the running session's, else the setting (R15-B2)
     };
 
 Future<void> removeOffsets() async {
@@ -64,7 +64,7 @@ class OffsetBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     // the DEMO state: the running session's, else the one Connect would start (R6-A1)
     return ListenableBuilder(
-      listenable: Listenable.merge([setLiveArgsTs, demoSession, connectState, checklist]),
+      listenable: Listenable.merge([setLiveArgsTs, demoSession, connectState, checklist, sessionMock]),
       builder: (context, _) {
         if (!offsetsActive(offsetPrefs())) {
           return const SizedBox.shrink();
@@ -74,7 +74,7 @@ class OffsetBanner extends StatelessWidget {
           color: cs.errorContainer,
           child: ListTile(
             leading: Icon(Icons.warning_amber, color: cs.onErrorContainer),
-            title: Text(offsetNotice(prefService.get(prefMockSend), demo: demoForBanners()), style: TextStyle(color: cs.onErrorContainer)),
+            title: Text(offsetNotice(sessionOrPref(prefMockSend), demo: demoForBanners()), style: TextStyle(color: cs.onErrorContainer)),
             // under the text, not trailing: at text 1.5 on a phone the sentence was left a column
             // that broke its words (R6-A4), as in MockOptionsBanner
             subtitle: Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: removeOffsets, child: Text(tr("Remove offset")))),

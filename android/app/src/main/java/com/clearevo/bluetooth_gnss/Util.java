@@ -273,6 +273,61 @@ public class Util {
             update_saved_args(context, args, args.keySet().toArray(new String[0]));
     }
 
+    // what settings_args never writes: which receiver the saved connection is (only a Connect tap
+    // chooses it) and the keys of one start
+    static final String[] SETTINGS_ARGS_KEEP = {
+            bluetooth_gnss_service.BT_ARG_BDADDR, bluetooth_gnss_service.BT_ARG_SOURCE,
+            bluetooth_gnss_service.BT_ARG_USB_DEVICE_NAME, bluetooth_gnss_service.BT_ARG_USB_VENDOR_ID,
+            bluetooth_gnss_service.BT_ARG_USB_PRODUCT_ID, bluetooth_gnss_service.BT_ARG_USB_BAUD,
+            bluetooth_gnss_service.BT_ARG_TCP_HOST, bluetooth_gnss_service.BT_ARG_TCP_PORT,
+            com.clearevo.libbluetooth_gnss_service.serial_port.ARG_PATH, com.clearevo.libbluetooth_gnss_service.serial_port.ARG_BAUD,
+            com.clearevo.libbluetooth_gnss_service.connect_reach.ARG_USB_PORT, com.clearevo.libbluetooth_gnss_service.connect_reach.ARG_DEMO_URI,
+            com.clearevo.libbluetooth_gnss_service.connect_reach.ARG_BT_LE, com.clearevo.libbluetooth_gnss_service.connect_reach.ARG_BT_NAME,
+            com.clearevo.libbluetooth_gnss_service.connect_reach.ARG_OPEN_APP, com.clearevo.libbluetooth_gnss_service.connect_reach.ARG_STARTED_BY,
+            bluetooth_gnss_service.ARG_STOP_GEN,
+    };
+
+    /**
+     * The settings a session starts with, as Settings holds them now, into the saved connect args
+     * (R15-B1): a Tasker / tile / widget / boot start used the values of the last Connect tap, so
+     * "Start at boot" turned off still started at boot, an NMEA output closed to the network was
+     * opened to it again, a removed caster got the position and a DEMO replay was sent as real.
+     * The saved receiver stays. Writes only on a change; never throws, logs no value.
+     * Returns whether the file was written.
+     */
+    public static boolean settings_args(Context context, java.util.Map<String, Object> args) {
+        try {
+            if (args == null || args.isEmpty() || !get_connect_args_file(context).isFile())
+                return false;
+            final HashMap<String, Object> a = load_last_connect_args(context);
+            if (a == null)
+                return false;
+            final java.util.Set<String> keep = new java.util.HashSet<>(java.util.Arrays.asList(SETTINGS_ARGS_KEEP));
+            boolean changed = false;
+            for (Map.Entry<String, Object> e : args.entrySet()) {
+                if (keep.contains(e.getKey()) || e.getValue() == null)
+                    continue;
+                if (!same_arg(a.get(e.getKey()), e.getValue())) {
+                    a.put(e.getKey(), e.getValue());
+                    changed = true;
+                }
+            }
+            if (changed)
+                save_connect_args(context, a);
+            return changed;
+        } catch (Throwable tr) {
+            Log.d(TAG, "settings_args failed: " + tr.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    // Gson reads every saved number back as a Double
+    static boolean same_arg(Object saved, Object v) {
+        if (saved instanceof Number && v instanceof Number)
+            return ((Number) saved).doubleValue() == ((Number) v).doubleValue();
+        return v.equals(saved);
+    }
+
     public static int connect(final Context context, HashMap<String, Object> args) throws Exception {
         if (bluetooth_gnss_service.start_cancelled(args)) {
             Log.d(TAG, "connect(): Disconnect came first - service not started");

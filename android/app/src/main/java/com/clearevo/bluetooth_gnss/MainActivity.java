@@ -205,6 +205,9 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                 } else if (call.method.equals("setLiveArgs")) {
                                     Util.live_args(getApplicationContext(), m_service, call.arguments());
                                     return_success_val = 0;
+                                } else if (call.method.equals("settings_args")) {
+                                    // Settings changed: starts from outside the app use it too (R15-B1); no value is logged
+                                    return_success_val = Util.settings_args(getApplicationContext(), call.arguments());
                                 } else if (call.method.equals("dlog")) {
                                     Log.d("btgnss_ui", call.argument("msg"));
                                     return_success_val = 0;

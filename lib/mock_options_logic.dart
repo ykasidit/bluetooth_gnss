@@ -107,7 +107,8 @@ Map<String, Object> mockOptArgs(Object? Function(String) get) => {
 /// With "Send positions to Android" off nothing is sent: the lines say what they still change.
 /// [demo] "local" = a DEMO replay shown here only: the service applies none of them (setMock
 /// returns before the offset, the antenna height and the hold), so the lines say just that.
-List<String> mockShiftNotices(Object? Function(String) get, {String demo = ""}) {
+/// [datumId] = the running session's datum when it is known (its custom parameters are not).
+List<String> mockShiftNotices(Object? Function(String) get, {String demo = "", Object? datumId}) {
   final out = <String>[];
   final send = mockSendOf(get(prefMockSend));
   final h = antennaHOf(get(prefMockAntennaH));
@@ -127,7 +128,7 @@ List<String> mockShiftNotices(Object? Function(String) get, {String demo = ""}) 
             ? tr("The position sent to other apps is held while slower than {k} km/h", {"k": k})
             : tr("The position shown and recorded here is held while slower than {k} km/h", {"k": k}));
   }
-  final d = datumNotice(get, send: send, demo: demo);
+  final d = datumNotice(get, send: send, demo: demo, id0: datumId);
   if (d != null) {
     out.add(d);
   }

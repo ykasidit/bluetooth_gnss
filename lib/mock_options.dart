@@ -211,9 +211,10 @@ class MockOptionsBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([setLiveArgsTs, demoSession, connectState, checklist]),
+      listenable: Listenable.merge([setLiveArgsTs, demoSession, connectState, checklist, sessionMock]),
       builder: (context, _) {
-        final lines = mockShiftNotices(PrefService.of(context).get, demo: demoForBanners());
+        // the running session's values, else the settings' (R15-B2)
+        final lines = mockShiftNotices(sessionOrPref, demo: demoForBanners(), datumId: sessionMock.value?[prefDatum]);
         if (lines.isEmpty) {
           return const SizedBox.shrink();
         }
