@@ -40,6 +40,7 @@ public class test_review_ux6 {
 
     public static InputStream fake_in() {
         step("in");
+        final CountDownLatch dead = link_dead; // this socket's: a later link has its own (R28-B)
         return new InputStream() {
             @Override
             public int available() {
@@ -55,7 +56,7 @@ public class test_review_ux6 {
             @Override
             public int read(byte[] b, int off, int len) throws IOException {
                 try {
-                    link_dead.await();
+                    dead.await();
                 } catch (InterruptedException e) {
                     throw new IOException("interrupted");
                 }

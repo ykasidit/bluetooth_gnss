@@ -2325,8 +2325,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             log(TAG, "on_rfcomm_connected() after close(): ignored");
             return;
         }
-        // the watchdog gave this try up first: the same, and exactly one of the two wins (R27-B3)
+        // stopped, and the next session has started since: `closing` is that session's (R28-B1)
         final connect_try my_try = CONNECT_TRY.get();
+        if (link_stale(my_try)) {
+            log(TAG, "on_rfcomm_connected() after a newer start: ignored");
+            return;
+        }
+        final int gen = my_try != null ? my_try.gen : m_link_gen;
+        // the watchdog gave this try up first: the same, and exactly one of the two wins (R27-B3)
         if (my_try != null && !my_try.outcome.compareAndSet(TRY_OPEN, TRY_UP) && my_try.outcome.get() == TRY_GIVEN_UP) {
             log(TAG, "on_rfcomm_connected() after its try was given up: ignored");
             return;
@@ -2355,7 +2361,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 new Runnable() {
                     @Override
                     public void run() {
-                        if (closing) // stopped since: "Connected" would be the last word (R27-B2)
+                        // stopped since: "Connected" would be the last word (R27-B2), or said
+                        // for the next session while it is still connecting (R28-B1)
+                        if (closing || gen != m_link_gen)
                             return;
                         updateNotification(connect_reach.connected_title(m_source, m_demo_mock), dev_label(), "");
                         open_app_after_connect();
@@ -2709,6 +2717,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         // stop) and ends after a new link started reports nothing on that new session
         final int gen = ++m_link_gen;
         final connect_try ct = new connect_try(mgr, System.nanoTime());
+        ct.gen = gen;
         m_connect_thread = new Thread() {
             public void run() {
                 final AtomicBoolean connected = new AtomicBoolean(false);
@@ -2813,6 +2822,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final long start_ns;
         final AtomicBoolean give_up_posted = new AtomicBoolean(false);
         volatile Thread thread;
+        volatile int gen;           // m_link_gen as its thread was made
         volatile boolean done;      // connect() returned or threw
         volatile boolean abandoned; // given up by the watchdog: its result reports nothing
         // told connected or given up, whichever comes first (connect thread vs main thread)
@@ -2822,6 +2832,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             this.mgr = mgr;
             this.start_ns = start_ns;
         }
+    }
+
+    // On a connect thread: its try is no longer the service's link (a start or connect came
+    // after it). `closing` cannot tell: the start that follows a stop resets it.
+    boolean link_stale(connect_try t) {
+        return t != null && t.gen != m_link_gen;
     }
 
     static final int TRY_OPEN = 0, TRY_UP = 1, TRY_GIVEN_UP = 2;
@@ -3677,6 +3693,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     private android.os.PowerManager.WakeLock m_link_wake;
 
     void link_wake(boolean link_up) {
+        if (link_up && link_stale(CONNECT_TRY.get()))
+            return; // a stopped try's link: the lock is the next session's (R28-B1)
         synchronized (m_wake_guard) {
             try {
                 boolean want = link_wake_wanted(link_up, closing);

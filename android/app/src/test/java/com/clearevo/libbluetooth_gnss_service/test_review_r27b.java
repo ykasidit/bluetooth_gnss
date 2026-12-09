@@ -44,11 +44,19 @@ import java.util.concurrent.atomic.AtomicInteger;
  * R27-B3 the watchdog's give-up at pre_cb, in_cb, post_cb: told connected with no link and no
  *        end to come (wake lock held, "Connected" for good; on a reconnect try the caster and
  *        the recording taken back). Now one of the two wins; both outcomes are judged.
+ * R28-B1 the person's Disconnect then Connect at once, at pre_cb, in_cb, post_cb: `closing` was
+ *        the new session's by then, so the stopped try was told connected / took the wake lock /
+ *        posted "Connected" and the chosen app while the new session was still connecting.
  */
 public class test_review_r27b {
 
     static final String[] STEPS = {"create", "in_connect", "after_connect", "in", "out", "sleep", "slow", "pre_cb", "in_cb", "post_cb", "after"};
     static final String[] EVENTS = {"user", "destroy", "giveup", "drop", "start"};
+    // R28-B: "restart" = the person's Disconnect, then Connect at once (the new try is held in its
+    // connect while the stopped one runs on); "giveup_start" = the watchdog's give-up, then a start
+    // (Tasker CONNECT: not busy, the given-up thread is forgotten); "giveup2" = two give-ups in a
+    // row (the next try hangs too) with the first try's thread still at its step
+    static final String[] EVENTS_R28 = {"restart", "giveup_start", "giveup2"};
     static final String LABEL = "127.0.0.1:1"; // dev_label() of the test's source
 
     // one cell runs at a time
@@ -56,7 +64,9 @@ public class test_review_r27b {
         String step, ev;
         boolean reconnect;
         svc_t svc;
-        volatile boolean armed, away;
+        volatile boolean armed, away, hold, held;
+        volatile String premise = "";
+        final CountDownLatch hold_new = new CountDownLatch(1);
         final AtomicBoolean fired = new AtomicBoolean(false);
         volatile Thread try_thread;
         final CountDownLatch done = new CountDownLatch(1), in_close = new CountDownLatch(1), release = new CountDownLatch(1);
@@ -96,6 +106,8 @@ public class test_review_r27b {
         void link_wake(boolean link_up) {
             if (link_up)
                 at("in_cb");
+            if (link_up && link_stale(CONNECT_TRY.get()))
+                return; // as the real one: a stopped try takes nothing
             wake = link_wake_wanted(link_up, closing); // as the real one: held or released
         }
     }
@@ -435,6 +447,56 @@ public class test_review_r27b {
                 test_review_ux6.link_dead.countDown();
             };
             break;
+        case "restart":
+            c.hold = true;
+            body = () -> {
+                test_review_r25b.disconnect(svc);
+                try {
+                    test_review_ux9.start(svc, args(reconnect), 2);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            };
+            break;
+        case "giveup_start":
+            body = () -> {
+                svc.connect_give_up(svc.m_connect_try);
+                try {
+                    test_review_ux9.wait_until(() -> !named_alive("connect_give_up"), 3000);
+                    if (svc.is_trying_bt_connect())
+                        c.premise = "premise: the try was not given up";
+                    test_review_ux9.start(svc, args(reconnect), 2);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            };
+            break;
+        case "giveup2":
+            c.hold = true;
+            body = () -> {
+                try {
+                    final bluetooth_gnss_service.connect_try ct = svc.m_connect_try;
+                    svc.connect_give_up(ct);
+                    test_review_ux9.wait_until(() -> !named_alive("connect_give_up"), 3000);
+                    // the next try: the auto-reconnect loop's connect, or the person's start
+                    if (reconnect)
+                        svc.connect(a);
+                    else
+                        test_review_ux9.start(svc, args(false), 2);
+                    final bluetooth_gnss_service.connect_try ct2 = svc.m_connect_try;
+                    if (ct2 == ct || !test_review_ux9.wait_until(() -> c.held, 3000))
+                        c.premise = "premise: no second try hung in its connect";
+                    svc.connect_give_up(ct2);
+                    test_review_ux9.wait_until(() -> !named_alive("connect_give_up"), 3000);
+                    if (svc.is_trying_bt_connect())
+                        c.premise = "premise: the second try was not given up";
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+                c.away = true;
+                c.hold_new.countDown();
+            };
+            break;
         default:
             body = () -> {
                 try {
@@ -454,6 +516,10 @@ public class test_review_r27b {
         test_review_ux6.step_hook = test_review_r27b::at;
         test_review_ux6.on_connect = () -> {
             at("in_connect");
+            if (c.hold && c.try_thread != null && Thread.currentThread() != c.try_thread && c.hold_new.getCount() > 0) {
+                c.held = true; // the try that follows the one under test hangs in its connect
+                await_quiet(c.hold_new, 10_000);
+            }
             if (c.away || test_review_ux6.sock_closed.get() || test_review_ux6.link_dead.getCount() == 0)
                 throw new IOException("read failed, socket might closed or timeout, read ret: -1");
             at("after_connect");
@@ -500,6 +566,60 @@ public class test_review_r27b {
             if (!c.done.await(15, TimeUnit.SECONDS))
                 return "premise: nothing landed at this step (fired=" + c.fired.get() + ")";
             final Thread tt = c.try_thread;
+            final boolean early = !step.equals("in_cb") && !step.equals("post_cb") && !step.equals("after");
+            if (!c.premise.isEmpty())
+                return c.premise;
+            if (ev.equals("restart")) {
+                // the new session's try hangs in its connect: nothing of the stopped one may show
+                if (!test_review_ux9.wait_until(() -> c.held, 5000))
+                    return "premise: the new session's try did not start";
+                if (!test_review_ux9.wait_until(() -> !tt.isAlive(), 5000))
+                    bad.append("the stopped session's connect thread did not end; ");
+                test_review_ux9.wait_until(this::main_idle, 3000);
+                Thread.sleep(50);
+                test_review_ux9.wait_until(this::main_idle, 3000);
+                final List<String> since = new ArrayList<>(svc.notes.subList(notes0[0], svc.notes.size()));
+                if (since.toString().contains("Connected | "))
+                    bad.append("'Connected' shown while the new session is still connecting " + since + "; ");
+                if (svc.opened.get() != opened0[0])
+                    bad.append("the chosen app was opened while the new session is still connecting; ");
+                if (svc.wake)
+                    bad.append("wake lock held while the new session is still connecting; ");
+                if ((Long) get(svc, "m_link_up_ns") != 0)
+                    bad.append("link-up time set while the new session is still connecting; ");
+                if (early && c.told.get() != 0)
+                    bad.append("the stopped try was told connected; ");
+                c.hold_new.countDown();
+            }
+            if (ev.equals("restart") || ev.equals("giveup_start")) {
+                if (!test_review_ux9.wait_until(() -> svc.is_bt_connected() && svc.g_rfcomm_mgr.is_conn_state_watcher_alive(), 5000))
+                    bad.append("the new session's link did not come up; ");
+                if (!test_review_ux9.wait_until(() -> !tt.isAlive(), 5000))
+                    bad.append("the earlier try's connect thread did not end; ");
+                test_review_ux9.wait_until(this::main_idle, 3000);
+                Thread.sleep(300); // late reports of the earlier try
+                test_review_ux9.wait_until(this::main_idle, 3000);
+                int shown = 0;
+                for (String s : new ArrayList<>(svc.notes.subList(notes0[0], svc.notes.size()))) {
+                    if (s.startsWith("Connected | "))
+                        shown++;
+                }
+                if (shown != 1)
+                    bad.append("'Connected' shown " + shown + " times for one link " + svc.notes.subList(notes0[0], svc.notes.size()) + "; ");
+                if (ev.equals("giveup_start") && c.told.get() != 0)
+                    bad.append("the given-up try was told connected; ");
+                if (!svc.is_bt_connected() || !svc.g_rfcomm_mgr.is_conn_state_watcher_alive())
+                    bad.append("the new session's link did not stay up; ");
+                if (!svc.wake)
+                    bad.append("link up without the wake lock; ");
+                if (!last(svc.notes).equals("Connected | " + LABEL))
+                    bad.append("link up, notification [" + last(svc.notes) + "]; ");
+                if ((Long) get(svc, "m_link_up_ns") == 0)
+                    bad.append("link up, no link-up time; ");
+                if (svc.opened.get() - opened0[0] > 1)
+                    bad.append("the chosen app was opened " + (svc.opened.get() - opened0[0]) + " times; ");
+                return bad.toString();
+            }
             final boolean session_goes_on = ev.equals("start");
             if (step.equals("slow")) {
                 test_review_ux9.wait_until(() -> !tt.isAlive() || svc.is_bt_connected(), 5000);
@@ -532,6 +652,8 @@ public class test_review_r27b {
             final boolean gave_up_late = ev.equals("giveup") && svc.is_bt_connected() && told == 1; // the link won the race: it is up
             if (told > 1)
                 bad.append("told connected " + told + " times; ");
+            if (ev.equals("giveup2") && told != 0)
+                bad.append("a given-up try was told connected; ");
             if (session_goes_on || gave_up_late) {
                 if (told != 1)
                     bad.append("told connected " + told + " times for a link that is up; ");
@@ -583,7 +705,7 @@ public class test_review_r27b {
                     if (!note.startsWith(want) || note.equals(want + LABEL))
                         bad.append("notification [" + note + "], wanted [" + want + "<reason>]; ");
                     // a lost link is told twice by design: at the loss, then with its reason
-                    if (n_end < 1 || n_end > (ev.equals("drop") && told == 1 ? 2 : 1))
+                    if (n_end < 1 || n_end > ((ev.equals("drop") && told == 1) || ev.equals("giveup2") ? 2 : 1))
                         bad.append(n_end + " ends reported " + svc.notes.subList(notes0[0], svc.notes.size()) + "; ");
                     if (svc.session_live())
                         bad.append("session still live; ");
@@ -603,6 +725,7 @@ public class test_review_r27b {
             }
         } finally {
             c.release.countDown();
+            c.hold_new.countDown();
             c.away = true;
             try {
                 on_main(() -> {
@@ -641,6 +764,10 @@ public class test_review_r27b {
     }
 
     static boolean applies(String step, String ev) {
+        if (ev.equals("restart"))
+            return !step.equals("slow");
+        if (ev.equals("giveup_start") || ev.equals("giveup2")) // while the try is in flight and not yet told
+            return !step.equals("slow") && !step.equals("in_cb") && !step.equals("post_cb") && !step.equals("after");
         if (ev.equals("giveup") && step.equals("after"))
             return false; // the try is done: the watchdog has nothing to give up
         if (step.equals("slow") && (ev.equals("drop") || ev.equals("start")))
@@ -649,11 +776,15 @@ public class test_review_r27b {
     }
 
     String table(boolean reconnect) throws Exception {
+        return table(reconnect, EVENTS);
+    }
+
+    String table(boolean reconnect, String[] events) throws Exception {
         final String only = System.getProperty("r27b.only", ""); // e.g. "sleep/user"
         final StringBuilder out = new StringBuilder();
         start_pump();
         for (String step : STEPS) {
-            for (String ev : EVENTS) {
+            for (String ev : events) {
                 if (!applies(step, ev) || (!only.isEmpty() && !only.equals(step + "/" + ev)))
                     continue;
                 String r;
@@ -678,6 +809,19 @@ public class test_review_r27b {
     @Test
     public void classic_connect_table_reconnect_try_after_a_lost_link() throws Exception {
         final String bad = table(true);
+        assertTrue("cells that fail:" + bad, bad.isEmpty());
+    }
+
+    // R28-B: the cells the R27-B table lacked (EVENTS_R28)
+    @Test
+    public void classic_connect_table_r28_first_connect() throws Exception {
+        final String bad = table(false, EVENTS_R28);
+        assertTrue("cells that fail:" + bad, bad.isEmpty());
+    }
+
+    @Test
+    public void classic_connect_table_r28_reconnect_try_after_a_lost_link() throws Exception {
+        final String bad = table(true, EVENTS_R28);
         assertTrue("cells that fail:" + bad, bad.isEmpty());
     }
 }
