@@ -368,7 +368,7 @@ public class test_review_log16 {
                 got.contains("GET /" + MOUNT) && got.contains("Authorization: Basic amFuZS5yb2") && got.contains("$GPGGA,"));
         assertTrue("premise: at least 5 tries reached the caster: " + ca.accepted.get(), ca.accepted.get() >= 5);
         for (String bad : PERSONAL)
-            assertFalse("[" + bad + "] is in the trace:\n" + all, all.contains(bad));
+            assertFalse("[" + bad + "] is in the trace:\n" + all, trace_leak.holds(all, bad));
         assertEquals("the answer of the accepted stream, once", 1, count(all, "caster answered: ICY 200 OK"));
         assertTrue("the hang-up is told: " + all, all.contains("the caster dropped the stream within a minute"));
         assertEquals("the refused account, in full once", 1, count(all, "m_ntrip_conn_mgr.connect() exception: java.lang.Exception: non-successful ntrip server resp_header_first_line: HTTP/1.1 401 Unauthorized"));
@@ -424,7 +424,7 @@ public class test_review_log16 {
         assertEquals("what became of the fixes, once:\n" + all, 1, test_review_r1.count(all, "position: valid fix, but no Android location provider took it"));
         assertTrue("the UBX frames are counted at the link's end: " + all, all.matches("(?s).*link: ended \\| parser: [^\n]*ubx_ok=\\d+.*"));
         for (String bad : new String[]{"4807", "01131", "48.117", "11.516", "Surveys", "Roe", "FWVER", "107888"})
-            assertFalse("[" + bad + "] is in the trace:\n" + all, all.contains(bad));
+            assertFalse("[" + bad + "] is in the trace:\n" + all, trace_leak.holds(all, bad));
         assertTrue("60 epochs of 2 sentences and 6 UBX frames wrote " + lines(all) + " lines:\n" + all, lines(all) <= 40);
     }
 

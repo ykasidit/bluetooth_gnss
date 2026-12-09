@@ -229,6 +229,6 @@ public class test_review_log12 {
         assertEquals(later, 0, count(later, "on_rfcomm_connected()"));
         assertEquals(later, 0, count(later, "close()"));
         for (String secret : new String[] {"4807", "01131", "$GN", "127.0.0.1", "545.4"})
-            assertFalse("the trace holds [" + secret + "]: " + all, all.contains(secret));
+            assertFalse("the trace holds [" + secret + "]: " + all, trace_leak.holds(all, secret));
     }
 }

@@ -539,7 +539,7 @@ public class test_rx_data {
             final String all = sinks();
             assertTrue(all.contains("receiver data: saving started"));
             assertTrue(all.contains("receiver data: saving stopped"));
-            assertFalse(all.contains("4807"));
+            assertFalse(trace_leak.holds(all, "4807"));
         } finally {
             for (File f : dir.listFiles())
                 f.delete();
@@ -566,6 +566,6 @@ public class test_rx_data {
         NativeParser.reset();
         final String sunk = sinks();
         for (String pos : new String[]{"4807", "01131", "13.756", "100.501", "1005018000", "137563000"})
-            assertFalse(pos + " in a log: " + sunk, sunk.contains(pos));
+            assertFalse(pos + " in a log: " + sunk, trace_leak.holds(sunk, pos));
     }
 }

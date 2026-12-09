@@ -511,7 +511,7 @@ public class test_review_r1 {
         final String t = text();
         final int lines = test_review_log6.lines(t);
         assertTrue(reads + " reads of the receiver's data wrote " + lines + " trace lines:\n" + t.substring(0, Math.min(t.length(), 600)), lines <= 5);
-        assertFalse("the receiver's sentences in the trace", t.contains("GGA,") || t.contains("4807"));
+        assertFalse("the receiver's sentences in the trace", t.contains("GGA,") || trace_leak.holds(t, "4807"));
         assertFalse("a path on shared storage switches logging on", src.contains("/sdcard"));
     }
 }

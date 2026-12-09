@@ -183,7 +183,7 @@ public class test_rec_gate {
         assertTrue(tr.contains("recording gate: holding positions back (fix)"));
         assertTrue(tr.contains("recording gate: holding positions back (accuracy)"));
         assertTrue(tr.contains("recording gate: positions recorded again"));
-        assertFalse("never a position", tr.contains("48.117") || tr.contains("11.516"));
+        assertFalse("never a position", trace_leak.holds(tr, "48.117") || trace_leak.holds(tr, "11.516"));
     }
 
     // the CSV's column header line (whatever its first word) is not a position row

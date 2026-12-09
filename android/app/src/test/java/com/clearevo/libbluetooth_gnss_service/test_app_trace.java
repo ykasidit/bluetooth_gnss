@@ -149,7 +149,7 @@ public class test_app_trace {
         Log.d("t", "fix lat=13.756331 lon: 100.501765 \"latitude\":13.75, \"longitude\":100.50");
         String s = text();
         for (String leak : new String[]{"13.756", "100.501", "00:1A:7D:DA", "4807.038", "01131", "15M67", "13.75", "100.50"})
-            assertFalse(leak + " in: " + s, s.contains(leak));
+            assertFalse(leak + " in: " + s, trace_leak.holds(s, leak));
         assertTrue(s, s.contains("..:71:13"));  // still tells two receivers apart
         assertTrue(s, s.contains("$GPGGA,"));   // which sentence, not what it said
         assertTrue(s, s.contains("Location["));

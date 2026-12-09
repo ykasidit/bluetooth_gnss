@@ -626,7 +626,7 @@ public class test_alarms {
         assertEquals(Boolean.FALSE, st.get("silenced"));
         final String t = new String(Files.readAllBytes(trace.toPath()), StandardCharsets.UTF_8);
         assertTrue(t, t.contains("alarm: Accuracy worse than 1 m - started"));
-        assertFalse("no position in the trace: " + t, t.contains("48.11") || t.contains("11.51"));
+        assertFalse("no position in the trace: " + t, trace_leak.holds(t, "48.11") || trace_leak.holds(t, "11.51"));
         // the person's Disconnect ends it quietly
         svc.alarm_user_stop();
         alarm_shell.tick(svc, l, t0 + 4 * S);

@@ -828,7 +828,7 @@ public class test_ntrip_parity {
         }
         final String tr = text();
         for (String secret : new String[]{"4807.0", "48.1173", "01131", "MYBASE01", "hunter2"})
-            assertFalse(secret + " in the trace:\n" + tr, tr.contains(secret));
+            assertFalse(secret + " in the trace:\n" + tr, trace_leak.holds(tr, secret));
         assertTrue(tr, tr.contains("GGA from the typed position sent to the caster"));
     }
 

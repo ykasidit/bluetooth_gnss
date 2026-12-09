@@ -356,6 +356,6 @@ public class test_track_log {
         final String all = sinks();
         final String stamp = name.substring(0, 19);
         for (String v : new String[]{"48.1173", "11.5166", "4807", "01131", stamp, "_location.csv", "_rx.txt", "2025-01-01"})
-            assertFalse(v + " in a log: " + all, all.contains(v));
+            assertFalse(v + " in a log: " + all, trace_leak.holds(all, v));
     }
 }

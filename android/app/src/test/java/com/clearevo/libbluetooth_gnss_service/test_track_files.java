@@ -563,7 +563,7 @@ public class test_track_files {
         final String all = sinks();
         assertTrue(all, all.contains("recording files: csv raw gpx geojson kml nmea"));
         for (String v : new String[]{stamp, "48.1173", "11.5166", "4807", "_track", ".nmea", ".geojson"})
-            assertFalse(v + " in a log", all.contains(v));
+            assertFalse(v + " in a log", trace_leak.holds(all, v));
     }
 
     @Test

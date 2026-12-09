@@ -203,7 +203,7 @@ public class test_review_log15 {
         assertTrue("premise: the link ended with its counts: " + all, all.contains("link: ended | parser: "));
         assertTrue("the sentences nobody parses are counted: " + all, all.matches("(?s).*link: ended \\| parser: [^\n]*nmea_unsupported=\\d+.*"));
         for (String bad : new String[]{"4807", "01131", "AIVDM", "13aEOK", "IIMWV", "SDDBT", "WIMDA", "HCHDG", "YXXDR", "127.0.0.1"})
-            assertFalse("[" + bad + "] is in the trace: " + all, all.contains(bad));
+            assertFalse("[" + bad + "] is in the trace: " + all, trace_leak.holds(all, bad));
         assertTrue("25 epochs of 10 sentences wrote " + lines(all) + " lines: " + all, lines(all) <= 60);
     }
 

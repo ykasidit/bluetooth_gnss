@@ -455,7 +455,7 @@ public class test_review_log17 {
                 str++;
         assertEquals("every stream row, whole", 600, str);
         assertTrue(rows.contains("STR;BASE0599;Town 599;RTCM 3.2;1005(10),1077(1);2;GPS+GLO;SNIP;USA;39.80;-89.64;1;0;sNTRIP;none;B;N;0;\r\n"));
-        assertFalse("no sourcetable row is in the trace:\n" + text(), text().contains("BASE0") || text().contains("39.80"));
+        assertFalse("no sourcetable row is in the trace:\n" + text(), text().contains("BASE0") || trace_leak.holds(text(), "39.80"));
 
         final caster cb = new caster(s);
         to_close.add(cb);
