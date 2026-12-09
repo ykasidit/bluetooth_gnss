@@ -24,6 +24,11 @@ int _realClockMs() => DateTime.now().millisecondsSinceEpoch;
 /// The values on screen are this moment's: a fix is arriving (sent, or shown here only).
 bool sendIsLive(SendState s) => const {SendState.sending, SendState.demoLocal, SendState.off}.contains(s);
 
+/// The values on screen are this moment's at send state [v]: [sendIsLive], or a fix Android
+/// did not take while such fixes still arrive (notSent has an age once they stop). The
+/// badge and the Position section called a fix that moved every epoch "last known" (R33-A1).
+bool valuesLive((SendState, double) v) => sendIsLive(v.$1) || (v.$1 == SendState.notSent && v.$2 == 0);
+
 /// What other apps get now, for the big status block.
 final ValueNotifier<(SendState, double)> sendStateNotifier = ValueNotifier((SendState.waiting, 0));
 

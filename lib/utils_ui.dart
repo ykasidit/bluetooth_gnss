@@ -82,7 +82,7 @@ Row paramRow(BuildContext context, String param,
   final ValueNotifier<dynamic> shown = paramMap[param]!;
   final fixOnly = fixOnlyParams.contains(param);
   final Listenable changes = sentRow
-      ? Listenable.merge([shown, paramMap["mock_location_set_ts"]!])
+      ? Listenable.merge([shown, paramMap["mock_location_set_ts"]!, sendStateNotifier])
       : fixOnly
           ? Listenable.merge([shown, sendStateNotifier])
           : shown;
@@ -123,7 +123,8 @@ Row paramRow(BuildContext context, String param,
             value = display_dir(value);
           }
           //dlog("paramRow updated - param: $param value: $value");
-          final old = fixOnly && !sendIsLive(sendStateNotifier.value.$1);
+          // a "Sent:" row keeps the last sent fix's value: old once none is being sent (R33-A3)
+          final old = (fixOnly || sentRow) && !valuesLive(sendStateNotifier.value);
           return Expanded(
               child: Text(
                 value == null ? tr("No data"):'$value',
