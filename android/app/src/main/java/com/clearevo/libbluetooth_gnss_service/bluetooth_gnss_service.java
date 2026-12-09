@@ -1410,8 +1410,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
                         }
                         // a new start turned auto-reconnect off and left this loop to end (R34-B1)
-                        if (m_auto_reconnect_thread == this && !m_auto_reconnect)
-                            reconnect_wake(false);
+                        reconnect_wake_loop_ended(this);
                     } catch (Throwable tr) {
                         log(TAG, "auto-reconnect thread exception: " + getStackTraceString(tr));
                         if (m_auto_reconnect_thread == this)
@@ -3801,6 +3800,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 m_reconnect_wake_taken = false;
                 reconnect_wake_lock(false);
             }
+        }
+    }
+
+    // The loop's own end: tested and released under the lock, so a start that replaced the loop
+    // meanwhile keeps the lock its new outage took (R35-B1).
+    void reconnect_wake_loop_ended(Thread loop) {
+        synchronized (RECONNECT_WAKE) {
+            if (m_auto_reconnect_thread == loop && !m_auto_reconnect)
+                reconnect_wake(false);
         }
     }
 
