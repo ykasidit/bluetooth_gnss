@@ -15,10 +15,11 @@ import 'app_log.dart' show secretSettings;
 import 'app_theme.dart' show themeIds, fontIds;
 import 'connection_reach.dart' show reconnectIntervals, giveUpChoices;
 import 'l10n.dart' show langChoices;
-import 'mock_options_logic.dart' show holdKmhChoices, antennaHMax, altEllipsoidal, altMsl;
+import 'mock_options_logic.dart' show holdKmhChoices, antennaHMax, altEllipsoidal, altMsl, altGeoidModel;
 import 'ntrip_profiles.dart' show ggaIntervals, ggaSources, versions, typeNtrip, typeTcp, ntripPortOf, parseProfiles, profilesMax;
 import 'plot_logic.dart' show storedPointsMax;
-import 'recording_logic.dart' show recIntervals, recMinSpeeds, recMaxFileMbs, recSpaceMbs;
+import 'recording_logic.dart' show recIntervals, recMinSpeeds, recMaxFileMbs, recSpaceMbs, recGateAccCms, recGateFixes, recGateAgeSs;
+import 'datum_logic.dart' show datumOff, datumPresets, datumCustom;
 import 'ui_logic.dart' show sourceIds, demoSourceId, usbBauds, serialBauds;
 
 const String settingsFileApp = "Bluetooth GNSS";
@@ -108,7 +109,14 @@ final Map<String, SettingSpec> settingSpecs = {
   'mock_lon_offset_meters': _num(-1e6, 1e6),
   'mock_alt_offset_meters': _num(-1e5, 1e5),
   'mock_send': _b,
-  'mock_alt_ref': _one([altEllipsoidal, altMsl]),
+  'mock_alt_ref': _one([altEllipsoidal, altMsl, altGeoidModel]),
+  // datum (WP18); the geoid model file itself stays on this phone
+  'mock_datum': _one([datumOff, ...datumPresets, datumCustom]),
+  'mock_datum_custom': _text,
+  // recording gate (WP18)
+  'rec_gate_acc_cm': _ints(recGateAccCms),
+  'rec_gate_fix': _one(recGateFixes),
+  'rec_gate_age_s': _ints(recGateAgeSs),
   'mock_antenna_height_m': _num(0, antennaHMax),
   'mock_hold_kmh': _ints(holdKmhChoices),
   'mock_compass_bearing': _b,

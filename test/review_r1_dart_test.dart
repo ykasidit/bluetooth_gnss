@@ -25,6 +25,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pref/pref.dart';
 
 import 'support/fake_platform.dart';
+import 'support/rec_menu.dart';
 
 const badLinks = [
   'ntrip://caster.example/MP?name=%FF',
@@ -152,8 +153,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump(const Duration(milliseconds: 100));
     }
-    await tester.tap(find.byTooltip(tr("Share")).first);
-    await tester.pumpAndSettle();
+    await recMenuChoose(tester, "2026-12-07_10-00-00_location.csv", tr("Share"));
     await tester.tap(find.text("GPX 1.1"));
     String trace = "";
     for (var i = 0; i < 200 && !trace.contains("recorded files: made a"); i++) {

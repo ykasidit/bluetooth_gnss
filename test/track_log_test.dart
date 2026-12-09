@@ -20,6 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pref/pref.dart';
 
 import 'support/fake_platform.dart';
+import 'support/rec_menu.dart';
 
 const header = "time,lat,lon,alt,gnss_time,hdop,vdop,accuracy,vaccuracy,n_sats,speed_m_s,bearing,segment";
 
@@ -285,7 +286,7 @@ void main() {
     test("options: offered values only", () async {
       await initPrefs({"rec_interval_s": 5, "rec_min_speed_kmh": 7, "rec_max_file_mb": 100, "rec_space_mb": 2000});
       expect({for (final e in recArgs(app.prefService).entries) if (e.value is int) e.key: e.value},
-          {"rec_interval_s": 5, "rec_min_speed_kmh": 0, "rec_max_file_mb": 100, "rec_space_mb": 2000});
+          {"rec_interval_s": 5, "rec_min_speed_kmh": 0, "rec_max_file_mb": 100, "rec_space_mb": 2000, "rec_gate_acc_cm": 0, "rec_gate_age_s": 0});
       await initPrefs({"rec_interval_s": 0, "rec_min_speed_kmh": 0, "rec_max_file_mb": 0, "rec_space_mb": 0});
       expect({for (final v in recArgs(app.prefService).values) if (v is int) v}, {0});
     });
@@ -424,13 +425,9 @@ void main() {
       expect(find.textContaining("recording now"), findsOneWidget);
       expect(find.textContaining("3 files"), findsOneWidget);
       // the open file's Delete is off
-      final openTile = find.ancestor(of: find.text("2026-12-08_00-52-05_location.csv"), matching: find.byType(ListTile));
-      final del = tester.widget<IconButton>(find.descendant(of: openTile, matching: find.widgetWithIcon(IconButton, Icons.delete_outline)));
-      expect(del.onPressed, isNull);
+      expect(await recMenuEnabled(tester, "2026-12-08_00-52-05_location.csv", "Delete"), isFalse);
       // delete one
-      final rawTile = find.ancestor(of: find.text("2026-12-07_10-00-00_rx.txt"), matching: find.byType(ListTile));
-      await tester.tap(find.descendant(of: rawTile, matching: find.byTooltip("Delete")));
-      await tester.pumpAndSettle();
+      await recMenuChoose(tester, "2026-12-07_10-00-00_rx.txt", "Delete");
       expect(find.text("Delete this file?"), findsOneWidget);
       await tester.tap(find.text("Delete").last);
       await tester.pump();
@@ -451,8 +448,7 @@ void main() {
       expect(File("${dir.path}/2026-12-07_10-00-00_location.csv").existsSync(), isFalse);
       expect(File("${dir.path}/app_trace.txt").existsSync(), isTrue);
       // share asks for the format first
-      await tester.tap(find.byTooltip("Share"));
-      await tester.pumpAndSettle();
+      await recMenuChoose(tester, "2026-12-08_00-52-05_location.csv", "Share");
       for (final f in TrackFormat.values) {
         expect(find.text(trackFormatLabel(f)), findsOneWidget);
       }

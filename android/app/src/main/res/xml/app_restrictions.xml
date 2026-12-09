@@ -58,6 +58,8 @@
     <restriction android:key="mock_antenna_height_m" android:restrictionType="string" android:title="mock_antenna_height_m" />
     <restriction android:key="mock_compass_bearing" android:restrictionType="bool" android:title="mock_compass_bearing" />
     <restriction android:key="mock_course_filter" android:restrictionType="integer" android:title="mock_course_filter" />
+    <restriction android:key="mock_datum" android:restrictionType="string" android:title="mock_datum" />
+    <restriction android:key="mock_datum_custom" android:restrictionType="string" android:title="mock_datum_custom" />
     <restriction android:key="mock_hold_kmh" android:restrictionType="integer" android:title="mock_hold_kmh" />
     <restriction android:key="mock_lat_offset_meters" android:restrictionType="string" android:title="mock_lat_offset_meters" />
     <restriction android:key="mock_lon_offset_meters" android:restrictionType="string" android:title="mock_lon_offset_meters" />
@@ -101,6 +103,9 @@
     <restriction android:key="open_app" android:restrictionType="string" android:title="open_app" />
     <restriction android:key="open_app_label" android:restrictionType="string" android:title="open_app_label" />
     <restriction android:key="rec_csv" android:restrictionType="bool" android:title="rec_csv" />
+    <restriction android:key="rec_gate_acc_cm" android:restrictionType="integer" android:title="rec_gate_acc_cm" />
+    <restriction android:key="rec_gate_age_s" android:restrictionType="integer" android:title="rec_gate_age_s" />
+    <restriction android:key="rec_gate_fix" android:restrictionType="string" android:title="rec_gate_fix" />
     <restriction android:key="rec_geojson" android:restrictionType="bool" android:title="rec_geojson" />
     <restriction android:key="rec_gpx" android:restrictionType="bool" android:title="rec_gpx" />
     <restriction android:key="rec_interval_s" android:restrictionType="integer" android:title="rec_interval_s" />

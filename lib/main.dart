@@ -42,6 +42,10 @@ const Map<String, Object> appDefaults = {
     'rec_min_speed_kmh': 0,
     'rec_max_file_mb': 0, // no limit
     'rec_space_mb': 0, // no cap (logging still stops under 200 MB free)
+    // WP18: the recording gate, off (accuracy in cm, fix type, correction age in s)
+    'rec_gate_acc_cm': 0,
+    'rec_gate_fix': 'any',
+    'rec_gate_age_s': 0,
     'track_speed': true,
     'track_accuracy': true,
     // WP12: the files a recording writes (recording_logic recFileTypes, Java track_files.from_args)
@@ -72,6 +76,9 @@ const Map<String, Object> appDefaults = {
     "mock_antenna_height_m": "0.0",
     "mock_hold_kmh": 0,
     "mock_compass_bearing": false,
+    // WP18: datum transformation of the sent position, off
+    "mock_datum": "off",
+    "mock_datum_custom": "",
     "mock_course_filter": 0, // off (WP14)
     "ntrip_rec": false, // corrections data not saved (WP14)
     'app_theme': defaultThemeId,

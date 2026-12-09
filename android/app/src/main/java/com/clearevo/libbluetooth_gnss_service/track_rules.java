@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -84,8 +85,11 @@ public final class track_rules {
     }
 
     // the files this app records: <yyyy-MM-dd_HH-mm-ss>_rx.txt, _location.csv, (WP12)
-    // _track.gpx, _track.geojson, _track.kml, _receiver.nmea, and (WP14) _rtcm.bin
-    static final Pattern RECORDED = Pattern.compile("\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}(_\\d+)?_(rx\\.txt|location\\.csv|track\\.gpx|track\\.geojson|track\\.kml|receiver\\.nmea|rtcm\\.bin)");
+    // _track.gpx, _track.geojson, _track.kml, _receiver.nmea, and (WP14) _rtcm.bin; WP18: a name the
+    // person gave on the Recorded files page sits between the stamp and the kind (LABEL_CHARS, as Dart
+    // recording_logic)
+    static final String LABEL_CHARS = "[\\p{L}\\p{N} ._-]";
+    static final Pattern RECORDED = Pattern.compile("\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}(_\\d+)?(_" + LABEL_CHARS + "{1,64})?_(rx\\.txt|location\\.csv|track\\.gpx|track\\.geojson|track\\.kml|receiver\\.nmea|rtcm\\.bin)");
 
     // the corrections data file (WP14): opened at a recording's first corrections bytes
     public static final String RTCM_SUFFIX = "_rtcm.bin";
@@ -178,6 +182,108 @@ public final class track_rules {
         for (; n > MARKERS_MAX; n--)
             s = s.substring(s.indexOf(MARKER_HEAD, 1));
         return s;
+    }
+
+    // ---- recording gate (WP18): a position becomes a CSV / GPX / GeoJSON / KML point only when it
+    // is accurate enough, of a good enough fix type and with fresh enough corrections. The raw and
+    // NMEA files are never gated (they are the receiver's own bytes).
+    public static final String ARG_GATE_ACC_CM = "rec_gate_acc_cm";
+    public static final String ARG_GATE_FIX = "rec_gate_fix";
+    public static final String ARG_GATE_AGE_S = "rec_gate_age_s";
+    public static final int[] GATE_ACC_CM = {0, 2, 5, 10, 50, 100, 200, 500, 1000}; // 0 = off
+    public static final String[] GATE_FIX = {"any", "dgnss", "float", "fixed"};
+    public static final int[] GATE_AGE_S = {0, 1, 2, 5, 10, 30, 60}; // 0 = off
+
+    public static final class gate {
+        public final int acc_cm, fix, age_s; // fix: index into GATE_FIX
+
+        public gate(int acc_cm, int fix, int age_s) {
+            this.acc_cm = acc_cm;
+            this.fix = fix;
+            this.age_s = age_s;
+        }
+
+        public boolean on() {
+            return acc_cm > 0 || fix > 0 || age_s > 0;
+        }
+    }
+
+    public static final gate GATE_OFF = new gate(0, 0, 0);
+
+    static int offered(Object v, int[] offered) {
+        final long n = connect_reach.whole(v, 0);
+        for (int o : offered) {
+            if (o == n)
+                return o;
+        }
+        return 0;
+    }
+
+    /** From connect args; anything not offered is off. */
+    public static gate gate_from(Map<String, Object> a) {
+        if (a == null)
+            return GATE_OFF;
+        int fix = 0;
+        final Object f = a.get(ARG_GATE_FIX);
+        for (int i = 0; i < GATE_FIX.length; i++) {
+            if (f != null && GATE_FIX[i].equals(f.toString().trim()))
+                fix = i;
+        }
+        return new gate(offered(a.get(ARG_GATE_ACC_CM), GATE_ACC_CM), fix, offered(a.get(ARG_GATE_AGE_S), GATE_AGE_S));
+    }
+
+    public static final String WHY_ACCURACY = "accuracy";
+    public static final String WHY_FIX = "fix";
+    public static final String WHY_AGE = "age";
+
+    /**
+     * null = the position is recorded; else why not. acc_m: the accuracy sent (NaN = unknown);
+     * quality: the GGA fix quality (null = unknown); age_s: the receiver's correction age (NaN =
+     * unknown). Unknown never passes a check that is on: it is not proven.
+     */
+    public static String gate_why(gate g, double acc_m, Integer quality, double age_s) {
+        if (g == null || !g.on())
+            return null;
+        if (g.acc_cm > 0 && (Double.isNaN(acc_m) || Double.isInfinite(acc_m) || acc_m < 0 || acc_m * 100 > g.acc_cm))
+            return WHY_ACCURACY;
+        if (g.fix > 0) {
+            final int q = quality == null ? -1 : quality;
+            final boolean ok;
+            switch (g.fix) {
+            case 1:
+                ok = q == 2 || q == 4 || q == 5; // DGNSS, RTK fixed, RTK float
+                break;
+            case 2:
+                ok = q == 4 || q == 5;
+                break;
+            default:
+                ok = q == 4;
+            }
+            if (!ok)
+                return WHY_FIX;
+        }
+        if (g.age_s > 0 && (Double.isNaN(age_s) || Double.isInfinite(age_s) || age_s < 0 || age_s > g.age_s))
+            return WHY_AGE;
+        return null;
+    }
+
+    /** gate_why() with the fix quality and correction age read from the parser's fields. */
+    public static String gate_why_params(gate g, double acc_m, Map<String, Object> p) {
+        if (g == null || !g.on())
+            return null;
+        Object q = p == null ? null : p.get("ANY_fix_quality");
+        if (p != null && !(q instanceof Number) && !(q instanceof String && !((String) q).isEmpty()))
+            q = p.get("fix_quality");
+        final Object age = p == null ? null : p.get("diff_age_s");
+        return gate_why(g, acc_m, status_readouts.fix_num(q), age instanceof Number ? ((Number) age).doubleValue() : Double.NaN);
+    }
+
+    /** For the trace: the thresholds only. */
+    public static String gate_text(gate g) {
+        if (g == null || !g.on())
+            return "recording gate: off";
+        return "recording gate:" + (g.acc_cm > 0 ? " accuracy <= " + g.acc_cm + " cm" : "") + (g.fix > 0 ? " fix " + GATE_FIX[g.fix] : "")
+                + (g.age_s > 0 ? " correction age <= " + g.age_s + " s" : "");
     }
 
     public static boolean keep_files_on_close(boolean link_lost, boolean auto_reconnecting) {

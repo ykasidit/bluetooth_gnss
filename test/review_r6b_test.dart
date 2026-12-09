@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pref/pref.dart';
 
 import 'support/fake_platform.dart';
+import 'support/rec_menu.dart';
 
 const glo = "00:11:22:33:44:55";
 const openCsv = "2026-12-08_00-52-05_location.csv";
@@ -167,9 +168,7 @@ void main() {
       expect(find.textContaining("3 files"), findsOneWidget, reason: "premise: the page lists the folder");
       expect(find.textContaining("recording now"), findsNWidgets(2), reason: "shown: ${shownTexts(tester)}");
       for (final n in [openCsv, openRx]) {
-        final tile = find.ancestor(of: find.text(n), matching: find.byType(ListTile));
-        expect(tester.widget<IconButton>(find.descendant(of: tile, matching: find.widgetWithIcon(IconButton, Icons.delete_outline))).onPressed, isNull,
-            reason: n);
+        expect(await recMenuEnabled(tester, n, "Delete"), isFalse, reason: n);
       }
       await tester.tap(find.byTooltip("Select all"));
       await tester.pump();

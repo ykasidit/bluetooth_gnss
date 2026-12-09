@@ -22,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pref/pref.dart';
 
 import 'support/fake_platform.dart';
+import 'support/rec_menu.dart';
 
 const stamp = "2026-12-08_00-52-05";
 
@@ -202,12 +203,16 @@ void main() {
       expect(find.textContaining("Track (GPX), "), findsOneWidget);
       expect(find.textContaining("Receiver NMEA, "), findsOneWidget);
       expect(find.textContaining("Receiver data (raw), "), findsOneWidget);
-      expect(find.byTooltip("Show on map"), findsNWidgets(2), reason: "not for the raw log");
-      final nmeaTile = find.ancestor(of: find.text("${stamp}_receiver.nmea"), matching: find.byType(ListTile));
-      expect(tester.widget<IconButton>(find.descendant(of: nmeaTile, matching: find.widgetWithIcon(IconButton, Icons.delete_outline))).onPressed, isNull);
+      for (final (n, map) in [("${stamp}_track.gpx", true), ("${stamp}_receiver.nmea", true), ("${stamp}_rx.txt", false)]) {
+        await openRecMenu(tester, n);
+        expect(recMenuItem("Show on map"), map ? findsOneWidget : findsNothing, reason: "not for the raw log: $n");
+        await tester.tapAt(const Offset(2, 2));
+        await tester.pumpAndSettle();
+      }
+      expect(await recMenuEnabled(tester, "${stamp}_receiver.nmea", "Delete"), isFalse);
       // the GPX file: no format question, it is already GPX
-      final gpxTile = find.ancestor(of: find.text("${stamp}_track.gpx"), matching: find.byType(ListTile));
-      await tester.tap(find.descendant(of: gpxTile, matching: find.byTooltip("Share")));
+      await openRecMenu(tester, "${stamp}_track.gpx");
+      await tester.tap(recMenuItem("Share"));
       await tester.pump();
       expect(find.text("Share the positions as"), findsNothing);
       await tester.pumpWidget(const SizedBox());
@@ -219,7 +224,8 @@ void main() {
       File("${dir.path}/${stamp}_track.gpx").writeAsStringSync(gpx(50));
       await tester.pumpWidget(host(const RecordedFilesScreen()));
       await settleIo(tester);
-      await tester.tap(find.byTooltip("Show on map"));
+      await openRecMenu(tester, "${stamp}_track.gpx");
+      await tester.tap(recMenuItem("Show on map"));
       await tester.pump();
       await settleIo(tester, 60);
       expect(find.byType(MapScreen), findsOneWidget);

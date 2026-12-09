@@ -346,6 +346,15 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     if (s != null)
                                         s.alarm_silence();
                                     return_success_val = s != null;
+                                } else if (call.method.equals("pick_geoid_file")) {
+                                    pick_geoid_file(result);
+                                    return; // answered in onActivityResult
+                                } else if (call.method.equals("geoid_info")) {
+                                    return_success_val = geoid_map(com.clearevo.libbluetooth_gnss_service.geoid_grid.installed(geoid_dir()));
+                                } else if (call.method.equals("geoid_remove")) {
+                                    final File f = new File(geoid_dir(), com.clearevo.libbluetooth_gnss_service.geoid_grid.FILE);
+                                    return_success_val = !f.exists() || f.delete();
+                                    Log.d(TAG, "geoid model: removed");
                                 } else if (call.method.equals("pick_track_file")) {
                                     pick_track_file(result);
                                     return; // answered in onActivityResult
@@ -681,6 +690,23 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
         }
         if (requestCode == PICK_MAP_FILE) {
             map_file_picked(resultCode, resultData);
+            return;
+        }
+        if (requestCode == PICK_GEOID_FILE) {
+            final MethodChannel.Result r = m_geoid_pick;
+            m_geoid_pick = null;
+            if (r == null)
+                return;
+            final Uri uri = resultCode == RESULT_OK && resultData != null ? resultData.getData() : null;
+            if (uri == null) {
+                r.success(null);
+                return;
+            }
+            final Handler main = new Handler(getMainLooper());
+            new Thread(() -> {
+                final HashMap<String, Object> m = import_geoid(uri);
+                main.post(() -> r.success(m));
+            }, "geoid_import").start();
             return;
         }
         if (requestCode == PICK_TRACK_FILE) {
@@ -1176,6 +1202,60 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
         }
     }
     MethodChannel.Result m_track_pick = null; // main thread only
+    static final int PICK_GEOID_FILE = 18; // WP18; 5 and 6 are WP19's, 7..17 left for other pickers
+    MethodChannel.Result m_geoid_pick = null; // main thread only
+
+    File geoid_dir() {
+        return new File(getFilesDir(), com.clearevo.libbluetooth_gnss_service.geoid_grid.DIR);
+    }
+
+    static HashMap<String, Object> geoid_map(com.clearevo.libbluetooth_gnss_service.geoid_grid.header h) {
+        if (h == null)
+            return null;
+        final HashMap<String, Object> m = new HashMap<>();
+        m.put("rows", h.rows);
+        m.put("cols", h.cols);
+        m.put("lat0", h.lat0);
+        m.put("lon0", h.lon0);
+        m.put("dlat", h.dlat);
+        m.put("dlon", h.dlon);
+        m.put("global", h.global);
+        return m;
+    }
+
+    // the person picks a geoid model (GTX); answered {rows, cols, ...}, {error}, or null (cancelled)
+    void pick_geoid_file(MethodChannel.Result result) {
+        if (m_geoid_pick != null)
+            m_geoid_pick.success(null);
+        m_geoid_pick = result;
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+            startActivityForResult(i, PICK_GEOID_FILE);
+        } catch (Throwable tr) {
+            Log.d(TAG, "pick_geoid_file: no file picker: " + tr.getClass().getSimpleName());
+            m_geoid_pick = null;
+            result.success(null);
+        }
+    }
+
+    // off the main thread; the trace gets the grid size, never the file's name
+    HashMap<String, Object> import_geoid(Uri uri) {
+        final String[] why = new String[1];
+        com.clearevo.libbluetooth_gnss_service.geoid_grid.header h = null;
+        try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+            h = com.clearevo.libbluetooth_gnss_service.geoid_grid.install(in, geoid_dir(), why);
+        } catch (Throwable tr) {
+            why[0] = "unreadable";
+        }
+        if (h == null) {
+            Log.d(TAG, "geoid model: import refused: " + why[0]);
+            final HashMap<String, Object> m = new HashMap<>();
+            m.put("error", why[0] == null ? "unreadable" : why[0]);
+            return m;
+        }
+        Log.d(TAG, "geoid model: imported, " + com.clearevo.libbluetooth_gnss_service.geoid_grid.for_log(h));
+        return geoid_map(h);
+    }
 
     // the person picks a track file for the map (WP12); answers {path, name}, {error}, or null
     void pick_track_file(MethodChannel.Result result) {

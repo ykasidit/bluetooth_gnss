@@ -167,6 +167,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             track_files.ARG_NMEA,
             track_files.ARG_SPEED,
             track_files.ARG_ACCURACY,
+            track_rules.ARG_GATE_ACC_CM,
+            track_rules.ARG_GATE_FIX,
+            track_rules.ARG_GATE_AGE_S,
     };
 
     public static final String[] BT_MOCK_ARGS = {
@@ -180,6 +183,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             mock_opts.ARG_ANTENNA_H,
             mock_opts.ARG_HOLD_KMH,
             mock_opts.ARG_COMPASS,
+            datum.ARG,
+            datum.ARG_CUSTOM,
     };
 
 
@@ -236,6 +241,56 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         mock_lon_offset_meters = arg_double(connectArgs, BT_ARG_MOCK_LON_OFFSET_METERS, 0);
         mock_alt_offset_meters = arg_double(connectArgs, BT_ARG_MOCK_ALT_OFFSET_METERS, 0);
         mock_opts_set(mock_opts.from_args(connectArgs));
+        datum_set(connectArgs);
+        geoid_drop(); // a model imported since is opened at the next fix
+    }
+
+    // WP18 datum transformation and geoid model; no initializers (tests build the service without its constructor)
+    volatile datum.params m_datum;
+    String m_datum_logged;
+    volatile geoid_grid.reader m_geoid;
+    volatile boolean m_geoid_tried;
+    String m_geoid_src_told;
+
+    void datum_set(Map<String, Object> a) {
+        final datum.params p = datum.from_args(a);
+        m_datum = p;
+        final String line = datum.for_log(p, datum.custom_for_log(a == null ? null : a.get(datum.ARG_CUSTOM)));
+        if (!line.equals(m_datum_logged)) {
+            m_datum_logged = line;
+            log(TAG, line);
+        }
+    }
+
+    // the imported model's place; a seam (null on a JVM without a Context)
+    File geoid_file() {
+        try {
+            return new File(new File(getFilesDir(), geoid_grid.DIR), geoid_grid.FILE);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    // opened once per setting change, on the fix thread
+    geoid_grid.reader geoid_reader() {
+        geoid_grid.reader r = m_geoid;
+        if (r != null || m_geoid_tried)
+            return r;
+        m_geoid_tried = true;
+        final String[] why = new String[1];
+        r = geoid_grid.open(geoid_file(), why);
+        m_geoid = r;
+        log(TAG, r == null ? "geoid model: not used (" + why[0] + ")" : geoid_grid.for_log(r.h));
+        return r;
+    }
+
+    void geoid_drop() {
+        final geoid_grid.reader r = m_geoid;
+        m_geoid = null;
+        m_geoid_tried = false;
+        m_geoid_src_told = null;
+        if (r != null)
+            geoid_grid.close(r);
     }
 
     // mock options (WP7): no initializers (tests build the service without its constructor)
@@ -687,6 +742,28 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         log(TAG, track_rules.options_text(m_rec_interval_s, m_rec_min_kmh, m_rec_max_file_mb, m_rec_space_mb));
         log(TAG, track_files.for_log(m_rec_formats)
                 + (m_rec_rtcm && track_files.count(rec_fmt()) > 0 ? ", corrections data saved" : ""));
+        m_rec_gate = track_rules.gate_from(a);
+        log(TAG, track_rules.gate_text(m_rec_gate));
+    }
+
+    // WP18 recording gate: positions held back this recording, and the last reason (screen only)
+    volatile track_rules.gate m_rec_gate;
+    volatile long m_rec_gated;
+    volatile String m_rec_gate_why;
+    String m_rec_gate_told; // the trace gets one line per change of reason
+
+    // true = record this fix; counts and tells (once per change) the ones held back
+    boolean rec_gate_pass(double acc_m, Map<String, Object> p) {
+        final String why = track_rules.gate_why_params(m_rec_gate, acc_m, p);
+        m_rec_gate_why = why;
+        if (!java.util.Objects.equals(why, m_rec_gate_told)) {
+            m_rec_gate_told = why;
+            Log.always(TAG, why == null ? "recording gate: positions recorded again" : "recording gate: holding positions back (" + why + ")");
+        }
+        if (why == null)
+            return true;
+        m_rec_gated++;
+        return false;
     }
 
     // NMEA output (WP6): started with the session, stopped where the session ends (close() without
@@ -718,8 +795,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // one fix -> one location CSV row, if the recording takes it (paused, interval, minimum speed)
     void rec_row(long mock_ts, double lat, double lon, double alt, long gnss_ts, double hdop, double vdop, double acc, double vacc,
                  int n_sats, double speed_m_s, double bearing) {
+        rec_row(mock_ts, lat, lon, alt, gnss_ts, hdop, vdop, acc, vacc, n_sats, speed_m_s, bearing, null);
+    }
+
+    // fields: the parser's fields of this fix, for the recording gate (fix quality, correction age)
+    void rec_row(long mock_ts, double lat, double lon, double alt, long gnss_ts, double hdop, double vdop, double acc, double vacc,
+                 int n_sats, double speed_m_s, double bearing, Map<String, Object> fields) {
         final OutputStream csv = m_log_bt_rx_csv_fos;
-        if (csv == null || m_rec_paused || !track_rules.row_due(m_rec_last_row_ms, gnss_ts, m_rec_interval_s * 1000L)
+        if (csv == null || m_rec_paused || !rec_gate_pass(acc, fields) || !track_rules.row_due(m_rec_last_row_ms, gnss_ts, m_rec_interval_s * 1000L)
                 || !track_rules.speed_ok(speed_m_s, m_rec_min_kmh))
             return;
         boolean mb = false;
@@ -761,6 +844,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_rec_marker = null;
         m_rec_kept = false;
         m_rec_seg = 0;
+        m_rec_gated = 0;
+        m_rec_gate_why = null;
+        m_rec_gate_told = null;
     }
 
     void rec_mark(String what) {
@@ -972,6 +1058,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 out.put("logfile_files", new ArrayList<>(rec_file_names()));
                 out.put("logfile_files_n_bytes", new ArrayList<>(rec_file_sizes()));
                 out.put("logfile_paused", m_rec_paused);
+                final track_rules.gate g = m_rec_gate;
+                if (g != null && g.on()) { // WP18: positions the gate held back (screen only)
+                    out.put("rec_gated", m_rec_gated);
+                    out.put("rec_gate_why", m_rec_gate_why == null ? "" : m_rec_gate_why);
+                }
             }
         } catch (Exception e) {
             // a size is shown at the next fix
@@ -3680,7 +3771,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             out_object.put("mock_demo_not_sent", true);
             // shown here only, but recorded when recording is on: the card says "Recording" (R7-A3)
             rec_row(System.currentTimeMillis(), latitude, longitude, altitude, gnss_ts, hdop, getDoubleOrNaN(out_object, "vdop"), accuracy,
-                    vaccuracy, n_sats, speed_m_s, bearing_degrees);
+                    vaccuracy, n_sats, speed_m_s, bearing_degrees, out_object);
             return;
         }
 
@@ -3737,9 +3828,36 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         out_object.put("mock_held", held);
         out_object.put("mock_hold_kmh", mo.hold_kmh);
         out_object.put("mock_antenna_height_m", mo.antenna_h_m);
+        if (mock_opts.ALT_MODEL.equals(mo.alt_ref)) {
+            // WP18: h - N from the imported model, else the receiver's MSL (the screen says which)
+            final double n = alt_is_elipsoidal ? geoid_grid.undulation(geoid_reader(), latitude, longitude) : Double.NaN;
+            final double o = geoid_grid.orthometric(altitude, n);
+            final String src = Double.isNaN(o) ? geoid_grid.SRC_MSL : geoid_grid.SRC_MODEL;
+            out_object.put("mock_alt_src", src);
+            altitude = Double.isNaN(o) ? getDoubleOrNaN(out_object, "alt") : o;
+            alt_is_elipsoidal = false;
+            if (!src.equals(m_geoid_src_told)) {
+                m_geoid_src_told = src;
+                Log.always(TAG, "geoid model: altitude sent from " + src);
+            }
+        }
         longitude += offset_lon_deg(mock_lon_offset_meters, latitude); // at the receiver's latitude
         latitude += mock_lat_offset_meters*latlonMetersToDegMultiplier;
         altitude = mock_opts.alt_sent(altitude, mo.antenna_h_m, mock_alt_offset_meters);
+        // WP18 datum transformation (opt-in): only what goes to other apps; the screen and the
+        // recording keep the receiver's WGS84 position
+        final double rec_lat = latitude, rec_lon = longitude, rec_alt = altitude;
+        final datum.params dp = m_datum;
+        if (dp != null) {
+            final boolean ell_sent = alt_is_elipsoidal && mock_opts.ALT_ELLIPSOIDAL.equals(mo.alt_ref);
+            final double[] t = datum.transform(latitude, longitude, ell_sent ? altitude : Double.NaN, dp,
+                    datum.decimal_year(gnss_ts > 0 ? gnss_ts : system_ts));
+            latitude = t[0];
+            longitude = t[1];
+            if (ell_sent)
+                altitude = t[2];
+            out_object.put("mock_datum", dp.id);
+        }
         out_object.put("mock_location_set_lat", latitude);
         out_object.put("mock_location_set_lon", longitude);
         out_object.put("mock_location_set_accuracy", accuracy);
@@ -3878,9 +3996,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         //////////////hooks
         out_object.put("hdop", hdop);
         out_object.put("location_from_talker", talker);
-        out_object.put("lat", latitude);
-        out_object.put("lon", longitude);
-        out_object.put("alt", altitude);
+        out_object.put("lat", rec_lat);
+        out_object.put("lon", rec_lon);
+        out_object.put("alt", rec_alt);
         out_object.put("alt_type", alt_is_elipsoidal?"ellipsoidal":"orthometric");
         out_object.put("bearing_degrees", bearing_degrees);
         //out_object.put("sensor_azimuth", sensor_azimuth);
@@ -3892,8 +4010,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         out_object.put("n_sats", n_sats);
         out_object.put("accuracy", accuracy);
 
-        rec_row(mock_set_ts, latitude, longitude, altitude, gnss_ts, hdop, getDoubleOrNaN(out_object, "vdop"), accuracy, vaccuracy, n_sats,
-                speed_m_s, bearing_degrees);
+        rec_row(mock_set_ts, rec_lat, rec_lon, rec_alt, gnss_ts, hdop, getDoubleOrNaN(out_object, "vdop"), accuracy, vaccuracy, n_sats,
+                speed_m_s, bearing_degrees, out_object);
         if (m_log_bt_rx_fos != null) {
             try {
                 m_log_bt_rx_fos.flush();
