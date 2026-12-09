@@ -14,6 +14,7 @@ import 'package:bluetooth_gnss/instrument.dart';
 import 'package:bluetooth_gnss/rx_data_logic.dart';
 import 'package:bluetooth_gnss/rx_data_screen.dart';
 import 'package:bluetooth_gnss/status_logic.dart';
+import 'package:bluetooth_gnss/ublox_base_view.dart';
 import 'package:bluetooth_gnss/ublox_cfg.dart';
 import 'package:bluetooth_gnss/ui_logic.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
@@ -46,7 +47,10 @@ Future<void> _tapCall(String m) async {
   }
 }
 
-final UbxIo ubxTapIo = UbxIo((d) => rxSend(d, "preset"), _tapPoll, () => _tapCall("rx_tap_open"), () => _tapCall("rx_tap_close"));
+final UbxIo ubxTapIo = ubxTapIoFor("preset");
+
+/// The tap with sends of [kind] (the service checks the experimental feature a kind needs).
+UbxIo ubxTapIoFor(String kind) => UbxIo((d) => rxSend(d, kind), _tapPoll, () => _tapCall("rx_tap_open"), () => _tapCall("rx_tap_close"));
 
 /// Sends [plan]'s frames one by one, each after the previous one's ACK (an ACK names only the
 /// message class and id, so two writes in flight could not be told apart). Stops at the first
@@ -206,6 +210,8 @@ class _UbloxCardState extends State<UbloxCard> {
               [btn(tr("Save to flash"), ubxPlanSave(gen))]),
         ]);
       }
+      // WP17: base station, its own experimental feature (shown greyed with the way to turn it on)
+      if (gen != UbxGen.unknown) children.add(UbloxBaseSection(gen: gen, port: port, io: widget.io));
       children.add(ValueListenableBuilder<String>(
           valueListenable: _result,
           builder: (context, s, _) => s.isEmpty ? const SizedBox.shrink() : Padding(padding: const EdgeInsets.only(top: 6), child: Text(s, style: t.bodyMedium))));

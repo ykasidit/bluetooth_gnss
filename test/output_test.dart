@@ -95,6 +95,23 @@ void main() {
       "nmea_out_client_host": "",
       "nmea_out_client_port": "10110",
       "nmea_out_sentences": "GGA,RMC,VTG,GSA,GSV,GLL,OTHER",
+      // WP17: NTRIP server / local caster, UDP and Bluetooth output (all off)
+      "ntrip_srv_on": false,
+      "ntrip_srv_host": "",
+      "ntrip_srv_port": "2101",
+      "ntrip_srv_mount": "",
+      "ntrip_srv_user": "",
+      "ntrip_srv_pass": "",
+      "ntrip_srv_version": "2",
+      "ntrip_srv_tls": false,
+      "caster_on": false,
+      "caster_port": "2101",
+      "caster_lan": false,
+      "caster_mount": "BTGNSS",
+      "udp_out_on": false,
+      "udp_out_host": "127.0.0.1",
+      "udp_out_port": "10110",
+      "bt_out_on": false,
     });
   });
 

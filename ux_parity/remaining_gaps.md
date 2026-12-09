@@ -30,7 +30,6 @@ course low-pass filter.
 | Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
 |---|---|---|---|---|---|
 | Corrections from a USB serial radio | GM "Correction input from USB Serial" (GM-P what's new); BEF "UHF radio support" (BEF-I 1.2.0) | No corrections source other than NTRIP / raw TCP | M | PC: a second USB link (usb_serial_conn + usb_chips over the existing fakes) feeding the RTCM queue; rx_frames already frames RTCM3. Device: a radio modem on OTG beside a Bluetooth receiver | none |
-| NTRIP server output (push the receiver's RTCM to a caster) | GM NTRIP Server v1/v2 (GM-D); DRG RW "Ntrip client, server, simple caster" (DRG-P) | Not built (CLAUDE.md WP6) | L | PC: SOURCE (v1) / POST (v2) request against a local test caster in the JVM tests, RTCM framing from rx_frames. Device: a base receiver sending RTCM; a real caster account | Caster accounts and their terms are the person's; the mountpoint password must stay out of the trace |
 | PointPerfect (SPARTN over the internet) | GM (GM-D) | No SPARTN / key handling | L | PC: the transport (MQTT or NTRIP to the service) against a fake broker; key file parsing. Device: a receiver that takes SPARTN (e.g. u-blox F9P with the right firmware) and a live subscription | Paid u-blox service: the person brings the subscription and its credentials; its service terms apply. Not n/a: nothing locks it to one receiver vendor's app |
 
 ## Status readouts
@@ -44,15 +43,13 @@ None left: fix badge, signals per band, compass-oriented sky plot, feet and inch
 
 ## Terminal and receiver configuration
 
-| Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
-|---|---|---|---|---|---|
-| u-blox base mode (survey-in / fixed), RAWX+SFRBX switch, read-back of settings | GM (GM-D) | `UbloxCard` does rate, messages and save only; no CFG-TMODE / VALGET | M | PC: frame builders and ACK handling in `ublox_cfg.dart` with tests from the interface descriptions. Device: Gen9 / M8 receivers to confirm keys and ACKs (the card is already "unverified on hardware") | none (public u-blox interface descriptions) |
-| Septentrio rover/base and port set-up | GM (GM-D) | Nothing for Septentrio | L | PC: command builders for the documented ASCII command set, tests against the reference guide. Device: a Septentrio receiver (none in the owner's list of user groups) | Septentrio's command reference is public; no licence needed to send commands |
+None left: decoded binary fields were built in WP15, u-blox base mode and Septentrio set-up in WP17 (both 2026-12-09; the u-blox base and Septentrio parts are experimental).
 
 ## Output to other apps and devices
 
 | Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
 |---|---|---|---|---|---|
+| Antenna offset Location extras (`xOffset`, `yOffset`, `zOffset`, `antHeight`) | EOS (EOS-X); GEO | All other Eos keys are sent; these four are not | S | PC: `location_extras.of` tests (antHeight from `mock_antenna_height_m`; x/y/z need offset fields we do not have - send only what is set). Device: a GIS app that reads them | none |
 | Bluetooth output to another device / app | DRG "use direct Bluetooth connection with other apps" (DRG-G; how is not described: unverified) | No Bluetooth server socket | M | PC: the writer side reuses nmea_out's per-client queue (pure rules tested). Device: an SPP server socket and a second device / app connecting; Android's Bluetooth server behaviour cannot be checked on a JVM | none |
 | NTRIP server output | GM, DRG | see NTRIP above | - | - | - |
 

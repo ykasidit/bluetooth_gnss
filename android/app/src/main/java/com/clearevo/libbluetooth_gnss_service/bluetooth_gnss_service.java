@@ -587,7 +587,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     start_problem = "Connect failed";
                     updateNotification("Not connected", "Could not connect to " + dev_label(), "");
                     if (!is_auto_reconnecting())
-                        nmea_out.stop_shared("could not start"); // no session, no retry: no output left listening
+                        outputs_stop("could not start"); // no session, no retry: no output left listening
                 }
                 ntrip_session(m_start_connect_args);
                 //ntrip connection would start after we get next gga bashed on this m_all_ntrip_params_specified flag
@@ -656,6 +656,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // Receiver data page's send: through the link's own bounded write queue; logged as kind and
     // length only. A file's parts are not logged one by one (the page writes one line for it).
     public String rx_send(byte[] data, String kind) {
+        final String exp = rx_tap.send_feature(kind);
+        if (exp != null && !exp_allows(exp)) { // WP17: the app greys these out; a send that gets here anyway is refused
+            Log.repeat(TAG, "experimental off: " + exp, "experimental: " + exp + " is turned off - not sent to the receiver");
+            return rx_tap.EXP_OFF;
+        }
         final gnss_link l = g_rfcomm_mgr;
         final boolean up = l != null && l.is_connected();
         final String st = rx_tap.send_check(up, up && l.takes_writes(), data);
@@ -753,6 +758,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // auto-reconnect, give-up, a failed link with no retry, onDestroy). A DEMO replay goes out only
     // with demo_mock, as it reaches the mock providers.
     void nmea_out_args(Map<String, Object> a) {
+        // WP17: NTRIP server / local caster and UDP / Bluetooth output, each behind its experimental switch
+        out_extra.start_shared(a, this::exp_allows, !connect_reach.demo_may_mock(m_source, m_demo_mock));
         final nmea_out_rules.config c = nmea_out_rules.from_args(a);
         if (!c.any()) {
             nmea_out.stop_shared("off for this session");
@@ -765,6 +772,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
         log(TAG, nmea_out_rules.for_log(c));
         nmea_out.start_shared(c);
+    }
+
+    // every output of the session ends together (WP6 NMEA TCP, WP17 server / caster / UDP / Bluetooth)
+    static void outputs_stop(String why) {
+        nmea_out.stop_shared(why);
+        out_extra.stop_shared(why);
     }
 
     // one fix -> one location CSV row, if the recording takes it (paused, interval, minimum speed)
@@ -1149,7 +1162,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         close_log_files(); // kept open over the lost link (track_rules.keep_files_on_close)
         if (m_ntrip_away_ns != 0)
             close_ntrip(); // kept over the lost link
-        nmea_out.stop_shared("gave up reconnecting");
+        outputs_stop("gave up reconnecting");
         final String why = connect_reach.gave_up_text(tries, dev_label());
         set_last_end(why);
         updateNotification("Not connected", why, "");
@@ -1224,7 +1237,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         Log.repeat(TAG, "experimental off: " + id, "experimental: " + id + " is turned off - not connecting");
         stop_auto_reconnect_thread();
         close_log_files();
-        nmea_out.stop_shared("experimental feature off");
+        outputs_stop("experimental feature off");
         set_last_end(why);
         updateNotification("Not connected", why, "");
         return RET_EXP_OFF;
@@ -1966,7 +1979,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         // a stop or a loss without auto-reconnect ends the session in the record too
         if (!is_auto_reconnecting()) {
             run_record(false);
-            nmea_out.stop_shared("session ended"); // kept over a lost link while auto-reconnect retries
+            outputs_stop("session ended"); // kept over a lost link while auto-reconnect retries
             g_last_extras = java.util.Collections.emptyMap();
         }
         return was_connected;
@@ -2090,6 +2103,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_reconnect_tries = 0; // the give-up count is per outage
         ntrip_receiver_back();
         rec_link_back();
+        out_extra.link_up();
         nmea_out.link_up(nmea_out.current()); // the output is kept over a lost link: no line joined across it
         run_record(true);
         link_wake(true);
@@ -2404,7 +2418,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     }
                     m_link_up_ns = 0; // this try's link is gone (it may have reported connected first, L8-J2)
                     if (!is_auto_reconnecting())
-                        nmea_out.stop_shared("link ended"); // no retry follows: the session is over
+                        outputs_stop("link ended"); // no retry follows: the session is over
                     // read now: the next start resets them
                     final boolean lost = m_link_lost;
                     final boolean by_user = closing && !lost;
@@ -2542,7 +2556,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         closer.setDaemon(true);
         closer.start();
         if (!is_auto_reconnecting())
-            nmea_out.stop_shared("link ended"); // no retry follows: the session is over
+            outputs_stop("link ended"); // no retry follows: the session is over
         final String reason = end_reason_for(m_source, false, false, bt_on(), dev_label(), new Exception("connect timed out"));
         if (reason != null)
             set_last_end(reason);
@@ -2567,6 +2581,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_rx_bytes += n; // read thread only
         log_bt_rx(n == buf.length ? buf : java.util.Arrays.copyOf(buf, n));
         nmea_out.offer(nmea_out.current(), buf, n); // never blocks: a slow client drops, counted
+        out_extra.offer(buf, n); // never blocks either
     }
 
     public void log_bt_rx(byte[] read_buf)
@@ -3184,8 +3199,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         java.util.TreeMap<String, Object> m = new java.util.TreeMap<>(args);
         if (m.containsKey(NTRIP_ARG_PASS))
             m.put(NTRIP_ARG_PASS, "***");
+        if (m.containsKey(ntrip_server_rules.ARG_PASS))
+            m.put(ntrip_server_rules.ARG_PASS, "***");
         // users share the trace: no account, position, caster or home network host, mountpoint, file path or typed height (Log.scrub shortens addresses)
-        for (String k : new String[]{NTRIP_ARG_USER, NTRIP_ARG_HOST, NTRIP_ARG_MOUNTPOINT, "ref_lat_lon", ntrip_cfg.K_GGA_POS, BT_ARG_TCP_HOST, BT_ARG_LOG_BT_RX_URI, "usb_device_name", nmea_out_rules.ARG_CLIENT_HOST, mock_opts.ARG_ANTENNA_H}) {
+        for (String k : new String[]{NTRIP_ARG_USER, NTRIP_ARG_HOST, NTRIP_ARG_MOUNTPOINT, "ref_lat_lon", ntrip_cfg.K_GGA_POS, BT_ARG_TCP_HOST, BT_ARG_LOG_BT_RX_URI, "usb_device_name", nmea_out_rules.ARG_CLIENT_HOST, mock_opts.ARG_ANTENNA_H,
+                ntrip_server_rules.ARG_HOST, ntrip_server_rules.ARG_MOUNT, ntrip_server_rules.ARG_USER, ntrip_server_rules.ARG_CASTER_MOUNT, out_udp_bt_rules.ARG_UDP_HOST}) {
             Object v = m.get(k);
             if (v != null)
                 m.put(k, v.toString().isEmpty() ? "(empty)" : "(set)");
@@ -4477,7 +4495,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         stop_auto_reconnect_thread();
         close_log_files(); // close() kept them if it ran while auto-reconnect was still on
         close_ntrip(); // close() kept it the same way
-        nmea_out.stop_shared("service stopped");
+        outputs_stop("service stopped");
         log(TAG, "Stopped Bluetooth GNSS Service");
     }
 }

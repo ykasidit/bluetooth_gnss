@@ -17,6 +17,8 @@ import 'plot_screen.dart';
 import 'recording_view.dart';
 import 'ntrip_settings.dart' show NtripImportListener;
 import 'rx_data_screen.dart';
+import 'experimental.dart' show ExpListen, expAllowed;
+import 'septentrio_view.dart';
 import 'app_theme.dart';
 import 'connect_screen_connected.dart';
 import 'utils_ui.dart';
@@ -122,6 +124,8 @@ class _HomeScreenState extends State<HomeScreen> {
         await openPlot(context);
       case "rxdata":
         await _push(const ReceiverDataScreen(), "ReceiverDataPage");
+      case "septentrio":
+        await _push(const SeptentrioScreen(), "SeptentrioPage");
       case "recorded":
         await openRecordedFiles(context);
       case "settings":
@@ -175,6 +179,8 @@ class _HomeScreenState extends State<HomeScreen> {
           item("fullmap", tr("Full-screen map"), Icons.map),
           item("scatter", tr("Position scatter"), Icons.scatter_plot_outlined),
           item("rxdata", tr("Receiver data"), Icons.data_object),
+          // WP17: shown while its experimental feature is on
+          ExpListen(builder: (context, p) => expAllowed("septentrio", p) ? item("septentrio", tr("Septentrio receiver"), Icons.tune) : const SizedBox.shrink()),
           item("recorded", tr("Recorded files"), Icons.folder_open),
           item("console", tr("Log"), Icons.terminal),
           item("settings", tr("Settings"), Icons.settings),
