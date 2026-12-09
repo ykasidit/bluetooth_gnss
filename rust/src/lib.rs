@@ -289,3 +289,6 @@ mod review_r11c_tests;
 
 #[cfg(test)]
 mod gsv_signals_tests;
+
+#[cfg(test)]
+mod review_r12c_tests;

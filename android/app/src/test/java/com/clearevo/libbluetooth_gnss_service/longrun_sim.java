@@ -49,6 +49,91 @@ public final class longrun_sim {
         return f;
     }
 
+    // R12-C: the binary position path (WP16 / WP20) and per-signal GSV (WP15) in the long run
+    static byte[] ubx(int cls, int id, byte[] payload) {
+        final byte[] f = new byte[payload.length + 8];
+        f[0] = (byte) 0xB5;
+        f[1] = 0x62;
+        f[2] = (byte) cls;
+        f[3] = (byte) id;
+        f[4] = (byte) (payload.length & 0xFF);
+        f[5] = (byte) (payload.length >> 8);
+        System.arraycopy(payload, 0, f, 6, payload.length);
+        int a = 0, b = 0;
+        for (int i = 2; i < f.length - 2; i++) {
+            a = (a + (f[i] & 0xFF)) & 0xFF;
+            b = (b + a) & 0xFF;
+        }
+        f[f.length - 2] = (byte) a;
+        f[f.length - 1] = (byte) b;
+        return f;
+    }
+
+    static void le(byte[] p, int at, long v, int n) {
+        for (int i = 0; i < n; i++)
+            p[at + i] = (byte) (v >> (8 * i));
+    }
+
+    static long itow(long t_ms) {
+        return Math.floorMod(t_ms - 315_964_800_000L + 18_000L, 604_800_000L);
+    }
+
+    // UBX-NAV-DOP (0x01 0x04, 18 bytes), NAV-SAT (0x01 0x35, once a second) and NAV-PVT (0x01 0x07, 92 bytes)
+    public static byte[] nav_frames(long t_ms, truth r, ZonedDateTime z) {
+        final ByteArrayOutputStream o = new ByteArrayOutputStream(400);
+        final long tow = itow(t_ms);
+        final byte[] d = new byte[18];
+        le(d, 0, tow, 4);
+        le(d, 6, Math.round(r.pdop * 100), 2);
+        le(d, 10, Math.round(r.vdop * 100), 2);
+        le(d, 12, Math.round(r.hdop * 100), 2);
+        o.write(ubx(0x01, 0x04, d), 0, 26);
+        if (z.getNano() == 0) {
+            final int n = 24;
+            final byte[] v = new byte[8 + 12 * n];
+            le(v, 0, tow, 4);
+            v[4] = 1;
+            v[5] = (byte) n;
+            final int hour = z.getHour();
+            for (int i = 0; i < n; i++) {
+                final int b = 8 + 12 * i;
+                v[b] = (byte) (i % 4 == 3 ? 6 : i % 4); // GPS, SBAS, Galileo, GLONASS
+                v[b + 1] = (byte) (i % 4 == 1 ? 120 + i / 4 : 1 + (i / 4 + hour) % 24); // the sky turns with the hour
+                v[b + 2] = (byte) (25 + i);
+                v[b + 3] = (byte) (5 + 3 * i);
+                le(v, b + 4, (i * 15 + z.getMinute()) % 360, 2);
+                le(v, b + 8, i < r.n_sats ? 0x08 : 0, 4);
+            }
+            final byte[] f = ubx(0x01, 0x35, v);
+            o.write(f, 0, f.length);
+        }
+        final byte[] p = new byte[92];
+        le(p, 0, tow, 4);
+        le(p, 4, z.getYear(), 2);
+        p[6] = (byte) z.getMonthValue();
+        p[7] = (byte) z.getDayOfMonth();
+        p[8] = (byte) z.getHour();
+        p[9] = (byte) z.getMinute();
+        p[10] = (byte) z.getSecond();
+        p[11] = 0x07;
+        le(p, 16, z.getNano(), 4);
+        p[20] = (byte) (r.valid ? 3 : 0);
+        p[21] = (byte) (r.valid ? 1 : 0);
+        p[23] = (byte) r.n_sats;
+        le(p, 24, Math.round(r.lon * 1e7), 4);
+        le(p, 28, Math.round(r.lat * 1e7), 4);
+        le(p, 32, Math.round((r.alt_msl + r.geoid) * 1000), 4);
+        le(p, 36, Math.round(r.alt_msl * 1000), 4);
+        le(p, 40, Math.round(Math.hypot(r.lat_sd, r.lon_sd) * 1000), 4);
+        le(p, 44, Math.round(r.alt_sd * 1000), 4);
+        le(p, 60, Math.round(r.speed_kn * 0.514444 * 1000), 4);
+        le(p, 64, Math.round(r.course * 1e5), 4);
+        le(p, 76, Math.round(r.pdop * 100), 2);
+        final byte[] f = ubx(0x01, 0x07, p);
+        o.write(f, 0, f.length);
+        return o.toByteArray();
+    }
+
     static void put(byte[] f, int at, String text) {
         final byte[] t = text.getBytes(StandardCharsets.US_ASCII);
         System.arraycopy(t, 0, f, at, t.length);
@@ -138,12 +223,18 @@ public final class longrun_sim {
                     StringBuilder v = new StringBuilder(tk + "GSV,3," + page + ",12");
                     for (int k = 0; k < 4; k++)
                         v.append(String.format(Locale.ROOT, ",%02d,%02d,%03d,%02d", (tk.equals("GL") ? 65 : 1) + (page - 1) * 4 + k, 10 + k * 15, (int) ((k * 90 + t_s) % 360), 30 + k));
+                    // NMEA 4.10 signal ID (WP15 gsv_signals): a second band on the third page, another one each hour
+                    v.append(',').append(page < 3 ? "1" : Integer.toHexString(2 + z.getHour() % 12).toUpperCase(Locale.ROOT));
                     b.append(ck(v.toString()));
                 }
         }
         b.append(ck(String.format(Locale.ROOT, "GNRMC,%s,%s,%s,%s,%.3f,%.2f,%s,,,%s", hms, r.valid ? "A" : "V", la, lo, r.speed_kn, r.course, date, r.valid ? "A" : "N")));
         b.append(ck(String.format(Locale.ROOT, "GNVTG,%.2f,T,,M,%.3f,N,%.3f,K,A", r.course, r.speed_kn, r.speed_kn * 1.852)));
-        final byte[] nmea = b.toString().getBytes(StandardCharsets.US_ASCII);
+        final byte[] text = b.toString().getBytes(StandardCharsets.US_ASCII);
+        // a u-blox receiver sending its binary position beside NMEA (the RMC decides: pvt_rules)
+        final byte[] nav = nav_frames(t_ms, r, z), nmea = new byte[nav.length + text.length];
+        System.arraycopy(nav, 0, nmea, 0, nav.length);
+        System.arraycopy(text, 0, nmea, nav.length, text.length);
         if (t_ms % MON_VER_EVERY_MS != 0)
             return nmea;
         // a u-blox receiver's version answer between its sentences, once a minute

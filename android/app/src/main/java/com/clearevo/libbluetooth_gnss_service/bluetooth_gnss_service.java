@@ -212,6 +212,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     volatile OutputStream m_rtcm_fos;
     volatile File logfile_rtcm;
     volatile long m_rtcm_bytes;
+    volatile boolean m_rec_hk_wanted; // the corrections thread reached a megabyte: housekeeping at the receiver's next read
+    // Guards the swap of a recording's file set (roll, close) against the corrections thread's
+    // writes. Lock order: REC_SET, then Log's own; nothing called under it takes REC_SET again
+    // from another thread or waits for one. Liveness: test_review_r12c.
+    static final Object REC_SET = new Object();
     volatile String m_rec_stamp; // the open recording's file set, <yyyy-MM-dd_HH-mm-ss>[_n]
     String m_log_bt_rx_log_uri = "";
     boolean m_disable_ntrip = false;
@@ -1009,6 +1014,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     // the stream objects only; the session's file names stay for the screen until close_log_files
     void close_log_streams() {
+        synchronized (REC_SET) {
         final OutputStream rx = m_log_bt_rx_fos, csv = m_log_bt_rx_csv_fos, rtcm = m_rtcm_fos;
         final track_files.track[] tracks = m_rec_tracks;
         final track_files.nmea nm = m_rec_nmea;
@@ -1024,6 +1030,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             for (track_files.track t : tracks)
                 track_files.close(t);
         track_files.close_nmea(nm);
+        }
     }
 
     void close_log_files() {
@@ -1598,7 +1605,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     // corrections data beside the recording (WP14): raw bytes as received, while recording and not paused
     void rtcm_rec(byte[] b) {
-        if (!m_rec_rtcm || m_rec_paused || b == null || b.length == 0 || m_log_bt_rx_fos == null)
+        if (!m_rec_rtcm || m_rec_paused || b == null || b.length == 0)
+            return;
+        // under REC_SET: a roll on the receiver's thread swaps the whole file set, this file included
+        synchronized (REC_SET) {
+        if (m_log_bt_rx_fos == null)
             return;
         OutputStream os = m_rtcm_fos;
         try {
@@ -1629,10 +1640,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     log(TAG, "recording: less than " + MIN_FREE_BYTES_FOR_RX_LOG + " bytes free - corrections data no longer saved");
                     return;
                 }
-                rec_housekeeping();
+                // the roll and the space cap are the receiver thread's (log_bt_rx): this thread
+                // swapping the files lost what the receiver sent meanwhile
+                m_rec_hk_wanted = true;
             }
         } catch (Exception e) {
             Log.repeat(TAG, "write rtcm " + fail_key(e), "recording: corrections data write failed: " + Log.short_stack(e, 6));
+        }
         }
     }
 
@@ -2830,8 +2844,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             track_files.nmea_feed(nm, read_buf, read_buf.length);
                             mb |= nb / track_rules.MB != nm.bytes / track_rules.MB;
                         }
-                        if (mb)
+                        if (mb || m_rec_hk_wanted) {
+                            m_rec_hk_wanted = false;
                             rec_housekeeping();
+                        }
                         //log(TAG, "log_bt_rx: written n bytes: "+read_buf.length);
                     }
                 }
@@ -2884,6 +2900,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
 
     public void prepare_log_output_streams() {
+        synchronized (REC_SET) {
         try {
             if (!logfile_folder.isDirectory()) {
                 throw new Exception("failed to create log folder");
@@ -2938,6 +2955,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             String msg = "WARNING: Logging failed - pls re-tick 'Settings' > 'Enable logging' - error:\n"+ getStackTraceString(tr);
             toast(msg);
             log(TAG, msg);
+        }
         }
     }
 
