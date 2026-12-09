@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../support/fake_platform.dart';
+import '../support/shot_helpers.dart';
 import 'wp10_shots.dart' show loadCjkFont;
 
 const _glo = "00:11:22:33:44:55";
@@ -74,7 +75,7 @@ Future<void> r11aShots(WidgetTester tester, String outDir) async {
       nav.push(MaterialPageRoute<void>(builder: (_) => Scaffold(appBar: AppBar(title: Text(tr("Settings"))), body: const SettingsScreen()))).ignore();
       await wait();
       final list = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
-      await tester.scrollUntilVisible(find.text(tr("Advanced settings")), 200, scrollable: list);
+      await scrollTo(tester, find.text(tr("Advanced settings")), scrollable: list);
       await tester.ensureVisible(find.text(tr("Advanced settings")));
       await wait();
       await tester.tap(find.text(tr("Advanced settings")));

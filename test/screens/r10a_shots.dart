@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_platform.dart';
+import '../support/shot_helpers.dart';
 import 'wp10_shots.dart' show loadCjkFont;
 
 const _glo = "00:11:22:33:44:55";
@@ -68,7 +69,7 @@ Future<void> r10aShots(WidgetTester tester, String outDir) async {
       await wait();
       final list = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
 
-      await tester.scrollUntilVisible(find.text(tr("Sentences to send")), 200, scrollable: list);
+      await scrollTo(tester, find.text(tr("Sentences to send")), scrollable: list);
       await tester.ensureVisible(find.text(tr("Sentences to send")));
       await wait();
       await tester.tap(find.text(tr("Sentences to send")));
@@ -78,7 +79,7 @@ Future<void> r10aShots(WidgetTester tester, String outDir) async {
       expect(find.text(tr("GLL - position")), findsOneWidget);
       await shot("output_sentences");
 
-      await tester.scrollUntilVisible(find.text(tr("Advanced settings")), 200, scrollable: list);
+      await scrollTo(tester, find.text(tr("Advanced settings")), scrollable: list);
       await tester.ensureVisible(find.text(tr("Advanced settings")));
       await wait();
       await tester.tap(find.text(tr("Advanced settings")));

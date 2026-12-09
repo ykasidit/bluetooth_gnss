@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pref/pref.dart';
 
 import '../support/fake_platform.dart';
+import '../support/shot_helpers.dart';
 import '../support/rec_menu.dart';
 import 'wp10_shots.dart' show loadCjkFont;
 
@@ -85,7 +86,8 @@ Future<void> wp18Shots(WidgetTester tester, String outDir) async {
 
       // 2. Recorded files: one menu per file, the rename dialog, the RINEX dialog
       await tester.pumpWidget(wrap(const RecordedFilesScreen()));
-      await settleIo(tester);
+      await pumpUntilFound(tester, find.byKey(const ValueKey("rec_menu_${now}_rx.txt")));
+      await settleIo(tester, 2);
       await shot("recorded_files");
       await openRecMenu(tester, "${now}_rx.txt");
       await shot("file_menu");

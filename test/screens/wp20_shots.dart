@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_platform.dart';
+import '../support/shot_helpers.dart';
 import 'wp10_shots.dart' show loadCjkFont;
 
 Future<void> wp20Shots(WidgetTester tester, String outDir) async {
@@ -68,10 +69,7 @@ Future<void> wp20Shots(WidgetTester tester, String outDir) async {
       await wait();
       final list = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
       final linkButton = find.byKey(const ValueKey("settings_link"));
-      for (var i = 0; i < 80 && linkButton.evaluate().isEmpty; i++) {
-        await tester.drag(list, const Offset(0, -200), warnIfMissed: false);
-        await tester.pump();
-      }
+      await scrollTo(tester, linkButton, scrollable: list);
       await tester.ensureVisible(linkButton);
       await tester.drag(list, const Offset(0, -150));
       await wait();

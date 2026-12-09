@@ -162,6 +162,11 @@ Future<void> wp15Shots(WidgetTester tester, String outDir) async {
     }
   }
   m.setMockStreamHandler(compassEvents, null);
+  // the sky compass is a global notifier and a pref: later shots must not hold a sensor no fake answers
+  skyCompass.value = false;
+  mapCompass.value = false;
+  await app.prefService.remove(prefSkyCompass);
+  await app.prefService.remove(prefMapCompass);
   langPref.value = langAuto; // no channel left to tell: the fake platform is gone
   applyLang(const ["en"]);
   tester.platformDispatcher.clearTextScaleFactorTestValue();

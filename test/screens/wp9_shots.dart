@@ -18,11 +18,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pref/pref.dart';
 
 import '../support/fake_platform.dart';
+import '../support/shot_helpers.dart';
 
 Future<void> wp9Shots(WidgetTester tester, String outDir) async {
   final fp = FakePlatform()..install();
   addTearDown(fp.uninstall);
-  await initPrefs({});
+  await initPrefs(expAllOn); // the card's writes are experimental (WP13)
+  addTearDown(() => expPrefsClear(app.prefService));
   fp.btConnected = true;
   fp.rxOnSend = (d) => fp.rxLine("ubx", "UBX ACK-ACK", ubxHex(ubxFrame(clsAck, idAckAck, [d[2], d[3]])));
   final mono = File("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf");
