@@ -173,6 +173,14 @@ Future<void> offerSettings(BuildContext context, BasePrefService p, SettingsRead
             style: Theme.of(context).textTheme.bodySmall,
           ),
         if (changes.length > changesShownMax) Text(tr("... and {n} more.", {"n": changes.length - changesShownMax})),
+        if (read.expLeftOut.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            tr("{n} experimental switches in this file are not turned on: only you turn them on, in Settings > Experimental features.",
+                {"n": read.expLeftOut.length}),
+            key: const ValueKey("import_exp_left_out"),
+          ),
+        ],
         if (privateChanged > 0) ...[
           const SizedBox(height: 8),
           Text(
@@ -191,7 +199,7 @@ Future<void> offerSettings(BuildContext context, BasePrefService p, SettingsRead
   );
   if (ok != true) return;
   await storeSettings(p, read.values);
-  dlog("settings: imported ${read.values.length} settings from a $source (${read.privateCount} private, ${changes.length} changed)");
+  dlog("settings: imported ${read.values.length} settings from a $source (${read.privateCount} private, ${changes.length} changed, ${read.expLeftOut.length} experimental switches left off)");
   if (context.mounted) sayResult(context, tr("Settings imported."));
 }
 

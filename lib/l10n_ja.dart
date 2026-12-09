@@ -63,6 +63,8 @@ const List<String> jaFromElsewhere = [
 const Map<String, String> jaText = {
   // experimental features (WP13)
   "Experimental, turned off. Turn it on in Settings > Experimental features.": "試験的な機能で、オフになっています。設定 > 試験的な機能 でオンにしてください。",
+  "{n} experimental switches in this file are not turned on: only you turn them on, in Settings > Experimental features.":
+      "このファイルにある試験的な機能のスイッチ {n} 件はオンにしません。オンにできるのはご自身だけです（設定 > 試験的な機能）。",
   "All experimental features are turned off.": "試験的な機能をすべてオフにしました。",
   "These features have not been tested by the developer on real devices. They may not work, or may work only with some receivers. Each one moves out of this list once it is confirmed on a real device. Reports are welcome: Menu > Report an issue.": "これらの機能は、開発者がまだ実機でテストしていません。動作しない場合や、一部の受信機でしか動作しない場合があります。実機で確認できた機能から、ひとつずつこの一覧を外れます。ご報告を歓迎します: メニュー > 問題を報告。",
   "Experimental features": "試験的な機能",

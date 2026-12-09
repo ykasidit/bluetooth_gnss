@@ -73,6 +73,26 @@ public final class out_extra {
         }
     }
 
+    /** A switch changed mid-session (R12-D2): a running output whose feature is now off stops. */
+    public static void exp_changed(exp_check exp) {
+        if (!exp.allows(EXP_NTRIP_SERVER)) {
+            final ntrip_server.state ns = NS.getAndSet(null);
+            if (ns != null) {
+                ns_exp_off = (ns.cfg.on ? 1 : 0) | (ns.ccfg.on ? 2 : 0);
+                Log.d(TAG, "experimental: " + EXP_NTRIP_SERVER + " was turned off - output stopped");
+                ntrip_server.stop(ns, "experimental feature off");
+            }
+        }
+        if (!exp.allows(EXP_OUT_UDP_BT)) {
+            final out_udp_bt.state ub = UB.getAndSet(null);
+            if (ub != null) {
+                ub_exp_off = (ub.cfg.udp ? 1 : 0) | (ub.cfg.bt ? 2 : 0);
+                Log.d(TAG, "experimental: " + EXP_OUT_UDP_BT + " was turned off - output stopped");
+                out_udp_bt.stop(ub, "experimental feature off");
+            }
+        }
+    }
+
     static void stop(Object st, String why) {
         if (st instanceof ntrip_server.state)
             ntrip_server.stop((ntrip_server.state) st, why);

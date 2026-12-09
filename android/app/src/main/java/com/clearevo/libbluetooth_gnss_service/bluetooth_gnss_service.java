@@ -1255,6 +1255,34 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return RET_EXP_OFF;
     }
 
+    // the experimental feature the running link needs that is now off, or null
+    String link_exp_off() {
+        final String need = SOURCE_BT.equals(m_source) ? (m_ble_mode ? experimental.BLE : null) : experimental.feature_of(m_source, false);
+        if (need != null && !exp_allows(need))
+            return need;
+        if (SOURCE_BT.equals(m_source) && pvt_rules.is_racebox_name(m_dev_name) && !exp_allows(experimental.RACEBOX))
+            return experimental.RACEBOX;
+        return null;
+    }
+
+    // Settings: an experimental switch changed (main thread, R12-D2). What a running session does
+    // with a feature that is now off stops at once; one turned on applies from the next connection.
+    public void exp_changed() {
+        out_extra.exp_changed(this::exp_allows);
+        if (corr_feed.alive(m_radio) && !exp_allows(experimental.USB_RADIO)) {
+            radio_stop();
+            radio_tell(usb_radio.WHY_OFF);
+        }
+        final String off = link_exp_off();
+        if (off == null || !session_live())
+            return;
+        log(TAG, "experimental: " + off + " was turned off - closing its session");
+        alarm_user_stop(); // the person's own change: no link-lost alarm
+        stop_auto_reconnect_thread();
+        close();
+        exp_refuse(off);
+    }
+
     public void stop_auto_reconnect_thread() {
 
         log(TAG, "stop_auto_reconnect_thread start");

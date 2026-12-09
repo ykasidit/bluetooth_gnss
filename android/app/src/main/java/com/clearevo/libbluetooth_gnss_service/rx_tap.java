@@ -186,7 +186,7 @@ public final class rx_tap {
     /** The kinds a send may name; anything else is "other" (the kind reaches the trace). */
     public static String send_kind(Object kind) {
         if ("text".equals(kind) || "hex".equals(kind) || "file".equals(kind) || "preset".equals(kind)
-                || UBLOX_FILE.equals(kind) || experimental.UBLOX_BASE.equals(kind) || experimental.SEPTENTRIO.equals(kind))
+                || UBLOX_FILE.equals(kind) || experimental.UBLOX.equals(kind) || experimental.UBLOX_BASE.equals(kind) || experimental.SEPTENTRIO.equals(kind))
             return (String) kind;
         return "other";
     }
@@ -200,7 +200,7 @@ public final class rx_tap {
     public static String send_feature(String kind) {
         if (experimental.UBLOX_BASE.equals(kind) || experimental.SEPTENTRIO.equals(kind))
             return kind;
-        if (UBLOX_FILE.equals(kind))
+        if (UBLOX_FILE.equals(kind) || experimental.UBLOX.equals(kind)) // the card's file send and its own writes
             return experimental.UBLOX;
         return null;
     }

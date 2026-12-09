@@ -322,7 +322,8 @@ String settingsExportText(Object? Function(String) get, {required bool private, 
 class SettingsRead {
   final Map<String, Object> values;
   final List<SettingProblem> refused; // empty = taken
-  const SettingsRead(this.values, this.refused);
+  final List<String> expLeftOut; // experimental switches the sender wanted on: never stored (R12-D1)
+  const SettingsRead(this.values, this.refused, [this.expLeftOut = const []]);
   bool get ok => refused.isEmpty;
   int get privateCount => values.keys.where(settingIsPrivate).length;
 }
@@ -350,6 +351,7 @@ SettingsRead settingsImport(String text) {
 SettingsRead settingsCheck(Map<Object?, Object?> m) {
   final values = <String, Object>{};
   final refused = <SettingProblem>[];
+  final expOut = <String>[];
   for (final e in m.entries) {
     final k = e.key;
     if (k is! String) {
@@ -361,9 +363,13 @@ SettingsRead settingsCheck(Map<Object?, Object?> m) {
       refused.add(why);
       continue;
     }
+    if (k.startsWith("exp_") && e.value == true) {
+      expOut.add(k); // only the person's own tick turns an experimental feature on; "off" is taken
+      continue;
+    }
     values[k] = settingSpecs[k]!.kind == SKind.number ? "${e.value}".trim() : e.value!; // fields store typed numbers as text
   }
-  return SettingsRead(refused.isEmpty ? values : const {}, refused.take(settingsReasonsMax).toList());
+  return SettingsRead(refused.isEmpty ? values : const {}, refused.take(settingsReasonsMax).toList(), refused.isEmpty ? (expOut..sort()) : const []);
 }
 
 // ---- Android managed configurations (app_restrictions.xml), from the same table
@@ -414,6 +420,7 @@ SettingsRead managedCheck(Map<Object?, Object?> bundle) {
 /// The trace line for an applied or refused managed configuration: counts and key names only.
 String managedLogText(SettingsRead r) => r.ok
     ? "settings: device manager set ${r.values.length} settings (${r.privateCount} private)"
+        "${r.expLeftOut.isEmpty ? "" : ", ${r.expLeftOut.length} experimental switches left off"}"
     : "settings: device manager configuration refused, ${r.refused.length} problems: "
         "${r.refused.map((p) => settingSpecs.containsKey(p.key) ? p.key : "other").join(', ')}";
 
