@@ -20,6 +20,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_platform.dart';
+import '../support/shot_helpers.dart';
 import 'wp10_shots.dart' show loadCjkFont;
 
 const _glo = "00:11:22:33:44:55";
@@ -117,11 +118,7 @@ Future<void> wp19Shots(WidgetTester tester, String outDir) async {
       await wait();
       final list = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
       final exportButton = find.byKey(const ValueKey("settings_export"));
-      // scrollUntilVisible lost the list on the longer page (WP20): drag until it is built
-      for (var i = 0; i < 80 && exportButton.evaluate().isEmpty; i++) {
-        await tester.drag(list, const Offset(0, -200), warnIfMissed: false);
-        await tester.pump();
-      }
+      await scrollTo(tester, exportButton, scrollable: list);
       await tester.ensureVisible(exportButton);
       await tester.drag(list, const Offset(0, -150)); // both buttons and the managed-settings line on screen
       await wait();

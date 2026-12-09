@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_platform.dart';
+import '../support/shot_helpers.dart';
 
 const _glo = "00:11:22:33:44:55";
 
@@ -137,7 +138,7 @@ Future<void> wp10Shots(WidgetTester tester, String outDir) async {
     await menu("Settings");
     await shot("settings");
     final settingsList = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
-    await tester.scrollUntilVisible(find.text(tr("Keep the screen on while connected")), 200, scrollable: settingsList);
+    await scrollTo(tester, find.text(tr("Keep the screen on while connected")), scrollable: settingsList);
     await wait(0.5);
     await shot("settings_language");
     await menu("Log");

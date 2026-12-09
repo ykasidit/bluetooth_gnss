@@ -29,6 +29,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pref/pref.dart';
 
 import '../support/fake_platform.dart';
+import '../support/shot_helpers.dart';
 import 'r6a_shots.dart';
 import 'r10a_shots.dart';
 import 'r11a_shots.dart';
@@ -709,7 +710,9 @@ void unawaitedPush(NavigatorState nav) {
 Future<void> reachShots(WidgetTester tester, String outDir) async {
   final fp = FakePlatform()..install();
   addTearDown(fp.uninstall);
-  await initPrefs({"reconnect_interval_secs": 30, "reconnect_max_tries": 10, "open_app": "net.osmand", "open_app_label": "OsmAnd"});
+  // the USB list and the BLE scan are experimental (WP13)
+  await initPrefs({...expAllOn, "reconnect_interval_secs": 30, "reconnect_max_tries": 10, "open_app": "net.osmand", "open_app_label": "OsmAnd"});
+  addTearDown(() => expPrefsClear(app.prefService));
   await app.prefService.setDefaultValues(app.appDefaults);
   fp.bdMap = {glo: "Garmin GLO 2"};
   fp.bleScanAnswer = {

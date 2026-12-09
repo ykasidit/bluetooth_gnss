@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_platform.dart';
+import '../support/shot_helpers.dart';
 import 'wp10_shots.dart' show loadCjkFont;
 
 const _glo = "00:11:22:33:44:55";
@@ -36,6 +37,7 @@ Future<void> r8aShots(WidgetTester tester, String outDir) async {
       demoSession.value = "";
       sessionRecording.value = RecState.off;
       await initPrefs({
+        ...expAllOn, // the refused USB Connect below is about the device, not the WP13 gate
         "source": "bt", "target_bdaddr": _glo, prefAppLang: lang, "mock_send": false, "demo_mock": false,
         "mock_lat_offset_meters": "0.0", "mock_lon_offset_meters": "0.0", "mock_alt_offset_meters": "0.0",
         "mock_antenna_height_m": "", "mock_hold_kmh": 0, "log_bt_rx": false,
@@ -101,6 +103,7 @@ Future<void> r8aShots(WidgetTester tester, String outDir) async {
       fp.uninstall();
     }
   }
+  await expPrefsClear(app.prefService);
   langPref.value = langAuto; // no channel left to tell: the fake platform is gone
   applyLang(const ["en"]);
   tester.platformDispatcher.clearTextScaleFactorTestValue();

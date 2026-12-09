@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_platform.dart';
+import '../support/shot_helpers.dart';
 import 'wp10_shots.dart' show loadCjkFont;
 
 const _glo = "00:11:22:33:44:55";
@@ -72,7 +73,7 @@ Future<void> wp13Shots(WidgetTester tester, String outDir) async {
       await wait();
       final list = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
       final master = find.byKey(const ValueKey("exp_on"));
-      await tester.scrollUntilVisible(master, 200, scrollable: list);
+      await scrollTo(tester, master, scrollable: list);
       await tester.ensureVisible(master);
       await tester.drag(list, Offset(0, w < 400 ? 330 : 120)); // the section's title and note above the switch
       await wait();
