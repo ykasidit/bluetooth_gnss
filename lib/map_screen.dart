@@ -22,7 +22,7 @@ import 'const.dart';
 import 'gnss_view.dart';
 import 'instrument.dart';
 import 'mock_options.dart' show MockOptionsBanner;
-import 'mock_options_logic.dart' show mapOffsetQuestion, prefMockSend;
+import 'mock_options_logic.dart' show accuracyCircleNote, mapOffsetQuestion, prefMockSend, systemsNote;
 import 'plot_logic.dart';
 import 'plot_screen.dart';
 import 'session_plot.dart';
@@ -469,7 +469,7 @@ class MapScreenState extends State<MapScreen> {
       showDragHandle: true,
       builder: (context) => SafeArea(
         child: ListenableBuilder(
-          listenable: Listenable.merge([showAccuracy, showSystemPositions, posBySys, showTrack, showStoredPoints, trackVersion, storedPoints]),
+          listenable: Listenable.merge([showAccuracy, showSystemPositions, posBySys, showTrack, showStoredPoints, trackVersion, storedPoints, demoSession, sessionMock, setLiveArgsTs]),
           builder: (context, _) {
             final systems = posBySys.value.keys.where((k) => k != "GN").map((k) => systemNames[k] ?? k).toList();
             // scrolls: five rows do not fit under a 360 px tall landscape screen at text 1.5
@@ -477,7 +477,7 @@ class MapScreenState extends State<MapScreen> {
               Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text(tr("Map layers"), style: Theme.of(context).textTheme.titleMedium)),
               SwitchListTile(
                 title: Text(tr("Accuracy circle")),
-                subtitle: Text(tr("Radius = the accuracy sent to Android")),
+                subtitle: Text(accuracyCircleNote(sessionOrPref(prefMockSend), demo: demoForBanners())),
                 value: showAccuracy.value,
                 onChanged: (v) => showAccuracy.value = v,
               ),
@@ -485,7 +485,7 @@ class MapScreenState extends State<MapScreen> {
                 title: PhraseText(trPhrases("Positions by system")),
                 subtitle: Text(systems.isEmpty
                     ? tr("This receiver sends one combined position. Some receivers also send GPS-only, GLONASS-only, ... positions; they appear here when it does.")
-                    : tr("Sent by the receiver: {systems}. Apps still get the receiver's combined position.", {"systems": systems.join(", ")})),
+                    : systemsNote(systems.join(", "), sessionOrPref(prefMockSend), demo: demoForBanners())),
                 value: showSystemPositions.value,
                 onChanged: (v) => showSystemPositions.value = v,
               ),

@@ -16,6 +16,7 @@ import 'instrument.dart';
 import 'main.dart';
 import 'mock_options_logic.dart';
 import 'l10n.dart';
+import 'status_logic.dart' show nothingSent;
 
 /// The speed below which the last event's position was held; 0 = not held.
 final ValueNotifier<int> mockHeldKmh = ValueNotifier(0);
@@ -248,10 +249,15 @@ class AltSentReadout extends StatelessWidget {
   Widget build(BuildContext context) {
     paramMapSubscribe("alt_type");
     paramMapSubscribe("mock_alt_src");
+    paramMapSubscribe("mock_location_set_ts");
     return ListenableBuilder(
-      listenable: Listenable.merge([paramMap["alt_type"]!, paramMap["mock_alt_src"]!]),
+      listenable: Listenable.merge([paramMap["alt_type"]!, paramMap["mock_alt_src"]!, paramMap["mock_location_set_ts"]!]),
+      // a fix that was not sent has no "altitude sent" (R20-A3)
       builder: (context, _) => Readout(
-          tr("Altitude sent"), altSentText(paramMap["alt_type"]!.value, PrefService.of(context).get(prefMockAltRef), paramMap["mock_alt_src"]!.value)),
+          tr("Altitude sent"),
+          nothingSent(paramMap["mock_location_set_ts"]!.value)
+              ? tr("Not sent")
+              : altSentText(paramMap["alt_type"]!.value, PrefService.of(context).get(prefMockAltRef), paramMap["mock_alt_src"]!.value)),
     );
   }
 }
@@ -262,9 +268,11 @@ class BearingSrcReadout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     paramMapSubscribe("mock_location_bearing_src");
-    return ValueListenableBuilder<dynamic>(
-      valueListenable: paramMap["mock_location_bearing_src"]!,
-      builder: (context, v, _) => Readout(tr("Bearing sent from"), bearingSrcText(v)),
+    paramMapSubscribe("mock_location_set_ts");
+    return ListenableBuilder(
+      listenable: Listenable.merge([paramMap["mock_location_bearing_src"]!, paramMap["mock_location_set_ts"]!]),
+      builder: (context, _) => Readout(tr("Bearing sent from"),
+          nothingSent(paramMap["mock_location_set_ts"]!.value) ? tr("Not sent") : bearingSrcText(paramMap["mock_location_bearing_src"]!.value)),
     );
   }
 }

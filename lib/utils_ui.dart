@@ -70,7 +70,8 @@ Row paramRow(BuildContext context, String param,
     {TextStyle? style, int double_fraction_digits = 2, String title = ""}) {
   paramMapSubscribe(param);
   // a "Sent:" row of a fix that was not sent (set time 0) says so, never the epoch or a value (R19-A1)
-  final sentRow = param.startsWith("mock_location_set_");
+  // also the two "... Time at Mock" rows: with sending off the service still stamps them (R20-A3)
+  final sentRow = param.startsWith("mock_location_set_") || param == "mock_location_system_ts" || param == "mock_location_gnss_ts";
   if (sentRow) {
     paramMapSubscribe("mock_location_set_ts");
   }

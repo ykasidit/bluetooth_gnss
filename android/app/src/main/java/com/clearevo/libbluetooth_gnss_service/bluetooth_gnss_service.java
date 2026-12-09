@@ -1735,7 +1735,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final boolean up = corrections_up();
         m.put("connected", up);
         m.put("count", m_ntrip_cb_count);
-        m.put("rec_rtcm", m_rtcm_fos != null);
+        m.put("rec_rtcm", m_rtcm_fos != null && !m_rec_paused); // paused: rtcm_rec writes nothing (R20-A5)
         if (m_radio_chosen) {
             // the radio is the session's only source: no caster, stream, GGA or retry to tell
             m.put("corr_source", usb_radio.SRC_USB_RADIO);

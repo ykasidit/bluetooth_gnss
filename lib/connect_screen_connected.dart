@@ -495,17 +495,24 @@ List<Widget> connectedRows(BuildContext context) {
         ],
       ),
     ),
-    Card(
-      child: ExpansionTile(
-        title: Text(tr("Check that your map app follows")),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        children: [
-          Text(
-            tr("Open your map app. Leave this phone or tablet where it is and walk away with the receiver: the position in the map app must move with you. If it stays, that app is not using the mock location."),
-            style: t.bodyMedium,
-          ),
-        ],
-      ),
+    // only for a session that sends: with sending off or a DEMO shown here only no map app
+    // can follow, and "that app is not using the mock location" would be the wrong reason (R20-A4)
+    ValueListenableBuilder<(SendState, double)>(
+      valueListenable: sendStateNotifier,
+      builder: (context, st, _) => st.$1 == SendState.off || st.$1 == SendState.demoLocal
+          ? const SizedBox.shrink()
+          : Card(
+              child: ExpansionTile(
+                title: Text(tr("Check that your map app follows")),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                children: [
+                  Text(
+                    tr("Open your map app. Leave this phone or tablet where it is and walk away with the receiver: the position in the map app must move with you. If it stays, that app is not using the mock location."),
+                    style: t.bodyMedium,
+                  ),
+                ],
+              ),
+            ),
     ),
     const SizedBox(height: 24),
   ];

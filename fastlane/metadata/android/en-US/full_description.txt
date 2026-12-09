@@ -6,4 +6,4 @@ This app supports showing ’Accuracy’ estimates from the U-Blox ’PUBX’ ac
 
 Setup: Android takes positions from another app only when you choose it as the "mock location app" in Developer options. The app's Setup screen shows the steps for your phone's maker, with buttons that open the right settings pages.
 
-How to check that your map app follows: connect, open the Map tab and long-press a far-away point. After you confirm, the location sent to other apps moves by that distance; if your map app moves too, it uses Bluetooth GNSS. Tap "Remove offset" afterwards.
+How to check that your map app follows: connect, open the map (Menu > Full-screen map) and long-press a far-away point. After you confirm, the location sent to other apps moves by that distance; if your map app moves too, it uses Bluetooth GNSS. Tap "Remove offset" afterwards.

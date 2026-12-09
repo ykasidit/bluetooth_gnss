@@ -135,6 +135,17 @@ List<String> mockShiftNotices(Object? Function(String) get, {String demo = "", O
   return out;
 }
 
+/// The layers sheet's line under "Accuracy circle": "sent to Android" only for a session that
+/// sends (R20-A1: it said so for a DEMO replay shown here only and with sending off).
+String accuracyCircleNote(Object? send, {String demo = ""}) => demo == "local" || !mockSendOf(send)
+    ? tr("Radius = the accuracy of the position shown here")
+    : tr("Radius = the accuracy sent to Android");
+
+/// The layers sheet's line under "Positions by system" for a receiver that sends them.
+String systemsNote(String systems, Object? send, {String demo = ""}) => demo == "local" || !mockSendOf(send)
+    ? tr("Sent by the receiver: {systems}.", {"systems": systems})
+    : tr("Sent by the receiver: {systems}. Apps still get the receiver's combined position.", {"systems": systems});
+
 /// The test-offset banner's text.
 String offsetNotice(Object? send, {String demo = ""}) => demo == "local"
     ? tr("A test offset is set. It does not move a DEMO replay shown here only")
