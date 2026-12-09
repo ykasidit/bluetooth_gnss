@@ -20,8 +20,15 @@ import 'recording_logic.dart';
 import 'track_export.dart';
 import 'utils_ui.dart';
 import 'l10n.dart';
+import 'connection_reach.dart' show PrefListen;
+import 'map_layers.dart';
+import 'map_screen.dart' show openMap;
+import 'track_layers.dart' show layersMax;
 
-const _recKeys = ["logfile_location", "logfile_location_n_bytes", "logfile_rx", "logfile_rx_n_bytes", "logfile_paused"];
+const _recKeys = [
+  "logfile_location", "logfile_location_n_bytes", "logfile_rx", "logfile_rx_n_bytes", "logfile_paused",
+  "logfile_files", "logfile_files_n_bytes", // every open file (WP12)
+];
 
 Map<String, ValueNotifier<dynamic>> _recNotifiers() {
   for (final k in _recKeys) {
@@ -32,10 +39,15 @@ Map<String, ValueNotifier<dynamic>> _recNotifiers() {
 }
 
 Future<void> setRecording(BuildContext context, bool on) async {
+  final types = recTypes(prefService);
+  if (on && !recAnyType(types)) {
+    snackbar(context, recNothingText()); // recording on would write no file
+    return;
+  }
   await prefService.set('log_bt_rx', on);
   bool ok = false;
   try {
-    ok = await methodChannel.invokeMethod<Object?>("rx_log_set", {"on": on}) == true;
+    ok = await methodChannel.invokeMethod<Object?>("rx_log_set", {"on": on, "types": types}) == true;
   } catch (e) {
     logError("recording: switching ${on ? "on" : "off"} failed: ${e.runtimeType}");
   }
@@ -75,7 +87,8 @@ class RecordingCard extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([...ns.values, linkedRecording]),
       builder: (context, _) {
-        final s = cardRecState(ns["logfile_location"]!.value, ns["logfile_paused"]!.value, linkedRecording.value);
+        final s = cardRecState(ns["logfile_location"]!.value, ns["logfile_paused"]!.value, linkedRecording.value, ns["logfile_files"]!.value);
+        final open = recOpenFiles(ns["logfile_files"]!.value, ns["logfile_files_n_bytes"]!.value);
         final t = Theme.of(context).textTheme;
         final cs = Theme.of(context).colorScheme;
         const size = Size(120, 44);
@@ -95,7 +108,7 @@ class RecordingCard extends StatelessWidget {
                 Expanded(child: Text(recTitle(s), style: t.titleMedium)),
               ]),
               const SizedBox(height: 4),
-              Text(recDetail(s, ns["logfile_location_n_bytes"]!.value, ns["logfile_rx_n_bytes"]!.value), style: t.bodyMedium),
+              Text(recDetail(s, ns["logfile_location_n_bytes"]!.value, ns["logfile_rx_n_bytes"]!.value, open), style: t.bodyMedium),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 if (s == RecState.off)
@@ -141,6 +154,7 @@ class RecordingSettings extends StatelessWidget {
         subtitle: Text(tr("Saving to {log_dir}. Also switched on and off on the main screen.", {"log_dir": display_dir(log_dir)})),
         pref: 'log_bt_rx',
       ),
+      const RecFileTypes(),
       PrefDropdown<int>(
         title: Text(tr("Position every")),
         pref: 'rec_interval_s',
@@ -163,18 +177,75 @@ class RecordingSettings extends StatelessWidget {
       ),
       ListTile(
         dense: true,
-        title: Text(tr("These apply from the next connection. The receiver data log is not filtered by the position interval or speed.")),
+        title: Text(tr("These apply from the next connection or the next Record. The receiver data and NMEA files are not filtered by the position interval or speed.")),
       ),
       PrefSwitch(title: Text(tr("GPX: include speed and course")), pref: 'track_speed'),
       PrefSwitch(title: Text(tr("GPX: include satellites, DOP and accuracy")), pref: 'track_accuracy'),
       ListTile(
         leading: const Icon(Icons.folder_open),
         title: Text(tr("Recorded files")),
-        subtitle: Text(tr("Share as CSV, GPX or KML, or delete")),
+        subtitle: Text(tr("Share, show on the map, or delete")),
         onTap: () => openRecordedFiles(context),
       ),
     ]);
   }
+}
+
+/// Shown when recording is switched on with every file type off.
+String recNothingText() => tr("Every file type is off in Settings > Recording: nothing would be saved. Switch on at least one.");
+
+/// The file types a recording writes, one checkbox each, under the recording switch (WP12).
+class RecFileTypes extends StatelessWidget {
+  const RecFileTypes({super.key});
+
+  static String label(String k) => switch (k) {
+        "rec_csv" => tr("Location CSV"),
+        "rec_raw" => tr("Raw receiver data"),
+        "rec_gpx" => "GPX 1.1",
+        "rec_geojson" => "GeoJSON",
+        "rec_kml" => "KML 2.2",
+        _ => tr("NMEA sentences"),
+      };
+
+  static String sub(String k) => switch (k) {
+        "rec_csv" => tr("Every position with its accuracy; can be shared as GPX or KML later"),
+        "rec_raw" => tr("Every byte from the receiver, as received"),
+        "rec_gpx" => tr("Opens in most map and GIS apps, also while it is being written"),
+        "rec_geojson" => tr("For QGIS and web maps; one line per segment"),
+        "rec_kml" => tr("For Google Earth"),
+        _ => tr("The receiver's own checksum-valid sentences, for replay and NMEA tools"),
+      };
+
+  @override
+  Widget build(BuildContext context) => PrefListen(
+        keys: ['log_bt_rx', ...recFileTypes.keys],
+        builder: (context, p) {
+          final types = recTypes(p);
+          final on = p.get<Object>('log_bt_rx') == true;
+          final cs = Theme.of(context).colorScheme;
+          return Padding(
+            padding: const EdgeInsets.only(left: 24), // under the recording switch
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                child: Text(tr("Files a recording writes"), style: Theme.of(context).textTheme.titleSmall),
+              ),
+              for (final k in recFileTypes.keys)
+                PrefCheckbox(title: Text(label(k)), subtitle: Text(sub(k)), pref: k),
+              if (!recAnyType(types))
+                ListTile(
+                  leading: Icon(Icons.warning_amber, color: cs.error),
+                  title: Text(on ? recNothingText() : tr("Every file type is off: recording would save nothing.")),
+                )
+              else if (recNoShareable(types))
+                ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: Text(tr("To share a recording as GPX or KML, switch on Location CSV, GPX or KML.")),
+                ),
+            ]),
+          );
+        },
+      );
 }
 
 class RecordedFilesScreen extends StatefulWidget {
@@ -199,6 +270,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
   Set<String> get _open => {
         for (final k in const ["logfile_location", "logfile_rx"])
           if (_ns[k]!.value is String && (_ns[k]!.value as String).isNotEmpty) _ns[k]!.value as String,
+        for (final (n, _) in recOpenFiles(_ns["logfile_files"]!.value, const [])) n,
         ...sessionRecFiles.value, // the session's own word: no position event while the link is down
       };
 
@@ -280,7 +352,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
       return;
     }
     final csvs = [for (final f in fs) if (f.kind == RecKind.positions) f];
-    final raw = [for (final f in fs) if (f.kind != RecKind.positions) f];
+    final raw = [for (final f in fs) if (f.kind != RecKind.positions) f]; // shared as they are
     var format = TrackFormat.csv;
     if (csvs.isNotEmpty) {
       final f = await _askFormat(csvs.length);
@@ -296,7 +368,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
       final files = <XFile>[];
       String? result;
       if (format == TrackFormat.csv) {
-        files.addAll([for (final f in fs) XFile(f.path, mimeType: recMime(f.kind), name: f.name)]);
+        files.addAll([for (final f in fs) XFile(f.path, mimeType: recKindMime(f.kind), name: f.name)]);
       } else {
         final total = csvs.fold<int>(0, (a, f) => a + f.bytes);
         stage = "space";
@@ -350,7 +422,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
         result = exportResultText(st.points, st.segments, st.skipped);
         dlog("recorded files: made a ${trackFormatLabel(format)} file from ${csvs.length} recordings: ${st.points} points, ${st.segments} segments, ${st.skipped} damaged rows skipped");
         files.add(XFile(dst, mimeType: trackFormatMime(format), name: name));
-        files.addAll([for (final f in raw) XFile(f.path, mimeType: recMime(f.kind), name: f.name)]);
+        files.addAll([for (final f in raw) XFile(f.path, mimeType: recKindMime(f.kind), name: f.name)]);
       }
       if (!mounted) {
         return;
@@ -409,6 +481,28 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
     await _load();
   }
 
+  /// Shows recordings on the map as layers (the raw log is not a track); at most [layersMax].
+  Future<void> _showOnMap(List<RecFile> fs) async {
+    final drawable = [for (final f in fs) if (recLayerFormat(f.kind) != null) f];
+    if (drawable.isEmpty) {
+      snackbar(context, tr("The raw receiver data file is not a track. Choose a CSV, GPX, GeoJSON, KML or NMEA file."));
+      return;
+    }
+    final room = layersMax - mapLayers.value.where((l) => !drawable.any((f) => f.path == l.path)).length;
+    if (drawable.length > room) {
+      snackbar(context, tr("At most {n} layers on the map. Remove one first.", {"n": layersMax}));
+      if (room <= 0) return;
+    }
+    final adds = [for (final f in drawable.take(room)) addLayer(f.path, f.name, recorded: true)];
+    if (!mounted) return;
+    final open = openMap(context);
+    for (final a in adds) {
+      final msg = await a;
+      if (msg != null && mounted) snackbar(context, msg);
+    }
+    await open;
+  }
+
   @override
   Widget build(BuildContext context) {
     final files = _files;
@@ -419,6 +513,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
         title: Text(sel.isEmpty ? tr("Recorded files") : tr("{n} selected", {"n": sel.length})),
         actions: [
           if (sel.isNotEmpty) ...[
+            IconButton(icon: const Icon(Icons.map_outlined), tooltip: tr("Show selected on map"), onPressed: () => _showOnMap(sel)),
             IconButton(icon: const Icon(Icons.share), tooltip: tr("Share selected"), onPressed: () => _share(sel)),
             IconButton(icon: const Icon(Icons.delete_outline), tooltip: tr("Delete selected"), onPressed: () => _delete(sel)),
             IconButton(icon: const Icon(Icons.close), tooltip: tr("Clear selection"), onPressed: () => setState(_sel.clear)),
@@ -463,6 +558,8 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
                           "${open.contains(f.name) ? tr(", recording now") : ""}"),
                       onTap: () => _toggle(f.name),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (recLayerFormat(f.kind) != null)
+                          IconButton(icon: const Icon(Icons.map_outlined), tooltip: tr("Show on map"), onPressed: () => _showOnMap([f])),
                         IconButton(icon: const Icon(Icons.share), tooltip: tr("Share"), onPressed: () => _share([f])),
                         IconButton(
                             icon: const Icon(Icons.delete_outline),

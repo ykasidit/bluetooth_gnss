@@ -262,7 +262,7 @@ void main() {
       fp = FakePlatform()..install();
       addTearDown(fp.uninstall);
       fp.bdMap = {"00:11:22:33:44:55": "u-blox GNSS"};
-      await initPrefs({"target_bdaddr": "00:11:22:33:44:55"});
+      await initPrefs({...expAllOn, "target_bdaddr": "00:11:22:33:44:55"}); // the card's writes are experimental (WP13)
       tester.view.physicalSize = Size(w, 9000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);

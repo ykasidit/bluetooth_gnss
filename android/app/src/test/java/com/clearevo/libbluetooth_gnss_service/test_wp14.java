@@ -512,6 +512,10 @@ public class test_wp14 {
         assertNull(track_rules.rtcm_name("2026-12-08_10-00-00_location.csv"));
         assertNull(track_rules.rtcm_name("my_rx.txt"));
         assertNull(track_rules.rtcm_name(null));
+        assertEquals("2026-12-08_10-00-00_2_rtcm.bin", track_rules.rtcm_name_for("2026-12-08_10-00-00_2"));
+        assertNull(track_rules.rtcm_name_for(null));
+        assertNull(track_rules.rtcm_name_for("../x"));
+        assertTrue(Arrays.asList(track_rules.SUFFIXES).contains("_rtcm.bin"));
         assertTrue(track_rules.is_recorded_name("2026-12-08_10-00-00_rtcm.bin"));
         assertFalse(track_rules.is_recorded_name("2026-12-08_10-00-00_rtcm.bin.tmp"));
         // the space cap counts and deletes it like the other recordings, never while open
@@ -539,6 +543,7 @@ public class test_wp14 {
         s.m_rec_rtcm = true;
         s.rtcm_rec(b); // no recording open: nothing
         assertEquals(0, dir.listFiles().length);
+        s.m_rec_stamp = "2026-12-08_10-00-00";
         s.logfile_rx = new File(dir, "2026-12-08_10-00-00_rx.txt");
         s.m_log_bt_rx_fos = new FileOutputStream(s.logfile_rx);
         s.rtcm_rec(b);
@@ -555,6 +560,7 @@ public class test_wp14 {
         org.junit.Assert.assertArrayEquals(cat(b, b), Files.readAllBytes(f.toPath()));
         // switched off: no file for the next set
         s.m_rec_rtcm = false;
+        s.m_rec_stamp = "2026-12-08_11-00-00";
         s.logfile_rx = new File(dir, "2026-12-08_11-00-00_rx.txt");
         s.m_log_bt_rx_fos = new FileOutputStream(s.logfile_rx);
         s.rtcm_rec(b);

@@ -284,9 +284,10 @@ void main() {
   group("recording logic", () {
     test("options: offered values only", () async {
       await initPrefs({"rec_interval_s": 5, "rec_min_speed_kmh": 7, "rec_max_file_mb": 100, "rec_space_mb": 2000});
-      expect(recArgs(app.prefService), {"rec_interval_s": 5, "rec_min_speed_kmh": 0, "rec_max_file_mb": 100, "rec_space_mb": 2000});
+      expect({for (final e in recArgs(app.prefService).entries) if (e.value is int) e.key: e.value},
+          {"rec_interval_s": 5, "rec_min_speed_kmh": 0, "rec_max_file_mb": 100, "rec_space_mb": 2000});
       await initPrefs({"rec_interval_s": 0, "rec_min_speed_kmh": 0, "rec_max_file_mb": 0, "rec_space_mb": 0});
-      expect(recArgs(app.prefService).values.toSet(), {0});
+      expect({for (final v in recArgs(app.prefService).values) if (v is int) v}, {0});
     });
     test("which files are recordings, newest first", () {
       final t = DateTime(2026);

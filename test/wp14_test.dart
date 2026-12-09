@@ -210,9 +210,11 @@ void main() {
       expect(recordedKind("2026-12-08_10-00-00_2_rtcm.bin"), RecKind.corrections);
       expect(recordedKind("2026-12-08_10-00-00_rtcm.bin.tmp"), isNull);
       expect(recordedKind("rtcm.bin"), isNull);
-      expect(recMime(RecKind.corrections), "application/octet-stream");
+      expect(recKindMime(RecKind.corrections), "application/octet-stream");
       expect(recKindLabel(RecKind.corrections), "Corrections data (RTCM)");
-      expect(recMime(RecKind.positions), "text/csv");
+      expect(recKindShort(RecKind.corrections), "RTCM");
+      expect(recLayerFormat(RecKind.corrections), isNull, reason: "not a track: never a map layer");
+      expect(recKindMime(RecKind.positions), "text/csv");
     });
   });
 
