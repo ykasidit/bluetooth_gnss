@@ -404,5 +404,6 @@ String rxSendStatusText(String status, int n) => switch (status) {
       "not_connected" => tr("Not sent: the receiver is not connected."),
       "no_writes" => tr("Not sent: the app only reads from a Bluetooth LE receiver."),
       "bad_size" => tr("Not sent: nothing to send, or more than 64 KB."),
+      "exp_off" => tr("Not sent: the experimental feature for these commands is turned off (Settings > Experimental features)."),
       _ => tr("Not sent."),
     };

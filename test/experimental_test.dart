@@ -59,15 +59,15 @@ void main() {
     });
 
     test('what exists now is listed; reserved names are not', () {
-      expect(expShown.map((f) => f.id), ["ble", "usb", "tcp", "ublox"]);
-      for (final id in ["racebox", "usb_radio", "serial_port", "out_udp_bt", "ntrip_server", "ublox_base"]) {
+      expect(expShown.map((f) => f.id), ["ble", "usb", "tcp", "ublox", "out_udp_bt", "ntrip_server", "ublox_base", "septentrio"]);
+      for (final id in ["racebox", "usb_radio", "serial_port"]) {
         expect(expFeature(id)?.built, isFalse, reason: "$id is reserved until it is built");
       }
       // features the owner can test with a Bluetooth Classic receiver and a phone are not here
       for (final id in ["alarms", "recording", "map", "ntrip", "mock", "demo", "nmea_out", "gpx"]) {
         expect(expFeature(id), isNull, reason: id);
       }
-      expect(expPrefKeys, ["exp_on", "exp_ble", "exp_usb", "exp_tcp", "exp_ublox"]);
+      expect(expPrefKeys, ["exp_on", "exp_ble", "exp_usb", "exp_tcp", "exp_ublox", "exp_out_udp_bt", "exp_ntrip_server", "exp_ublox_base", "exp_septentrio"]);
     });
 
     test('every listed name, reason and refusal has Japanese', () {
@@ -212,7 +212,7 @@ void main() {
       expect(find.text("All experimental features are turned off."), findsOneWidget);
       expect(fp.experimental, {"on": false, "ids": <Object?>[]});
       expect(fp.dlogTail.where((l) => l.startsWith("experimental: all turned off")).length, 1);
-      expect(fp.dlogTail.firstWhere((l) => l.startsWith("experimental:")), "experimental: all turned off (4 features were on)");
+      expect(fp.dlogTail.firstWhere((l) => l.startsWith("experimental:")), "experimental: all turned off (8 features were on)");
       await tester.pumpWidget(const SizedBox());
     });
 

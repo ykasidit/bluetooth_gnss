@@ -12,6 +12,7 @@ import 'channels.dart';
 import 'connection_reach.dart' show PrefListen;
 import 'instrument.dart';
 import 'l10n.dart';
+import 'output_extra.dart' show NtripServerSettings, UdpBtOutputSettings, outExtraArgs, outExtraStatusRows;
 
 const int nmeaOutDefaultPort = 10110; // IANA "nmea-0183"
 const int nmeaOutPortMin = 1024; // lower ports need root on Android
@@ -74,6 +75,7 @@ Map<String, Object?> outputArgs(BasePrefService p) {
       for (final (k, _) in nmeaOutKinds)
         if (p.get<Object>(nmeaOutKindPref(k)) != false) k
     ].join(","),
+    ...outExtraArgs(p), // WP17, each output behind its experimental switch
   };
 }
 
@@ -150,10 +152,11 @@ class OutputSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PrefListen(
-      keys: const ['nmea_out_server', 'nmea_out_client'],
+      keys: const ['nmea_out_server', 'nmea_out_client', 'udp_out_on', 'bt_out_on'],
       builder: (context, p) {
         final server = p.get<Object>('nmea_out_server') == true;
         final client = p.get<Object>('nmea_out_client') == true;
+        final other = p.get<Object>('udp_out_on') == true || p.get<Object>('bt_out_on') == true;
         return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           ListTile(
             dense: true,
@@ -202,13 +205,15 @@ class OutputSettings extends StatelessWidget {
               keyboardType: TextInputType.number,
             ),
           ],
-          if (server || client)
+          const UdpBtOutputSettings(),
+          if (server || client || other)
             ExpansionTile(
               title: Text(tr("Sentences to send")),
               children: [
                 for (final (k, label) in nmeaOutKinds) PrefCheckbox(title: Text(label), pref: nmeaOutKindPref(k)),
               ],
             ),
+          const NtripServerSettings(),
           ListTile(
             dense: true,
             title: Text(tr("These apply from the next connection. A DEMO replay is sent only when Send DEMO positions to other apps is on.")),
@@ -285,6 +290,7 @@ class _OutputStatusPageState extends State<OutputStatusPage> {
           final extras = extrasRows(s["extras"]);
           return ListView(padding: const EdgeInsets.all(16), children: [
             for (final (l, v) in outputStatusRows(s)) Readout(l, v),
+            for (final (l, v) in outExtraStatusRows(s["extra"])) Readout(l, v),
             const SizedBox(height: 16),
             Text(tr("Location extras of the last position"), style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),

@@ -396,7 +396,8 @@ class FakePlatform {
 bool _prefDone = false;
 
 /// Every experimental feature on (WP13): for tests of those features themselves.
-const Map<String, Object> expAllOn = {"exp_on": true, "exp_ble": true, "exp_usb": true, "exp_tcp": true, "exp_ublox": true};
+const Map<String, Object> expAllOn = {"exp_on": true, "exp_ble": true, "exp_usb": true, "exp_tcp": true, "exp_ublox": true,
+  "exp_out_udp_bt": true, "exp_ntrip_server": true, "exp_ublox_base": true, "exp_septentrio": true};
 
 /// main()'s prefService, over the shared_preferences test fake.
 Future<void> initPrefs([Map<String, Object> values = const {}]) async {

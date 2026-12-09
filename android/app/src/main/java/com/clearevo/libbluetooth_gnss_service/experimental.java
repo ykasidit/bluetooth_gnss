@@ -29,6 +29,8 @@ public final class experimental {
     public static final String BLE = "ble";
     public static final String USB = "usb";
     public static final String TCP = "tcp";
+    public static final String UBLOX_BASE = "ublox_base";
+    public static final String SEPTENTRIO = "septentrio";
 
     // one entry per line: the parity test reads this list and lib/experimental.dart's expFeatures
     static final feature[] FEATURES = {
@@ -39,9 +41,10 @@ public final class experimental {
         new feature("racebox", "RaceBox receivers", "Planned, not built yet.", false, false),
         new feature("usb_radio", "Corrections from a USB serial radio", "Planned, not built yet.", false, false),
         new feature("serial_port", "Device serial ports", "Planned, not built yet.", false, false),
-        new feature("out_udp_bt", "UDP and Bluetooth output", "Planned, not built yet.", false, false),
-        new feature("ntrip_server", "NTRIP server / caster", "Planned, not built yet.", false, false),
-        new feature("ublox_base", "u-blox base station setup", "Planned, not built yet.", false, false),
+        new feature("out_udp_bt", "UDP and Bluetooth output", "Sends the receiver's NMEA sentences over UDP, and to a device that connects to this phone over Bluetooth (serial port). Not yet tested by the developer with real devices.", false, true),
+        new feature("ntrip_server", "NTRIP server and local caster", "Sends the receiver's RTCM corrections to an NTRIP caster, or serves them to NTRIP clients from this phone. Not yet tested by the developer with a real base receiver or caster.", false, true),
+        new feature("ublox_base", "u-blox base station setup", "Survey-in, a fixed base position, RTCM output, raw data (RAWX / SFRBX) and reading settings back on a u-blox receiver. Not yet tested by the developer on a real u-blox receiver.", false, true),
+        new feature("septentrio", "Septentrio receiver setup", "Sends setup commands (rover, NMEA output, corrections input, RTCM output, base) to a Septentrio receiver. Not yet tested by the developer on a real Septentrio receiver.", false, true),
     };
 
     static feature find(String id) {

@@ -80,6 +80,19 @@ const Map<String, Object> appDefaults = {
     'nmea_out_s_gsv': true,
     'nmea_out_s_gll': true,
     'nmea_out_s_other': true,
+    // experimental outputs (output_extra.dart, WP17): all off
+    'ntrip_srv_on': false,
+    'ntrip_srv_port': "2101",
+    'ntrip_srv_version': "2",
+    'ntrip_srv_tls': false,
+    'caster_on': false,
+    'caster_port': "2101",
+    'caster_lan': false,
+    'caster_mount': "BTGNSS",
+    'udp_out_on': false,
+    'udp_out_host': "127.0.0.1",
+    'udp_out_port': "10110",
+    'bt_out_on': false,
     ...alarmDefaults, // every alarm off
 };
 

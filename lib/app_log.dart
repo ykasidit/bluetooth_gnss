@@ -118,6 +118,13 @@ const Set<String> secretSettings = {
   // output to other apps (WP6): a host on the person's network
   "nmea_out_client_host",
   "mock_antenna_height_m", // a typed number (WP7): only "set" in the trace
+  // experimental outputs (WP17): a caster with its login and mountpoint, a host on the person's network
+  "ntrip_srv_host",
+  "ntrip_srv_mount",
+  "ntrip_srv_user",
+  "ntrip_srv_pass",
+  "caster_mount",
+  "udp_out_host",
 };
 
 String settingLogText(String key, Object? value) {
@@ -169,6 +176,15 @@ const List<String> otherSettings = [
   "exp_usb",
   "exp_tcp",
   "exp_ublox",
+  "exp_out_udp_bt",
+  "exp_ntrip_server",
+  "exp_ublox_base",
+  "exp_septentrio",
+  // experimental outputs (WP17): typed values beside appDefaults' (masked above)
+  "ntrip_srv_host",
+  "ntrip_srv_mount",
+  "ntrip_srv_user",
+  "ntrip_srv_pass",
 ];
 
 /// Logs each change of a known setting; returns the remover.
