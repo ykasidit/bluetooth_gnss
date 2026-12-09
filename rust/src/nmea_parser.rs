@@ -59,6 +59,7 @@ pub fn get_talker_id_for_gnss_system_id_int(gnss_system_id: u32) -> Option<&'sta
         3 => Some(TALKER_GA),
         4 => Some(TALKER_GB),
         5 => Some(TALKER_GQ),
+        6 => Some(TALKER_GI), // NavIC (IRNSS) in NMEA 0183 v4.11
         _ => None,
     }
 }
@@ -73,6 +74,12 @@ pub fn get_talker_id_for_gt(gt: &GnssType) -> Option<&'static str> {
 	GnssType::NavIC => Some(TALKER_GI),
         _ => None,
     }
+}
+
+/// A GSA of NMEA 4.0 or older: 17 fields after the id, no system ID after VDOP.
+fn gsa_has_no_system_id(nmea: &str) -> bool {
+    let body = nmea.rsplit_once('*').map_or(nmea, |(b, _)| b);
+    body.split(',').nth(18).is_none_or(|f| f.trim().is_empty())
 }
 
 pub fn get_gsa_talker_id_from_gsa_nmea(nmea: &str, talker: &str, sids: &[u32]) -> Option<&'static str> {
@@ -270,6 +277,8 @@ pub struct Shapes {
 pub struct Sky {
     /// system talker (GP, GL, ...) -> PRNs its latest GSA names as used in the fix
     used: HashMap<&'static str, Vec<u32>>,
+    /// system talker -> the RMC count when a GSA last named it (at most one entry per system)
+    used_at: HashMap<&'static str, u64>,
     /// last GSV page of any system seen
     gsv_cycle: u64,
     sent_cycle: u64,
@@ -647,8 +656,17 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
 		//println!("Detected talker: {}", talker);
 		put_param(params, format!("{}", talker), "n_sats_used".to_string(), Value::from(sids.len()));
 		shapes.sky.used.insert(talker, sids.iter().copied().collect());
-	    } else {
-		//println!("No talker detected");
+		shapes.sky.used_at.insert(talker, shapes.sky.rmc_n);
+	    } else if talker_id == "GN" && sids.is_empty() && gsa_has_no_system_id(nmea_str) {
+		// NMEA 4.0: one $GNGSA per system, told apart by its PRNs; an empty one names none.
+		// It still says a system has no satellite in the fix: each system counted this way
+		// (GPS, GLONASS) and not named since the last RMC has none now (R21-B1)
+		for t in [TALKER_GP, TALKER_GL] {
+		    if shapes.sky.used_at.get(t).is_some_and(|at| *at != shapes.sky.rmc_n) {
+			put_param(params, t.to_string(), "n_sats_used".to_string(), Value::from(0));
+			shapes.sky.used.insert(t, Vec::new());
+		    }
+		}
 	    }
 	}
         ParseResult::GST(_) => {}

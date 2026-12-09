@@ -74,7 +74,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public static final UUID nordic_uart_service_uuid = UUID.fromString("6E400001-B5A3-F393-E0A9-E50E24DCCA9E");
     public static final UUID qstarz_chrc_tx_uuid = UUID.fromString("6E400004-B5A3-F393-E0A9-E50E24DCCA9E");
     public static final UUID nus_chrc_tx_uuid = UUID.fromString("6E400003-B5A3-F393-E0A9-E50E24DCCA9E");
-    static final String[] SATS_USED_KEYS = new String[]{"GP_n_sats_used", "GL_n_sats_used", "GA_n_sats_used", "GB_n_sats_used", "GQ_n_sats_used"};
+    static final String[] SATS_USED_KEYS = new String[]{"GP_n_sats_used", "GL_n_sats_used", "GA_n_sats_used", "GB_n_sats_used", "GQ_n_sats_used",
+            "GI_n_sats_used"}; // every system nmea_parser.rs counts (NavIC: R21-B3)
 
     gnss_link g_rfcomm_mgr = null; // the receiver link, whatever its source
     volatile String m_source = SOURCE_BT;
