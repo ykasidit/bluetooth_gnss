@@ -252,6 +252,18 @@ public class Util {
         }
     }
 
+    /**
+     * "Sent to Android" settings as the app sends them at each change: to the running service,
+     * and into the saved connect args, so a Tasker / tile / boot start uses what the screen shows
+     * (R14-B4: a removed test offset or "Send positions" off came back with such a start).
+     */
+    public static void live_args(Context context, bluetooth_gnss_service s, HashMap<String, Object> args) {
+        if (s != null)
+            s.setLiveArgs(args);
+        if (args != null && !args.isEmpty())
+            update_saved_args(context, args, args.keySet().toArray(new String[0]));
+    }
+
     public static int connect(final Context context, HashMap<String, Object> args) throws Exception {
         if (bluetooth_gnss_service.start_cancelled(args)) {
             Log.d(TAG, "connect(): Disconnect came first - service not started");

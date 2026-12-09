@@ -116,6 +116,13 @@ void storedPointsLoad(BasePrefService p) {
   storedPoints.value = storedPointsParse(p.get<Object>(storedPointsKey));
 }
 
+/// The list was stored from a settings file: the copy read earlier in this run is replaced
+/// (R14-B3: the map kept the old points and the next Store wrote them over the imported ones).
+void storedPointsReload(BasePrefService p) {
+  _storedLoaded = true;
+  storedPoints.value = storedPointsParse(p.get<Object>(storedPointsKey));
+}
+
 List<StoredPoint> storedPointsParse(Object? raw) {
   if (raw is! String || raw.isEmpty) {
     return const [];

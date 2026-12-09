@@ -132,7 +132,7 @@ void main() {
     final p = app.prefService;
     final settings = <String, Object?>{
       // 40 harmless changes that sort before the risky ones
-      for (final k in settingSpecs.keys.where((k) => k.startsWith("alarm_") || k.startsWith("ble_") || k.startsWith("nmea_out_s_") || k.startsWith("rec_")))
+      for (final k in settingSpecs.keys.where((k) => k.startsWith("alarm_") || k.startsWith("track_") || k.startsWith("nmea_out_s_") || k.startsWith("rec_")))
         if (settingSpecs[k]!.kind == SKind.boolean) k: !(p.get(k) == true),
       'alarm_nofix_s': 30, 'alarm_pdop': 4, 'alarm_sats_min': 5, 'alarm_acc_cm': 100, 'alarm_corr_age_s': 30, 'alarm_ntrip_down_s': 30,
       'alarm_rtk_notfixed_s': 60, 'app_theme': 'light', 'autostart': true, 'coord_format': 'dms', 'check_settings_location': false,

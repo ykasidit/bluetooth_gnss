@@ -1503,6 +1503,7 @@ const Map<String, String> jaText = {
   "not a setting of this app": "このアプリの設定ではありません",
   "only for the phone that wrote it": "書き出した端末でのみ有効な設定です",
   "must be true or false": "true か false にしてください",
+  "has no switch in this app: only false is taken": "このアプリに切り替えスイッチがないため、false のみ受け付けます",
   "must be one of {choices}": "{choices} のいずれかにしてください",
   "must be a whole number from {min} to {max}": "{min} から {max} までの整数にしてください",
   "must be a number from {min} to {max}": "{min} から {max} までの数値にしてください",
