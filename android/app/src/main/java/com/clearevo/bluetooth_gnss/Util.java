@@ -146,6 +146,15 @@ public class Util {
         return bound && bound_service != null ? bound_service : running_service;
     }
 
+    // Settings changed an experimental switch: the running service is told whether or not the
+    // activity is bound to it (after a resume, or a session Tasker / boot started, it is not yet)
+    static bluetooth_gnss_service exp_tell(boolean bound, bluetooth_gnss_service bound_service, bluetooth_gnss_service running_service) {
+        final bluetooth_gnss_service s = state_source(bound, bound_service, running_service);
+        if (s != null)
+            s.exp_changed();
+        return s;
+    }
+
     // keep the saved arg's type: flags stay Boolean ("true" from Tasker included), the rest String
     static Object override_value(Object saved, Object v) {
         if (v instanceof Boolean)

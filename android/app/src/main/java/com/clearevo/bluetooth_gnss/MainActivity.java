@@ -86,6 +86,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
     @Override
     public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
         com.clearevo.libbluetooth_gnss_service.trace_shell.start(getApplicationContext(), "app");
+        surface_shell.refresh(getApplicationContext()); // a killed process left its last drawing on the widget
 
         GeneratedPluginRegistrant.registerWith(flutterEngine);
         BinaryMessenger messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
@@ -132,6 +133,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     HashMap<String, Object> connectArgs = call.arguments();
                                     // service read from this to get args for intent/autostart cases; "open an app" is the person's own start only
                                     Util.save_connect_args(getApplicationContext(), com.clearevo.libbluetooth_gnss_service.connect_reach.args_to_save(connectArgs));
+                                    surface_shell.refresh(getApplicationContext()); // a first saved receiver: the tap can connect
                                     bluetooth_gnss_service.start_mark(connectArgs); // a Disconnect from here on cancels this start
                                     final Context context = getApplicationContext();
                                     new Thread() {
@@ -192,8 +194,9 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     final java.util.Set<String> set = experimental.parse_ids(ids instanceof java.util.List
                                             ? android.text.TextUtils.join(",", (java.util.List<?>) ids) : "");
                                     experimental_store.save(getApplicationContext(), Boolean.TRUE.equals(on), set);
-                                    if (m_service != null && mBound)
-                                        m_service.exp_changed(); // a running session's part that is now off stops
+                                    // a running session's part that is now off stops
+                                    Util.exp_tell(mBound, m_service, bluetooth_gnss_service.curInstance);
+                                    surface_shell.refresh(getApplicationContext()); // the tile / widget tap depends on the switches
                                     return_success_val = 0;
                                 } else if (call.method.equals("toast")) {
                                     String msg = call.argument("msg");
