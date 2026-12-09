@@ -59,6 +59,14 @@ void mapBaseLoad(BasePrefService p) {
   }
 }
 
+/// The stored choice read again (a settings file was imported, R12-B4).
+void mapBaseApply(BasePrefService p) {
+  // a map file is this phone's own and stays open
+  if (mapBase.value == baseFile && baseOf(p.get<Object>(prefMapBase)) == baseFile) return;
+  _loaded = false;
+  mapBaseLoad(p);
+}
+
 /// For the tests: forget what was read.
 @visibleForTesting
 void mapBaseReset() {

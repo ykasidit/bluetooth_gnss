@@ -14,9 +14,10 @@ import 'alarm_logic.dart';
 import 'app_log.dart' show secretSettings;
 import 'app_theme.dart' show themeIds, fontIds;
 import 'connection_reach.dart' show reconnectIntervals, giveUpChoices;
+import 'coord_format.dart' show lenUnitPref;
 import 'l10n.dart' show langChoices;
 import 'mock_options_logic.dart' show holdKmhChoices, antennaHMax, altEllipsoidal, altMsl, altGeoidModel;
-import 'ntrip_profiles.dart' show ggaIntervals, ggaSources, versions, typeNtrip, typeTcp, ntripPortOf, parseProfiles, profilesMax;
+import 'ntrip_profiles.dart' show ggaIntervals, ggaSources, versions, typeNtrip, typeTcp, ntripPortOf, parseProfiles, profilesMax, activeKey, profilesKey;
 import 'plot_logic.dart' show storedPointsMax;
 import 'recording_logic.dart' show recIntervals, recMinSpeeds, recMaxFileMbs, recSpaceMbs, recGateAccCms, recGateFixes, recGateAgeSs;
 import 'datum_logic.dart' show datumOff, datumPresets, datumCustom;
@@ -132,7 +133,7 @@ final Map<String, SettingSpec> settingSpecs = {
   'mock_course_filter': _ints([0, 1, 2, 3, 4, 5]), // courseFilterChoices (WP14)
   'map_compass': _b,
   'coord_format': _one(["dd", "dm", "dms"]),
-  'len_unit': _one(["metric", "feet"]),
+  'len_unit': _one(lenUnitPref.values.toList()), // every unit the app stores (R12-B1)
   'time_ref': _one(["utc", "local"]),
   // output to other apps
   'nmea_out_server': _b,
@@ -255,7 +256,7 @@ SettingProblem? settingValueError(String key, Object? v) {
     case SKind.port:
       return v is String && ntripPortOf(v) != null ? null : problem("must be a port from 1 to 65535");
     case SKind.text:
-      return v is String && v.length <= settingsTextMax && !v.contains(RegExp(r"[\x00-\x08\x0b-\x1f]"))
+      return v is String && v.length <= settingsTextMax && !v.contains(RegExp(r"[\x00-\x1f\x7f]"))
           ? null
           : problem("must be text of at most {n} characters", {"n": settingsTextMax});
     case SKind.position:
@@ -301,6 +302,7 @@ Map<String, Object?> settingsExport(Object? Function(String) get, {required bool
   final keys = settingSpecs.keys.toList()..sort();
   for (final k in keys) {
     if (!private && settingIsPrivate(k)) continue;
+    if (!private && k == activeKey) continue; // an id of the private list: alone it names nothing (R12-B2)
     final v = get(k);
     if (v == null || settingValueError(k, v) != null) continue; // a value this version would refuse stays home
     out[k] = v;
@@ -470,7 +472,9 @@ String settingShown(Object? v) {
 /// What storing [r] would change against the stored values ([get]), sorted by key.
 List<SettingChange> settingsChanges(SettingsRead r, Object? Function(String) get) {
   final out = <SettingChange>[];
-  final keys = r.values.keys.toList()..sort();
+  final all = r.values.keys.toList()..sort();
+  // the riskySettings first, each group sorted by key (R12-B3)
+  final keys = [...all.where(riskySettings.contains), ...all.where((k) => !riskySettings.contains(k))];
   for (final k in keys) {
     final now = get(k), then = r.values[k];
     if (now != null && "$now" == "$then") continue; // fields store typed numbers as text
@@ -478,4 +482,48 @@ List<SettingChange> settingsChanges(SettingsRead r, Object? Function(String) get
     out.add(SettingChange(k, p, p ? "" : settingShown(now), p ? "" : settingShown(then)));
   }
   return out;
+}
+
+// ---- changes the confirmation never cuts (R12-B3)
+
+/// Settings whose change the confirmation names first and never cuts: in Settings each has its
+/// own question, warning or banner. They change the position other apps get, send a DEMO replay
+/// as real, open an output to other devices or turn on an experimental feature.
+final Set<String> riskySettings = {
+  'demo_mock',
+  'mock_send',
+  'mock_lat_offset_meters',
+  'mock_lon_offset_meters',
+  'mock_alt_offset_meters',
+  'mock_timestamp_offset_secs',
+  'mock_antenna_height_m',
+  'mock_hold_kmh',
+  'mock_datum',
+  'mock_datum_custom',
+  'nmea_out_lan',
+  'caster_lan',
+  for (final k in settingSpecs.keys)
+    if (k.startsWith("exp_")) k,
+}.where(settingSpecs.containsKey).toSet();
+
+/// The confirmation's warning above such changes (an English text for tr).
+const String riskyImportText =
+    "Listed first: settings that change the position other apps get, send a DEMO replay as real, open an output to other devices or turn on experimental features. Check them before you import.";
+
+// ---- corrections profiles in a file (R12-B2)
+
+/// What to store after a file's values so the active profile id, the list and the flat ntrip_*
+/// values (the active profile, as the service reads it) still agree. [get] reads the values as
+/// stored after the file; [activeBefore] is the id before it. An id that came without the list
+/// is not taken (it would point the flat values at another saved caster, or at none); a list
+/// whose active profile came without its flat values gives them.
+Map<String, Object> profileFixes(Map<String, Object> file, Object? Function(String) get, Object? activeBefore, Map<String, Object> Function(Object? list, int id) flatOf) {
+  if (!file.containsKey(activeKey) && !file.containsKey(profilesKey)) return const {};
+  if (!file.containsKey(profilesKey)) return activeBefore is int ? {activeKey: activeBefore} : const {};
+  final id = get(activeKey);
+  if (id is! int) return const {};
+  return {
+    for (final e in flatOf(get(profilesKey), id).entries)
+      if (!file.containsKey(e.key)) e.key: e.value,
+  };
 }
