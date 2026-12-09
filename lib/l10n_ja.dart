@@ -1205,4 +1205,9 @@ const Map<String, String> jaText = {
   "Use it": "使用する",
   "Use only a source whose terms allow you to use it in this way. The address may hold your own key: it stays on this phone and is never written to the log or put in an exported settings file unless you include private settings.": "このような使い方が利用規約で認められている配信元だけを使ってください。アドレスにはあなた自身のキーが含まれる場合があります。アドレスはこの端末内にとどまり、ログには書かれず、書き出した設定ファイルにも非公開の設定を含めた場合を除き入りません。",
   "{name}: {kind}, zoom {min} to {max}": "{name}: {kind}、ズーム {min} から {max}",
+  // stream map (WP19)
+  "Show as a list": "リストで表示",
+  "Show on a map": "地図で表示",
+  "{placed} of {rows} streams have a position": "{rows} 件中 {placed} 件のストリームに位置があります",
+  "Your position": "現在地",
 };

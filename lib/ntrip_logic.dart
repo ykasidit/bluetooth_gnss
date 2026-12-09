@@ -1,5 +1,5 @@
 // Corrections (NTRIP) logic for the screens (WP1, Dec 2026): pure functions, no Flutter, no IO.
-import 'dart:math' show asin, cos, sqrt;
+import 'dart:math' show asin, cos, max, min, sqrt;
 import 'l10n.dart';
 import 'ntrip_profiles.dart' show ntripPortOf;
 
@@ -230,4 +230,39 @@ List<(String, String)> correctionsRows(Map<Object?, Object?> s, {required bool c
     (tr("Connected for"), connected && up != null ? durationText(up) : '-'),
     (tr("Last data"), last == null ? '-' : tr("{dur} ago", {"dur": durationText(last)})),
   ];
+}
+
+// ---- the stream map (WP19): streams placed by their sourcetable position, memory only
+
+/// Markers on the stream map at most (a large caster lists a few thousand streams).
+const int streamMapMax = 3000;
+
+/// A stream with a usable position: casters write 0.00 / 0.00 when they give none.
+bool streamPlaced(StreamRow r) {
+  final la = r.lat, lo = r.lon;
+  return la != null && lo != null && !(la == 0 && lo == 0) && la.abs() <= 90 && lo.abs() <= 180;
+}
+
+List<StreamRow> placedStreams(List<StreamRow> rows) => rows.where(streamPlaced).take(streamMapMax).toList();
+
+/// The first view (south, west, north, east): around the position and its [near] nearest streams
+/// when the position is known, else around every placed stream; null when nothing can be placed.
+(double, double, double, double)? streamBounds(List<StreamRow> placed, (double, double)? ref, {int near = 5}) {
+  final pts = <(double, double)>[];
+  if (ref != null) {
+    pts.add(ref);
+    final byKm = [...placed]..sort((a, b) => distanceKm(ref.$1, ref.$2, a.lat!, a.lon!).compareTo(distanceKm(ref.$1, ref.$2, b.lat!, b.lon!)));
+    pts.addAll(byKm.take(near).map((r) => (r.lat!, r.lon!)));
+  } else {
+    pts.addAll(placed.map((r) => (r.lat!, r.lon!)));
+  }
+  if (pts.isEmpty) return null;
+  var s = 90.0, w = 180.0, n = -90.0, e = -180.0;
+  for (final (la, lo) in pts) {
+    s = min(s, la);
+    n = max(n, la);
+    w = min(w, lo);
+    e = max(e, lo);
+  }
+  return (s, w, n, e);
 }

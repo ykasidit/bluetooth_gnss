@@ -120,7 +120,7 @@ class SettingsScreenState extends State<SettingsScreen> {
             }
             String? chosenMountpoint;
             if (mounted && rows.isNotEmpty) {
-              chosenMountpoint = await showStreamChooser(context, rows);
+              chosenMountpoint = await showStreamChooser(context, rows, ref: ref);
             }
             dlog("chosen_mountpoint: ${chosenMountpoint == null ? 'none' : '(set)'}");
             if (chosenMountpoint != null) {

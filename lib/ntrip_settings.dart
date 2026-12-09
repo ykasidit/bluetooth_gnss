@@ -17,6 +17,7 @@ import 'connect.dart' show ntripImport;
 import 'corrections_view.dart' show activeProfile;
 import 'ntrip_logic.dart';
 import 'ntrip_profiles.dart';
+import 'stream_map.dart';
 import 'utils_ui.dart' show toastTr;
 import 'l10n.dart';
 
@@ -274,54 +275,84 @@ List<Widget> ntripGgaFields(BuildContext context, VoidCallback changed) {
 (double, double)? streamRef(BasePrefService p, (double, double)? receiver) =>
     receiver ?? posOf((p.get('ref_lat_lon') ?? '').toString());
 
-/// The caster's streams with a search box; returns the chosen mountpoint.
-Future<String?> showStreamChooser(BuildContext context, List<StreamRow> rows) {
+/// The caster's streams with a search box, as a list or on a map; returns the chosen mountpoint.
+Future<String?> showStreamChooser(BuildContext context, List<StreamRow> rows, {(double, double)? ref}) {
   // full screen: a landscape phone at large text has no room for a list inside a dialog
-  return showDialog<String>(
-    context: context,
-    builder: (context) {
-      var q = '';
-      return StatefulBuilder(builder: (context, set) {
-        final shown = filterStreams(rows, q);
-        return Dialog.fullscreen(
-          child: Scaffold(
-            appBar: AppBar(
-              leading:
-                  IconButton(icon: const Icon(Icons.close), tooltip: tr("Cancel"), onPressed: () => Navigator.pop(context)),
-              title: Text(tr("Choose a stream:")),
+  return showDialog<String>(context: context, builder: (context) => StreamChooser(rows: rows, streamRef: ref));
+}
+
+class StreamChooser extends StatefulWidget {
+  final List<StreamRow> rows;
+  final (double, double)? streamRef;
+  const StreamChooser({super.key, required this.rows, this.streamRef});
+
+  @override
+  State<StreamChooser> createState() => StreamChooserState();
+}
+
+class StreamChooserState extends State<StreamChooser> {
+  final ctl = TextEditingController(); // the search text survives switching between list and map
+  bool onMap = false;
+
+  @override
+  void dispose() {
+    ctl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = widget.rows;
+    final shown = filterStreams(rows, ctl.text);
+    final search = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: TextField(
+        key: const ValueKey('stream_search'),
+        controller: ctl,
+        decoration: InputDecoration(prefixIcon: Icon(Icons.search), labelText: tr("Search name, place, format, systems")),
+        onChanged: (_) => setState(() {}),
+      ),
+    );
+    return Dialog.fullscreen(
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(icon: const Icon(Icons.close), tooltip: tr("Cancel"), onPressed: () => Navigator.pop(context)),
+          title: Text(tr("Choose a stream:")),
+          actions: [
+            IconButton(
+              key: const ValueKey('stream_view_toggle'),
+              icon: Icon(onMap ? Icons.list : Icons.map_outlined),
+              tooltip: onMap ? tr("Show as a list") : tr("Show on a map"),
+              onPressed: () => setState(() => onMap = !onMap),
             ),
-            body: CustomScrollView(slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: TextField(
-                    key: const ValueKey('stream_search'),
-                    decoration: InputDecoration(
-                        prefixIcon: Icon(Icons.search), labelText: tr("Search name, place, format, systems")),
-                    onChanged: (s) => set(() => q = s),
+          ],
+        ),
+        body: onMap
+            ? Column(children: [
+                search,
+                Expanded(
+                    child: StreamMap(rows: shown, ref: widget.streamRef, onChoose: (m) => Navigator.pop(context, m))),
+              ])
+            : CustomScrollView(slivers: [
+                SliverToBoxAdapter(child: search),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                    child: Text(tr("{shown} of {rows} streams", {"shown": shown.length, "rows": rows.length})),
                   ),
                 ),
-              ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: Text(tr("{shown} of {rows} streams", {"shown": shown.length, "rows": rows.length})),
+                SliverList.builder(
+                  itemCount: shown.length,
+                  itemBuilder: (context, i) => ListTile(
+                    title: Text(shown[i].mount),
+                    subtitle: Text(streamDetail(shown[i])),
+                    onTap: () => Navigator.pop(context, shown[i].mount),
+                  ),
                 ),
-              ),
-              SliverList.builder(
-                itemCount: shown.length,
-                itemBuilder: (context, i) => ListTile(
-                  title: Text(shown[i].mount),
-                  subtitle: Text(streamDetail(shown[i])),
-                  onTap: () => Navigator.pop(context, shown[i].mount),
-                ),
-              ),
-            ]),
-          ),
-        );
-      });
-    },
-  );
+              ]),
+      ),
+    );
+  }
 }
 
 // ---- import and export
