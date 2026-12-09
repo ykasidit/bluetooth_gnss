@@ -1324,6 +1324,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         exp_refuse(off);
     }
 
+    // a stop ended a live auto-reconnect loop; the close() that follows it tells the notification,
+    // tile and widget when no link or connect try is left to do so (R25-B2)
+    volatile boolean m_reconnect_wait_ended;
+
     public void stop_auto_reconnect_thread() {
 
         log(TAG, "stop_auto_reconnect_thread start");
@@ -1332,6 +1336,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             log(TAG, "stop_auto_reconnect_thread1.0");
             try {
                 m_auto_reconnect_thread.interrupt();
+                m_reconnect_wait_ended = true;
                 // forgotten: a connect it already posted to the main thread sees it is no longer
                 // the current one and does nothing (the person's Disconnect wins)
                 m_auto_reconnect_thread = null;
@@ -1355,6 +1360,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (m_auto_reconnect) {
 
             stop_auto_reconnect_thread();
+            m_reconnect_wait_ended = false; // a restart, not the end of a session
 
             m_auto_reconnect_thread = new Thread() {
 
@@ -2156,6 +2162,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     //return true if was connected
     public boolean close() {
         closing = true;
+        final boolean wait_ended = m_reconnect_wait_ended && !is_trying_bt_connect();
+        m_reconnect_wait_ended = false;
         log(TAG, "close()0"); // the only breadcrumb of a close (L23: 4 lines per drop before)
         m_link_up_ns = 0;
         link_wake(false);
@@ -2199,6 +2207,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             outputs_stop("session ended"); // kept over a lost link while auto-reconnect retries
             g_last_extras = java.util.Collections.emptyMap();
         }
+        // stopped between two reconnect tries: no connect thread is left to say so
+        if (wait_ended && !was_connected && !m_fgs_refused)
+            updateNotification("Disconnected", dev_label(), "");
         return was_connected;
     }
 

@@ -264,8 +264,6 @@ public class rfcomm_conn_mgr implements gnss_link {
                 if (closed) // close() ran while connect() blocked (Disconnect, the service's connect watchdog)
                     throw new Exception("closed while connecting");
                 Log.d(TAG, "calling m_bluetooth_socket.connect() DONE m_target_bt_server_dev: name: " + m_target_bt_server_dev.getName() + " bdaddr: " + m_target_bt_server_dev.getAddress());
-                if (m_rfcomm_to_tcp_callbacks != null)
-                    m_rfcomm_to_tcp_callbacks.on_rfcomm_connected();
                 InputStream _bs_is = m_bluetooth_socket.getInputStream();
                 m_cleanup_closables.add(_bs_is);
                 BufferedInputStream bs_is = new BufferedInputStream(_bs_is);
@@ -302,6 +300,12 @@ public class rfcomm_conn_mgr implements gnss_link {
                 final inputstream_to_queue_reader_thread sock_is_reader_thread = tmp_sock_is_reader_thread;
                 final queue_to_outputstream_writer_thread sock_os_writer_thread = tmp_sock_os_writer_thread;
 
+
+                // told only now: a failure up to here is a connect that failed, and from here the
+                // watcher reports the loss (R25-B1: told before the streams, a try that then
+                // threw had reported connected with nobody left to report its end)
+                if (m_rfcomm_to_tcp_callbacks != null)
+                    m_rfcomm_to_tcp_callbacks.on_rfcomm_connected();
 
                 //watch bluetooth socket state and both threads above
                 m_conn_state_watcher = new Thread() {

@@ -54,8 +54,12 @@ public class test_review_ux6 {
         };
     }
 
+    // the socket's output stream: a test may hand out one that fails (R25-B1)
+    public static volatile java.util.function.Supplier<OutputStream> out_hook;
+
     public static OutputStream fake_out() {
-        return new ByteArrayOutputStream();
+        java.util.function.Supplier<OutputStream> h = out_hook;
+        return h != null ? h.get() : new ByteArrayOutputStream();
     }
 
     // BluetoothSocket.connect(): returns at once unless a test sets how it behaves (R4-C1)
