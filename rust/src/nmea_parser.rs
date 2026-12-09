@@ -59,6 +59,9 @@ pub fn get_talker_id_for_gnss_system_id_int(gnss_system_id: u32) -> Option<&'sta
         3 => Some(TALKER_GA),
         4 => Some(TALKER_GB),
         5 => Some(TALKER_GQ),
+        // NavIC: system ID 6, talker GI, NMEA 4.11 (u-blox F9 HPG 1.32 interface description
+        // UBX-22008968 R01, 1.5.2 table 1 and 2.5.1)
+        6 => Some(TALKER_GI),
         _ => None,
     }
 }
@@ -73,6 +76,12 @@ pub fn get_talker_id_for_gt(gt: &GnssType) -> Option<&'static str> {
 	GnssType::NavIC => Some(TALKER_GI),
         _ => None,
     }
+}
+
+/// A GSA of NMEA 4.0 or older: 17 fields after the id, no system ID after VDOP.
+fn gsa_has_no_system_id(nmea: &str) -> bool {
+    let body = nmea.rsplit_once('*').map_or(nmea, |(b, _)| b);
+    body.split(',').nth(18).is_none_or(|f| f.trim().is_empty())
 }
 
 pub fn get_gsa_talker_id_from_gsa_nmea(nmea: &str, talker: &str, sids: &[u32]) -> Option<&'static str> {
@@ -270,6 +279,8 @@ pub struct Shapes {
 pub struct Sky {
     /// system talker (GP, GL, ...) -> PRNs its latest GSA names as used in the fix
     used: HashMap<&'static str, Vec<u32>>,
+    /// system talker -> the RMC count when a GSA last named it (at most one entry per system)
+    used_at: HashMap<&'static str, u64>,
     /// last GSV page of any system seen
     gsv_cycle: u64,
     sent_cycle: u64,
@@ -643,12 +654,31 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
         ParseResult::GNS(_) => {}
         ParseResult::GSA(gsa) => {
 	    let sids = gsa.fix_sats_prn;
-	    if let Some(talker) = get_gsa_talker_id_from_gsa_nmea(nmea_str, talker_id, &sids) {
+	    // a second, empty $GPGSA (old receivers: GLONASS in a $GPGSA) is not "GPS has none":
+	    // it never takes back the GPS satellites a $GPGSA named since the last RMC (R21-B1)
+	    let second_gp = talker_id == "GP" && sids.is_empty() && gsa_has_no_system_id(nmea_str)
+		&& shapes.sky.used_at.get(TALKER_GP) == Some(&shapes.sky.rmc_n)
+		&& shapes.sky.used.get(TALKER_GP).is_some_and(|u| !u.is_empty());
+	    if second_gp {
+	    } else if let Some(talker) = get_gsa_talker_id_from_gsa_nmea(nmea_str, talker_id, &sids) {
 		//println!("Detected talker: {}", talker);
 		put_param(params, format!("{}", talker), "n_sats_used".to_string(), Value::from(sids.len()));
 		shapes.sky.used.insert(talker, sids.iter().copied().collect());
-	    } else {
-		//println!("No talker detected");
+		shapes.sky.used_at.insert(talker, shapes.sky.rmc_n);
+	    } else if talker_id == "GN" && sids.is_empty() && gsa_has_no_system_id(nmea_str) {
+		// NMEA 4.0: one $GNGSA per system, told apart by its PRNs; an empty one names none.
+		// It still says a system has no satellite in the fix: each system counted this way
+		// (GPS, GLONASS) and not named since the last RMC has none now (R21-B1). GN talker
+		// only. Sources: u-blox M8 UBX-13003221 R28 31.1.7 and 31.2.11.1 (GSA "output
+		// multiple times, once for each GNSS", unused fields empty, systemId only from NMEA
+		// 4.10); gpsd test/daemon/neo-m8n.log (two $GNGSA, GPS then GLONASS PRNs, no system
+		// ID) and sl869.log (Telit SL869: a $GNGSA with satellites, then all-empty ones)
+		for t in [TALKER_GP, TALKER_GL] {
+		    if shapes.sky.used_at.get(t).is_some_and(|at| *at != shapes.sky.rmc_n) {
+			put_param(params, t.to_string(), "n_sats_used".to_string(), Value::from(0));
+			shapes.sky.used.insert(t, Vec::new());
+		    }
+		}
 	    }
 	}
         ParseResult::GST(_) => {}

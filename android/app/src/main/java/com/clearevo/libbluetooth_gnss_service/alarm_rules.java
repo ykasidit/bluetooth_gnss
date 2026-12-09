@@ -271,9 +271,11 @@ public final class alarm_rules {
         if (Double.isNaN(pdop))
             pdop = num_of(p.get("pdop"));
         final Object s = p.get("n_sats");
-        // 0 is how the fix path says "no count" (HNR-PVT alone, RMC without GGA / GSA): unknown, a fix never has 0 used
+        // 0 is how the fix path says "no count" (HNR-PVT alone, RMC without GGA / GSA): unknown.
+        // But a count the receiver itself gave as 0 is a count (R21-B2): a dead-reckoning fix has
+        // valid position (GGA quality 6) while its GGA says 00 satellites
         int sats = s instanceof Number && ((Number) s).doubleValue() > 0 ? ((Number) s).intValue() : sats_fallback;
-        if (sats <= 0)
+        if (sats < 0 || (sats == 0 && !(p.get("n_sats_used") instanceof Number)))
             sats = -1;
         return new vals(now_ns, status_readouts.fix_label(q), num_of(p.get("accuracy_h_m")), pdop, num_of(p.get("diff_age_s")), sats);
     }
