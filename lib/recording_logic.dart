@@ -6,6 +6,7 @@ import 'package:pref/pref.dart';
 import 'track_export.dart';
 import 'track_layers.dart';
 import 'l10n.dart';
+import 'coord_format.dart' show LenUnit, isFeetUnit, lenPerMetre, lenText;
 
 /// "Every fix" and the offered intervals in seconds (Java track_rules.INTERVALS_S).
 const List<int> recIntervals = [0, 1, 2, 5, 10, 30, 60];
@@ -177,15 +178,17 @@ Map<String, Object?> recGateArgs(BasePrefService p) => {
 
 bool recGateOn(Map<String, Object?> a) => a["rec_gate_acc_cm"] != 0 || a["rec_gate_fix"] != "any" || a["rec_gate_age_s"] != 0;
 
-String gateAccLabel(int cm, {bool feet = false}) {
+/// The accuracy gate's choice in the chosen length unit (WP15 `lenText`; metric stays cm / m).
+String gateAccLabel(int cm, {LenUnit unit = LenUnit.metric}) {
   if (cm == 0) {
     return tr("Off");
   }
-  if (feet) {
-    final ft = cm / 30.48;
-    return tr("{v} or better", {"v": "${ft < 1 ? ft.toStringAsFixed(2) : ft.toStringAsFixed(1)} ft"});
+  if (!isFeetUnit(unit)) {
+    return tr("{v} or better", {"v": cm < 100 ? "$cm cm" : "${cm ~/ 100} m"});
   }
-  return tr("{v} or better", {"v": cm < 100 ? "$cm cm" : "${cm ~/ 100} m"});
+  final m = cm / 100;
+  final (v, sym) = lenText(m, unit, m * lenPerMetre(unit) < 1 ? 2 : 1);
+  return tr("{v} or better", {"v": sym.isEmpty ? v : "$v $sym"});
 }
 
 String gateFixLabel(String f) => switch (f) {

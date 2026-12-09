@@ -38,6 +38,8 @@ void main() {
       "alarm_acc_cm", "alarm_pdop", "alarm_sats_min", "alarm_sound", "alarm_vibrate", "alarm_notify", "alarm_repeat",
       // mock location options (WP7): switches and choices from fixed lists (the antenna height is masked)
       "mock_send", "mock_alt_ref", "mock_hold_kmh", "mock_compass_bearing",
+      // WP15: views turned by the phone's compass (switches)
+      "sky_compass", "map_compass",
       // WP14: a smoothing level from a fixed list, a switch
       "mock_course_filter", "ntrip_rec",
       // experimental features (WP13): switches named by feature id

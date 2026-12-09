@@ -13,7 +13,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'app_log.dart';
 import 'channels.dart';
-import 'coord_format.dart' show lenUnitOf, LenUnit;
+import 'coord_format.dart' show lenUnitOf;
 import 'rinex_export.dart';
 import 'connect.dart';
 import 'log_share.dart';
@@ -22,6 +22,7 @@ import 'recording_logic.dart';
 import 'track_export.dart';
 import 'utils_ui.dart';
 import 'l10n.dart';
+import 'fix_badge.dart';
 import 'connection_reach.dart' show PrefListen;
 import 'map_layers.dart';
 import 'map_screen.dart' show openMap;
@@ -662,6 +663,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
       appBar: AppBar(
         title: Text(sel.isEmpty ? tr("Recorded files") : tr("{n} selected", {"n": sel.length})),
         actions: [
+          const FixBadge(),
           if (sel.isNotEmpty) ...[
             IconButton(icon: const Icon(Icons.map_outlined), tooltip: tr("Show selected on map"), onPressed: () => _showOnMap(sel)),
             IconButton(icon: const Icon(Icons.share), tooltip: tr("Share selected"), onPressed: () => _share(sel)),
@@ -739,7 +741,7 @@ class RecGateSettings extends StatelessWidget {
   Widget build(BuildContext context) => PrefListen(
         keys: const ['len_unit'],
         builder: (context, p) {
-          final feet = lenUnitOf(p.get<Object>('len_unit')) == LenUnit.feet;
+          final unit = lenUnitOf(p.get<Object>('len_unit'));
           return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             ListTile(
               dense: true,
@@ -750,7 +752,7 @@ class RecGateSettings extends StatelessWidget {
             PrefDropdown<int>(
               title: Text(tr("Accuracy better than")),
               pref: 'rec_gate_acc_cm',
-              items: [for (final c in recGateAccCms) DropdownMenuItem(value: c, child: Text(gateAccLabel(c, feet: feet)))],
+              items: [for (final c in recGateAccCms) DropdownMenuItem(value: c, child: Text(gateAccLabel(c, unit: unit)))],
             ),
             PrefDropdown<String>(
               title: Text(tr("Fix type at least")),

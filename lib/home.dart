@@ -22,6 +22,7 @@ import 'connect_screen_connected.dart';
 import 'utils_ui.dart';
 import 'package:path/path.dart' as path;
 import 'l10n.dart';
+import 'fix_badge.dart';
 import 'map_layers.dart' show TrackImportListener;
 
 class HomeScreen extends StatefulWidget {
@@ -101,6 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ("position", tr("Position"), Icons.my_location),
     ("signals", tr("Signal levels"), Icons.bar_chart),
     ("sky", tr("Sky view"), Icons.radar),
+    ("trip", tr("Trip"), Icons.route),
     ("map", tr("Map"), Icons.map_outlined),
     ("corrections", tr("Corrections (NTRIP)"), Icons.cell_tower),
   ];
@@ -114,7 +116,7 @@ class _HomeScreenState extends State<HomeScreen> {
         await openMap(context);
       case "console":
         await _push(Scaffold(
-            appBar: AppBar(title: Text(tr("Log"))),
+            appBar: AppBar(title: Text(tr("Log")), actions: const [FixBadge()]),
             body: LogViewerXtermPage(filePath: path.join(log_dir, "app_trace.txt"))), "LogPage");
       case "scatter":
         await openPlot(context);
@@ -123,7 +125,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case "recorded":
         await openRecordedFiles(context);
       case "settings":
-        await _push(Scaffold(appBar: AppBar(title: Text(tr("Settings"))), body: const SettingsScreen()), "SettingsPage");
+        await _push(Scaffold(appBar: AppBar(title: Text(tr("Settings")), actions: const [FixBadge()]), body: const SettingsScreen()), "SettingsPage");
       case "guide":
         await _push(const MockGuideScreen());
       case "help":
@@ -198,6 +200,7 @@ class _HomeScreenState extends State<HomeScreen> {
           automaticallyImplyLeading: !wide,
           title: const Text('Bluetooth GNSS'),
           actions: [
+            const FixBadge(),
             ValueListenableBuilder<ConnectState>(
               valueListenable: connectState,
               builder: (context, st, _) => (st == ConnectState.Connected || st == ConnectState.Connecting)

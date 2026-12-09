@@ -23,6 +23,14 @@ public final class rx_frames {
     public static final int LINE_MAX = 256; // NMEA allows 82; proprietary lines run longer
     public static final int BIN_RUN_MAX = 32; // bytes per hex line of unframed binary
     public static final int HEX_MAX = 64; // bytes shown per frame, the rest counted
+    // whole frames for the messages the page decodes on a tap (WP15, Dart rx_decode.dart): NAV-PVT
+    // (100 B), NAV-SAT (16 + 12 per satellite), MON-VER (48 + 30 per extension), ACK; bounded so
+    // the page's 2000 lines stay a few MB at most
+    public static final int HEX_DECODE_MAX = 1024;
+
+    static boolean ubx_decoded(int cls, int id) {
+        return (cls == 0x01 && (id == 0x07 || id == 0x35)) || (cls == 0x0a && id == 0x04) || cls == 0x05;
+    }
 
     public static final int CS_NONE = 0, CS_OK = 1, CS_BAD = -1;
 
@@ -190,7 +198,8 @@ public final class rx_frames {
         if (c == 0xb5) {
             final int cls = b[i + 2] & 0xff, id = b[i + 3] & 0xff;
             final int pl = n - 8;
-            return new item("ubx", "UBX " + ubx_name(cls, id), hex(b, i, n), ubx_info(cls, id, b, i + 6, pl), ts, CS_OK, n);
+            return new item("ubx", "UBX " + ubx_name(cls, id), hex(b, i, n, ubx_decoded(cls, id) ? HEX_DECODE_MAX : HEX_MAX),
+                    ubx_info(cls, id, b, i + 6, pl), ts, CS_OK, n);
         }
         final int pl = n - 6;
         final String id = pl >= 2 ? "RTCM3 " + ((((b[i + 3] & 0xff) << 4) | ((b[i + 4] & 0xff) >> 4))) : "RTCM3";
@@ -277,7 +286,11 @@ public final class rx_frames {
 
     /** "B5 62 01 07 ..." up to HEX_MAX bytes, then how many more. */
     public static String hex(byte[] b, int off, int n) {
-        final int m = Math.min(n, HEX_MAX);
+        return hex(b, off, n, HEX_MAX);
+    }
+
+    public static String hex(byte[] b, int off, int n, int max) {
+        final int m = Math.min(n, max);
         final StringBuilder sb = new StringBuilder(m * 3 + 24);
         for (int k = 0; k < m; k++) {
             if (k > 0)
