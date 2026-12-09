@@ -192,6 +192,8 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     final java.util.Set<String> set = experimental.parse_ids(ids instanceof java.util.List
                                             ? android.text.TextUtils.join(",", (java.util.List<?>) ids) : "");
                                     experimental_store.save(getApplicationContext(), Boolean.TRUE.equals(on), set);
+                                    if (m_service != null && mBound)
+                                        m_service.exp_changed(); // a running session's part that is now off stops
                                     return_success_val = 0;
                                 } else if (call.method.equals("toast")) {
                                     String msg = call.argument("msg");

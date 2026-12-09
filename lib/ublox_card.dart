@@ -1,7 +1,7 @@
 // The "u-blox receiver" card on the connected screen: shown only when the receiver answered
 // MON-VER. Output rate, GST / GSV / GSA / PUBX on or off, save to flash. Every write is shown
 // as its exact bytes and confirmed first, goes through the Receiver data page's send path
-// (rxSend, kind "preset": refused when not connected or the link takes no writes), and waits
+// (rxSend, kind "ublox": refused when not connected or the link takes no writes), and waits
 // for the receiver's ACK-ACK / ACK-NAK read from the same tap (rx_tap.java, rx_frames.java).
 // The trace gets message names, sizes and the result only (ubxLogText).
 import 'dart:async';
@@ -48,7 +48,10 @@ Future<void> _tapCall(String m) async {
   }
 }
 
-final UbxIo ubxTapIo = ubxTapIoFor("preset");
+/// The card's own writes: the service refuses this kind while "ublox" is off (R12-D3).
+const String ubxCardSendKind = "ublox";
+
+final UbxIo ubxTapIo = ubxTapIoFor(ubxCardSendKind);
 
 /// The tap with sends of [kind] (the service checks the experimental feature a kind needs).
 UbxIo ubxTapIoFor(String kind) => UbxIo((d) => rxSend(d, kind), _tapPoll, () => _tapCall("rx_tap_open"), () => _tapCall("rx_tap_close"));

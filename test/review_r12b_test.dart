@@ -152,9 +152,11 @@ void main() {
     await tester.tap(find.text("go"));
     await tester.pumpAndSettle();
     expect(find.text("Import these settings?"), findsOneWidget);
-    for (final k in ['demo_mock', 'nmea_out_lan', 'caster_lan', 'mock_hold_kmh', 'mock_datum', 'mock_lat_offset_meters', 'mock_antenna_height_m', 'exp_on', 'mock_send']) {
+    for (final k in ['demo_mock', 'nmea_out_lan', 'caster_lan', 'mock_hold_kmh', 'mock_datum', 'mock_lat_offset_meters', 'mock_antenna_height_m', 'mock_send']) {
       expect(find.byKey(ValueKey("change_$k")), findsOneWidget, reason: "$k is named, not under 'and N more'");
     }
+    expect(find.byKey(const ValueKey("change_exp_on")), findsNothing, reason: "an import never turns experimental switches on (R12-D)");
+    expect(find.byKey(const ValueKey("import_exp_left_out")), findsOneWidget, reason: "said instead");
     expect(find.byKey(const ValueKey("import_risky")), findsOneWidget, reason: "said apart from the list");
     for (final k in riskySettings) {
       expect(settingSpecs.containsKey(k), isTrue, reason: k);

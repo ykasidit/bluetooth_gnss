@@ -1,6 +1,6 @@
 // u-blox receiver configuration: the frames the "u-blox receiver" card sends and how their
 // answers are read. Pure: no IO, clock or channel; the card (ublox_card.dart) sends through
-// the Receiver data page's path (rxSend, kind "preset") and reads ACKs from its tap.
+// the Receiver data page's path (rxSend, kind "ublox") and reads ACKs from its tap.
 //
 // Sources followed (u-blox interface descriptions):
 // - Legacy (protocol < 27: u-blox 6, 7, 8 / M8): "u-blox 8 / u-blox M8 Receiver description

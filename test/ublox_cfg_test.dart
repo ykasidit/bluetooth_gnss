@@ -316,7 +316,7 @@ void main() {
       await tapAndSend(tester, inCard("5 Hz"));
       expect(find.text("CFG-RATE: B5 62 06 08 06 00 C8 00 01 00 01 00 DE 6A"), findsOneWidget);
       await confirm(tester);
-      expect(fp.rxSent.single.$2, "preset");
+      expect(fp.rxSent.single.$2, "ublox");
       expect(hx(fp.rxSent.single.$1), "B5 62 06 08 06 00 C8 00 01 00 01 00 DE 6A");
       expect(find.textContaining("Output rate 5 Hz: accepted by the receiver"), findsOneWidget);
       expect(fp.rxTapOpen, isFalse, reason: "closed after the answer");
