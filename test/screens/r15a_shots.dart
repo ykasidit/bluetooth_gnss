@@ -352,6 +352,11 @@ Future<void> r15aShots(WidgetTester tester, String outDir) async {
     await menu("Recorded files");
     await pumpUntilFound(tester, find.byType(PopupMenuButton<String>));
     await shot("files");
+    // a selection: the count and its actions (R16-A2)
+    if (await tap(find.byType(Checkbox).first, "select a file")) {
+      await shot("files_selected");
+      await tap(find.byTooltip(tr("Clear selection")), "clear selection");
+    }
     Future<void> toCsv() => scrollTo(tester, find.byKey(const ValueKey("rec_menu_${_stamp}_location.csv")), scrollable: find.byType(Scrollable).last);
     await toCsv();
     await tap(find.byKey(const ValueKey("rec_menu_${_stamp}_location.csv")), "file menu");

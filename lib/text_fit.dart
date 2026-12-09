@@ -16,7 +16,45 @@ const Map<String, List<String>> jaPhrases = {
   "Let Android use your receiver": ["Android が", "受信機を", "使えるようにする"],
   "Position scatter": ["位置の", "散布図"],
   "Receiver data": ["受信機の", "データ"],
+  // row titles and a readout label that left one character alone at 360 px, text 1.5 (R16-A1)
+  "Mock location app": ["仮の現在地情報", "アプリ"],
+  "Mock location app: Bluetooth GNSS": ["仮の現在地情報", "アプリ: ", "Bluetooth GNSS"],
+  "Positions by system": ["衛星システム別の", "位置"],
+  "Turn with the phone's compass": ["端末のコンパスで", "回転"],
+  "Offline map file": ["オフライン", "地図ファイル"],
+  "UTC date": ["UTC ", "の日付"],
+  "Local date": ["現地の", "日付"],
+  "Choose your receiver.": ["受信機を", "選択して", "ください。"], // the first-run card's heading
+  "Reconnect if the link drops": ["接続が切れたら", "再接続"],
+  "Connect when the device starts": ["端末の起動時に", "接続"],
 };
+
+final Map<String, List<String>> _shownPhrases = {for (final p in jaPhrases.values) p.join(): p};
+
+/// The pieces of a text that is already translated (a checklist row's title, a readout's
+/// label): its [jaPhrases] entry when it is one, else the text whole.
+List<String> shownPhrases(String shown) => _shownPhrases[shown] ?? [shown];
+
+/// A file name that wraps only before an underscore while its parts fit the line: an unbroken
+/// name is cut wherever the line ends ("..._location.cs" over "v", R16-A3). The break marks are
+/// not part of the text that is found or read out.
+Widget fileNameText(String name, {TextStyle? style}) {
+  final parts = <String>[];
+  var from = 0;
+  for (var i = 1; i < name.length; i++) {
+    if (name.codeUnitAt(i) == 0x5F) {
+      parts.add(name.substring(from, i));
+      from = i;
+    }
+  }
+  parts.add(name.substring(from));
+  return Text.rich(
+    TextSpan(children: [
+      for (final (i, s) in parts.indexed) TextSpan(text: i == 0 ? s : "\u200B$s", semanticsLabel: s),
+    ]),
+    style: style,
+  );
+}
 
 /// The translated text as the pieces it may break between (one piece: breaks as the text does).
 List<String> trPhrases(String en, [Map<String, Object?> args = const {}]) {

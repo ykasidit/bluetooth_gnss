@@ -10,6 +10,7 @@ import 'compass.dart';
 import 'compass_logic.dart';
 import 'l10n.dart';
 import 'main.dart' show prefService;
+import 'text_fit.dart';
 
 class CompassMapTurner extends StatefulWidget {
   final MapController controller;
@@ -91,7 +92,7 @@ Widget mapCompassTile() => ValueListenableBuilder<bool>(
       valueListenable: mapCompass,
       builder: (context, on, _) => SwitchListTile(
         key: const ValueKey("map_compass_tile"),
-        title: Text(tr("Turn with the phone's compass")),
+        title: PhraseText(trPhrases("Turn with the phone's compass")),
         subtitle: Text(tr("The direction the phone points is up. Off: north up.")),
         value: on,
         onChanged: (v) => unawaited(compassSet(prefService, mapCompass, prefMapCompass, v)),

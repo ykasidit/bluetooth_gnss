@@ -20,6 +20,7 @@ import 'map_screen.dart' show openMap;
 import 'recording_logic.dart';
 import 'track_layers.dart';
 import 'utils_ui.dart';
+import 'text_fit.dart';
 
 class MapLayer {
   final String path, name;
@@ -296,7 +297,7 @@ class _LayerFilesSectionState extends State<LayerFilesSection> {
               value: layerShown(f.path),
               onChanged: (v) => _set(f.path, f.name, v == true, recorded: true),
               secondary: layerOf(f.path) == null ? null : swatch(layerOf(f.path)!.color),
-              title: Text(f.name), // whole, on the lines it needs (R13-A4)
+              title: fileNameText(f.name), // whole, on the lines it needs (R13-A4)
               subtitle: Text([
                 recKindLabel(f.kind),
                 localStamp(f.modified),
@@ -310,7 +311,7 @@ class _LayerFilesSectionState extends State<LayerFilesSection> {
               value: true,
               onChanged: (_) => removeLayer(l.path),
               secondary: swatch(l.color),
-              title: Text(l.name), // whole, on the lines it needs (R13-A4)
+              title: fileNameText(l.name), // whole, on the lines it needs (R13-A4)
               subtitle: Text(layerInfoText(l)),
             ),
           if (recs != null && recs.length > sheetRecordingsMax)
@@ -324,7 +325,7 @@ class _LayerFilesSectionState extends State<LayerFilesSection> {
               value: true,
               onChanged: (_) => removeLayer(l.path),
               secondary: swatch(l.color),
-              title: Text(l.name), // whole, on the lines it needs (R13-A4)
+              title: fileNameText(l.name), // whole, on the lines it needs (R13-A4)
               subtitle: Text(layerInfoText(l)),
             ),
           Padding(

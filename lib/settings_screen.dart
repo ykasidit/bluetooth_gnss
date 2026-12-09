@@ -186,7 +186,7 @@ class SettingsScreenState extends State<SettingsScreen> {
         ),
         const ReachSettings(),
         PrefSwitch(
-            title: Text(tr("Connect when the device starts")),
+            title: PhraseText(trPhrases("Connect when the device starts")),
             subtitle: Text(tr("On Android 14 and later Android may refuse this after a restart; a notification then offers Tap to connect.")),
             pref: 'autostart'),
         PrefDropdown<String>(

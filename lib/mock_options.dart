@@ -273,9 +273,10 @@ class HeldLine extends StatelessWidget {
   const HeldLine({super.key});
   @override
   Widget build(BuildContext context) {
-    // the send switch changes the words: setLiveArgsTs moves when it is switched
+    // the send switch changes the words: setLiveArgsTs moves when it is switched; the running
+    // session's own switch (a Tasker start) wins over the setting (R16-A4)
     return ListenableBuilder(
-      listenable: Listenable.merge([mockHeldKmh, setLiveArgsTs]),
+      listenable: Listenable.merge([mockHeldKmh, setLiveArgsTs, sessionMock]),
       builder: (context, _) {
         final k = mockHeldKmh.value;
         if (k == 0) {
@@ -286,7 +287,7 @@ class HeldLine extends StatelessWidget {
           child: Row(children: [
             Icon(Icons.pause_circle_outline, color: statusColors(context).warn),
             const SizedBox(width: 8),
-            Expanded(child: Text(heldText(k, send: prefService.get(prefMockSend)), style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: statusColors(context).warn))),
+            Expanded(child: Text(heldText(k, send: sessionOrPref(prefMockSend)), style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: statusColors(context).warn))),
           ]),
         );
       },
