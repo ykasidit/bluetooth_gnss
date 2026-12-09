@@ -281,6 +281,10 @@ pub struct Sky {
     used: HashMap<&'static str, Vec<u32>>,
     /// system talker -> the RMC count when a GSA last named it (at most one entry per system)
     used_at: HashMap<&'static str, u64>,
+    /// sentences other than GSA seen so far: GSA with the same count follow each other
+    gsa_run: u64,
+    /// system talker -> `gsa_run` when a GSA last named it
+    used_run: HashMap<&'static str, u64>,
     /// last GSV page of any system seen
     gsv_cycle: u64,
     sent_cycle: u64,
@@ -314,6 +318,10 @@ impl Shapes {
         self.pvt = Default::default();
     }
 }
+
+/// Satellites of one system kept from GSA that follow each other (a GSA names at most 12;
+/// no system has more than 64 satellites).
+const GSA_USED_MAX: usize = 64;
 
 /// Bounds of the position maps: talkers are two letters, a handful exist.
 const SKY_MAX_TALKERS: usize = 16;
@@ -583,6 +591,9 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
     ret.insert("name".to_string(), Value::from(sentence_id));
     ret.insert("nmea".to_string(), Value::from(nmea_str));
     let parser = parser;
+    if sentence_id != "GSA" {
+        shapes.sky.gsa_run += 1;
+    }
     let sentence_counter = format!("{sentence_id}_count");
     // a talker / id not seen before gets its keys only while there is room (params goes out whole with every RMC)
     let room = params.len() < PARAMS_MAX || params.contains_key(&format!("{talker_id}_{sentence_counter}"));
@@ -670,8 +681,24 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
 	    if second_gp {
 	    } else if let Some(talker) = get_gsa_talker_id_from_gsa_nmea(nmea_str, talker_id, &sids) {
 		//println!("Detected talker: {}", talker);
-		put_param(params, format!("{}", talker), "n_sats_used".to_string(), Value::from(sids.len()));
-		shapes.sky.used.insert(talker, sids.iter().copied().collect());
+		// Several GSA of one system that follow each other with no other sentence between
+		// are one list (R23-B1): ST Teseo LIV4F sends each system twice per epoch, the
+		// second a part of the first, and its GGA counts the first (gpsd
+		// test/daemon/st-teseo-liv4f.log: 3 + 3 + 7 in the first GSA of GPS / Galileo /
+		// BeiDou, GGA 13). A GSA after any other sentence starts the list again.
+		let run = shapes.sky.gsa_run;
+		let mut list: Vec<u32> = match shapes.sky.used.remove(talker) {
+		    Some(l) if shapes.sky.used_run.get(talker) == Some(&run) => l,
+		    _ => Vec::new(),
+		};
+		for p in sids.iter() {
+		    if !list.contains(p) && list.len() < GSA_USED_MAX {
+			list.push(*p);
+		    }
+		}
+		put_param(params, format!("{}", talker), "n_sats_used".to_string(), Value::from(list.len()));
+		shapes.sky.used.insert(talker, list);
+		shapes.sky.used_run.insert(talker, run);
 		shapes.sky.used_at.insert(talker, shapes.sky.rmc_n);
 	    } else if talker_id == "GN" && sids.is_empty() && gsa_has_no_system_id(nmea_str) {
 		// NMEA 4.0: one $GNGSA per system, told apart by its PRNs; an empty one names none.
