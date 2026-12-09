@@ -11,6 +11,7 @@ import 'coord_format.dart';
 import 'gnss_view.dart';
 import 'corrections_view.dart';
 import 'experimental.dart' show pvtOffDetail;
+import 'usb_radio_logic.dart' show radioLabel, radioSession;
 import 'ntrip_logic.dart' show sessionSource, sourceDiffers;
 import 'ntrip_profiles.dart' show profileLabel, profileReady, typeTcp;
 import 'instrument.dart';
@@ -369,6 +370,16 @@ class CorrectionsSection extends StatelessWidget {
       child: ListenableBuilder(
         listenable: Listenable.merge([isNtripConnected, ntripPacketsCount, ntripStatus]),
         builder: (context, _) {
+          if (radioSession(ntripStatus.value)) {
+            // the session takes its corrections from a USB serial radio (WP16): no caster rows
+            final name = radioLabel(p.get);
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Readout(tr("State"), ntripLine(configured: true, enabled: true, connected: isNtripConnected.value, packets: ntripPacketsCount.value)),
+              Readout(tr("Source"), name.isEmpty ? tr("USB serial radio") : tr("USB serial radio: {name}", {"name": name})),
+              Readout(tr("Correction packets received"), "${ntripPacketsCount.value}"),
+              const CorrectionsDetails(),
+            ]);
+          }
           final prof = activeProfile(p);
           final enabled = !(p.get('disable_ntrip') as bool? ?? false);
           // the running session's own source: the settings are read once, at its start

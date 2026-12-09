@@ -7,8 +7,12 @@ import 'package:pref/pref.dart';
 
 import 'app_theme.dart';
 import 'connect.dart';
+import 'channels.dart' show satsInView;
 import 'connect_screen_connected.dart' show liveParams;
 import 'instrument.dart';
+import 'plot_logic.dart' show fixIndex;
+import 'rtk_diag.dart';
+import 'status_logic.dart' show fixQualityOf;
 import 'ntrip_logic.dart';
 import 'ntrip_profiles.dart';
 import 'l10n.dart';
@@ -76,9 +80,10 @@ class CorrectionsDetails extends StatelessWidget {
           final types = rtcmTypeLines(s['types']);
           final reason = s['reason'];
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (radioSession(s)) Readout(tr("Source"), tr("USB serial radio")),
             if (!connected && reason is String && reason.isNotEmpty) Readout(tr("Why"), trFrom(reason)),
             for (final (l, v) in correctionsRows(s, connected: connected)) Readout(l, v),
+            for (final (l, v) in correctionsLinkRows(s, connected: connected)) Readout(l, v),
+            ..._streamSummary(it, s),
             if (types.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(tr("RTCM messages received"), style: it.label),
@@ -94,6 +99,87 @@ class CorrectionsDetails extends StatelessWidget {
           Readout(tr("Reference station (receiver)"), st == null || "$st".isEmpty ? "-" : "$st", dim: !live),
         ]);
       }),
+      const RtkHints(),
     ]);
+  }
+}
+
+/// Systems and bands in the stream, then the station / antenna / bias messages (WP14).
+List<Widget> _streamSummary(InstrumentText it, Map<Object?, Object?> s) {
+  final sys = streamSystems(s['systems']);
+  if (sys.isEmpty) {
+    return const [];
+  }
+  final extras = streamExtras(s['types'], glonass: sys.any((x) => x.name == "GLONASS"));
+  return [
+    const SizedBox(height: 6),
+    Text(tr("Systems and bands in the stream"), style: it.label),
+    for (final x in sys) Text(streamSystemLine(x), style: it.value),
+    for (final (l, v) in extras) Readout(l, v),
+  ];
+}
+
+int? _floatSince; // the shell's clock for "RTK float for N min" (rtk_diag.floatSinceStep)
+
+/// Why RTK is not fixed, one cause and one thing to do per line (WP14).
+class RtkHints extends StatelessWidget {
+  const RtkHints({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = PrefService.of(context);
+    return liveParams(const ["ANY_fix_quality", "fix_quality", "diff_age_s", "lat", "lon"], (context, v, live) {
+      return ListenableBuilder(
+        listenable: Listenable.merge([isNtripConnected, ntripStatus, satsInView]),
+        builder: (context, _) {
+          final s = ntripStatus.value;
+          final sess = sessionSource(s);
+          final radio = radioSession(s);
+          final on = radio || (sess?.on ?? (correctionsOn(p) && !(p.get('disable_ntrip') as bool? ?? false)));
+          final now = DateTime.now().millisecondsSinceEpoch;
+          final fix = live ? fixIndex(fixQualityOf(v)) : -1;
+          _floatSince = floatSinceStep(_floatSince, fix, now);
+          final age = v["diff_age_s"];
+          final hints = rtkHints(RtkInputs(
+            on: on,
+            radio: radio,
+            connected: isNtripConnected.value,
+            upS: s['up_s'] is num ? (s['up_s'] as num).round() : null,
+            lastDataS: s['last_data_s'] is num ? (s['last_data_s'] as num).floor() : null,
+            stream: streamSystems(s['systems']),
+            rxUsed: receiverSystemsUsed(satsInView.value),
+            fix: fix,
+            floatS: floatSeconds(_floatSince, now),
+            baseKm: live ? baseDistanceKm(s, v["lat"], v["lon"]) : null,
+            rxAgeS: age is num && live ? age.toDouble() : null,
+          ));
+          if (hints.isEmpty) {
+            return const SizedBox.shrink();
+          }
+          final it = instrumentText(context);
+          final sc = Theme.of(context).extension<StatusColors>();
+          return Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(tr("RTK check"), style: it.label),
+              for (final h in hints)
+                Padding(
+                  key: ValueKey("rtk_hint_${h.id}"),
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(Icons.info_outline, size: 20, color: sc?.warn),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Text(h.cause, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: sc?.warn)),
+                        Text(h.action, style: Theme.of(context).textTheme.bodySmall),
+                      ]),
+                    ),
+                  ]),
+                ),
+            ]),
+          );
+        },
+      );
+    });
   }
 }

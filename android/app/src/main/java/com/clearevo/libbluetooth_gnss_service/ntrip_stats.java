@@ -28,6 +28,7 @@ public final class ntrip_stats {
     final TreeMap<Integer, long[]> types = new TreeMap<>();
     long types_dropped;
     final List<rx_frames.item> tmp = new ArrayList<>();
+    final rtcm_summary.state rs = new rtcm_summary.state(); // systems, bands, station (WP14)
 
     /** A new session: everything back to zero. */
     public static void reset(ntrip_stats s) {
@@ -39,6 +40,7 @@ public final class ntrip_stats {
             s.ring_i = 0;
             rx_frames.reset(s.fs);
             s.types.clear();
+            rtcm_summary.reset(s.rs);
         }
     }
 
@@ -80,6 +82,8 @@ public final class ntrip_stats {
                     continue;
                 }
                 s.frames++;
+                if (rtcm_summary.msm_sys(t) >= 0 || (t >= 1001 && t <= 1012) || t == 1005 || t == 1006)
+                    rtcm_summary.note(s.rs, rtcm_summary.unhex(it.text));
                 final long[] c = s.types.get(t);
                 if (c != null)
                     c[0]++;
@@ -122,6 +126,7 @@ public final class ntrip_stats {
             m.put("types", t);
             if (s.types_dropped > 0)
                 m.put("types_dropped", s.types_dropped);
+            rtcm_summary.put(s.rs, m);
         }
         return m;
     }

@@ -13,23 +13,22 @@ not a bridge's job, with the reason; everything else is a gap to close.
 Rows marked "nobody to match" in the matrix (mountpoint map, UDP output, home-screen widget / quick-settings tile)
 are not listed: no competitor in the survey was verified to have them, so they are not parity gaps.
 
+WP14 (2026-12-09) closed: phone position as the GGA source, NTRIP backoff and keeping the caster over a lost
+receiver link, the corrections stream summary, RTK diagnostics, corrections data to a file, `antHeight`, the
+course low-pass filter.
+
 ## Receiver connection
 
 | Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
 |---|---|---|---|---|---|
 | UBX HNR-PVT (high-rate navigation) as the position source | DRG HNR-PVT (DRG-P) | NAV-PVT drives a UBX-only position since WP16 (experimental `ubx_only`); HNR-PVT is not decoded | S | PC: Rust decoder beside pvt_fix.rs with frames from the interface description. Device: a u-blox ADR / UDR receiver with HNR output | u-blox interface descriptions are public documents |
-| Phone location as the GGA source for NTRIP | LEF phone location "instead of using data from the external receiver" (LEF-P) | GGA source is the receiver or a typed position only | S | PC: the GGA builder from a fix (pure, `ntrip_gga`) and the source choice. Device: LocationManager fixes and the permission flow | none |
 
 ## NTRIP / corrections
 
 | Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
 |---|---|---|---|---|---|
-| NTRIP reconnect backoff; keep the caster link while the receiver is away | RTKP "automatic reconnect with backoff" (RTKP-P); GM "stays connected to the caster even when the receiver is not connected" (GM-D) | Fixed 10 s retry (SVC:536); corrections end with the receiver link | S | PC: the retry schedule as a pure function, the existing NTRIP JVM tests with a fake caster. Device: none essential | Caster terms may limit reconnect rates; a backoff is the polite side |
 | NTRIP server output (push the receiver's RTCM to a caster) | GM NTRIP Server v1/v2 (GM-D); DRG RW "Ntrip client, server, simple caster" (DRG-P) | Not built (CLAUDE.md WP6) | L | PC: SOURCE (v1) / POST (v2) request against a local test caster in the JVM tests, RTCM framing from rx_frames. Device: a base receiver sending RTCM; a real caster account | Caster accounts and their terms are the person's; the mountpoint password must stay out of the trace |
 | PointPerfect (SPARTN over the internet) | GM (GM-D) | Not built (WP16): u-blox switched off PointPerfect over MQTT on 30 September 2026 (Thingstream docs; u-blox notice quoted in SparkFun RTK Everywhere issue #789). Its NTRIP service works with the NTRIP client (Settings > Corrections); registered as `pointperfect`, `built: false` | - | Device: a receiver that takes SPARTN and a live subscription, to confirm the NTRIP route | Paid u-blox service: the person brings the subscription and its credentials |
-| Corrections summary: systems and frequencies in the stream / in use | EOS "RTK Status" tab (EOS-R, EOS-L 4.2.3) | Types are named per message (`rtcmName`), no summary such as "GPS L1/L2, Galileo E1/E5b" | S | PC: pure mapping from the RTCM MSM types and their signal masks (needs the MSM header's signal mask, a small parse in Java) | none (RTCM 10403 message numbers; the standard itself is sold by RTCM, the numbers are widely published) |
-| RTK diagnostics: cause and what to do | EOS "RTK Diagnostics" (EOS-L 4.2.3.1); BEF "NTRIP Checklist now includes diagnostics" (BEF-I, via search) | A reason line exists (`ntrip_reason`); no "what to do" per cause, no check of the chain (data arriving, receiver not getting RTK, GGA not sent, base too far) | M | PC: a pure rules function over existing inputs (ntrip_stats, diff_age_s, fix quality, distance to the stream) with a test per cause; texts in EN and JA. Device: real-world causes to confirm the advice | Advice text must be true for every receiver it is shown for (truthfulness rule) |
-| GGA source "phone" | LEF (LEF-P) | see Receiver connection above | - | - | - |
 
 ## Status readouts
 
@@ -46,7 +45,6 @@ are not listed: no competitor in the survey was verified to have them, so they a
 | Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
 |---|---|---|---|---|---|
 | Accuracy / correction-age gate for recording | SWM "minimum accuracy and maximum age of differential for point recording" (SWM-P what's new); GCMD accuracy and step filters (GCMD-P) | Recording filters are interval and minimum speed only | S | PC: one more rule in `track_rules` (pure) with tests; WP12's per-format writers take it too | none |
-| Corrections data to a file | LEF "save NMEA & NTRIP data to file system" (2021 changelog via search, unverified) | NTRIP bytes are not logged | S | PC: a bounded writer beside the RTCM queue, the same space rules as the rx log. Device: none | The stream is the caster's data: a file for the person's own use only |
 | RINEX export of raw data | BEU Surveyor UBX, RINEX export (BEU-H) | Raw data is logged as received; no RINEX | L | PC: UBX RXM-RAWX -> RINEX 3 conversion with reference files (e.g. compared against RTKLIB's convbin output). Device: a receiver that outputs RAWX | RTKLIB is BSD-2: usable as a test reference |
 | Rename a recorded file | GCMD track history, rename (GCMD-P) | List, share, delete only | S | PC: widget test; Java side not involved | none |
 
@@ -62,7 +60,6 @@ are not listed: no competitor in the survey was verified to have them, so they a
 
 | Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
 |---|---|---|---|---|---|
-| Antenna offset Location extras (`xOffset`, `yOffset`, `zOffset`, `antHeight`) | EOS (EOS-X); GEO | All other Eos keys are sent; these four are not | S | PC: `location_extras.of` tests (antHeight from `mock_antenna_height_m`; x/y/z need offset fields we do not have - send only what is set). Device: a GIS app that reads them | none |
 | Bluetooth output to another device / app | DRG "use direct Bluetooth connection with other apps" (DRG-G; how is not described: unverified) | No Bluetooth server socket | M | PC: the writer side reuses nmea_out's per-client queue (pure rules tested). Device: an SPP server socket and a second device / app connecting; Android's Bluetooth server behaviour cannot be checked on a JVM | none |
 | NTRIP server output | GM, DRG | see NTRIP above | - | - | - |
 
@@ -72,7 +69,6 @@ are not listed: no competitor in the survey was verified to have them, so they a
 |---|---|---|---|---|---|
 | Geoid model files for orthometric height | EOS downloadable models e.g. GEOID18 (EOS-L 3.4, EOS-M); SWM GTX files (SWM-M 19); BEF "optional geoid models" (BEF-I 1.0.4) | The receiver's own separation is used | L | PC: GTX / grid reader with bilinear interpolation, checked against published test points of each model. Device: none essential | Check each model's licence before bundling: NGS GEOID18 is a US government product; EGM2008 is published by NGA; regional national models vary. Prefer "open a file the person downloaded" over bundling |
 | Datum shifts / transformations (Eos "Set Datum Shifts", 14-parameter) | EOS (EOS-P, EOS-W) | Only test offsets in metres | L | PC: Helmert 7/14-parameter transformation as pure functions with published test vectors. Device: none essential | Android documents Location as WGS84: shifting into another datum changes every app's position, so it must be opt-in, confirmed and bannered like the test offset |
-| Course low-pass filter | DRG "COG low pass filter" 1-5 (DRG-G) | Bearing sent raw above 1.5 m/s | S | PC: pure filter in `mock_opts` with turn and wrap-around (359 -> 1 deg) tests; long run checks the sent bearing | none |
 
 ## Map
 

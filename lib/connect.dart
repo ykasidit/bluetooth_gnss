@@ -22,6 +22,7 @@ import 'ui_logic.dart';
 import 'usb_radio_logic.dart';
 import 'l10n.dart';
 import 'lang_settings.dart' show screenOnWanted, prefKeepScreenOn;
+import 'map_layers.dart' show pollTrackImport;
 
 enum ConnectState {
   Loading,
@@ -346,6 +347,7 @@ Future<void> connect() async {
           ...btScan,
           ...reachArgs(prefService),
           ...recArgs(prefService),
+          'ntrip_rec': prefService.get('ntrip_rec') == true, // corrections to a file while recording (WP14)
           ...outputArgs(prefService),
           ...alarmArgs(prefService.get),
           'secure': prefService.get('secure') ?? true,
@@ -645,6 +647,7 @@ Future<void> _pollNtrip() async {
     if (link is String && link.isNotEmpty) {
       ntripImport.value = link;
     }
+    await pollTrackImport(); // a track file opened with or shared to this app (WP12)
   } catch (e) {
     logError("ntrip_status failed: $e");
   }

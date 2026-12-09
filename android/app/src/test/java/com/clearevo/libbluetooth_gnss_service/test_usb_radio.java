@@ -255,6 +255,10 @@ public class test_usb_radio {
         assertEquals(true, st.get("connected"));
         assertEquals("usb_radio", st.get("corr_source"));
         assertEquals(1, ((Map<?, ?>) st.get("types")).size());
+        // the radio is the only source: none of the caster's rows reach the screen (merge with WP14)
+        for (String k : new String[] {"session_on", "host", "port", "mount", "tls", "gga_reason", "retry_s", "kept_away_s", "reason"})
+            assertFalse(k, st.containsKey(k));
+        assertTrue("the shared stats feed the stream summary and RTK check", st.containsKey("up_s"));
         assertTrue(s.corrections_up());
         s.start_ntrip_conn_if_specified_but_not_connected();
         assertNull("one corrections source: NTRIP is not started", s.m_ntrip_conn_mgr);

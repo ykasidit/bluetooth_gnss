@@ -17,7 +17,7 @@ final _word = RegExp(r'[A-Za-z]*[a-z]{2,}[A-Za-z]*');
 final _keyLike = RegExp(r'^(?:[a-z0-9_./:#-]*|[A-Za-z0-9]+(?:[_.][A-Za-z0-9]+)+)$');
 
 /// Words that are the same in every language: names of systems, products and units.
-const sameInEveryLanguage = {"Galileo", "BeiDou", "NavIC", "Bluetooth", "English", "hex", "mph", "min", "ntrip", "user", "host"};
+const sameInEveryLanguage = {"Galileo", "BeiDou", "NavIC", "Bluetooth", "English", "hex", "mph", "min", "ntrip", "user", "host", "GeoJSON"};
 
 bool hasEnglish(String words) {
   for (final m in _word.allMatches(words)) {

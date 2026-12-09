@@ -10,6 +10,7 @@ import 'package:bluetooth_gnss/app_theme.dart';
 import 'package:bluetooth_gnss/channels.dart';
 import 'package:bluetooth_gnss/connect.dart';
 import 'package:bluetooth_gnss/connect_screen.dart';
+import 'package:bluetooth_gnss/connect_screen_connected.dart';
 import 'package:bluetooth_gnss/connection_reach.dart';
 import 'package:bluetooth_gnss/experimental.dart';
 import 'package:bluetooth_gnss/l10n.dart';
@@ -406,6 +407,63 @@ void main() {
         expect(trFrom(w), isNot(w), reason: w);
       }
       expect(usbDeviceSubtitle(const {"vendor_id": 1027, "product_id": 24577}), isNotEmpty);
+    });
+
+    // merge with WP14: the Corrections section showed the caster's rows (and caster advice)
+    // over a session whose corrections come from the radio
+    testWidgets('Corrections section: the radio\'s status, no caster rows; the stream summary and RTK check from the radio\'s RTCM', (tester) async {
+      await start({...expAllOn, "use_ntrip": true, "disable_ntrip": false, "ntrip_host": "caster.example", "ntrip_port": "2101",
+        "ntrip_mountpoint": "MP", corrSrcKey: corrSrcRadio, radioNameKey: "/dev/bus/usb/001/005", radioVidKey: "1027", radioProductKey: "FT232R radio"});
+      tall(tester);
+      fp.btConnected = true;
+      fp.ntripConnected = true;
+      // what the service's ntrip_status gives for a radio session: the shared stats, no caster keys
+      fp.ntripStatusExtra = {
+        "corr_source": corrSrcRadio,
+        "bytes": 4096, "rate_bps": 200, "up_s": 30, "last_data_s": 0.5,
+        "types": {"1077": 30, "1005": 1},
+        "systems": {"GPS": {"bands": ["L1", "L2"], "msm": 7}},
+      };
+      addTearDown(() => ntripStatus.value = const {});
+      await tester.pumpWidget(inApp(Builder(builder: (c) => ListView(children: connectedRows(c)))));
+      await checkConnectState();
+      await tester.pump();
+      await tester.scrollUntilVisible(find.byType(CorrectionsSection), 300);
+      await tester.pump();
+      String corr() => find
+          .descendant(of: find.byType(CorrectionsSection), matching: find.byType(Text))
+          .evaluate()
+          .map((e) => (e.widget as Text).data ?? '')
+          .join('\n');
+      final c = corr();
+      for (final no in ["caster.example", "Caster", "Stream", "Profile", "MP"]) {
+        expect(c.split('\n'), isNot(contains(no)), reason: "no caster row while the radio is the source: $no");
+      }
+      expect(c, isNot(contains("caster.example")));
+      expect(c, contains("USB serial radio: FT232R radio"));
+      expect(c, contains("Systems and bands in the stream"), reason: "the summary reads the shared RTCM stats");
+      expect(c, contains("1077 GPS MSM7 x30"));
+
+      // the radio goes quiet: the RTK check speaks of the radio, not a caster
+      fp.ntripStatusExtra = {...fp.ntripStatusExtra, "last_data_s": 12.0};
+      await checkConnectState();
+      await tester.pump();
+      expect(find.byKey(const ValueKey("rtk_hint_stale")), findsOneWidget);
+      expect(find.textContaining("The radio sends nothing for"), findsOneWidget);
+      expect(find.textContaining("caster"), findsNothing);
+
+      // the radio unplugged: its reason, and radio advice
+      fp.ntripConnected = false;
+      fp.ntripReason = radioWhys[1];
+      await checkConnectState();
+      await tester.pump();
+      expect(find.byKey(const ValueKey("rtk_hint_none")), findsOneWidget);
+      expect(find.text("Check that the radio is plugged in and allowed, and that it receives the base."), findsOneWidget);
+      expect(find.text(radioWhys[1]), findsWidgets);
+      expect(find.textContaining("caster"), findsNothing);
+      fp.btConnected = false;
+      isBtConnected.value = false;
+      await tester.pumpWidget(const SizedBox());
     });
   });
 }

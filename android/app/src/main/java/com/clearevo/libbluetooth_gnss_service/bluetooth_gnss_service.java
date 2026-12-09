@@ -159,6 +159,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             track_rules.ARG_MIN_SPEED_KMH,
             track_rules.ARG_MAX_FILE_MB,
             track_rules.ARG_SPACE_MB,
+            track_files.ARG_CSV,
+            track_files.ARG_RAW,
+            "rec_gpx", // track_writers.ARG
+            "rec_geojson",
+            "rec_kml",
+            track_files.ARG_NMEA,
+            track_files.ARG_SPEED,
+            track_files.ARG_ACCURACY,
     };
 
     public static final String[] BT_MOCK_ARGS = {
@@ -188,6 +196,18 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     volatile String m_ntrip_reason = null; // why corrections are not flowing, for the screen
     volatile ntrip_stats m_ntrip_stats = null; // created at the first try
     long m_fixed_gga_ns = 0; // the watch loop's last typed-position GGA (0 = none this stream)
+    // WP14, no initializers (tests build the service without its constructor):
+    volatile int m_ntrip_tries; // tries since the last stream that held a minute: the back-off
+    volatile long m_ntrip_away_ns; // the receiver link was lost and the caster kept (0 = not away)
+    volatile long m_ntrip_dropped_away; // correction bytes that came while the receiver was away
+    volatile phone_fix.state m_phone_fix; // the phone's own position for the caster's GGA
+    volatile phone_loc_shell m_phone_loc;
+    volatile boolean m_phone_loc_permitted = true;
+    volatile boolean m_rec_rtcm; // save the corrections data beside the recording
+    volatile OutputStream m_rtcm_fos;
+    volatile File logfile_rtcm;
+    volatile long m_rtcm_bytes;
+    volatile String m_rec_stamp; // the open recording's file set, <yyyy-MM-dd_HH-mm-ss>[_n]
     String m_log_bt_rx_log_uri = "";
     boolean m_disable_ntrip = false;
     boolean m_ble_qstarz_mode = false; // kept for backward compat, now also true for BLE NUS NMEA devices
@@ -221,6 +241,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // mock options (WP7): no initializers (tests build the service without its constructor)
     volatile mock_opts.opts m_mock_opts;
     volatile mock_opts.hold m_hold; // written by the fix path; setLiveArgs only drops it
+    volatile mock_opts.course m_course; // course filter (WP14): written by the fix path; setLiveArgs only drops it
     volatile compass_shell m_compass;
     volatile boolean m_compass_tried;
     String m_mock_opts_logged;
@@ -229,6 +250,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final mock_opts.opts was = mock_opts.or_default(m_mock_opts);
         m_mock_opts = o;
         m_hold = null; // a changed setting starts a new anchor
+        m_course = null;
         final String line = mock_opts.for_log(o);
         if (!line.equals(m_mock_opts_logged)) {
             m_mock_opts_logged = line;
@@ -545,7 +567,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             return;
 
         try {
-            if (mono_ms() - last_ntrip_connect_retry > 10000) {
+            if (ntrip_link_rules.retry_due(last_ntrip_connect_retry, mono_ms(), m_ntrip_tries)) {
+                m_ntrip_tries++; // reset by a stream that holds a minute (ntrip_steady)
                 if (m_all_ntrip_params_specified) {
                     if (m_ntrip_last_fail == null)
                         log(TAG, "start_ntrip_conn_if_specified call connect_ntrip() since m_all_ntrip_params_specified true");
@@ -603,6 +626,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     // Receiver data page's Save: the rx log the Settings switch starts at connect, started or
     // stopped in the running session (main thread, as close() and the CSV writer)
+    /** Record pressed: the file types chosen now (WP12), when no recording is open. */
+    public boolean rx_log_set(boolean on, Map<String, Object> types) {
+        if (on && types != null && m_log_bt_rx_fos == null) {
+            m_rec_formats = track_files.from_args(types);
+            log(TAG, track_files.for_log(m_rec_formats));
+        }
+        return rx_log_set(on);
+    }
+
     public boolean rx_log_set(boolean on) {
         if (on) {
             if (m_log_bt_rx_fos == null && logfile_folder != null) {
@@ -630,13 +662,26 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     volatile int m_rec_seg; // the CSV's segment column is this + 1
     long m_rec_last_row_ms; // GNSS time of the last CSV row
     long m_rec_csv_bytes;
+    // WP12: which files a recording has, and the open track / NMEA files (track_files is the shell)
+    volatile track_files.formats m_rec_formats;
+    volatile track_files.track[] m_rec_tracks;
+    volatile track_files.nmea m_rec_nmea;
+
+    track_files.formats rec_fmt() {
+        final track_files.formats f = m_rec_formats;
+        return f == null ? track_files.DEFAULT : f;
+    }
 
     void rec_args(Map<String, Object> a) {
         m_rec_interval_s = track_rules.interval_s(a.get(track_rules.ARG_INTERVAL_S));
         m_rec_min_kmh = track_rules.bounded(a.get(track_rules.ARG_MIN_SPEED_KMH), track_rules.MAX_MIN_SPEED_KMH);
         m_rec_max_file_mb = track_rules.bounded(a.get(track_rules.ARG_MAX_FILE_MB), track_rules.MAX_FILE_MB);
         m_rec_space_mb = track_rules.bounded(a.get(track_rules.ARG_SPACE_MB), track_rules.MAX_SPACE_MB);
+        m_rec_formats = track_files.from_args(a);
+        m_rec_rtcm = arg_bool(a, ARG_NTRIP_REC, false);
         log(TAG, track_rules.options_text(m_rec_interval_s, m_rec_min_kmh, m_rec_max_file_mb, m_rec_space_mb));
+        log(TAG, track_files.for_log(m_rec_formats)
+                + (m_rec_rtcm && track_files.count(rec_fmt()) > 0 ? ", corrections data saved" : ""));
     }
 
     // NMEA output (WP6): started with the session, stopped where the session ends (close() without
@@ -664,19 +709,38 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (csv == null || m_rec_paused || !track_rules.row_due(m_rec_last_row_ms, gnss_ts, m_rec_interval_s * 1000L)
                 || !track_rules.speed_ok(speed_m_s, m_rec_min_kmh))
             return;
-        try {
-            final byte[] row = csv_line(mock_ts, java.time.ZoneId.systemDefault(), lat, lon, alt, gnss_ts, hdop, vdop, acc, vacc, n_sats,
-                    speed_m_s, bearing, m_rec_seg + 1).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-            csv.write(row);
-            csv.flush();
-            m_rec_last_row_ms = gnss_ts;
-            final long before = m_rec_csv_bytes;
-            m_rec_csv_bytes += row.length;
-            if (before / track_rules.MB != m_rec_csv_bytes / track_rules.MB)
-                rec_housekeeping();
-        } catch (Exception e) {
-            Log.repeat(TAG, "write csv " + fail_key(e), "WARNING: write csv exception: " + Log.short_stack(e, 6));
+        boolean mb = false;
+        if (!track_files.is_off(csv)) { // else the CSV is switched off for this recording
+            try {
+                final byte[] row = csv_line(mock_ts, java.time.ZoneId.systemDefault(), lat, lon, alt, gnss_ts, hdop, vdop, acc, vacc, n_sats,
+                        speed_m_s, bearing, m_rec_seg + 1).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+                csv.write(row);
+                csv.flush();
+                final long before = m_rec_csv_bytes;
+                m_rec_csv_bytes += row.length;
+                mb = before / track_rules.MB != m_rec_csv_bytes / track_rules.MB;
+            } catch (Exception e) {
+                Log.repeat(TAG, "write csv " + fail_key(e), "WARNING: write csv exception: " + Log.short_stack(e, 6));
+            }
         }
+        m_rec_last_row_ms = gnss_ts;
+        final track_files.track[] tracks = m_rec_tracks;
+        if (tracks != null) {
+            final track_writers.pt p = new track_writers.pt(lat, lon, alt, gnss_ts, hdop, vdop, acc, vacc, n_sats, speed_m_s, bearing, m_rec_seg + 1);
+            for (track_files.track t : tracks) {
+                if (t == null)
+                    continue;
+                try {
+                    final long before = t.bytes;
+                    track_files.point(t, p);
+                    mb |= before / track_rules.MB != t.bytes / track_rules.MB;
+                } catch (Exception e) {
+                    Log.repeat(TAG, "write track " + fail_key(e), "WARNING: write track file exception: " + Log.short_stack(e, 6));
+                }
+            }
+        }
+        if (mb)
+            rec_housekeeping();
     }
 
     void rec_new_session() {
@@ -688,7 +752,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     void rec_mark(String what) {
         final String old = m_rec_marker;
-        m_rec_marker = track_rules.markers_add(old, track_rules.marker(what, System.currentTimeMillis()));
+        final String m = track_rules.marker(what, System.currentTimeMillis());
+        m_rec_marker = track_rules.markers_add(old, m);
+        track_files.nmea_mark(m_rec_nmea, m);
     }
 
     // close() for a lost link while auto-reconnect goes on: the reader is gone, so written here
@@ -697,8 +763,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_rec_kept = true;
         try {
             if (fos != null) {
-                fos.write(track_rules.marker(track_rules.LINK_LOST, System.currentTimeMillis()).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                final String m = track_rules.marker(track_rules.LINK_LOST, System.currentTimeMillis());
+                fos.write(m.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
                 fos.flush();
+                track_files.nmea_write_now(m_rec_nmea, m);
             }
         } catch (Exception e) {
             Log.repeat(TAG, "rec marker " + fail_key(e), "recording: could not write the link-lost marker: " + e.getClass().getSimpleName());
@@ -710,6 +778,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             return;
         m_rec_kept = false;
         m_rec_seg++;
+        track_files.nmea_link(m_rec_nmea);
         rec_mark(track_rules.LINK_BACK);
     }
 
@@ -731,7 +800,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     String rec_stamp(String stamp) {
         for (int n = 1; n < 100; n++) {
             final String st = track_rules.stamp_free(stamp, n);
-            if (!new File(logfile_folder, st + "_rx.txt").exists() && !new File(logfile_folder, st + "_location.csv").exists())
+            boolean free = true;
+            for (String suf : track_rules.SUFFIXES)
+                free &= !new File(logfile_folder, st + suf).exists();
+            if (free)
                 return st;
         }
         return stamp + "_" + System.nanoTime();
@@ -740,8 +812,16 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // every MB written: roll over at the maximum size, delete the oldest recordings over the cap
     void rec_housekeeping() {
         try {
-            final int roll_mb = track_rules.roll_mb(m_rec_max_file_mb, m_rec_space_mb);
-            if (track_rules.roll_due(log_bt_rx_bytes_written, roll_mb) || track_rules.roll_due(m_rec_csv_bytes, roll_mb)) {
+            final int roll_mb = track_rules.roll_mb(m_rec_max_file_mb, m_rec_space_mb, Math.max(2, rec_file_count()));
+            boolean due = track_rules.roll_due(log_bt_rx_bytes_written, roll_mb) || track_rules.roll_due(m_rec_csv_bytes, roll_mb);
+            final track_files.track[] tracks = m_rec_tracks;
+            if (tracks != null)
+                for (track_files.track t : tracks)
+                    due |= t != null && track_rules.roll_due(t.bytes, roll_mb);
+            final track_files.nmea nm = m_rec_nmea;
+            due |= nm != null && track_rules.roll_due(nm.bytes, roll_mb);
+            due |= m_rtcm_fos != null && track_rules.roll_due(m_rtcm_bytes, roll_mb);
+            if (due) {
                 log(TAG, "recording: a file reached " + roll_mb + " MB - continuing in new files");
                 prepare_log_output_streams(); // also checks the cap
                 return;
@@ -765,12 +845,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             if (f.isFile())
                 l.add(new track_rules.file_info(f.getName(), f.length(), f.lastModified()));
         }
-        final java.util.Set<String> open = new java.util.HashSet<>();
-        final File rx = logfile_rx, csv = logfile_location;
-        if (rx != null)
-            open.add(rx.getName());
-        if (csv != null)
-            open.add(csv.getName());
+        final java.util.Set<String> open = new java.util.HashSet<>(rec_file_names());
         long freed = 0;
         int n = 0;
         for (String name : track_rules.over_cap(l, cap, open)) {
@@ -785,19 +860,78 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             log(TAG, "recording: deleted the " + n + " oldest recorded files (" + (freed / track_rules.MB) + " MB) to stay under the " + cap + " MB cap");
     }
 
+    // the files of the open recording, every format (screen and the space cap only, never the trace)
+    java.util.List<String> rec_file_names() {
+        final java.util.ArrayList<String> l = new java.util.ArrayList<>();
+        final File rx = logfile_rx, csv = logfile_location;
+        if (rx != null)
+            l.add(rx.getName());
+        if (csv != null)
+            l.add(csv.getName());
+        final track_files.track[] tracks = m_rec_tracks;
+        if (tracks != null)
+            for (track_files.track t : tracks)
+                if (t != null)
+                    l.add(t.file.getName());
+        final track_files.nmea nm = m_rec_nmea;
+        if (nm != null)
+            l.add(nm.file.getName());
+        final File rtcm = logfile_rtcm;
+        if (rtcm != null)
+            l.add(rtcm.getName());
+        return l;
+    }
+
+    // files a recording of this session can roll at once: the chosen types and (WP14) the corrections data
+    int rec_file_count() {
+        return track_files.count(rec_fmt()) + (m_rec_rtcm ? 1 : 0);
+    }
+
+    java.util.List<Long> rec_file_sizes() {
+        final java.util.ArrayList<Long> l = new java.util.ArrayList<>();
+        final File rx = logfile_rx, csv = logfile_location;
+        if (rx != null)
+            l.add(rx.length());
+        if (csv != null)
+            l.add(csv.length());
+        final track_files.track[] tracks = m_rec_tracks;
+        if (tracks != null)
+            for (track_files.track t : tracks)
+                if (t != null)
+                    l.add(t.bytes);
+        final track_files.nmea nm = m_rec_nmea;
+        if (nm != null)
+            l.add(nm.file.length());
+        final File rtcm = logfile_rtcm;
+        if (rtcm != null)
+            l.add(rtcm.length());
+        return l;
+    }
+
     // the stream objects only; the session's file names stay for the screen until close_log_files
     void close_log_streams() {
-        final OutputStream rx = m_log_bt_rx_fos, csv = m_log_bt_rx_csv_fos;
+        final OutputStream rx = m_log_bt_rx_fos, csv = m_log_bt_rx_csv_fos, rtcm = m_rtcm_fos;
+        final track_files.track[] tracks = m_rec_tracks;
+        final track_files.nmea nm = m_rec_nmea;
         m_log_bt_rx_fos = null;
         m_log_bt_rx_csv_fos = null;
+        m_rec_tracks = null;
+        m_rec_nmea = null;
+        m_rtcm_fos = null; // the next corrections bytes open the next file set's
         try { if (rx != null) rx.close(); } catch (Exception e) {}
         try { if (csv != null) csv.close(); } catch (Exception e) {}
+        try { if (rtcm != null) rtcm.close(); } catch (Exception e) {}
+        if (tracks != null)
+            for (track_files.track t : tracks)
+                track_files.close(t);
+        track_files.close_nmea(nm);
     }
 
     void close_log_files() {
         close_log_streams();
         logfile_rx = null;
         logfile_location = null;
+        logfile_rtcm = null;
         m_rec_kept = false;
         m_rec_paused = false;
         m_rec_marker = null;
@@ -813,11 +947,17 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             out.put("logfile_trace", trace.getName());
             out.put("logfile_trace_n_bytes", trace.length());
             final File rx = logfile_rx, csv = logfile_location;
-            if (rx != null && csv != null && m_log_bt_rx_fos != null) {
-                out.put("logfile_rx", rx.getName());
-                out.put("logfile_rx_n_bytes", rx.length());
-                out.put("logfile_location", csv.getName());
-                out.put("logfile_location_n_bytes", csv.length());
+            if (m_log_bt_rx_fos != null) { // a recording is open; each file only when switched on (WP12)
+                if (rx != null) {
+                    out.put("logfile_rx", rx.getName());
+                    out.put("logfile_rx_n_bytes", rx.length());
+                }
+                if (csv != null) {
+                    out.put("logfile_location", csv.getName());
+                    out.put("logfile_location_n_bytes", csv.length());
+                }
+                out.put("logfile_files", new ArrayList<>(rec_file_names()));
+                out.put("logfile_files_n_bytes", new ArrayList<>(rec_file_sizes()));
                 out.put("logfile_paused", m_rec_paused);
             }
         } catch (Exception e) {
@@ -895,11 +1035,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         // the files being written, for the Recorded files page (screen only, never logged): the
         // event keys come only with a position, and a lost link has none (R6-B2)
         final ArrayList<String> files = new ArrayList<>();
-        final File rx = logfile_rx, csv = logfile_location;
-        if (m_log_bt_rx_fos != null && rx != null)
-            files.add(rx.getName());
-        if (m_log_bt_rx_fos != null && csv != null)
-            files.add(csv.getName());
+        if (m_log_bt_rx_fos != null)
+            files.addAll(rec_file_names());
         m.put("rec_files", files);
         return m;
     }
@@ -931,6 +1068,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_auto_reconnect_thread = null;
         log(TAG, "auto-reconnect: gave up after " + tries + " tries");
         close_log_files(); // kept open over the lost link (track_rules.keep_files_on_close)
+        if (m_ntrip_away_ns != 0)
+            close_ntrip(); // kept over the lost link
         nmea_out.stop_shared("gave up reconnecting");
         final String why = connect_reach.gave_up_text(tries, dev_label());
         set_last_end(why);
@@ -1200,7 +1339,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     void ntrip_steady() {
         final String fail = m_ntrip_last_fail;
         final long up = m_ntrip_up_ns;
-        if (fail == null || up == 0 || System.nanoTime() - up < NTRIP_STEADY_NS)
+        if (up == 0 || System.nanoTime() - up < NTRIP_STEADY_NS)
+            return;
+        m_ntrip_tries = 0; // the next outage starts its back-off again
+        if (fail == null)
             return;
         m_ntrip_last_fail = null;
         lift_ntrip_quiet();
@@ -1274,8 +1416,92 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_send_gga_to_ntrip = ntrip_cfg.forwards_receiver_gga(c);
         m_ntrip_reason = null;
         m_fixed_gga_ns = 0;
+        m_ntrip_tries = 0;
+        if (ntrip_cfg.sends_phone_gga(c) && m_all_ntrip_params_specified && !m_disable_ntrip)
+            phone_loc_start();
+        else
+            phone_loc_stop();
         radio_session(args);
         log(TAG, "m_all_ntrip_params_specified: " + m_all_ntrip_params_specified + (m_all_ntrip_params_specified ? " (" + ntrip_cfg.for_log(c) + ")" : ""));
+    }
+
+    public static final String ARG_NTRIP_REC = "ntrip_rec";
+
+    // the phone's own position for the caster (WP14): LocationManager on the main looper
+    void phone_loc_start() {
+        if (m_phone_fix == null)
+            m_phone_fix = new phone_fix.state();
+        if (m_phone_loc != null)
+            return;
+        try {
+            final phone_loc_shell p = phone_loc_shell.start(getApplicationContext(), android.os.Looper.getMainLooper(), m_phone_fix);
+            m_phone_loc = p;
+            m_phone_loc_permitted = p.permitted;
+            log(TAG, "ntrip: the phone's position for the caster " + (p.permitted ? "started" : "not allowed (no location permission)"));
+        } catch (Throwable tr) {
+            log(TAG, "ntrip: the phone's position for the caster could not start: " + tr.getClass().getSimpleName());
+        }
+    }
+
+    void phone_loc_stop() {
+        final phone_loc_shell p = m_phone_loc;
+        final phone_fix.state f = m_phone_fix;
+        m_phone_loc = null;
+        m_phone_fix = null; // a later session starts without this one's fix
+        if (p == null)
+            return;
+        p.stop();
+        log(TAG, "ntrip: the phone's position for the caster stopped (" + phone_fix.for_log(f) + ")");
+    }
+
+    // the receiver link is back: a stream kept over the outage feeds it again
+    void ntrip_receiver_back() {
+        final long away = m_ntrip_away_ns;
+        if (away == 0)
+            return;
+        m_ntrip_away_ns = 0;
+        log(TAG, "ntrip: the receiver is back after " + (System.nanoTime() - away) / 1_000_000_000L + " s; the caster stayed "
+                + (is_ntrip_connected() ? "connected" : "down") + ", " + m_ntrip_dropped_away + " bytes of corrections had nowhere to go meanwhile");
+    }
+
+    // corrections data beside the recording (WP14): raw bytes as received, while recording and not paused
+    void rtcm_rec(byte[] b) {
+        if (!m_rec_rtcm || m_rec_paused || b == null || b.length == 0 || m_log_bt_rx_fos == null)
+            return;
+        OutputStream os = m_rtcm_fos;
+        try {
+            if (os == null) {
+                // opened at the first corrections bytes of a recording file set, named by its stamp (the raw log may be off)
+                final File dir = logfile_folder;
+                final String name = track_rules.rtcm_name_for(m_rec_stamp);
+                if (name == null || dir == null || !rx_log_space_ok(dir.getUsableSpace()))
+                    return;
+                final File f = create_new_file(dir, name);
+                if (f == null)
+                    return;
+                os = get_df_os(f);
+                logfile_rtcm = f;
+                m_rtcm_bytes = 0;
+                m_rtcm_fos = os;
+                log(TAG, "recording: corrections data saved beside the receiver data");
+            }
+            final long before = m_rtcm_bytes;
+            os.write(b);
+            m_rtcm_bytes += b.length;
+            if (before / track_rules.MB != m_rtcm_bytes / track_rules.MB) {
+                final File dir = logfile_folder;
+                if (dir != null && !rx_log_space_ok(dir.getUsableSpace())) {
+                    m_rtcm_fos = null;
+                    m_rec_rtcm = false; // not reopened in this session
+                    os.close();
+                    log(TAG, "recording: less than " + MIN_FREE_BYTES_FOR_RX_LOG + " bytes free - corrections data no longer saved");
+                    return;
+                }
+                rec_housekeeping();
+            }
+        } catch (Exception e) {
+            Log.repeat(TAG, "write rtcm " + fail_key(e), "recording: corrections data write failed: " + Log.short_stack(e, 6));
+        }
     }
 
     long gga_every_ms() {
@@ -1288,26 +1514,41 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
      * while the receiver link is up, and the typed position goes to the caster at its interval.
      */
     void ntrip_tick(long now_ns) {
+        if (ntrip_link_rules.keep_expired(m_ntrip_away_ns, now_ns) && !is_bt_connected()) {
+            log(TAG, "ntrip: closed, the receiver did not come back within " + ntrip_link_rules.KEEP_AWAY_MAX_NS / 60_000_000_000L
+                    + " min (" + m_ntrip_dropped_away + " bytes of corrections had nowhere to go)");
+            close_ntrip();
+            return;
+        }
         final ntrip_cfg c = m_ntrip_cfg;
         if (c == null || !m_all_ntrip_params_specified || m_disable_ntrip || closing || !is_bt_connected())
             return;
         if (!ntrip_cfg.starts_on_receiver_gga(c))
             start_ntrip_conn_if_specified_but_not_connected();
-        if (!ntrip_cfg.sends_fixed_gga(c) || !is_ntrip_connected())
+        if (!is_ntrip_connected() || !ntrip_gga.due(m_fixed_gga_ns, now_ns, c.gga_every_ms))
             return;
-        if (!ntrip_gga.due(m_fixed_gga_ns, now_ns, c.gga_every_ms))
+        final String gga, what;
+        if (ntrip_cfg.sends_fixed_gga(c)) {
+            gga = ntrip_gga.fixed(c.gga_lat, c.gga_lon, System.currentTimeMillis());
+            what = "typed";
+        } else if (ntrip_cfg.sends_phone_gga(c)) {
+            final double[] f = phone_fix.pick(m_phone_fix, elapsed_realtime_ns());
+            gga = f == null ? null : ntrip_gga.fixed(f[0], f[1], System.currentTimeMillis());
+            what = "phone";
+        } else {
             return;
-        m_fixed_gga_ns = now_ns;
-        final String gga = ntrip_gga.fixed(c.gga_lat, c.gga_lon, System.currentTimeMillis());
+        }
         final ntrip_conn_mgr m = m_ntrip_conn_mgr;
         if (gga == null || m == null)
-            return;
+            return; // a phone without a real fix: asked again next second
+        m_fixed_gga_ns = now_ns;
         try {
             // the trace never holds the position: length and interval only
-            Log.repeat(TAG, "typed gga sent to ntrip", "ntrip: GGA from the typed position sent to the caster (" + gga.length() + " bytes; every " + c.gga_every_ms / 1000 + " s while connected)");
+            Log.repeat(TAG, what + " gga sent to ntrip", "ntrip: GGA from the " + (what.equals("typed") ? "typed position" : "phone's own position")
+                    + " sent to the caster (" + gga.length() + " bytes; every " + c.gga_every_ms / 1000 + " s while connected)");
             m.send_buff_to_server(gga.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         } catch (Exception e) {
-            event_fail(TAG, "ntrip send typed GGA", e);
+            event_fail(TAG, "ntrip send " + what + " GGA", e);
         }
     }
 
@@ -1317,9 +1558,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final HashMap<String, Object> m = st == null ? new HashMap<>() : ntrip_stats.snapshot(st, System.nanoTime());
         final boolean up = corrections_up();
         m.put("connected", up);
-        if (m_radio_chosen)
-            m.put("corr_source", usb_radio.SRC_USB_RADIO);
         m.put("count", m_ntrip_cb_count);
+        m.put("rec_rtcm", m_rtcm_fos != null);
+        if (m_radio_chosen) {
+            // the radio is the session's only source: no caster, stream, GGA or retry to tell
+            m.put("corr_source", usb_radio.SRC_USB_RADIO);
+            if (!up && m_radio_why != null)
+                m.put("reason", m_radio_why);
+            return m;
+        }
         final ntrip_cfg c = m_ntrip_cfg;
         if (c != null) {
             m.put("type", c.type);
@@ -1334,12 +1581,24 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 m.put("tls", c.tls);
             }
         }
-        String why = up ? null : (m_radio_chosen ? m_radio_why : m_ntrip_reason);
+        String why = up ? null : m_ntrip_reason;
         if (!up && why == null && c != null && m_all_ntrip_params_specified && !m_disable_ntrip && is_bt_connected()
                 && ntrip_cfg.starts_on_receiver_gga(c) && m_ntrip_conn_mgr == null && m_gga_count == 0)
             why = ntrip_reason.WAITING_GGA;
         if (why != null)
             m.put("reason", why);
+        // the phone's position (WP14): why no GGA goes out, shown beside a stream that may need one
+        if (c != null && ntrip_cfg.sends_phone_gga(c) && m_all_ntrip_params_specified && !m_disable_ntrip) {
+            final String pw = phone_fix.reason(m_phone_fix, elapsed_realtime_ns(), m_phone_loc_permitted);
+            if (pw != null)
+                m.put("gga_reason", pw);
+        }
+        final long away = m_ntrip_away_ns;
+        if (away != 0) {
+            m.put("kept_away_s", Math.max(0, (System.nanoTime() - away) / 1_000_000_000L));
+            m.put("dropped_away_bytes", m_ntrip_dropped_away);
+        }
+        m.put("retry_s", m_ntrip_tries > 0 && !up ? ntrip_link_rules.retry_delay_ms(m_ntrip_tries) / 1000 : 0);
         return m;
     }
 
@@ -1530,6 +1789,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             final ntrip_stats st = m_ntrip_stats;
             if (st != null)
                 ntrip_stats.add(st, b, System.nanoTime());
+            rtcm_rec(b); // saved with the recording like a caster's RTCM
             final gnss_link l = g_rfcomm_mgr;
             if (l != null)
                 l.add_send_buffer(b);
@@ -1573,6 +1833,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             if (st != null)
                 ntrip_stats.add(st, read_buff, System.nanoTime());
             ntrip_steady();
+            rtcm_rec(read_buff);
+            if (m_ntrip_away_ns != 0) {
+                m_ntrip_dropped_away += read_buff.length; // the receiver is away: nowhere to send it
+                return;
+            }
             g_rfcomm_mgr.add_send_buffer(read_buff);
             m_ntrip_cb_count_added_to_send_buffer += 1;
         } catch (Exception e) {
@@ -1667,7 +1932,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
 
     void gga_only_reset() {
-        m_ntrip_up_ns = 0;
+        if (m_ntrip_away_ns == 0)
+            m_ntrip_up_ns = 0; // a stream kept over the lost link keeps its time up
         // a new session: its failures and states are written in full again; a retry of a failed
         // link keeps its counts, its NTRIP failure and the fix state it told (L6-J2, L8-J1/J5)
         if (m_link_last_fail == null) {
@@ -1724,22 +1990,17 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             close_link(g_rfcomm_mgr);
         }
 
-        NTRIP_GEN.incrementAndGet(this); // a try in flight reports nothing after this
-        m_ntrip_up_ns = 0; // our own close is not "the caster dropped it"
-        if (m_ntrip_conn_mgr != null) {
-            try {
-                log(TAG, "close() m_ntrip_conn_mgr.close()");
-                m_ntrip_conn_mgr.close();
-            } catch (Exception e) {
+        if (ntrip_link_rules.keep_caster(m_link_lost, is_auto_reconnecting()) && is_ntrip_connected()) {
+            // the receiver comes back on its own: the caster's stream stays up meanwhile (WP14)
+            if (m_ntrip_away_ns == 0) {
+                m_ntrip_away_ns = System.nanoTime();
+                m_ntrip_dropped_away = 0;
+                log(TAG, "ntrip: kept connected while the receiver reconnects (closed after " + ntrip_link_rules.KEEP_AWAY_MAX_NS / 60_000_000_000L + " min without it)");
             }
+        } else {
+            close_ntrip();
         }
         radio_stop();
-        m_ntrip_cb_count = 0;
-        m_ntrip_cb_count_added_to_send_buffer = 0;
-        final ntrip_stats nst = m_ntrip_stats;
-        if (nst != null)
-            ntrip_stats.reset(nst);
-        m_ntrip_reason = null;
 
         // a lost link with auto-reconnect keeps the session's files: one file per session
         if (track_rules.keep_files_on_close(m_link_lost, is_auto_reconnecting()) && m_log_bt_rx_fos != null)
@@ -1759,6 +2020,28 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             g_last_extras = java.util.Collections.emptyMap();
         }
         return was_connected;
+    }
+
+    // the corrections stream and its session state; the phone position for GGA stops with it
+    void close_ntrip() {
+        NTRIP_GEN.incrementAndGet(this); // a try in flight reports nothing after this
+        m_ntrip_up_ns = 0; // our own close is not "the caster dropped it"
+        m_ntrip_away_ns = 0;
+        if (m_ntrip_conn_mgr != null) {
+            try {
+                log(TAG, "close() m_ntrip_conn_mgr.close()");
+                m_ntrip_conn_mgr.close();
+            } catch (Exception e) {
+            }
+        }
+        m_ntrip_cb_count = 0;
+        m_ntrip_cb_count_added_to_send_buffer = 0;
+        final ntrip_stats nst = m_ntrip_stats;
+        if (nst != null)
+            ntrip_stats.reset(nst);
+        m_ntrip_reason = null;
+        m_ntrip_tries = 0;
+        phone_loc_stop();
     }
 
     static final long LINK_CLOSE_WAIT_MS = 1000; // the most close() waits for a link whose connect is in flight
@@ -1855,6 +2138,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     + (steady_needed_ns(failed, m_link_drops) == LINK_EPISODE_NS ? (LINK_EPISODE_NS / 60_000_000_000L) + " min)" : "a minute)"));
         log(TAG, "on_rfcomm_connected()");
         m_reconnect_tries = 0; // the give-up count is per outage
+        ntrip_receiver_back();
         rec_link_back();
         radio_start(); // a USB radio's corrections need a receiver to go to
         nmea_out.link_up(nmea_out.current()); // the output is kept over a lost link: no line joined across it
@@ -2397,17 +2681,22 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                                 toast("Logging stopped: storage almost full");
                                 updateNotification("Bluetooth GNSS - Active...", "Logging stopped: storage almost full", "");
                             });
-                            try { m_log_bt_rx_fos.close(); } catch (Exception e) {}
-                            try { if (m_log_bt_rx_csv_fos != null) m_log_bt_rx_csv_fos.close(); } catch (Exception e) {}
-                            m_log_bt_rx_fos = null;
-                            m_log_bt_rx_csv_fos = null;
+                            close_log_streams(); // every file of the recording
                             m_log_bt_rx_log_uri = ""; // also stops the reopen on reconnect
                             return;
                         }
                         final long before = log_bt_rx_bytes_written;
                         m_log_bt_rx_fos.write(read_buf);
-                        log_bt_rx_bytes_written += read_buf.length;
-                        if (before / track_rules.MB != log_bt_rx_bytes_written / track_rules.MB)
+                        if (!track_files.is_off(m_log_bt_rx_fos)) // else raw is switched off
+                            log_bt_rx_bytes_written += read_buf.length;
+                        boolean mb = before / track_rules.MB != log_bt_rx_bytes_written / track_rules.MB;
+                        final track_files.nmea nm = m_rec_nmea;
+                        if (nm != null) {
+                            final long nb = nm.bytes;
+                            track_files.nmea_feed(nm, read_buf, read_buf.length);
+                            mb |= nb / track_rules.MB != nm.bytes / track_rules.MB;
+                        }
+                        if (mb)
                             rec_housekeeping();
                         //log(TAG, "log_bt_rx: written n bytes: "+read_buf.length);
                     }
@@ -2466,19 +2755,49 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 throw new Exception("failed to create log folder");
             }
             close_log_streams(); // a roll, or a new start while kept files were waiting for a link
+            final track_files.formats fm = rec_fmt();
+            // a power loss mid-write can tear the last track file's end: closed again (counts only)
+            final int repaired = track_files.repair_newest(logfile_folder, java.util.Collections.emptySet());
+            if (repaired > 0)
+                log(TAG, "recording: closed the torn end of " + repaired + " earlier track files");
+            logfile_rx = null;
+            logfile_location = null;
+            logfile_rtcm = null; // a roll: the next corrections bytes name the new set's file
+            m_rec_stamp = null;
+            if (track_files.count(fm) == 0) {
+                log(TAG, "recording: every file type is off - nothing is recorded");
+                return;
+            }
             final String stamp = rec_stamp(log_name_sdf.format(new Date()));
-            File df = create_new_file(logfile_folder, (stamp + "_rx.txt"));
-            logfile_rx = df;
-            File df_csv = create_new_file(logfile_folder, (stamp + "_location.csv"));
-            logfile_location = df_csv;
+            m_rec_stamp = stamp;
             m_rec_last_row_ms = 0;
             m_rec_csv_bytes = CSV_HEADER.length();
-            log(TAG, "log_bt_rx: log_fp: " + logfile_folder.getAbsolutePath());
             log_bt_rx_bytes_written = 0;
-            m_log_bt_rx_fos = get_df_os(df);
-            m_log_bt_rx_csv_fos = get_df_os(df_csv);
-            m_log_bt_rx_csv_fos.write(CSV_HEADER.getBytes());
-            m_log_bt_rx_csv_fos.flush();
+            // a file switched off is an off sink: the recording is open (pause, segments) without it
+            OutputStream rx_os = track_files.off_sink(), csv_os = track_files.off_sink();
+            if (fm.raw) {
+                File df = create_new_file(logfile_folder, (stamp + "_rx.txt"));
+                logfile_rx = df;
+                rx_os = get_df_os(df);
+            }
+            if (fm.csv) {
+                File df_csv = create_new_file(logfile_folder, (stamp + "_location.csv"));
+                logfile_location = df_csv;
+                csv_os = get_df_os(df_csv);
+                csv_os.write(CSV_HEADER.getBytes());
+                csv_os.flush();
+            }
+            final track_files.track[] tracks = new track_files.track[track_writers.N];
+            for (int i = 0; i < track_writers.N; i++) {
+                if (fm.track[i])
+                    tracks[i] = track_files.open(new File(logfile_folder, stamp + track_writers.SUFFIX[i]), i, stamp, fm.speed, fm.accuracy);
+            }
+            final File nmea_f = new File(logfile_folder, stamp + track_files.NMEA_SUFFIX);
+            log(TAG, "log_bt_rx: log_fp: " + logfile_folder.getAbsolutePath());
+            m_rec_tracks = tracks;
+            m_rec_nmea = fm.nmea ? track_files.open_nmea(nmea_f, get_df_os(create_new_file(logfile_folder, nmea_f.getName()))) : null;
+            m_log_bt_rx_csv_fos = csv_os;
+            m_log_bt_rx_fos = rx_os;
             log(TAG, "log_bt_rx: m_log_bt_rx_fos ready");
             rec_cap_check();
         } catch (Throwable tr) {
@@ -3396,6 +3715,15 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         out_object.put("mock_location_set_bearing", null);
         /// ////// modern way
         double mock_bearing = mock_bearing_for(bearing_degrees, speed_m_s);
+        if (mo.course_filter > 0) {
+            mock_opts.course cf = m_course;
+            if (cf == null) {
+                cf = new mock_opts.course();
+                m_course = cf;
+            }
+            // only the moving course is filtered (NaN below the gate restarts it); the compass is not
+            mock_bearing = mock_opts.course_step(cf, mock_bearing, mo.course_filter, System.nanoTime());
+        }
         double bearing_kind = Double.isNaN(mock_bearing) ? 0 : 1;
         if (Double.isNaN(mock_bearing) && mo.send && mo.compass) {
             final compass_shell c = compass_get();
@@ -4229,6 +4557,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             curInstance = null; // MainActivity reads state from it while unbound
         stop_auto_reconnect_thread();
         close_log_files(); // close() kept them if it ran while auto-reconnect was still on
+        close_ntrip(); // close() kept it the same way
         nmea_out.stop_shared("service stopped");
         log(TAG, "Stopped Bluetooth GNSS Service");
     }

@@ -39,6 +39,13 @@ const Map<String, Object> appDefaults = {
     'rec_space_mb': 0, // no cap (logging still stops under 200 MB free)
     'track_speed': true,
     'track_accuracy': true,
+    // WP12: the files a recording writes (recording_logic recFileTypes, Java track_files.from_args)
+    'rec_csv': true,
+    'rec_raw': true,
+    'rec_gpx': false,
+    'rec_geojson': false,
+    'rec_kml': false,
+    'rec_nmea': false,
     'disable_ntrip': false,
     'auto_offer_done': false,
     'speed_unit': "auto",
@@ -60,6 +67,8 @@ const Map<String, Object> appDefaults = {
     "mock_antenna_height_m": "0.0",
     "mock_hold_kmh": 0,
     "mock_compass_bearing": false,
+    "mock_course_filter": 0, // off (WP14)
+    "ntrip_rec": false, // corrections data not saved (WP14)
     'app_theme': defaultThemeId,
     'app_font': defaultFontId,
     prefAppLang: langAuto, // follows the phone's language

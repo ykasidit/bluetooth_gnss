@@ -117,6 +117,10 @@ class FakePlatform {
   Map<String, Object?>? demoPick; // pick_demo_file's answer ({uri, name}), null = cancelled
   String? appLang; // the last set_app_lang
   Map<Object?, Object?>? experimental; // the last set_experimental ({on, ids})
+  // map layers (WP12)
+  Map<String, Object?>? trackPick; // pick_track_file's answer ({path, name} or {error}), null = cancelled
+  Map<String, Object?>? trackImport; // take_track_import: a file opened with or shared to the app
+  Map<Object?, Object?>? rxLogTypes; // the file types the last rx_log_set sent
 
   int get methodCalls => calls.values.fold(0, (a, b) => a + b);
 
@@ -213,6 +217,12 @@ class FakePlatform {
         final l = ntripImportLink;
         ntripImportLink = null;
         return l;
+      case "take_track_import":
+        final t = trackImport;
+        trackImport = null;
+        return t;
+      case "pick_track_file":
+        return trackPick;
       case "is_conn_thread_alive":
         return connecting;
       case "demo_session":
@@ -324,6 +334,7 @@ class FakePlatform {
         return "sent";
       case "rx_log_set":
         rxLogOn = (call.arguments as Map<Object?, Object?>)["on"] as bool;
+        rxLogTypes = (call.arguments as Map<Object?, Object?>)["types"] as Map<Object?, Object?>?;
         return btConnected;
       case "rec_pause":
         recPaused = (call.arguments as Map<Object?, Object?>)["on"] as bool;
