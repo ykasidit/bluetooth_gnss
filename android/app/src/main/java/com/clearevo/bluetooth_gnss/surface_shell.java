@@ -33,10 +33,48 @@ public final class surface_shell {
         return surface_rules.changed(s_shown.getAndSet(k), s);
     }
 
+    // What was last drawn as a whole (surface_rules.view_key): the session's state is not all of
+    // it - idle, the saved receiver and the experimental switches decide the text and the tap.
+    // null in a new process: its first refresh redraws what a killed process left on the widget.
+    static final AtomicReference<String> s_view = new AtomicReference<>(null);
+
+    /** True when v differs from the last whole drawing (and is now the drawn one). */
+    static boolean refresh_due(surface_rules.view v) {
+        final String k = surface_rules.view_key(v);
+        return !k.equals(s_view.getAndSet(k));
+    }
+
+    /**
+     * Process start, and whenever something the idle drawing depends on changed (saved connect
+     * settings, experimental switches): redraws only when the drawing differs. Never throws.
+     */
+    public static void refresh(Context ctx) {
+        if (ctx == null)
+            return;
+        try {
+            final surface_rules.snap s = now();
+            if (!refresh_due(view_now(ctx)))
+                return;
+            s_shown.set(s.key());
+            draw(ctx);
+        } catch (Throwable tr) {
+            Log.repeat(TAG, "refresh " + tr.getClass().getSimpleName(), "surface: not refreshed (" + tr.getClass().getSimpleName() + ")");
+        }
+    }
+
     /** From the service (any thread); never throws. */
     public static void publish(Context ctx, surface_rules.snap s) {
         if (ctx == null || !offer(s))
             return;
+        try {
+            s_view.set(surface_rules.view_key(view_now(ctx)));
+        } catch (Throwable tr) {
+            s_view.set(null); // unknown: the next refresh draws
+        }
+        draw(ctx);
+    }
+
+    static void draw(Context ctx) {
         try {
             TileService.requestListeningState(ctx, new ComponentName(ctx, quick_tile.class));
         } catch (Throwable tr) {

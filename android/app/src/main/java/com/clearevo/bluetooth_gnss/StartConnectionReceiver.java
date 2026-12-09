@@ -23,6 +23,7 @@ public class StartConnectionReceiver extends BroadcastReceiver {
         // a cold process: open the trace so what the receiver decides is in it (L13-J2)
         try {
             com.clearevo.libbluetooth_gnss_service.trace_shell.start(context.getApplicationContext(), "receiver");
+            surface_shell.refresh(context.getApplicationContext()); // never throws
         } catch (Throwable tr) {
             Log.d(TAG, "trace start failed: " + tr.getClass().getSimpleName());
         }

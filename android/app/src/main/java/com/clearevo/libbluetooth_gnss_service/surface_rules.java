@@ -179,6 +179,11 @@ public final class surface_rules {
         return t.isEmpty() ? v.who : v.who + " - " + t;
     }
 
+    /** Everything one drawing shows and does: two views with one key need no redraw. */
+    public static String view_key(view v) {
+        return v == null ? "" : v.tile_state + "|" + v.who + "|" + (v.text == null ? "" : v.text) + "|" + v.action;
+    }
+
     /** Redraw only when what is shown changes (a 10 Hz fix must not redraw anything). */
     public static boolean changed(String last_key, snap s) {
         return !Objects.equals(last_key, (s == null ? NONE : s).key());

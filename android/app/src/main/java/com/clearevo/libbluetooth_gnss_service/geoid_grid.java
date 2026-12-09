@@ -242,10 +242,14 @@ public final class geoid_grid {
                 return null;
             close(r);
             final File dst = new File(dir, FILE);
-            if (dst.exists() && !dst.delete())
+            // one rename over the old model: it is the old file or the new one at every moment
+            // (deleting first lost the model when the rename failed or the process died between)
+            try {
+                java.nio.file.Files.move(tmp.toPath(), dst.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException | RuntimeException e) {
                 return fail(why, "unreadable");
-            if (!tmp.renameTo(dst))
-                return fail(why, "unreadable");
+            }
             done = true;
             return r.h;
         } catch (IOException e) {

@@ -2816,16 +2816,17 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     {
         if (read_buf == null || read_buf.length == 0)
             return;
+        // read once: the person's Stop (main thread) nulls and closes it at any moment
+        final OutputStream fos = m_log_bt_rx_fos;
         try {
             if (logfile_folder != null) {
                 if (m_log_bt_rx_log_uri != null && (!m_log_bt_rx_log_uri.isEmpty()) && read_buf != null) {
-                    final OutputStream fos = m_log_bt_rx_fos;
                     final String mark = m_rec_marker;
                     if (fos != null && mark != null) {
                         m_rec_marker = null;
                         fos.write(mark.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
                     }
-                    if (m_log_bt_rx_fos != null && !m_rec_paused) {
+                    if (fos != null && !m_rec_paused) {
                         // check free space every ~1 MB, not per read
                         if ((log_bt_rx_bytes_written / 1_000_000) != ((log_bt_rx_bytes_written + read_buf.length) / 1_000_000)
                                 && !rx_log_space_ok(logfile_folder.getUsableSpace())) {
@@ -2840,8 +2841,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             return;
                         }
                         final long before = log_bt_rx_bytes_written;
-                        m_log_bt_rx_fos.write(read_buf);
-                        if (!track_files.is_off(m_log_bt_rx_fos)) // else raw is switched off
+                        fos.write(read_buf);
+                        if (!track_files.is_off(fos)) // else raw is switched off
                             log_bt_rx_bytes_written += read_buf.length;
                         boolean mb = before / track_rules.MB != log_bt_rx_bytes_written / track_rules.MB;
                         final track_files.nmea nm = m_rec_nmea;
@@ -2859,6 +2860,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 }
             }
         } catch (Throwable tr) {
+            if (fos != null && m_log_bt_rx_fos != fos)
+                return; // the recording was closed under this write (Stop): not a failure
             Log.repeat(TAG, "log_bt_rx " + fail_key(tr), "log_bt_rx exception: " + Log.short_stack(tr, 6));
         }
     }
