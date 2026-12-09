@@ -1,0 +1,212 @@
+// Settings export / import as a file and the device manager's configuration (WP19), the shell
+// around settings_file.dart. The trace gets counts and setting names only, never a value or the
+// file's name.
+import 'dart:async';
+import 'dart:io';
+
+// ignore: deprecated_member_use -- as lib/: pref and flutter_map still take package:flutter/material types
+import 'package:flutter/material.dart';
+import 'package:path/path.dart' as path;
+import 'package:pref/pref.dart';
+import 'package:share_plus/share_plus.dart';
+
+import 'channels.dart';
+import 'experimental.dart' show tellServiceExperimental;
+import 'l10n.dart';
+import 'lang_settings.dart' show setAppLang;
+import 'log_share.dart' show freshShareDir, clearShareDir;
+import 'log_viewer.dart' show appVersion;
+import 'main.dart' show themeId, fontId, log_dir;
+import 'settings_file.dart';
+
+/// Settings the device manager set at this start (names only), for the Settings page.
+final ValueNotifier<List<String>> managedSet = ValueNotifier(const []);
+
+/// Applies the device manager's managed configuration at start: whole or not at all.
+Future<SettingsRead?> applyManagedConfig(BasePrefService p) async {
+  Object? r;
+  try {
+    r = await methodChannel.invokeMethod<Object?>("managed_config");
+  } catch (e) {
+    dlog("settings: device manager configuration not read (${e.runtimeType})");
+    return null;
+  }
+  if (r is! Map || r.isEmpty) return null; // no device manager, or it set nothing
+  final read = managedCheck(r);
+  dlog(managedLogText(read));
+  if (!read.ok) return read;
+  await storeSettings(p, read.values);
+  managedSet.value = read.values.keys.toList()..sort();
+  return read;
+}
+
+/// Stores checked values and applies the ones the app reads only at start.
+Future<void> storeSettings(BasePrefService p, Map<String, Object> values) async {
+  for (final e in values.entries) {
+    await p.set(e.key, e.value);
+  }
+  // the switch the person sees and the one the service reads stay in step (main.dart migrateNtripSwitch)
+  if (values['use_ntrip'] is bool && !values.containsKey('disable_ntrip')) await p.set('disable_ntrip', !(values['use_ntrip'] as bool));
+  if (values['disable_ntrip'] is bool && !values.containsKey('use_ntrip')) await p.set('use_ntrip', !(values['disable_ntrip'] as bool));
+  if (values['app_theme'] is String) themeId.value = values['app_theme'] as String;
+  if (values['app_font'] is String) fontId.value = values['app_font'] as String;
+  if (values['app_lang'] is String) await setAppLang(values['app_lang'] as String);
+  if (values.keys.any((k) => k.startsWith("exp_"))) await tellServiceExperimental(p);
+}
+
+String _two(int v) => v.toString().padLeft(2, "0");
+
+String settingsFileName(DateTime t) =>
+    "bluetooth_gnss_settings_${t.year}${_two(t.month)}${_two(t.day)}-${_two(t.hour)}${_two(t.minute)}.json";
+
+/// Export: asks whether to include private settings (with the warning), then shares the file.
+Future<void> exportSettings(BuildContext context) async {
+  final p = PrefService.of(context, listen: false);
+  final private = await showDialog<bool>(
+    context: context,
+    builder: (context) {
+      var withPrivate = false;
+      return StatefulBuilder(
+        builder: (context, set) => AlertDialog(
+          title: Text(tr("Export settings")),
+          scrollable: true,
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr("Makes a JSON file with this app's settings, to keep or to import on another phone.")),
+            CheckboxListTile(
+              key: const ValueKey("export_private"),
+              contentPadding: EdgeInsets.zero,
+              value: withPrivate,
+              onChanged: (v) => set(() => withPrivate = v ?? false),
+              title: Text(tr("Include private settings")),
+              subtitle: Text(tr("Caster logins and passwords, hosts, the receiver's address, typed positions, stored points and your own map address.")),
+            ),
+            if (withPrivate)
+              Text(
+                tr("Anyone who gets this file can read these, the passwords included. Keep it to yourself."),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr("Cancel"))),
+            TextButton(key: const ValueKey("export_go"), onPressed: () => Navigator.pop(context, withPrivate), child: Text(tr("Export"))),
+          ],
+        ),
+      );
+    },
+  );
+  if (private == null) return;
+  final text = settingsExportText(p.get, private: private, appVersion: await appVersion());
+  final n = settingsExport(p.get, private: private)["settings"] as Map;
+  try {
+    final dir = await freshShareDir(log_dir);
+    final name = settingsFileName(DateTime.now());
+    final f = File(path.join(dir.path, name));
+    await f.writeAsString(text);
+    dlog("settings: exported ${n.length} settings (private ${private ? 'included' : 'left out'})");
+    await Share.shareXFiles([XFile(f.path, mimeType: "application/json", name: name)], subject: "Bluetooth GNSS settings");
+  } catch (e) {
+    dlog("settings: export failed (${e.runtimeType})");
+    if (context.mounted) _say(context, tr("Could not export the settings."));
+  } finally {
+    await clearShareDir(log_dir);
+  }
+}
+
+/// Import: the person picks a file; it is checked whole, shown, and stored after a confirmation.
+Future<void> importSettings(BuildContext context) async {
+  final p = PrefService.of(context, listen: false);
+  Object? r;
+  try {
+    r = await methodChannel.invokeMethod<Object?>("pick_settings_file");
+  } catch (e) {
+    r = null;
+  }
+  if (!context.mounted || r is! Map) return; // cancelled
+  if (r["text"] is! String) {
+    dlog("settings: import file not read (${r["error"] ?? "?"})");
+    _say(context, r["error"] == "too_big" ? tr("Not imported: the file is larger than 1 MB.") : tr("Not imported: the file could not be read."));
+    return;
+  }
+  final read = settingsImport(r["text"] as String);
+  if (!read.ok) {
+    dlog("settings: import refused, ${read.refused.length} problems");
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr("Settings not imported")),
+        scrollable: true,
+        content: Text([
+          tr("Nothing was changed. The file has these problems:"),
+          for (final x in read.refused) "${x.key}: ${tr(x.why, x.args)}",
+        ].join("\n")),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr("Close")))],
+      ),
+    );
+    return;
+  }
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(tr("Import these settings?")),
+      scrollable: true,
+      content: Text([
+        tr("{n} settings, {private} of them private. They replace the ones on this phone.", {"n": read.values.length, "private": read.privateCount}),
+        tr("Settings about the connection apply from the next connection."),
+      ].join("\n\n")),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr("Cancel"))),
+        TextButton(key: const ValueKey("import_go"), onPressed: () => Navigator.pop(context, true), child: Text(tr("Import"))),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  await storeSettings(p, read.values);
+  dlog("settings: imported ${read.values.length} settings (${read.privateCount} private)");
+  if (context.mounted) _say(context, tr("Settings imported."));
+}
+
+void _say(BuildContext context, String s) =>
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(s), duration: const Duration(seconds: 6)));
+
+/// The Settings page's part: Export, Import, and what a device manager set.
+class SettingsTransferSection extends StatelessWidget {
+  const SettingsTransferSection({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: Wrap(spacing: 8, runSpacing: 4, children: [
+          OutlinedButton.icon(
+            key: const ValueKey("settings_export"),
+            icon: const Icon(Icons.upload_file_outlined),
+            label: Text(tr("Export settings")),
+            onPressed: () => exportSettings(context),
+          ),
+          OutlinedButton.icon(
+            key: const ValueKey("settings_import"),
+            icon: const Icon(Icons.file_open_outlined),
+            label: Text(tr("Import settings")),
+            onPressed: () => importSettings(context),
+          ),
+        ]),
+      ),
+      ValueListenableBuilder<List<String>>(
+        valueListenable: managedSet,
+        builder: (context, m, _) => m.isEmpty
+            ? const SizedBox.shrink()
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Text(
+                  tr("Your organisation's device manager set {n} settings at this start: {keys}. A change made here lasts until the app starts again.",
+                      {"n": m.length, "keys": m.join(", ")}),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+      ),
+    ]);
+  }
+}

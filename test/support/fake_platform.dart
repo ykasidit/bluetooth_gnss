@@ -123,6 +123,8 @@ class FakePlatform {
   // base map (WP19)
   Map<String, Object?>? mapPick; // pick_map_file's answer ({uri, name}), null = cancelled
   Map<String, Object?>? mapOpen; // open_map_file's answer ({path, size}), null = not opened
+  Map<String, Object?>? settingsPick; // pick_settings_file's answer ({text} or {error}), null = cancelled
+  Map<String, Object?> managedConfig = {}; // managed_config: what a device manager set
 
   int get methodCalls => calls.values.fold(0, (a, b) => a + b);
 
@@ -229,6 +231,10 @@ class FakePlatform {
         return mapPick;
       case "open_map_file":
         return mapOpen;
+      case "pick_settings_file":
+        return settingsPick;
+      case "managed_config":
+        return managedConfig;
       case "is_conn_thread_alive":
         return connecting;
       case "demo_session":

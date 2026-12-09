@@ -12,6 +12,7 @@ import 'app_theme.dart';
 import 'channels.dart';
 import 'experimental.dart';
 import 'map_base.dart' show mapBaseLoad;
+import 'settings_transfer.dart' show applyManagedConfig;
 import 'home.dart';
 import 'l10n.dart';
 import 'lang_settings.dart';
@@ -116,6 +117,7 @@ Future<void> main() async {
   await prefService.setDefaultValues(appDefaults);
   await migrateNtripSwitch(prefService);
   await ensureProfiles(prefService); // the caster set up before becomes profile 1
+  await applyManagedConfig(prefService); // a device manager's settings, whole or not at all (WP19)
   themeId.value = (prefService.get('app_theme') ?? defaultThemeId).toString();
   fontId.value = (prefService.get('app_font') ?? defaultFontId).toString();
   langPref.value = langPrefOf(prefService.get(prefAppLang));

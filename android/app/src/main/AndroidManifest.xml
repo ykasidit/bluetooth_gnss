@@ -50,6 +50,11 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
+        <!-- managed configuration a device manager may set (WP19, lib/settings_file.dart) -->
+        <meta-data
+            android:name="android.content.APP_RESTRICTIONS"
+            android:resource="@xml/app_restrictions" />
+
         <service android:name="com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service"
             android:exported="false"
             android:foregroundServiceType="location"

@@ -341,6 +341,12 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     final Object u = call.argument("uri");
                                     result.success(open_map_file(u instanceof String ? (String) u : ""));
                                     return;
+                                } else if (call.method.equals("pick_settings_file")) {
+                                    pick_settings_file(result);
+                                    return; // answered in onActivityResult
+                                } else if (call.method.equals("managed_config")) {
+                                    result.success(managed_config());
+                                    return;
                                 } else if (call.method.equals("close_map_file")) {
                                     close_map_file();
                                     result.success(null);
@@ -652,6 +658,10 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                  Intent resultData) {
         if (requestCode == PICK_DEMO_FILE) {
             demo_file_picked(resultCode, resultData);
+            return;
+        }
+        if (requestCode == PICK_SETTINGS_FILE) {
+            settings_file_picked(resultCode, resultData);
             return;
         }
         if (requestCode == PICK_MAP_FILE) {
@@ -1016,6 +1026,62 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
     static final int PICK_DEMO_FILE = 3; // 1 CHOOSE_FOLDER, 2 RX_SEND_FILE
     static final int PICK_TRACK_FILE = 4;
     static final int PICK_MAP_FILE = 5;
+    static final int PICK_SETTINGS_FILE = 6;
+    static final int SETTINGS_FILE_MAX = 1024 * 1024; // as lib/settings_file.dart settingsFileMaxBytes
+    MethodChannel.Result m_settings_pick = null; // main thread only
+
+    // the person picks a settings file to import (WP19); answers {text}, {error: too_big|unreadable} or null
+    void pick_settings_file(MethodChannel.Result result) {
+        if (m_settings_pick != null)
+            m_settings_pick.success(null); // an older pick that never came back
+        m_settings_pick = result;
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+            startActivityForResult(i, PICK_SETTINGS_FILE);
+        } catch (Throwable tr) {
+            Log.d(TAG, "pick_settings_file: no file picker: " + tr.getClass().getSimpleName());
+            m_settings_pick = null;
+            result.success(null);
+        }
+    }
+
+    void settings_file_picked(int resultCode, Intent data) {
+        final MethodChannel.Result r = m_settings_pick;
+        m_settings_pick = null;
+        if (r == null)
+            return;
+        final Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
+        if (uri == null) {
+            r.success(null);
+            return;
+        }
+        final Handler main = new Handler(getMainLooper());
+        new Thread(() -> {
+            final HashMap<String, Object> m = new HashMap<>();
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                final byte[] b = in == null ? null : com.clearevo.libbluetooth_gnss_service.settings_io.read_capped(in, SETTINGS_FILE_MAX);
+                if (b == null)
+                    m.put("error", "too_big");
+                else
+                    m.put("text", new String(b, java.nio.charset.StandardCharsets.UTF_8));
+            } catch (Throwable tr) {
+                Log.d(TAG, "settings file: not read (" + tr.getClass().getSimpleName() + ")"); // never the name
+                m.put("error", "unreadable");
+            }
+            main.post(() -> r.success(m));
+        }, "settings_import").start();
+    }
+
+    // the device manager's managed configuration (RestrictionsManager), as plain values for Dart
+    HashMap<String, Object> managed_config() {
+        try {
+            final android.content.RestrictionsManager rm = (android.content.RestrictionsManager) getSystemService(Context.RESTRICTIONS_SERVICE);
+            return rm == null ? new HashMap<>() : com.clearevo.libbluetooth_gnss_service.settings_io.bundle_values(rm.getApplicationRestrictions());
+        } catch (Throwable tr) {
+            Log.d(TAG, "managed config: not read (" + tr.getClass().getSimpleName() + ")");
+            return new HashMap<>();
+        }
+    }
     MethodChannel.Result m_map_pick = null; // main thread only
     android.os.ParcelFileDescriptor m_map_pfd = null; // main thread only: the offline map file, read in place by Dart
 

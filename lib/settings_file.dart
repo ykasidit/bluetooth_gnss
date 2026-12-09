@@ -1,0 +1,371 @@
+// Settings as a file and from a device manager (WP19), pure: which settings exist, the type and
+// values each may take, the JSON file the person exports and imports, the Android managed
+// configuration (app_restrictions.xml) made from the same table, and the check of what a
+// device manager sends. No IO here: the shells are settings_transfer.dart and MainActivity.
+//
+// Rules: a file or a managed configuration is taken whole or not at all (any unknown key, wrong
+// type or value out of range refuses it, with the reasons); settings that only mean something on
+// the phone that wrote them (a USB bus name, a file the person picked there) are never exported
+// and refused on import; private settings (app_log.dart secretSettings) are exported only when the
+// person asks, after a warning.
+import 'dart:convert';
+
+import 'alarm_logic.dart';
+import 'app_log.dart' show secretSettings;
+import 'app_theme.dart' show themeIds, fontIds;
+import 'connection_reach.dart' show reconnectIntervals, giveUpChoices;
+import 'l10n.dart' show langChoices;
+import 'mock_options_logic.dart' show holdKmhChoices, antennaHMax, altEllipsoidal, altMsl;
+import 'ntrip_profiles.dart' show ggaIntervals, ggaSources, versions, typeNtrip, typeTcp, ntripPortOf, parseProfiles, profilesMax;
+import 'plot_logic.dart' show storedPointsMax;
+import 'recording_logic.dart' show recIntervals, recMinSpeeds, recMaxFileMbs, recSpaceMbs;
+import 'ui_logic.dart' show sourceIds, demoSourceId, usbBauds;
+
+const String settingsFileApp = "Bluetooth GNSS";
+const String settingsFileKind = "settings";
+const int settingsFileVersion = 1;
+const int settingsFileMaxBytes = 1024 * 1024; // a file is a few KB; 50 profiles stay far below
+const int settingsTextMax = 512; // a typed text (a host, a user, a credit)
+const int settingsReasonsMax = 20; // reasons shown for a refused file
+
+enum SKind { boolean, intChoice, intRange, choice, number, port, text, position, profiles, points }
+
+class SettingSpec {
+  final SKind kind;
+  final List<Object> choices; // intChoice / choice
+  final double min, max; // number
+  const SettingSpec(this.kind, {this.choices = const [], this.min = -1e9, this.max = 1e9});
+}
+
+const _b = SettingSpec(SKind.boolean);
+const _text = SettingSpec(SKind.text);
+const _port = SettingSpec(SKind.port);
+SettingSpec _ints(List<int> c) => SettingSpec(SKind.intChoice, choices: c);
+SettingSpec _one(List<String> c) => SettingSpec(SKind.choice, choices: c);
+SettingSpec _num(double min, double max) => SettingSpec(SKind.number, min: min, max: max);
+
+/// Every setting that travels: its type and the values it may take.
+final Map<String, SettingSpec> settingSpecs = {
+  // connection
+  'source': _one([...sourceIds, demoSourceId]),
+  'target_bdaddr': _text,
+  'reconnect': _b,
+  'reconnect_interval_secs': _ints(reconnectIntervals),
+  'reconnect_max_tries': _ints(giveUpChoices),
+  'demo_mock': _b,
+  'secure': _b,
+  'autostart': _b,
+  'check_settings_location': _b,
+  'ble_gap_scan_mode': _b,
+  'ble_uart_mode': _b,
+  'ble_qstarz_mode': _b,
+  'tcp_host': _text,
+  'tcp_port': _port,
+  'usb_baud': _one([for (final b in usbBauds) "$b"]),
+  'usb_vendor_id': _text,
+  'usb_product_id': _text,
+  'usb_product_name': _text,
+  'usb_port': _one([for (var i = 0; i < 16; i++) "$i"]),
+  'open_app': _text,
+  'open_app_label': _text,
+  // recording
+  'log_bt_rx': _b,
+  'rec_interval_s': _ints(recIntervals),
+  'rec_min_speed_kmh': _ints(recMinSpeeds),
+  'rec_max_file_mb': _ints(recMaxFileMbs),
+  'rec_space_mb': _ints(recSpaceMbs),
+  'rec_csv': _b,
+  'rec_raw': _b,
+  'rec_gpx': _b,
+  'rec_geojson': _b,
+  'rec_kml': _b,
+  'rec_nmea': _b,
+  'track_speed': _b,
+  'track_accuracy': _b,
+  // corrections
+  'use_ntrip': _b,
+  'disable_ntrip': _b,
+  'list_nearest_streams_first': _b,
+  'ntrip_host': _text,
+  'ntrip_port': _port,
+  'ntrip_user': _text,
+  'ntrip_pass': _text,
+  'ntrip_mountpoint': _text,
+  'ntrip_type': _one([typeNtrip, typeTcp]),
+  'ntrip_tls': _b,
+  'ntrip_version': _one(versions),
+  'ntrip_gga': _b,
+  'ntrip_gga_src': _one(ggaSources),
+  'ntrip_gga_pos': const SettingSpec(SKind.position),
+  'ntrip_gga_every': _one([for (final s in ggaIntervals) "$s"]),
+  'ntrip_profiles': const SettingSpec(SKind.profiles),
+  'ntrip_profile_active': const SettingSpec(SKind.intRange, min: 0, max: 1e9),
+  // sent to Android
+  'device_cep': _num(0.001, 10000),
+  'mock_timestamp_use_system_time': _b,
+  'mock_timestamp_offset_secs': _num(-86400, 86400),
+  'mock_lat_offset_meters': _num(-1e6, 1e6),
+  'mock_lon_offset_meters': _num(-1e6, 1e6),
+  'mock_alt_offset_meters': _num(-1e5, 1e5),
+  'mock_send': _b,
+  'mock_alt_ref': _one([altEllipsoidal, altMsl]),
+  'mock_antenna_height_m': _num(0, antennaHMax),
+  'mock_hold_kmh': _ints(holdKmhChoices),
+  'mock_compass_bearing': _b,
+  'ref_lat_lon': const SettingSpec(SKind.position),
+  // look
+  'speed_unit': _one(["auto", "kmh", "mph", "knots"]),
+  'app_theme': _one(themeIds),
+  'app_font': _one(fontIds),
+  'app_lang': _one(langChoices),
+  'keep_screen_on': _b,
+  'coord_format': _one(["dd", "dm", "dms"]),
+  'len_unit': _one(["metric", "feet"]),
+  'time_ref': _one(["utc", "local"]),
+  // output to other apps
+  'nmea_out_server': _b,
+  'nmea_out_lan': _b,
+  'nmea_out_port': _port,
+  'nmea_out_client': _b,
+  'nmea_out_client_host': _text,
+  'nmea_out_client_port': _port,
+  'nmea_out_s_gga': _b,
+  'nmea_out_s_rmc': _b,
+  'nmea_out_s_vtg': _b,
+  'nmea_out_s_gsa': _b,
+  'nmea_out_s_gsv': _b,
+  'nmea_out_s_gll': _b,
+  'nmea_out_s_other': _b,
+  // alarms
+  'alarm_link': _b,
+  'alarm_nofix_s': _ints(alarmNoFixSecs),
+  'alarm_rtk_lost': _b,
+  'alarm_rtk_notfixed_s': _ints(alarmRtkNotFixedSecs),
+  'alarm_ntrip_down_s': _ints(alarmNtripDownSecs),
+  'alarm_corr_age_s': _ints(alarmCorrAgeSecs),
+  'alarm_acc_cm': _ints(alarmAccCm),
+  'alarm_pdop': _ints(alarmPdops),
+  'alarm_sats_min': _ints(alarmSatsMin),
+  'alarm_sound': _b,
+  'alarm_vibrate': _b,
+  'alarm_notify': _b,
+  'alarm_repeat': _b,
+  // experimental features (the person's own switches, WP13)
+  'exp_on': _b,
+  'exp_ble': _b,
+  'exp_usb': _b,
+  'exp_tcp': _b,
+  'exp_ublox': _b,
+  // map
+  'map_base': _one(["osm", "usgs", "custom", "file"]),
+  'map_custom_url': _text,
+  'map_custom_credit': _text,
+  'stored_points': const SettingSpec(SKind.points),
+};
+
+/// Stored settings that only mean something on the phone that wrote them: never exported, refused.
+const Set<String> deviceOnlySettings = {
+  'usb_device_name', // the bus name Android gave the device this time
+  'log_bt_rx_log_uri', // a folder this phone's Android let the app write
+  'demo_uri', // a file picked on this phone
+  'demo_name',
+  'map_file_uri',
+  'map_file_name',
+  'ble_scan_addr', // the last scan's result
+  'ble_scan_name',
+  'auto_offer_done', // a one-time offer on this phone
+};
+
+bool settingIsPrivate(String k) => secretSettings.contains(k);
+
+/// Why a value does not fit its setting: an English template (shown through tr) and its values.
+class SettingProblem {
+  final String key, why;
+  final Map<String, Object> args;
+  const SettingProblem(this.key, this.why, [this.args = const {}]);
+  @override
+  String toString() => "$key: ${args.entries.fold(why, (t, e) => t.replaceAll("{${e.key}}", "${e.value}"))}";
+}
+
+SettingProblem? settingValueError(String key, Object? v) {
+  SettingProblem problem(String why, [Map<String, Object> args = const {}]) => SettingProblem(key, why, args);
+  final s = settingSpecs[key];
+  if (s == null) return problem(deviceOnlySettings.contains(key) ? "only for the phone that wrote it" : "not a setting of this app");
+  switch (s.kind) {
+    case SKind.boolean:
+      return v is bool ? null : problem("must be true or false");
+    case SKind.intChoice:
+    case SKind.choice:
+      final ok = s.kind == SKind.intChoice ? v is int : v is String;
+      return ok && s.choices.contains(v) ? null : problem("must be one of {choices}", {"choices": s.choices.join(", ")});
+    case SKind.intRange:
+      return v is int && v >= s.min && v <= s.max ? null : problem("must be a whole number from {min} to {max}", {"min": _n(s.min), "max": _n(s.max)});
+    case SKind.number:
+      final d = v is String ? double.tryParse(v.trim()) : (v is num ? v.toDouble() : null);
+      return d != null && d.isFinite && d >= s.min && d <= s.max
+          ? null
+          : problem("must be a number from {min} to {max}", {"min": _n(s.min), "max": _n(s.max)});
+    case SKind.port:
+      return v is String && ntripPortOf(v) != null ? null : problem("must be a port from 1 to 65535");
+    case SKind.text:
+      return v is String && v.length <= settingsTextMax && !v.contains(RegExp(r"[\x00-\x08\x0b-\x1f]"))
+          ? null
+          : problem("must be text of at most {n} characters", {"n": settingsTextMax});
+    case SKind.position:
+      return v is String && (v.trim().isEmpty || positionOk(v)) ? null : problem("must be latitude,longitude or empty");
+    case SKind.profiles:
+      return v is String && _profilesOk(v) ? null : problem("must be a list of at most {n} corrections profiles", {"n": profilesMax});
+    case SKind.points:
+      return v is String && _pointsOk(v) ? null : problem("must be a list of at most {n} stored points", {"n": storedPointsMax});
+  }
+}
+
+String _n(double d) => d == d.roundToDouble() ? d.toInt().toString() : d.toString();
+
+bool positionOk(String v) {
+  final p = v.split(",");
+  if (p.length != 2) return false;
+  final la = double.tryParse(p[0].trim()), lo = double.tryParse(p[1].trim());
+  return la != null && lo != null && la.isFinite && lo.isFinite && la.abs() <= 90 && lo.abs() <= 180;
+}
+
+List<Object?>? _list(String v) {
+  try {
+    final l = jsonDecode(v);
+    return l is List ? l : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+bool _profilesOk(String v) {
+  final l = _list(v);
+  return l != null && l.length <= profilesMax && l.every((e) => e is Map) && parseProfiles(v).length == l.length;
+}
+
+bool _pointsOk(String v) {
+  final l = _list(v);
+  return l != null && l.length <= storedPointsMax && l.every((e) => e is Map);
+}
+
+/// The settings file: every stored setting that travels; private ones only when [private].
+Map<String, Object?> settingsExport(Object? Function(String) get, {required bool private, String appVersion = ""}) {
+  final out = <String, Object?>{};
+  final keys = settingSpecs.keys.toList()..sort();
+  for (final k in keys) {
+    if (!private && settingIsPrivate(k)) continue;
+    final v = get(k);
+    if (v == null || settingValueError(k, v) != null) continue; // a value this version would refuse stays home
+    out[k] = v;
+  }
+  return {
+    "app": settingsFileApp,
+    "kind": settingsFileKind,
+    "version": settingsFileVersion,
+    if (appVersion.isNotEmpty) "app_version": appVersion,
+    "private_included": private,
+    "settings": out,
+  };
+}
+
+String settingsExportText(Object? Function(String) get, {required bool private, String appVersion = ""}) =>
+    const JsonEncoder.withIndent("  ").convert(settingsExport(get, private: private, appVersion: appVersion));
+
+/// A file read back: the values to store, or why it is refused (nothing is stored then).
+class SettingsRead {
+  final Map<String, Object> values;
+  final List<SettingProblem> refused; // empty = taken
+  const SettingsRead(this.values, this.refused);
+  bool get ok => refused.isEmpty;
+  int get privateCount => values.keys.where(settingIsPrivate).length;
+}
+
+SettingsRead _whole(String why) => SettingsRead(const {}, [SettingProblem("file", why)]);
+
+SettingsRead settingsImport(String text) {
+  if (text.length > settingsFileMaxBytes) return _whole("larger than 1 MB");
+  Object? doc;
+  try {
+    doc = jsonDecode(text);
+  } catch (_) {
+    return _whole("not a JSON file");
+  }
+  if (doc is! Map || doc["app"] != settingsFileApp || doc["kind"] != settingsFileKind) return _whole("not a settings file of this app");
+  final ver = doc["version"];
+  if (ver is! int || ver < 1) return _whole("not a settings file of this app");
+  if (ver > settingsFileVersion) return _whole("made by a newer version of the app");
+  final s = doc["settings"];
+  if (s is! Map) return _whole("no settings in it");
+  return settingsCheck(s);
+}
+
+/// The values a file or a device manager sends, checked as a whole.
+SettingsRead settingsCheck(Map<Object?, Object?> m) {
+  final values = <String, Object>{};
+  final refused = <SettingProblem>[];
+  for (final e in m.entries) {
+    final k = e.key;
+    if (k is! String) {
+      refused.add(SettingProblem("${e.key}", "not a setting of this app"));
+      continue;
+    }
+    final why = settingValueError(k, e.value);
+    if (why != null) {
+      refused.add(why);
+      continue;
+    }
+    values[k] = settingSpecs[k]!.kind == SKind.number ? "${e.value}".trim() : e.value!; // fields store typed numbers as text
+  }
+  return SettingsRead(refused.isEmpty ? values : const {}, refused.take(settingsReasonsMax).toList());
+}
+
+// ---- Android managed configurations (app_restrictions.xml), from the same table
+
+/// The type a device manager sees: bool, integer, string; numbers typed in fields stay strings.
+String restrictionType(SettingSpec s) => switch (s.kind) {
+      SKind.boolean => "bool",
+      SKind.intChoice || SKind.intRange => "integer",
+      _ => "string",
+    };
+
+/// Settings a device manager may set: the ones that travel, except lists the app builds itself
+/// and the person's own stored points.
+List<String> get managedKeys => [
+      for (final k in (settingSpecs.keys.toList()..sort()))
+        if (!const {'stored_points', 'ntrip_profiles', 'ntrip_profile_active'}.contains(k)) k,
+    ];
+
+/// The app_restrictions.xml the build ships (a test keeps the file equal to this).
+String appRestrictionsXml() {
+  final b = StringBuffer('<?xml version="1.0" encoding="utf-8"?>\n'
+      '<!-- Generated from lib/settings_file.dart settingSpecs (test/settings_file_test.dart checks it). -->\n'
+      '<restrictions xmlns:android="http://schemas.android.com/apk/res/android">\n');
+  for (final k in managedKeys) {
+    final t = restrictionType(settingSpecs[k]!);
+    b.write('    <restriction android:key="$k" android:restrictionType="$t" android:title="$k" />\n');
+  }
+  b.write('</restrictions>\n');
+  return b.toString();
+}
+
+/// A device manager's bundle as Java hands it over: integers arrive as int, strings as String.
+/// Only managed keys; checked as a whole like a file.
+SettingsRead managedCheck(Map<Object?, Object?> bundle) {
+  final m = <Object?, Object?>{};
+  final refused = <SettingProblem>[];
+  for (final e in bundle.entries) {
+    if (e.key is String && !managedKeys.contains(e.key)) {
+      refused.add(SettingProblem("${e.key}", "not offered to device managers"));
+      continue;
+    }
+    m[e.key] = e.value;
+  }
+  if (refused.isNotEmpty) return SettingsRead(const {}, refused.take(settingsReasonsMax).toList());
+  return settingsCheck(m);
+}
+
+/// The trace line for an applied or refused managed configuration: counts and key names only.
+String managedLogText(SettingsRead r) => r.ok
+    ? "settings: device manager set ${r.values.length} settings (${r.privateCount} private)"
+    : "settings: device manager configuration refused, ${r.refused.length} problems: "
+        "${r.refused.map((p) => settingSpecs.containsKey(p.key) ? p.key : "other").join(', ')}";
