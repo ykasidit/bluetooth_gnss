@@ -64,7 +64,7 @@ public final class status_readouts {
         if (usable(la) && usable(lo)) {
             h = Math.sqrt(la * la + lo * lo);
             hs = SRC_GST;
-        } else if (usable(num(p, "UBX_POSITION_hAcc"))) {
+        } else if (usable(num(p, "UBX_POSITION_hAcc")) && pubx_fresh(p, "UBX_POSITION_hAcc")) {
             h = num(p, "UBX_POSITION_hAcc");
             hs = SRC_PUBX;
         } else if (usable(num(p, "pvt_hacc_m"))) {
@@ -77,7 +77,7 @@ public final class status_readouts {
         if (usable(num(p, "gst_alt_sd"))) {
             v = num(p, "gst_alt_sd");
             vs = SRC_GST;
-        } else if (usable(num(p, "UBX_POSITION_vAcc"))) {
+        } else if (usable(num(p, "UBX_POSITION_vAcc")) && pubx_fresh(p, "UBX_POSITION_vAcc")) {
             v = num(p, "UBX_POSITION_vAcc");
             vs = SRC_PUBX;
         } else if (usable(num(p, "pvt_vacc_m"))) {
@@ -88,6 +88,18 @@ public final class status_readouts {
             vs = SRC_VDOP;
         }
         return new accuracy(h, hs, v, vs);
+    }
+
+    static final long PUBX_FRESH_MS = 5000; // as location_extras.FRESH_MS
+
+    // The parser keeps a PUBX,00 value for the whole link; a receiver that stopped sending it
+    // (switched off on the u-blox card) must fall back, not keep its last estimate. A value
+    // without a time (Qstarz, no position time) is taken as before.
+    static boolean pubx_fresh(Map<String, Object> p, String key) {
+        final double ref = num(p, "lat_ts"), ts = num(p, key + "_ts");
+        if (Double.isNaN(ref) || Double.isNaN(ts))
+            return true;
+        return Math.abs(ref - ts) <= PUBX_FRESH_MS;
     }
 
     static String pvt_src(Map<String, Object> p) {
