@@ -28,6 +28,7 @@ import 'ublox_card.dart';
 import 'alarm_view.dart' show AlarmRow;
 import 'ui_logic.dart';
 import 'utils_ui.dart';
+import 'text_fit.dart';
 import 'l10n.dart';
 import 'trip_view.dart';
 import 'compass.dart';
@@ -514,9 +515,9 @@ class AutoConnectOffer extends StatelessWidget {
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text(tr("It works. Connect automatically next time?"), style: t.titleMedium),
-              PrefSwitch(title: Text(tr("Reconnect if the link drops")), pref: 'reconnect'),
+              PrefSwitch(title: PhraseText(trPhrases("Reconnect if the link drops")), pref: 'reconnect'),
               PrefSwitch(
-                  title: Text(tr("Connect when the device starts")),
+                  title: PhraseText(trPhrases("Connect when the device starts")),
                   subtitle: Text(tr("On Android 14 and later Android may refuse this after a restart; a notification then offers Tap to connect.")),
                   pref: 'autostart'),
               Align(

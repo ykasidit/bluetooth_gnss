@@ -14,6 +14,7 @@ import 'receiver_picker.dart';
 import 'ui_logic.dart';
 import 'l10n.dart';
 import 'a11y_text.dart';
+import 'text_fit.dart';
 
 class ConnectScreenIdle extends StatelessWidget {
   const ConnectScreenIdle({super.key});
@@ -68,7 +69,7 @@ class ConnectCard extends StatelessWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(trFrom(connectStatus.value), style: t.titleMedium),
+                PhraseText(shownPhrases(trFrom(connectStatus.value)), style: t.titleMedium),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   icon: const Icon(Icons.link),
@@ -191,7 +192,8 @@ class ChecklistCard extends StatelessWidget {
                   label: checkRowSpoken(n, r.title, word, r.detail),
                   excludeSemantics: true,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text("$n. ${r.title}", style: t.bodyLarge),
+                    // Japanese breaks between phrases, never before one last character (R16-A1)
+                    PhraseText([for (final (i, s) in shownPhrases(r.title).indexed) i == 0 ? "$n. $s" : s], style: t.bodyLarge),
                     if (r.detail.isNotEmpty) Text(r.detail, style: t.bodyMedium),
                   ]),
                 ),

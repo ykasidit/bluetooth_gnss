@@ -13,6 +13,7 @@ import 'connect.dart';
 import 'main.dart';
 import 'ui_logic.dart';
 import 'experimental.dart';
+import 'text_fit.dart';
 import 'l10n.dart';
 
 // ---- auto-reconnect ----
@@ -227,7 +228,7 @@ class ReachSettings extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       PrefSwitch(
-        title: Text(tr("Reconnect if the link drops")),
+        title: PhraseText(trPhrases("Reconnect if the link drops")),
         subtitle: PrefListen(
           keys: const ['reconnect_interval_secs', 'reconnect_max_tries'],
           builder: (context, p) => Text(reconnectSubtitle(

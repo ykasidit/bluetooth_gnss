@@ -32,6 +32,7 @@ import 'compass_map.dart';
 import 'fix_badge.dart';
 import 'map_layers.dart';
 import 'map_base.dart';
+import 'text_fit.dart';
 
 final ValueNotifier<LatLng?> mapInternalDevPos = ValueNotifier(null);
 final ValueNotifier<LatLng?> mapExternalDevPos = ValueNotifier(null);
@@ -481,7 +482,7 @@ class MapScreenState extends State<MapScreen> {
                 onChanged: (v) => showAccuracy.value = v,
               ),
               SwitchListTile(
-                title: Text(tr("Positions by system")),
+                title: PhraseText(trPhrases("Positions by system")),
                 subtitle: Text(systems.isEmpty
                     ? tr("This receiver sends one combined position. Some receivers also send GPS-only, GLONASS-only, ... positions; they appear here when it does.")
                     : tr("Sent by the receiver: {systems}. Apps still get the receiver's combined position.", {"systems": systems.join(", ")})),

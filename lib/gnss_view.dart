@@ -99,11 +99,15 @@ List<(String, int, int)> satSummary(List<Sat> sats) {
 }
 
 /// {"GN": [lat, lon], ...} -> positions; bad entries skipped. Null when not a map.
-/// The per-system positions moved by the test offset the marker carries (sent minus base), so
-/// they keep their place around the marker; raw when the event has no mock fields.
+/// The per-system positions moved as the marker is (the shown position minus the receiver's:
+/// test offset and hold), so they keep their place around the marker; raw when the event has
+/// no mock fields. Not "sent minus base": the sent position also carries the datum
+/// transformation, which the marker does not (R16-A5).
 Map<String, LatLng> shiftPosBySys(Map<String, LatLng> by, Map<dynamic, dynamic> ev) {
   final bl = ev["mock_location_base_lat"], bo = ev["mock_location_base_lon"];
-  final sl = ev["mock_location_set_lat"], so = ev["mock_location_set_lon"];
+  // a mocked fix has the service's own datum mark only while a datum moves what is sent
+  final datum = ev["mock_datum"] != null;
+  final sl = datum ? ev["lat"] : ev["mock_location_set_lat"], so = datum ? ev["lon"] : ev["mock_location_set_lon"];
   if (by.isEmpty || bl is! num || bo is! num || sl is! num || so is! num) {
     return by;
   }

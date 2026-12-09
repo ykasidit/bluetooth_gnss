@@ -22,6 +22,7 @@ import 'map_base_logic.dart';
 import 'map_files.dart';
 import 'map_screen.dart' show osmTiles, osmAttribution;
 import 'utils_ui.dart';
+import 'text_fit.dart';
 
 /// The chosen base (map_base_logic.dart baseIds); read from the settings at the first map.
 final ValueNotifier<String> mapBase = ValueNotifier(baseOsm);
@@ -368,7 +369,7 @@ class BaseMapSection extends StatelessWidget {
               groupValue: cur,
               // ignore: deprecated_member_use -- as above
               onChanged: (v) => v == null ? null : unawaited(setMapBase(p, v)),
-              title: Text(baseLabel(id)),
+              title: PhraseText(shownPhrases(baseLabel(id))),
               subtitle: Text(baseNote(id)),
             ),
             if (cur == id && extra(id) != null)

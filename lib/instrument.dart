@@ -11,6 +11,7 @@ import 'app_theme.dart';
 import 'compass_logic.dart';
 import 'gnss_view.dart';
 import 'signal_names.dart';
+import 'text_fit.dart';
 
 /// A titled block of the main screen; [trailing] sits right of the header.
 class SectionCard extends StatelessWidget {
@@ -84,7 +85,7 @@ class Readout extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: LayoutBuilder(
         builder: (context, c) => Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Expanded(child: Text(label, style: it.label)),
+          Expanded(child: PhraseText(shownPhrases(label), style: it.label)),
           const SizedBox(width: 8),
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: math.max(c.maxWidth * 0.25, math.min(c.maxWidth * 0.6, c.maxWidth - 8 - unitW - word))),
@@ -312,6 +313,12 @@ class _GridPainter extends CustomPainter {
   bool shouldRepaint(_GridPainter o) => o.h != h || o.c != c;
 }
 
+/// The square a compass letter of the sky plot is centred in, for a letter [labelPx] high.
+double skyLabelBox(double labelPx) => labelPx + 4;
+
+/// The sky plot's rim radius in a square of side [d]: the letters stand outside it.
+double skyRadius(double d, double labelPx) => d / 2 - skyLabelBox(labelPx);
+
 /// Polar plot: zenith in the centre, rings at 30 and 60 degrees elevation, north up, or
 /// [heading] at the top when it turns with the phone.
 class SkyPlot extends StatelessWidget {
@@ -332,7 +339,10 @@ class SkyPlot extends StatelessWidget {
     ];
     return LayoutBuilder(builder: (context, c) {
       final d = math.min(c.maxWidth, 320.0);
-      final r = d / 2 - 16;
+      // the N/E/S/W letters grow with the text size: the rim leaves them their room
+      final labelPx = MediaQuery.textScalerOf(context).scale(12);
+      final m = skyLabelBox(labelPx);
+      final r = skyRadius(d, labelPx);
       return Center(
         child: Semantics(
           container: true,
@@ -342,12 +352,14 @@ class SkyPlot extends StatelessWidget {
             width: d,
             height: d,
             child: Stack(children: [
-              Positioned.fill(child: CustomPaint(painter: _SkyPainter(cs.outlineVariant, cs.outline))),
+              Positioned.fill(child: CustomPaint(painter: _SkyPainter(cs.outlineVariant, cs.outline, r))),
               for (final (t, x, y) in [for (final (t, xy) in [("N", (0.0, 1.0)), ("E", (1.0, 0.0)), ("S", (0.0, -1.0)), ("W", (-1.0, 0.0))]) (t, turn(xy).$1, -turn(xy).$2)])
                 Positioned(
-                  left: d / 2 + x * (r + 9) - 6,
-                  top: d / 2 + y * (r + 9) - 8,
-                  child: Text(t, style: it.label.copyWith(fontSize: 12)),
+                  left: d / 2 + x * (r + m / 2) - m / 2,
+                  top: d / 2 + y * (r + m / 2) - m / 2,
+                  width: m,
+                  height: m,
+                  child: Center(child: Text(t, maxLines: 1, softWrap: false, style: it.label.copyWith(fontSize: 12, height: 1.0))),
                 ),
               for (final (s, xy) in placed)
                 Positioned(
@@ -376,11 +388,11 @@ class SkyPlot extends StatelessWidget {
 class _SkyPainter extends CustomPainter {
   final Color ring;
   final Color rim;
-  _SkyPainter(this.ring, this.rim);
+  final double r;
+  _SkyPainter(this.ring, this.rim, this.r);
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
-    final r = size.width / 2 - 16;
     final p = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1
@@ -393,5 +405,5 @@ class _SkyPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SkyPainter o) => o.ring != ring || o.rim != rim;
+  bool shouldRepaint(_SkyPainter o) => o.ring != ring || o.rim != rim || o.r != r;
 }

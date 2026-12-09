@@ -668,14 +668,22 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
       appBar: AppBar(
         // wraps, never cut: "Recorded files" did not fit beside the actions at text 1.5 (R13-A3)
         title: WrapTitle(sel.isEmpty ? trPhrases("Recorded files") : [tr("{n} selected", {"n": sel.length})]),
+        // the selection's actions on their own row: beside the badge and four icons the count
+        // was shrunk to a few pixels at 360 px with large text (R16-A2)
+        bottom: sel.isEmpty
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(48),
+                child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  IconButton(icon: const Icon(Icons.map_outlined), tooltip: tr("Show selected on map"), onPressed: () => _showOnMap(sel)),
+                  IconButton(icon: const Icon(Icons.share), tooltip: tr("Share selected"), onPressed: () => _share(sel)),
+                  IconButton(icon: const Icon(Icons.delete_outline), tooltip: tr("Delete selected"), onPressed: () => _delete(sel)),
+                  IconButton(icon: const Icon(Icons.close), tooltip: tr("Clear selection"), onPressed: () => setState(_sel.clear)),
+                ]),
+              ),
         actions: [
           const FixBadge(),
-          if (sel.isNotEmpty) ...[
-            IconButton(icon: const Icon(Icons.map_outlined), tooltip: tr("Show selected on map"), onPressed: () => _showOnMap(sel)),
-            IconButton(icon: const Icon(Icons.share), tooltip: tr("Share selected"), onPressed: () => _share(sel)),
-            IconButton(icon: const Icon(Icons.delete_outline), tooltip: tr("Delete selected"), onPressed: () => _delete(sel)),
-            IconButton(icon: const Icon(Icons.close), tooltip: tr("Clear selection"), onPressed: () => setState(_sel.clear)),
-          ] else ...[
+          if (sel.isEmpty) ...[
             if (files != null && files.isNotEmpty)
               IconButton(
                   icon: const Icon(Icons.select_all),
@@ -710,7 +718,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
                       // whole and at its text size, on the lines it needs: the end of the name tells
                       // the files of a recording apart, and one line shrank a long name to a few
                       // pixels (R13-A4)
-                      title: Text(f.name, style: Theme.of(context).textTheme.bodyMedium),
+                      title: fileNameText(f.name, style: Theme.of(context).textTheme.bodyMedium),
                       subtitle: Text("${recKindLabel(f.kind)}, ${sizeText(f.bytes)}\n${localStamp(f.modified)}"
                           "${open.contains(f.name) ? tr(", recording now") : ""}"),
                       onTap: () => _toggle(f.name),
