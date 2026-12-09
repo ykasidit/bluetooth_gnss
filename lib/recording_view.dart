@@ -280,7 +280,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
       return;
     }
     final csvs = [for (final f in fs) if (f.kind == RecKind.positions) f];
-    final raw = [for (final f in fs) if (f.kind == RecKind.raw) f];
+    final raw = [for (final f in fs) if (f.kind != RecKind.positions) f];
     var format = TrackFormat.csv;
     if (csvs.isNotEmpty) {
       final f = await _askFormat(csvs.length);
@@ -296,7 +296,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
       final files = <XFile>[];
       String? result;
       if (format == TrackFormat.csv) {
-        files.addAll([for (final f in fs) XFile(f.path, mimeType: f.kind == RecKind.positions ? "text/csv" : "text/plain", name: f.name)]);
+        files.addAll([for (final f in fs) XFile(f.path, mimeType: recMime(f.kind), name: f.name)]);
       } else {
         final total = csvs.fold<int>(0, (a, f) => a + f.bytes);
         stage = "space";
@@ -350,7 +350,7 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
         result = exportResultText(st.points, st.segments, st.skipped);
         dlog("recorded files: made a ${trackFormatLabel(format)} file from ${csvs.length} recordings: ${st.points} points, ${st.segments} segments, ${st.skipped} damaged rows skipped");
         files.add(XFile(dst, mimeType: trackFormatMime(format), name: name));
-        files.addAll([for (final f in raw) XFile(f.path, mimeType: "text/plain", name: f.name)]);
+        files.addAll([for (final f in raw) XFile(f.path, mimeType: recMime(f.kind), name: f.name)]);
       }
       if (!mounted) {
         return;

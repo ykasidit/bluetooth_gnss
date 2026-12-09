@@ -30,6 +30,7 @@ void main() {
         prefMockHoldKmh: 0,
         prefMockCompass: false,
         prefMockSystemTime: true,
+        prefMockCourseFilter: 0,
       });
     });
 

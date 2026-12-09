@@ -30,21 +30,36 @@ String minSpeedLabel(int k) => k == 0 ? tr("Off") : "$k km/h";
 String maxFileLabel(int mb) => mb == 0 ? tr("No limit") : tr("{mb} MB, then a new file", {"mb": mb});
 String spaceLabel(int mb) => mb == 0 ? tr("No limit (stops under 200 MB free)") : tr("{MB}, oldest deleted first", {"MB": mb >= 1000 ? "${mb ~/ 1000} GB" : "$mb MB"});
 
-enum RecKind { positions, raw }
+enum RecKind { positions, raw, corrections }
 
-final RegExp _recorded = RegExp(r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(_\d+)?_(rx\.txt|location\.csv)$");
+final RegExp _recorded = RegExp(r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(_\d+)?_(rx\.txt|location\.csv|rtcm\.bin)$");
 
-/// The recordings the service writes (`<stamp>_location.csv`, `<stamp>_rx.txt`); null for the
-/// trace and anything else in the folder.
+/// The recordings the service writes (`<stamp>_location.csv`, `<stamp>_rx.txt`, and the
+/// corrections data `<stamp>_rtcm.bin`, WP14); null for the trace and anything else in the folder.
 RecKind? recordedKind(String name) {
   final m = _recorded.firstMatch(name);
   if (m == null) {
     return null;
   }
-  return m.group(2) == "location.csv" ? RecKind.positions : RecKind.raw;
+  return switch (m.group(2)) {
+    "location.csv" => RecKind.positions,
+    "rtcm.bin" => RecKind.corrections,
+    _ => RecKind.raw,
+  };
 }
 
-String recKindLabel(RecKind k) => k == RecKind.positions ? tr("Positions (CSV)") : tr("Receiver data (raw)");
+String recKindLabel(RecKind k) => switch (k) {
+      RecKind.positions => tr("Positions (CSV)"),
+      RecKind.raw => tr("Receiver data (raw)"),
+      RecKind.corrections => tr("Corrections data (RTCM)"),
+    };
+
+/// The share sheet's type for a recording.
+String recMime(RecKind k) => switch (k) {
+      RecKind.positions => "text/csv",
+      RecKind.raw => "text/plain",
+      RecKind.corrections => "application/octet-stream",
+    };
 
 class RecFile {
   final String name, path;

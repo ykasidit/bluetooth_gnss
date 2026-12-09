@@ -76,8 +76,15 @@ public final class track_rules {
         return max_mb > 0 && bytes >= max_mb * MB;
     }
 
-    // the files this app records: <yyyy-MM-dd_HH-mm-ss>_rx.txt and _location.csv
-    static final Pattern RECORDED = Pattern.compile("\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}(_\\d+)?_(rx\\.txt|location\\.csv)");
+    // the files this app records: <yyyy-MM-dd_HH-mm-ss>_rx.txt, _location.csv and (WP14) _rtcm.bin
+    static final Pattern RECORDED = Pattern.compile("\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}(_\\d+)?_(rx\\.txt|location\\.csv|rtcm\\.bin)");
+
+    /** The corrections data file of a raw log's file set: <stamp>_rtcm.bin; null for another name. */
+    public static String rtcm_name(String rx_name) {
+        if (rx_name == null || !rx_name.endsWith("_rx.txt") || !is_recorded_name(rx_name))
+            return null;
+        return rx_name.substring(0, rx_name.length() - "_rx.txt".length()) + "_rtcm.bin";
+    }
 
     public static boolean is_recorded_name(String name) {
         return name != null && RECORDED.matcher(name).matches();

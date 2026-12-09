@@ -324,6 +324,7 @@ Future<void> connect() async {
           ...btScan,
           ...reachArgs(prefService),
           ...recArgs(prefService),
+          'ntrip_rec': prefService.get('ntrip_rec') == true, // corrections to a file while recording (WP14)
           ...outputArgs(prefService),
           ...alarmArgs(prefService.get),
           'secure': prefService.get('secure') ?? true,

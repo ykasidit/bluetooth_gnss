@@ -40,7 +40,7 @@ void main() {
     expect(parseProfiles('{not json'), isEmpty);
     expect(parseProfiles('{"id":1}'), isEmpty);
     final mixed = parseProfiles(jsonEncode([
-      {'id': 1, 'host': 'a', 'version': '9', 'gga_every': 7, 'type': 'x', 'gga_src': 'phone'},
+      {'id': 1, 'host': 'a', 'version': '9', 'gga_every': 7, 'type': 'x', 'gga_src': 'satellite'}, // 'phone' became a source in WP14
       {'id': 1, 'host': 'dup'},
       {'host': 'no id'},
       'text',
