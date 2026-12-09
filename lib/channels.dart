@@ -90,7 +90,7 @@ const maxMsgListSize = 100;
 String? mockStatusFor(Map<String, dynamic> ev, int nowMs, {int? gapMs}) {
   if (ev["status"] == "Invalid") {
     // the receiver reports no fix (void RMC): the service sends nothing
-    return "$errorMark - receiver has no fix";
+    return sendState(ev, nowMs).$1 == SendState.waiting ? waitingDev : "$errorMark - receiver has no fix";
   }
   if (ev["mock_demo_not_sent"] == true) {
     return "DEMO - shown here only, not sent";
