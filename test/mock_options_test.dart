@@ -32,6 +32,7 @@ void main() {
         prefMockSystemTime: true,
         "mock_datum": "off", // WP18: no transformation, as before
         "mock_datum_custom": "",
+        prefMockCourseFilter: 0,
       });
     });
 

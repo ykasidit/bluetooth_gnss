@@ -428,6 +428,41 @@ public class test_track_files {
         fix(s, 1765155187000L);
     }
 
+    // WP14: the corrections data file is one of the set: named by its stamp (raw log off here),
+    // counted for the roll size, listed and sized for the screen and the cap, closed with the rest
+    @Test
+    public void corrections_file_joins_the_set_with_the_raw_log_off() throws Exception {
+        final bluetooth_gnss_service s = svc("rec_gpx");
+        final Map<String, Object> a = new HashMap<>();
+        a.put("rec_gpx", true);
+        a.put("ntrip_rec", true);
+        a.put("rec_csv", false); // default on when absent
+        a.put("rec_raw", false);
+        s.rec_args(a);
+        assertEquals(2, s.rec_file_count());
+        assertTrue(s.rx_log_set(true));
+        final byte[] b = {(byte) 0xd3, 0, 1, 2, 3, 4};
+        s.rtcm_rec(b);
+        assertNull(s.logfile_rx);
+        final String gpx = names("_track.gpx").get(0);
+        final String rtcm = gpx.replace("_track.gpx", "_rtcm.bin");
+        assertEquals(Arrays.asList(rtcm), names("_rtcm.bin"));
+        assertTrue(s.rec_file_names().toString(), s.rec_file_names().contains(rtcm));
+        assertEquals(s.rec_file_names().size(), s.rec_file_sizes().size());
+        assertTrue(s.rec_file_sizes().contains((long) b.length));
+        s.close_log_streams();
+        assertNull(s.m_rtcm_fos);
+        s.rtcm_rec(b); // no recording open: nothing more
+        assertEquals(b.length, new File(dir, rtcm).length());
+        s.close_log_files();
+        assertFalse(s.rec_file_names().contains(rtcm));
+        assertFalse(sinks(), sinks().contains("_rtcm.bin"));
+        // switched off: one file type, no corrections file counted
+        a.put("ntrip_rec", false);
+        s.rec_args(a);
+        assertEquals(1, s.rec_file_count());
+    }
+
     @Test
     public void csv_off_and_gpx_on_records_gpx_only() throws Exception {
         final bluetooth_gnss_service s = svc("rec_gpx");
@@ -512,7 +547,8 @@ public class test_track_files {
         assertEquals(6, s.rec_file_names().size());
         final String stamp = s.logfile_location.getName().replace("_location.csv", "");
         for (String suf : track_rules.SUFFIXES)
-            assertTrue(suf, new File(dir, stamp + suf).isFile());
+            if (!suf.equals(track_rules.RTCM_SUFFIX)) // opened at the first corrections bytes only (WP14)
+                assertTrue(suf, new File(dir, stamp + suf).isFile());
         for (int fmt : FMTS)
             assertEquals(track_writers.LABEL[fmt], Arrays.asList(2, 1, 1), segs(fmt, read(new File(dir, stamp + track_writers.SUFFIX[fmt]))));
         final String nmea = new String(read(new File(dir, stamp + track_files.NMEA_SUFFIX)), StandardCharsets.US_ASCII);

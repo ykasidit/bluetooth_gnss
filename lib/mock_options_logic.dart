@@ -10,6 +10,17 @@ const prefMockAntennaH = "mock_antenna_height_m";
 const prefMockHoldKmh = "mock_hold_kmh";
 const prefMockCompass = "mock_compass_bearing";
 const prefMockSystemTime = "mock_timestamp_use_system_time";
+const prefMockCourseFilter = "mock_course_filter";
+
+/// Course smoothing levels; 0 = off (mock_opts.COURSE_FILTER_MAX). Level n weighs a new course 1/(n+1).
+const List<int> courseFilterChoices = [0, 1, 2, 3, 4, 5];
+
+int courseFilterOf(Object? v) {
+  final n = v is num ? v : num.tryParse("${v ?? ''}");
+  return n != null && n == n.roundToDouble() && courseFilterChoices.contains(n.toInt()) ? n.toInt() : 0;
+}
+
+String courseFilterLabel(int n) => n == 0 ? tr("Off") : tr("Level {n}", {"n": n});
 
 const altEllipsoidal = "ellipsoidal";
 const altMsl = "msl";
@@ -87,6 +98,7 @@ Map<String, Object> mockOptArgs(Object? Function(String) get) => {
       prefMockCompass: get(prefMockCompass) == true,
       prefMockSystemTime: get(prefMockSystemTime) is bool ? get(prefMockSystemTime) as bool : true,
       ...datumArgs(get),
+      prefMockCourseFilter: courseFilterOf(get(prefMockCourseFilter)),
     };
 
 /// Banner lines for options that move or freeze the position other apps get; empty = no banner.

@@ -74,6 +74,8 @@ const Map<String, Object> appDefaults = {
     // WP18: datum transformation of the sent position, off
     "mock_datum": "off",
     "mock_datum_custom": "",
+    "mock_course_filter": 0, // off (WP14)
+    "ntrip_rec": false, // corrections data not saved (WP14)
     'app_theme': defaultThemeId,
     'app_font': defaultFontId,
     prefAppLang: langAuto, // follows the phone's language

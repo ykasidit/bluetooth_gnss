@@ -124,6 +124,7 @@ class _MockOptionsSettingsState extends State<MockOptionsSettings> {
     final h = antennaHOf(prefService.get(prefMockAntennaH));
     final k = holdKmhOf(prefService.get(prefMockHoldKmh));
     final compass = prefService.get(prefMockCompass) == true;
+    final cf = courseFilterOf(prefService.get(prefMockCourseFilter));
     final sysTime = prefService.get(prefMockSystemTime) is bool ? prefService.get(prefMockSystemTime) as bool : true;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SwitchListTile(
@@ -175,6 +176,20 @@ class _MockOptionsSettingsState extends State<MockOptionsSettings> {
             tr("Below 5.4 km/h the receiver's course is not sent. With this on, the phone's compass gives the bearing instead. Right only when the phone is fixed in the vehicle facing forward, or lies flat with its top forward.")),
         value: compass,
         onChanged: (v) => _set(prefMockCompass, v),
+      ),
+      ListTile(
+        title: Text(tr("Smooth the course sent")),
+        subtitle: Text(cf == 0
+            ? tr("Off: the receiver's course is sent as it reports it")
+            : tr("{level}: higher levels smooth more but follow a turn later. Starts again after a stop or a 5 s gap.", {"level": courseFilterLabel(cf)})),
+        trailing: PopupMenuButton<int>(
+          key: const ValueKey("mock_course_filter_menu"),
+          tooltip: tr("Smooth the course sent"),
+          initialValue: cf,
+          onSelected: (v) => _set(prefMockCourseFilter, v),
+          itemBuilder: (context) => [for (final c in courseFilterChoices) PopupMenuItem(value: c, child: Text(courseFilterLabel(c)))],
+          child: const Padding(padding: EdgeInsets.all(12), child: Icon(Icons.arrow_drop_down)),
+        ),
       ),
       const GeoidSettings(),
       const DatumSettings(),
