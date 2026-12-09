@@ -1431,6 +1431,8 @@ const Map<String, String> jaText = {
   "Every file type is off: recording would save nothing.": "ファイルの種類がすべてオフです。記録しても何も保存されません。",
   "To share a recording as GPX or KML, switch on Location CSV, GPX or KML.": "記録を GPX や KML として共有するには、位置の CSV、GPX、KML のいずれかをオンにしてください。",
   "The raw receiver data file is not a track. Choose a CSV, GPX, GeoJSON, KML or NMEA file.": "受信機の生データのファイルは軌跡ではありません。CSV、GPX、GeoJSON、KML、NMEA のファイルを選んでください。",
+  "A corrections data file is not a track. Choose a CSV, GPX, GeoJSON, KML or NMEA file.": "補正データのファイルは軌跡ではありません。CSV、GPX、GeoJSON、KML、NMEA のファイルを選んでください。",
+  "Corrections: the caster stays connected for up to 10 min while the receiver is away.": "補正データ: 受信機との接続が切れている間、キャスターとの接続を最長 10 分保ちます。",
   "At most {n} layers on the map. Remove one first.": "地図に表示できるレイヤーは {n} 個までです。先に 1 つ外してください。",
   "Show selected on map": "選択したものを地図に表示",
   "Show on map": "地図に表示",

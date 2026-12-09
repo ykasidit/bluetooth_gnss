@@ -137,13 +137,14 @@ void tripClear(TripState s) {
 }
 
 /// Distance in the person's length family: km / m, or mi / ft for any feet unit.
-(String, String) tripDistanceText(double m, bool feet) {
+/// [foot] and [footSym]: the chosen foot (US survey feet: 1200/3937 m, "ftUS").
+(String, String) tripDistanceText(double m, bool feet, {double foot = 0.3048, String footSym = "ft"}) {
   if (!m.isFinite) {
     return ("-", feet ? "mi" : "km");
   }
   if (feet) {
-    final ft = m / 0.3048;
-    return ft < 1000 ? (ft.toStringAsFixed(0), "ft") : ((m / 1609.344).toStringAsFixed(2), "mi");
+    final ft = m / foot;
+    return ft < 1000 ? (ft.toStringAsFixed(0), footSym) : ((m / 1609.344).toStringAsFixed(2), "mi");
   }
   return m < 1000 ? (m.toStringAsFixed(0), "m") : ((m / 1000).toStringAsFixed(2), "km");
 }
