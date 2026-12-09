@@ -29,7 +29,17 @@ public class test_review_ux6 {
     static final AtomicBoolean sock_closed = new AtomicBoolean(false);
     static volatile BluetoothSocket the_sock;
 
+    // a step of the manager's connect(): "create", "in", "out" (R27-B: something lands at that step)
+    public static volatile java.util.function.Consumer<String> step_hook;
+
+    static void step(String at) {
+        final java.util.function.Consumer<String> h = step_hook;
+        if (h != null)
+            h.accept(at);
+    }
+
     public static InputStream fake_in() {
+        step("in");
         return new InputStream() {
             @Override
             public int available() {
@@ -58,6 +68,7 @@ public class test_review_ux6 {
     public static volatile java.util.function.Supplier<OutputStream> out_hook;
 
     public static OutputStream fake_out() {
+        step("out");
         java.util.function.Supplier<OutputStream> h = out_hook;
         return h != null ? h.get() : new ByteArrayOutputStream();
     }
@@ -91,6 +102,7 @@ public class test_review_ux6 {
     }
 
     public static BluetoothSocket mk_sock() {
+        step("create");
         return the_sock;
     }
 
