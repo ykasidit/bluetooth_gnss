@@ -4,12 +4,13 @@
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
+import 'channels.dart' show sendIsLive, sendStateNotifier;
 import 'connect.dart';
 import 'connect_screen_connected.dart' show liveParams;
 import 'l10n.dart';
 import 'plot_logic.dart' show fixIndex;
 import 'status_logic.dart' show fixQualityOf;
-import 'ui_logic.dart' show fixQualityText;
+import 'ui_logic.dart' show SendState, fixQualityText;
 
 /// How the badge is drawn: [best] RTK fixed, [good] any other position fix, [bad] no position
 /// (no fix, dead reckoning, manual, simulation), [none] nothing known yet.
@@ -39,9 +40,15 @@ FixBadgeModel fixBadgeOf(Object? q, bool live) {
     _ => ("-", FixTone.none),
   };
   final full = i < 0 ? tr("not known yet") : fixQualityText(i);
-  final spoken = live ? tr("Fix: {fix}", {"fix": full}) : tr("Fix: {fix}, last known, not current", {"fix": full});
+  // nothing known is not a "last known" value (a session's start, after each reconnect: R32-A2)
+  final spoken = live || i < 0 ? tr("Fix: {fix}", {"fix": full}) : tr("Fix: {fix}, last known, not current", {"fix": full});
   return FixBadgeModel(word, spoken, tone, live);
 }
+
+/// The fix word is this moment's while epochs arrive, also epochs without a fix: in a tunnel
+/// "No fix" was read as "last known, not current" and drawn grey (R32-A1). [SendState.noFix]
+/// ages to waiting once the epochs stop.
+bool fixWordLive(SendState s) => sendIsLive(s) || s == SendState.noFix;
 
 /// The fix type while a session is connected; nothing otherwise. Put in an AppBar's actions.
 class FixBadge extends StatelessWidget {
@@ -53,7 +60,8 @@ class FixBadge extends StatelessWidget {
       valueListenable: connectState,
       builder: (context, st, _) => st != ConnectState.Connected
           ? const SizedBox.shrink()
-          : liveParams(["ANY_fix_quality", "fix_quality"], (context, v, live) => _chip(context, fixBadgeOf(fixQualityOf(v), live))),
+          : liveParams(["ANY_fix_quality", "fix_quality"], // liveParams listens to the send state: this builder runs at each change of it
+              (context, v, _) => _chip(context, fixBadgeOf(fixQualityOf(v), fixWordLive(sendStateNotifier.value.$1)))),
     );
   }
 

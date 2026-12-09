@@ -15,6 +15,7 @@
 import 'dart:math' as math;
 
 import 'package:bluetooth_gnss/channels.dart';
+import 'package:bluetooth_gnss/fix_badge.dart';
 import 'package:bluetooth_gnss/map_screen.dart' show mapExternalDevPos, positionIsLive;
 import 'package:bluetooth_gnss/mock_options_logic.dart';
 import 'package:bluetooth_gnss/plot_logic.dart';
@@ -162,11 +163,23 @@ class _Cell {
     d.hasNot(d.t(_sending), why);
     d.hasNot(d.t(_off), "as the headline $why");
     d.check(d.tile("Fix").dim && d.tile("Speed").dim, "the last position's tiles are drawn as this moment's $why");
+    d.check(badge.endsWith(badgeOldEnd), "the fix badge reads \"$badge\" $why");
     d.check(!positionIsLive(), "the map's marker is drawn as a live position $why");
   }
 
+  /// What TalkBack reads for the fix badge in the title bar.
+  String get badge {
+    final f = find.descendant(of: find.byType(FixBadge), matching: find.byType(Semantics));
+    return f.evaluate().isEmpty ? "" : d.tester.widget<Semantics>(f.first).properties.label ?? "";
+  }
+
+  /// The end of the badge's sentence over a value that is not this moment's.
+  String get badgeOldEnd => d.t("Fix: {fix}, last known, not current", {"fix": "|"}).split("|").last;
+
   void noFix(String why) {
     d.has(d.t(_noFix), why);
+    // R32-A1: "no fix" is what the receiver says this second, not a last known value
+    d.check(badge == fixBadgeOf(0, true).spoken, "the fix badge reads \"$badge\" $why");
     d.hasNot(d.t(_sending), why);
     d.hasNot(d.t(_off), "as the headline $why");
     d.hasNot(d.t(_old), "$why (void epochs arrive on time)");
@@ -428,6 +441,7 @@ Future<void> _voidSilence(_Cell x) async {
   x.d.hasNot(x.d.t(_sending), gone);
   x.d.hasNot(x.d.t(_off), "as the headline $gone");
   x.d.check(x.d.tile("Fix").dim && x.d.tile("Speed").dim, "the last epoch's tiles are drawn as this moment's $gone");
+  x.d.check(x.badge.endsWith(x.badgeOldEnd), "the fix badge reads \"${x.badge}\" $gone");
   x.d.check(!positionIsLive(), "the map's marker is drawn as a live position $gone");
   await x.mapHint(x.hintOld, gone);
   final more = math.max(10000, x.limit) - x.limit;
