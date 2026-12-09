@@ -217,13 +217,15 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     try {
                                         Log.d(TAG, "disconnect0");
                                         bluetooth_gnss_service.user_stop(); // a start still on its way is not taken up
-                                        if (m_service != null && mBound) {
+                                        // the running service, also while not bound yet (R20-C3, as the Tasker DISCONNECT)
+                                        final bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+                                        if (s != null) {
                                             Log.d(TAG, "disconnect1");
                                             try {
-                                                m_service.alarm_user_stop(); m_service.stop_auto_reconnect_thread();
+                                                s.alarm_user_stop(); s.stop_auto_reconnect_thread();
                                             } catch (Throwable tr) {}
                                             try {
-                                                m_service.close();
+                                                s.close();
                                             } catch (Throwable tr) {}
                                             return_success_val = true;
                                             Log.d(TAG, "disconnect2");
@@ -289,7 +291,10 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     });
                                     return; // answered when the scan ends (at most 15 s)
                                 } else if (call.method.equals("list_launchable_apps")) {
-                                    return_success_val = launchable_apps();
+                                    // every app's label is read from its package: off this thread (R20-C1)
+                                    main_work.run(main_work.live, "apps", this::launchable_apps, new ArrayList<HashMap<String, Object>>(),
+                                            v -> m_handler.post(() -> result.success(v)));
+                                    return; // answered when the list is made
                                 } else if (call.method.equals("pick_demo_file")) {
                                     pick_demo_file(result);
                                     return; // answered when the person has chosen or cancelled
@@ -372,8 +377,8 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     return; // answered in onActivityResult
                                 } else if (call.method.equals("open_map_file")) {
                                     final Object u = call.argument("uri");
-                                    result.success(open_map_file(u instanceof String ? (String) u : ""));
-                                    return;
+                                    open_map_file(u instanceof String ? (String) u : "", result);
+                                    return; // answered when the file's provider has opened it
                                 } else if (call.method.equals("pick_settings_file")) {
                                     // also the u-blox card's u-center file (WP20): "what" names it in the log only
                                     pick_settings_file(result, "ublox".equals(call.argument("what")) ? "u-center file" : "settings file");
@@ -396,11 +401,9 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     m_ntrip_import = null;
                                     return_success_val = u;
                                 } else if (call.method.equals("get_ntrip_cb_count")) {
-                                    if (m_service != null) {
-                                        return_success_val = m_service.get_ntrip_cb_count();
-                                    } else {
-                                        return_success_val = 0;
-                                    }
+                                    // the running service, bound or not (R20-C3)
+                                    bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+                                    return_success_val = s == null ? 0 : s.get_ntrip_cb_count();
                                 } else if (call.method.equals("rx_tap_open")) {
                                     rx_tap.open(rx_tap.shared, System.nanoTime());
                                     return_success_val = true;
@@ -981,7 +984,30 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
     @Override
     public void onDestroy() {
         Log.d(TAG, "onDestroy()");
+        answer_pending_picks();
+        close_map_file(); // also: an open still on its way is closed when it lands
         super.onDestroy();
+    }
+
+    // a pick in flight when the activity goes is answered "nothing chosen" (R20-C2): its result
+    // comes to the next activity, which does not have the question
+    void answer_pending_picks() {
+        final MethodChannel.Result[] pending = {m_rx_pick_result, m_settings_pick, m_map_pick, m_track_pick, m_geoid_pick, m_demo_pick};
+        m_rx_pick_result = null;
+        m_settings_pick = null;
+        m_map_pick = null;
+        m_track_pick = null;
+        m_geoid_pick = null;
+        m_demo_pick = null;
+        for (MethodChannel.Result r : pending) {
+            if (r == null)
+                continue;
+            try {
+                r.success(null);
+            } catch (Throwable tr) {
+                // the engine is already gone
+            }
+        }
     }
 
     static final String ACTION_USB_PERMISSION = APPLICATION_ID + ".USB_PERMISSION";
@@ -1179,41 +1205,69 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
         } catch (Throwable tr) {
             Log.d(TAG, "map file: no lasting permission (" + tr.getClass().getSimpleName() + ")");
         }
-        String name = "";
-        try (android.database.Cursor c = getContentResolver().query(uri, new String[] {android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (c != null && c.moveToFirst())
-                name = c.getString(0);
-        } catch (Throwable tr) {
-            // no name: the screen says "a file you chose"
-        }
         Log.d(TAG, "map file: chosen"); // never the name or the path
+        final android.content.ContentResolver cr = getContentResolver();
+        main_work.run(main_work.live, "map_name", () -> uri_and_name(cr, uri), uri_and_name(null, uri),
+                m -> m_handler.post(() -> r.success(m)));
+    }
+
+    // {uri, name} of a picked file; the name is asked of the file's provider (off the main thread, R20-C1)
+    static HashMap<String, Object> uri_and_name(android.content.ContentResolver cr, Uri uri) {
+        String name = "";
+        if (cr != null) {
+            try (android.database.Cursor c = cr.query(uri, new String[] {android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (c != null && c.moveToFirst())
+                    name = c.getString(0);
+            } catch (Throwable tr) {
+                // no name: the screen says "a file you chose"
+            }
+        }
         final HashMap<String, Object> m = new HashMap<>();
         m.put("uri", uri.toString());
         m.put("name", name == null ? "" : name);
-        r.success(m);
+        return m;
     }
 
     // keeps one descriptor open for the map file; Dart reads it through /proc/self/fd (no copy of a GB file)
-    HashMap<String, Object> open_map_file(String u) {
+    // The provider opens it off the main thread (R20-C1: a cloud provider fetches the file first).
+    void open_map_file(String u, MethodChannel.Result result) {
         close_map_file();
-        if (u.isEmpty())
-            return null;
-        try {
-            final android.os.ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(Uri.parse(u), "r");
-            if (pfd == null)
-                return null;
-            m_map_pfd = pfd;
-            final HashMap<String, Object> m = new HashMap<>();
-            m.put("path", "/proc/self/fd/" + pfd.getFd());
-            m.put("size", pfd.getStatSize()); // -1 when the provider does not say
-            return m;
-        } catch (Throwable tr) {
-            Log.d(TAG, "map file: not opened (" + tr.getClass().getSimpleName() + ")");
-            return null;
+        if (u.isEmpty()) {
+            result.success(null);
+            return;
         }
+        final int gen = m_map_gen;
+        final android.content.ContentResolver cr = getContentResolver();
+        main_work.<android.os.ParcelFileDescriptor>run(main_work.live, "map_file",
+                () -> cr.openFileDescriptor(Uri.parse(u), "r"), null,
+                pfd -> m_handler.post(() -> result.success(map_file_opened(pfd, gen))));
     }
 
+    // main thread: keeps the descriptor unless another file was opened or this one closed meanwhile
+    HashMap<String, Object> map_file_opened(android.os.ParcelFileDescriptor pfd, int gen) {
+        if (pfd == null) {
+            Log.d(TAG, "map file: not opened");
+            return null;
+        }
+        if (gen != m_map_gen) {
+            try {
+                pfd.close();
+            } catch (Throwable tr) {
+                // already closed
+            }
+            return null;
+        }
+        m_map_pfd = pfd;
+        final HashMap<String, Object> m = new HashMap<>();
+        m.put("path", "/proc/self/fd/" + pfd.getFd());
+        m.put("size", pfd.getStatSize()); // -1 when the provider does not say
+        return m;
+    }
+
+    int m_map_gen = 0; // main thread only: counts opens and closes
+
     void close_map_file() {
+        m_map_gen++;
         final android.os.ParcelFileDescriptor p = m_map_pfd;
         m_map_pfd = null;
         if (p == null)
@@ -1422,18 +1476,10 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
         } catch (Throwable tr) {
             Log.d(TAG, "demo file: no lasting permission (" + tr.getClass().getSimpleName() + ")");
         }
-        String name = "";
-        try (android.database.Cursor c = getContentResolver().query(uri, new String[] {android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (c != null && c.moveToFirst())
-                name = c.getString(0);
-        } catch (Throwable tr) {
-            // no name: the screen says "a file you chose"
-        }
         Log.d(TAG, "demo file: chosen"); // never the name or the path
-        HashMap<String, Object> m = new HashMap<>();
-        m.put("uri", uri.toString());
-        m.put("name", name == null ? "" : name);
-        r.success(m);
+        final android.content.ContentResolver cr = getContentResolver();
+        main_work.run(main_work.live, "demo_name", () -> uri_and_name(cr, uri), uri_and_name(null, uri),
+                m -> m_handler.post(() -> r.success(m)));
     }
 
     /**
