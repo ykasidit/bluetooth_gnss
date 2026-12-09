@@ -1409,6 +1409,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                             }
 
                         }
+                        // a new start turned auto-reconnect off and left this loop to end (R34-B1)
+                        if (m_auto_reconnect_thread == this && !m_auto_reconnect)
+                            reconnect_wake(false);
                     } catch (Throwable tr) {
                         log(TAG, "auto-reconnect thread exception: " + getStackTraceString(tr));
                         if (m_auto_reconnect_thread == this)
@@ -2428,8 +2431,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             log(TAG, "on_rfcomm_disconnected() during close(): ignored");
             return;
         }
+        reconnect_wake(true); // before the link's lock goes: never a moment without one (R34-B3)
         link_wake(false);
-        reconnect_wake(true);
         log(TAG, "on_rfcomm_disconnected() m_auto_reconnect: "+m_auto_reconnect);
         m_handler.post(
                 new Runnable() {
@@ -2795,9 +2798,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     final boolean by_user = closing && !lost;
                     // close() for a lost link interrupts this thread: that is the loss, not a stop
                     final Exception e = lost && caught instanceof InterruptedException ? new Exception("link lost", caught) : caught;
-                    link_wake(false); // also when connect() failed after reporting connected
                     if (!by_user)
                         reconnect_wake(true); // a failed try or a drop: the retries need the CPU
+                    link_wake(false); // also when connect() failed after reporting connected
                     m_handler.post(
                             new Runnable() {
                                 @Override
@@ -3775,21 +3778,30 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return want && auto_reconnecting && !taken;
     }
 
+    // Serialises the flag with its PowerManager call (R34-B2): the link's watcher thread, the
+    // connect thread and the main thread all come here. Lock order: RECONNECT_WAKE, then
+    // m_wake_guard, then Log's; nothing called under it comes back here or takes another lock.
+    private static final Object RECONNECT_WAKE = new Object();
+
     // want: an outage began or goes on; !want: the outage or the retries ended
     void reconnect_wake(boolean want) {
-        if (!want) {
-            if (!m_reconnect_wake_taken)
+        synchronized (RECONNECT_WAKE) {
+            if (!want) {
+                if (!m_reconnect_wake_taken)
+                    return;
+                m_reconnect_wake_taken = false;
+                reconnect_wake_lock(false);
                 return;
-            m_reconnect_wake_taken = false;
-            reconnect_wake_lock(false);
-            return;
+            }
+            if (!reconnect_wake_due(want, is_auto_reconnecting(), m_reconnect_wake_taken))
+                return;
+            m_reconnect_wake_taken = true;
+            reconnect_wake_lock(true);
+            if (!is_auto_reconnecting()) { // stopped while it was taken (the stop forgets the loop first)
+                m_reconnect_wake_taken = false;
+                reconnect_wake_lock(false);
+            }
         }
-        if (!reconnect_wake_due(want, is_auto_reconnecting(), m_reconnect_wake_taken))
-            return;
-        m_reconnect_wake_taken = true;
-        reconnect_wake_lock(true);
-        if (!is_auto_reconnecting()) // stopped while it was taken (the stop forgets the loop first)
-            reconnect_wake(false);
     }
 
     // the PowerManager half (a JVM test records it instead)
