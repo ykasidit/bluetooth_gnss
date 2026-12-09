@@ -1,6 +1,6 @@
 //! Position from binary frames, for receivers that send no NMEA RMC (WP16, experimental):
-//! u-blox NAV-PVT (+ NAV-DOP, NAV-SAT of the same or the previous epoch) and the RaceBox
-//! Mini / Micro data message. The output `pvt_state` carries the same keys as an RMC's
+//! u-blox NAV-PVT (+ NAV-DOP, NAV-SAT of the same or the previous epoch), u-blox HNR-PVT
+//! (WP20) and the RaceBox Mini / Micro data message. The output `pvt_state` carries the same keys as an RMC's
 //! `state` (lat, lon, lat_ts, ANY_rmc_ts, status, alt, ellipsoidal_height, hdop, vdop, pdop,
 //! speed_over_ground, true_course, n_sats_used, ANY_fix_quality, sats), so the service's one
 //! fix path (fix_from_params) mocks it. Whether it is used is the service's policy (the
@@ -10,6 +10,15 @@
 //! - u-blox interface descriptions UBX-13003221 (M8, protocol 15-23) and UBX-18010854 (F9P,
 //!   protocol 27): NAV-PVT 0x01 0x07 (92-byte payload; 84 bytes in protocol 14, u-blox 7,
 //!   without flags3), NAV-DOP 0x01 0x04 (18 bytes), NAV-SAT 0x01 0x35 (8 + 12 x numSvs).
+//! - HNR-PVT 0x28 0x00 (72-byte payload, UBX-13003221 section "UBX-HNR-PVT", M8 ADR / UDR
+//!   products only): the high-rate output of the sensor-fusion filter. It has no numSV,
+//!   carrSoln or pDOP; time nano sits at offset 12 (no tAcc), the position from offset 20.
+//!   Rate interplay (decided here, WP20): while a usable HNR-PVT arrived within
+//!   `AUX_MAX_AGE_MS` of GPS time, HNR-PVT is THE position and a NAV-PVT only feeds its
+//!   context (satellites used, PDOP); an unusable HNR-PVT beside a usable NAV-PVT of the same
+//!   time is not sent (a fusion filter still starting would flip the fix Valid / Invalid at
+//!   the high rate); once HNR-PVT stops, NAV-PVT is the position again after 2 s. An HNR fix is
+//!   at most DGNSS (it carries no carrier solution).
 //! - RaceBox data message 0xFF 0x01, 80-byte payload, framed like UBX: offsets as read in
 //!   the public ESP32 client github.com/lademeister/ESP32-RaceBox (2025-02-25, which quotes
 //!   RaceBox's "BLE Protocol Documentation"; that document is sent by e-mail on request and
@@ -29,15 +38,15 @@ const SAT_MAX: usize = 255;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Pvt {
-    pub source: &'static str, // "NAV-PVT" or "RaceBox"
+    pub source: &'static str, // "NAV-PVT", "HNR-PVT" or "RaceBox"
     pub itow: u32,
     /// receiver UTC time in ms since 1970 when date and time are valid
     pub time_ms: Option<i64>,
     pub fix_type: u8,
     pub fix_ok: bool,
     pub diff: bool,
-    pub carr: u8, // 0 none, 1 float, 2 fixed
-    pub num_sv: u8,
+    pub carr: u8,           // 0 none, 1 float, 2 fixed
+    pub num_sv: Option<u8>, // HNR-PVT has none of its own
     pub lat: f64,
     pub lon: f64,
     pub llh_valid: bool,
@@ -68,6 +77,10 @@ pub struct PvtCtx {
     dop: Option<(u32, f64, f64)>, // itow, hdop, vdop
     sats: Option<(u32, Vec<Sat>)>,
     sats_sent_itow: Option<u32>,
+    /// the last NAV-PVT: itow, satellites used, pdop, usable
+    nav: Option<(u32, u8, f64, bool)>,
+    /// GPS time of the last usable HNR-PVT
+    hnr_ok_itow: Option<u32>,
 }
 
 fn u16_at(p: &[u8], o: usize) -> Option<u16> {
@@ -95,7 +108,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 }
 
 /// UTC ms of a frame's date and time; None unless valid and in range.
-fn utc_ms(p: &[u8], valid_date_time: bool) -> Option<i64> {
+fn utc_ms(p: &[u8], valid_date_time: bool, nano_at: usize) -> Option<i64> {
     if !valid_date_time {
         return None;
     }
@@ -116,7 +129,7 @@ fn utc_ms(p: &[u8], valid_date_time: bool) -> Option<i64> {
     {
         return None;
     }
-    let nano = i32_at(p, 16)? as i64;
+    let nano = i32_at(p, nano_at)? as i64;
     if nano.abs() > 1_000_000_000 {
         return None;
     }
@@ -140,12 +153,12 @@ pub fn nav_pvt(p: &[u8]) -> Option<Pvt> {
     Some(Pvt {
         source: "NAV-PVT",
         itow: u32_at(p, 0)?,
-        time_ms: utc_ms(p, valid & 0x03 == 0x03),
+        time_ms: utc_ms(p, valid & 0x03 == 0x03, 16),
         fix_type: *p.get(20)?,
         fix_ok: flags & 1 == 1,
         diff: flags & 2 == 2,
         carr: (flags >> 6) & 3,
-        num_sv: *p.get(23)?,
+        num_sv: Some(*p.get(23)?),
         lon: i32_at(p, 24)? as f64 / 1e7,
         lat: i32_at(p, 28)? as f64 / 1e7,
         llh_valid: !invalid_llh,
@@ -161,6 +174,40 @@ pub fn nav_pvt(p: &[u8]) -> Option<Pvt> {
     })
 }
 
+/// HNR-PVT payload length (the only one documented).
+pub const HNR_PVT_LEN: usize = 72;
+
+/// HNR-PVT payload (exactly 72 bytes).
+pub fn hnr_pvt(p: &[u8]) -> Option<Pvt> {
+    if p.len() != HNR_PVT_LEN {
+        return None;
+    }
+    let valid = *p.get(11)?;
+    let flags = *p.get(17)?;
+    Some(Pvt {
+        source: "HNR-PVT",
+        itow: u32_at(p, 0)?,
+        time_ms: utc_ms(p, valid & 0x03 == 0x03, 12),
+        fix_type: *p.get(16)?,
+        fix_ok: flags & 1 == 1,
+        diff: flags & 2 == 2,
+        carr: 0,
+        num_sv: None,
+        lon: i32_at(p, 20)? as f64 / 1e7,
+        lat: i32_at(p, 24)? as f64 / 1e7,
+        llh_valid: true,
+        height_m: i32_at(p, 28)? as f64 / 1000.0,
+        msl_m: i32_at(p, 32)? as f64 / 1000.0,
+        speed_m_s: i32_at(p, 36)? as f64 / 1000.0,
+        head_deg: i32_at(p, 44)? as f64 / 1e5,
+        hacc_m: u32_at(p, 52)? as f64 / 1000.0,
+        vacc_m: u32_at(p, 56)? as f64 / 1000.0,
+        pdop: 0.0,
+        racebox_battery_raw: None,
+        racebox_g_mg: None,
+    })
+}
+
 /// RaceBox data message payload (exactly 80 bytes).
 pub fn racebox(p: &[u8]) -> Option<Pvt> {
     if p.len() != 80 {
@@ -170,12 +217,12 @@ pub fn racebox(p: &[u8]) -> Option<Pvt> {
     Some(Pvt {
         source: "RaceBox",
         itow: u32_at(p, 0)?,
-        time_ms: utc_ms(p, valid & 0x03 == 0x03),
+        time_ms: utc_ms(p, valid & 0x03 == 0x03, 16),
         fix_type: *p.get(20)?,
         fix_ok: *p.get(21)? & 1 == 1,
         diff: false,
         carr: 0,
-        num_sv: *p.get(23)?,
+        num_sv: Some(*p.get(23)?),
         lon: i32_at(p, 24)? as f64 / 1e7,
         lat: i32_at(p, 28)? as f64 / 1e7,
         llh_valid: *p.get(66)? & 1 == 0,
@@ -242,6 +289,15 @@ pub fn nav_sat(p: &[u8]) -> Option<(u32, Vec<Sat>)> {
     Some((u32_at(p, 0)?, out))
 }
 
+/// Whether two GPS times of the week are within `AUX_MAX_AGE_MS` of each other (either way).
+fn near(a: u32, b: u32) -> bool {
+    if a >= WEEK_MS || b >= WEEK_MS {
+        return false;
+    }
+    let d = (a + WEEK_MS - b) % WEEK_MS;
+    d.min(WEEK_MS - d) <= AUX_MAX_AGE_MS
+}
+
 /// How far `aux` is behind `pvt` in ms of the GPS week; None when ahead or too old.
 fn behind(pvt: u32, aux: u32) -> Option<u32> {
     if pvt >= WEEK_MS || aux >= WEEK_MS {
@@ -294,7 +350,9 @@ pub fn pvt_state(
     put(&mut m, "pvt_source", p.source);
     put(&mut m, "status", if ok { "Valid" } else { "Invalid" });
     put(&mut m, "ANY_fix_quality", quality(p));
-    put(&mut m, "n_sats_used", p.num_sv);
+    if let Some(n) = p.num_sv {
+        put(&mut m, "n_sats_used", n);
+    }
     if let Some(t) = p.time_ms {
         put(&mut m, "ANY_rmc_ts", t);
     }
@@ -419,6 +477,32 @@ pub fn augment(
         }
         (0x01, 0x07) => {
             if let Some(p) = nav_pvt(payload) {
+                ctx.nav = Some((p.itow, p.num_sv.unwrap_or(0), p.pdop, usable(&p)));
+                // HNR-PVT is the position while it arrives (module header)
+                if ctx.hnr_ok_itow.is_some_and(|h| near(p.itow, h)) {
+                    out.insert("pvt_context_only".into(), Value::from("HNR-PVT"));
+                    return;
+                }
+                out.insert(
+                    "pvt_state".into(),
+                    Value::Object(pvt_state(ctx, &p, now_ms, counts)),
+                );
+            }
+        }
+        (0x28, 0x00) => {
+            if let Some(mut p) = hnr_pvt(payload) {
+                let ok = usable(&p);
+                let nav = ctx.nav.filter(|n| near(p.itow, n.0));
+                if ok {
+                    ctx.hnr_ok_itow = Some(p.itow);
+                } else if nav.is_some_and(|n| n.3) {
+                    out.insert("pvt_context_only".into(), Value::from("NAV-PVT"));
+                    return;
+                }
+                if let Some((_, n, pdop, _)) = nav {
+                    p.num_sv = Some(n);
+                    p.pdop = pdop;
+                }
                 out.insert(
                     "pvt_state".into(),
                     Value::Object(pvt_state(ctx, &p, now_ms, counts)),
@@ -441,3 +525,7 @@ pub fn augment(
 #[cfg(test)]
 #[path = "pvt_fix_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "hnr_pvt_tests.rs"]
+mod hnr_tests;

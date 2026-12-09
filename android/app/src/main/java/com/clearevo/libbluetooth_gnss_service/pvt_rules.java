@@ -3,8 +3,8 @@ package com.clearevo.libbluetooth_gnss_service;
 import java.util.Locale;
 import java.util.Map;
 
-// Positions from binary frames (WP16, experimental), pure: the Rust parser gives a NAV-PVT or a
-// RaceBox data message as `pvt_state` with the keys of an RMC's state (rust/src/pvt_fix.rs);
+// Positions from binary frames (WP16, experimental), pure: the Rust parser gives a NAV-PVT, an
+// HNR-PVT (WP20) or a RaceBox data message as `pvt_state` with the keys of an RMC's state (rust/src/pvt_fix.rs);
 // this decides whether it is used. NMEA RMC wins while it arrives (a receiver that sends both
 // keeps its NMEA position, as before); otherwise only with the experimental feature on.
 public final class pvt_rules {
@@ -33,7 +33,7 @@ public final class pvt_rules {
 
     /** The once-per-session trace line for a feature that is off: ids only. */
     public static String off_line(String feature) {
-        return "position: the receiver sends " + (experimental.RACEBOX.equals(feature) ? "RaceBox" : "u-blox NAV-PVT")
+        return "position: the receiver sends " + (experimental.RACEBOX.equals(feature) ? "RaceBox" : "u-blox NAV-PVT / HNR-PVT")
                 + " positions and no NMEA RMC, and the experimental feature " + feature + " is off: nothing is sent to Android";
     }
 

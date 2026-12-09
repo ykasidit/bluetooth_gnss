@@ -130,7 +130,7 @@ fn parse_framed(
                     ret.insert("type".into(), Value::from("ubx"));
                     let now = crate::utils::get_current_time_millis();
                     crate::pvt_fix::augment(&mut shapes.pvt, &ubx_packet, now, params_state, &mut ret);
-                    if ret.contains_key("pvt_state") {
+                    if ret.contains_key("pvt_state") || ret.contains_key("pvt_context_only") {
                         diag_count(diag, "ubx_ok", 1);
                         return Ok(ret);
                     }

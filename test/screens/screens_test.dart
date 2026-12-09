@@ -41,6 +41,7 @@ import 'wp10_shots.dart';
 import 'wp11_shots.dart';
 import 'wp12_shots.dart';
 import 'wp19_shots.dart';
+import 'wp20_shots.dart';
 import 'package:bluetooth_gnss/ntrip_settings.dart' show ensureProfiles;
 import 'ntrip_shots.dart';
 import 'wp2_shots.dart';
@@ -556,6 +557,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await wp19Shots(tester, outDir);
+  });
+
+  testWidgets('WP20: settings from a link', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await wp20Shots(tester, outDir);
   });
 }
 

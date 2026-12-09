@@ -278,4 +278,49 @@ public class test_binary_position {
         for (HashMap<String, Object> st : svc.got)
             assertNull("damaged / short frames: " + st, bluetooth_gnss_service.fix_from_params(st, 4.0, bluetooth_gnss_service.SATS_USED_KEYS));
     }
+
+    // ---- WP20: HNR-PVT ----
+
+    /** HNR-PVT, 72 bytes (UBX-13003221): nano at 12, gpsFix 16, flags 17, position from 20. */
+    static byte[] hnr_pvt(double lat, double lon, int itow) {
+        final ByteBuffer p = le(72);
+        p.putInt(0, itow);
+        p.putShort(4, (short) 2026);
+        p.put(6, (byte) 12).put(7, (byte) 9).put(8, (byte) 10).put(9, (byte) 11).put(10, (byte) 12);
+        p.put(11, (byte) 0x07);
+        p.put(16, (byte) 3).put(17, (byte) 0x01);
+        p.putInt(20, (int) Math.round(lon * 1e7));
+        p.putInt(24, (int) Math.round(lat * 1e7));
+        p.putInt(28, 100500).putInt(32, 52500);
+        p.putInt(36, 5000).putInt(44, 9000000);
+        p.putInt(52, 700).putInt(56, 1200);
+        return ubx(0x28, 0x00, p.array());
+    }
+
+    @Test
+    public void hnr_pvt_is_the_position_beside_nav_pvt() throws Exception {
+        native_needed();
+        final svc_pvt svc = svc(true);
+        feed(svc, nav_pvt(35.6812345, 139.7671234, 3, 0x01, 1500));
+        feed(svc, hnr_pvt(35.6812400, 139.7671300, 123456040));
+        feed(svc, nav_pvt(35.6812345, 139.7671234, 3, 0x01, 1500)); // same epoch: context only
+        assertEquals("NAV-PVT, then HNR-PVT; the next NAV-PVT feeds the context only", 2, svc.got.size());
+        final HashMap<String, Object> st = svc.got.get(1);
+        final bluetooth_gnss_service.fix f = bluetooth_gnss_service.fix_from_params(st, 4.0, bluetooth_gnss_service.SATS_USED_KEYS);
+        assertNotNull("a fix: " + st, f);
+        assertEquals(35.68124, f.lat, 1e-7);
+        assertEquals(0.7, f.accuracy, 1e-6);
+        assertEquals(status_readouts.SRC_HNR, f.acc.h_src);
+        assertEquals("satellites used from NAV-PVT of the epoch", 14, f.n_sats);
+    }
+
+    @Test
+    public void hnr_pvt_needs_the_ubx_only_switch() throws Exception {
+        native_needed();
+        final svc_pvt svc = svc(false);
+        feed(svc, hnr_pvt(35.6812400, 139.7671300, 1000));
+        assertEquals(1, svc.got.size());
+        assertEquals("ubx_only", svc.got.get(0).get("pvt_off"));
+        assertFalse(svc.got.get(0).containsKey("lat"));
+    }
 }

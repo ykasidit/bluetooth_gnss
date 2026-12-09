@@ -30,15 +30,18 @@ configurations; their rows are removed here.
 - For anything else the person enters a tile address of a source they have the right to use (`{z}/{x}/{y}`,
   `{-y}` for TMS) with its credit line, or opens an MBTiles / PMTiles raster file they bring.
 
+WP20 (2026-12-09) closed: UBX HNR-PVT as a position source (experimental `ubx_only`, rust/src/pvt_fix.rs),
+settings loaded from an https link (lib/settings_link.dart), and the antenna offset extras (decided: `antHeight`
+is sent since WP14; `xOffset` / `yOffset` / `zOffset` are not, see the n/a table). The Bluetooth output and the
+NTRIP server rows were stale: both were built in WP17 (experimental `out_udp_bt`, `ntrip_server`).
+
 WP14 (2026-12-09) closed: phone position as the GGA source, NTRIP backoff and keeping the caster over a lost
 receiver link, the corrections stream summary, RTK diagnostics, corrections data to a file, `antHeight`, the
 course low-pass filter.
 
 ## Receiver connection
 
-| Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
-|---|---|---|---|---|---|
-| UBX HNR-PVT (high-rate navigation) as the position source | DRG HNR-PVT (DRG-P) | NAV-PVT drives a UBX-only position since WP16 (experimental `ubx_only`); HNR-PVT is not decoded | S | PC: Rust decoder beside pvt_fix.rs with frames from the interface description. Device: a u-blox ADR / UDR receiver with HNR output | u-blox interface descriptions are public documents |
+None left: UBX HNR-PVT was built in WP20 (experimental `ubx_only`; unverified with a u-blox ADR / UDR receiver).
 
 ## NTRIP / corrections
 
@@ -52,25 +55,24 @@ None left: fix badge, signals per band, compass-oriented sky plot, feet and inch
 
 ## Logging
 
-| Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
-|---|---|---|---|---|---|
+None left: the live recording formats and map layers were built in WP12, RINEX and the recording gate in WP18.
 
 ## Terminal and receiver configuration
 
-None left: decoded binary fields were built in WP15, u-blox base mode and Septentrio set-up in WP17 (both 2026-12-09; the u-blox base and Septentrio parts are experimental).
+Decoded binary fields were built in WP15, u-blox base mode and Septentrio set-up in WP17 (both 2026-12-09; the u-blox base and Septentrio parts are experimental).
+
+| Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
+|---|---|---|---|---|---|
+| u-blox configuration file upload | GM "upload a config file" (GM-D) | A file is sent as it is (raw UBX frames); a u-center text configuration file (one hex message per line) is not read. Which format GM's upload takes was not checked | S | PC: a parser of the u-center text format to UBX frames, sent one at a time with the ACK wait of the u-blox card. Device: a u-blox receiver | u-center's file format is described in u-blox documents |
 
 ## Output to other apps and devices
 
-| Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
-|---|---|---|---|---|---|
-| Antenna offset Location extras (`xOffset`, `yOffset`, `zOffset`, `antHeight`) | EOS (EOS-X); GEO | All other Eos keys are sent; these four are not | S | PC: `location_extras.of` tests (antHeight from `mock_antenna_height_m`; x/y/z need offset fields we do not have - send only what is set). Device: a GIS app that reads them | none |
-| Bluetooth output to another device / app | DRG "use direct Bluetooth connection with other apps" (DRG-G; how is not described: unverified) | No Bluetooth server socket | M | PC: the writer side reuses nmea_out's per-client queue (pure rules tested). Device: an SPP server socket and a second device / app connecting; Android's Bluetooth server behaviour cannot be checked on a JVM | none |
-| NTRIP server output | GM, DRG | see NTRIP above | - | - | - |
+None left: the Bluetooth output and the NTRIP server were built in WP17 (experimental), the Location extras in WP6
+and WP14 (`xOffset` / `yOffset` / `zOffset` decided n/a below).
 
 ## Mock location options
 
-| Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
-|---|---|---|---|---|---|
+None left.
 
 ## Map
 
@@ -81,7 +83,6 @@ No gap left: satellite imagery and offline map files (WP19), the map turning wit
 | Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
 |---|---|---|---|---|---|
 | Screen reader checked with TalkBack | GCMD "Better TalkBack support" (GCMD-P) | Labels exist (WP10) but were never run with TalkBack | S | PC: Flutter semantics tests already; Device: a TalkBack pass on a phone (cannot be done on a PC) | none |
-| Settings loaded from a URL | BEF "URL-based method for loading app and GNSS receiver settings" (BEF-N) | A settings file and managed configurations are built (WP19); no download of that file from a URL | S | PC: fetch with a size cap and the same all-or-nothing check (`settingsImport`, lib/settings_file.dart) over a fake HTTP server. Device: none essential | The link must never carry a caster password the person did not choose to share |
 
 ## Vendor-locked or not a bridge's job (n/a, with the reason)
 
@@ -97,4 +98,5 @@ No gap left: satellite imagery and offline map files (WP19), the map turning wit
 | Raw phone-GNSS RTK engine | RTKP | A different product: no external receiver |
 | SW Maps Link, Field Maps WebSocket, AgriBus-NAVI | GM, EOS, DRG | Private two-vendor integrations without a public protocol; the Location extras and NMEA TCP output already serve apps that read those |
 | HTML5 browser | EOS | A platform for the vendor's own web apps; the TCP output serves other apps |
+| Location extras `xOffset`, `yOffset`, `zOffset` | EOS | The Eos document (EOS-X, rev 1.2, re-read 2026-12-09) lists them as floats with no meaning, unit, frame or sign; the app has no antenna offset setting and its test offset is a test shift. A guessed meaning would move a GIS app's points; `antHeight` is sent (WP14) |
 | Usage statistics / crash upload | RTKP | Against the app's "nothing uploaded unless you tap" rule (CLAUDE.md) |

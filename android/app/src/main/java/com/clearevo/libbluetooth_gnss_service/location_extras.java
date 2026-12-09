@@ -16,8 +16,10 @@ import java.util.Map;
  *
  * A value the receiver did not send is left out, never 0 or NaN. antHeight (metres, WP14) is the
  * antenna or pole height set in "Sent to Android", only while it is set (the altitude sent already
- * has it subtracted). Not sent: xOffset, yOffset, zOffset (the app has no horizontal or vertical
- * antenna offset setting, and no value of ours means what they mean).
+ * has it subtracted). Not sent: xOffset, yOffset, zOffset (WP20, decided): the Eos document lists
+ * them as floats with no meaning, unit, frame or sign (re-read 2026-12-09), the app has no antenna
+ * offset setting, and its test offset (mock_lat/lon/alt_offset_meters) is a test shift, not an
+ * antenna offset; a guessed meaning would move a GIS app's points.
  */
 public final class location_extras {
     private location_extras() {

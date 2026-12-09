@@ -18,6 +18,7 @@ import 'log_share.dart' show freshShareDir, clearShareDir;
 import 'log_viewer.dart' show appVersion;
 import 'main.dart' show themeId, fontId, log_dir;
 import 'settings_file.dart';
+import 'settings_link.dart' show loadSettingsFromLink;
 
 /// Settings the device manager set at this start (names only), for the Settings page.
 final ValueNotifier<List<String>> managedSet = ValueNotifier(const []);
@@ -106,7 +107,7 @@ Future<void> exportSettings(BuildContext context) async {
     await Share.shareXFiles([XFile(f.path, mimeType: "application/json", name: name)], subject: "Bluetooth GNSS settings");
   } catch (e) {
     dlog("settings: export failed (${e.runtimeType})");
-    if (context.mounted) _say(context, tr("Could not export the settings."));
+    if (context.mounted) sayResult(context, tr("Could not export the settings."));
   } finally {
     await clearShareDir(log_dir);
   }
@@ -124,12 +125,20 @@ Future<void> importSettings(BuildContext context) async {
   if (!context.mounted || r is! Map) return; // cancelled
   if (r["text"] is! String) {
     dlog("settings: import file not read (${r["error"] ?? "?"})");
-    _say(context, r["error"] == "too_big" ? tr("Not imported: the file is larger than 1 MB.") : tr("Not imported: the file could not be read."));
+    sayResult(context, r["error"] == "too_big" ? tr("Not imported: the file is larger than 1 MB.") : tr("Not imported: the file could not be read."));
     return;
   }
-  final read = settingsImport(r["text"] as String);
+  await offerSettings(context, p, settingsImport(r["text"] as String), source: "file");
+}
+
+const int changesShownMax = 30; // lines of the confirmation's list of changes
+
+/// A checked settings file (picked or from a link): the problems, or what would change and a
+/// confirmation; stored only after it. [source] goes to the trace ("file" / "link").
+Future<void> offerSettings(BuildContext context, BasePrefService p, SettingsRead read, {required String source}) async {
+  if (!context.mounted) return;
   if (!read.ok) {
-    dlog("settings: import refused, ${read.refused.length} problems");
+    dlog("settings: $source refused, ${read.refused.length} problems");
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -144,15 +153,36 @@ Future<void> importSettings(BuildContext context) async {
     );
     return;
   }
+  final changes = settingsChanges(read, p.get);
+  final privateChanged = changes.where((c) => c.private).length;
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(tr("Import these settings?")),
       scrollable: true,
-      content: Text([
-        tr("{n} settings, {private} of them private. They replace the ones on this phone.", {"n": read.values.length, "private": read.privateCount}),
-        tr("Settings about the connection apply from the next connection."),
-      ].join("\n\n")),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr("{n} settings, {private} of them private. They replace the ones on this phone.", {"n": read.values.length, "private": read.privateCount})),
+        const SizedBox(height: 8),
+        Text(changes.isEmpty
+            ? tr("Nothing would change: this phone has the same values.")
+            : tr("These would change ({n}):", {"n": changes.length})),
+        for (final c in changes.take(changesShownMax))
+          Text(
+            c.private ? "${c.key}: ${tr("(private value, not shown)")}" : "${c.key}: ${c.now} -> ${c.then}",
+            key: ValueKey("change_${c.key}"),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        if (changes.length > changesShownMax) Text(tr("... and {n} more.", {"n": changes.length - changesShownMax})),
+        if (privateChanged > 0) ...[
+          const SizedBox(height: 8),
+          Text(
+            tr("{n} private settings (caster logins and passwords, hosts, positions) would replace yours.", {"n": privateChanged}),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ],
+        const SizedBox(height: 8),
+        Text(tr("Settings about the connection apply from the next connection.")),
+      ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr("Cancel"))),
         TextButton(key: const ValueKey("import_go"), onPressed: () => Navigator.pop(context, true), child: Text(tr("Import"))),
@@ -161,11 +191,11 @@ Future<void> importSettings(BuildContext context) async {
   );
   if (ok != true) return;
   await storeSettings(p, read.values);
-  dlog("settings: imported ${read.values.length} settings (${read.privateCount} private)");
-  if (context.mounted) _say(context, tr("Settings imported."));
+  dlog("settings: imported ${read.values.length} settings from a $source (${read.privateCount} private, ${changes.length} changed)");
+  if (context.mounted) sayResult(context, tr("Settings imported."));
 }
 
-void _say(BuildContext context, String s) =>
+void sayResult(BuildContext context, String s) =>
     ScaffoldMessenger.maybeOf(context)
       ?..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(s), duration: const Duration(seconds: 6)));
@@ -191,6 +221,12 @@ class SettingsTransferSection extends StatelessWidget {
             icon: const Icon(Icons.file_open_outlined),
             label: Text(tr("Import settings")),
             onPressed: () => importSettings(context),
+          ),
+          OutlinedButton.icon(
+            key: const ValueKey("settings_link"),
+            icon: const Icon(Icons.link),
+            label: Text(tr("Load from a link")),
+            onPressed: () => loadSettingsFromLink(context),
           ),
         ]),
       ),

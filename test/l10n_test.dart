@@ -121,6 +121,7 @@ void main() {
       'Translations are machine-assisted - corrections welcome.', // shown in both languages on purpose
       'ntrip://user@host:2101/STREAM', // a URL form
       'mph', // a unit
+      'https://', // a URL form
     };
     final found = <String>[];
     for (final f in Directory("lib").listSync(recursive: true).whereType<File>()) {

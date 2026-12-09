@@ -15,6 +15,7 @@ public final class status_readouts {
     public static final String SRC_GST = "GST";
     public static final String SRC_PUBX = "u-blox PUBX";
     public static final String SRC_PVT = "u-blox NAV-PVT";
+    public static final String SRC_HNR = "u-blox HNR-PVT";
     public static final String SRC_RACEBOX = "RaceBox";
     public static final String SRC_DOP = "HDOP x CEP";
     public static final String SRC_VDOP = "VDOP x CEP";
@@ -90,7 +91,10 @@ public final class status_readouts {
     }
 
     static String pvt_src(Map<String, Object> p) {
-        return "RaceBox".equals(p.get("pvt_source")) ? SRC_RACEBOX : SRC_PVT;
+        final Object src = p.get("pvt_source");
+        if ("RaceBox".equals(src))
+            return SRC_RACEBOX;
+        return "HNR-PVT".equals(src) ? SRC_HNR : SRC_PVT;
     }
 
     /** The UI's keys for an accuracy: values only when known, the source beside them. */

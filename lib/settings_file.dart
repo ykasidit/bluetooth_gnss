@@ -416,3 +416,66 @@ String managedLogText(SettingsRead r) => r.ok
     ? "settings: device manager set ${r.values.length} settings (${r.privateCount} private)"
     : "settings: device manager configuration refused, ${r.refused.length} problems: "
         "${r.refused.map((p) => settingSpecs.containsKey(p.key) ? p.key : "other").join(', ')}";
+
+// ---- the settings file from a link (WP20)
+//
+// Rules: https only (also after every redirect, at most settingsRedirectsMax), no name or
+// password in the link, settingsFileMaxBytes, settingsFetchTimeout for the whole fetch, then the
+// same whole-or-nothing settingsImport and the same confirmation as a picked file, which names
+// what would change. The link is never logged (it can carry a key); the trace gets the outcome kind.
+
+const int settingsUrlMax = 2048;
+const Duration settingsFetchTimeout = Duration(seconds: 20);
+const int settingsRedirectsMax = 3;
+
+String _asciiTrim(String s) => s.replaceAll(RegExp(r"^[ \t\r\n]+|[ \t\r\n]+$"), "");
+
+/// The link the person typed or pasted, or null when it is not one to load ([settingsUrlError]).
+Uri? settingsUrlOf(String text) => settingsUrlError(text) == null ? Uri.parse(_asciiTrim(text)) : null;
+
+/// Why a typed link is not loaded (an English text for tr), or null.
+String? settingsUrlError(String text) {
+  final t = _asciiTrim(text);
+  if (t.isEmpty) return "Enter a link.";
+  if (t.length > settingsUrlMax) return "The link is too long.";
+  if (t.contains(RegExp(r"[\x00-\x20\x7f 　]"))) return "Not a link: it has a space or a control character in it.";
+  final u = Uri.tryParse(t);
+  if (u == null || !u.hasScheme || u.host.isEmpty || (u.hasPort && (u.port < 1 || u.port > 65535))) return "Not a link.";
+  return settingsUrlRefusal(u);
+}
+
+/// Why a link (typed, or where a redirect leads) is not followed: not https, or a name / password in it.
+String? settingsUrlRefusal(Uri u) {
+  if (u.scheme.toLowerCase() != "https") return "Only https links are loaded.";
+  if (u.userInfo.isNotEmpty) return "A link with a name or password in it is not loaded.";
+  return null;
+}
+
+/// One setting a file would change: its value now and in the file. Private values are not shown.
+class SettingChange {
+  final String key;
+  final bool private;
+  final String now, then;
+  const SettingChange(this.key, this.private, this.now, this.then);
+}
+
+const int settingShownMax = 40; // characters of a value shown in the confirmation
+
+String settingShown(Object? v) {
+  if (v == null) return "-";
+  final s = "$v";
+  return s.length <= settingShownMax ? s : "${s.substring(0, settingShownMax)}...";
+}
+
+/// What storing [r] would change against the stored values ([get]), sorted by key.
+List<SettingChange> settingsChanges(SettingsRead r, Object? Function(String) get) {
+  final out = <SettingChange>[];
+  final keys = r.values.keys.toList()..sort();
+  for (final k in keys) {
+    final now = get(k), then = r.values[k];
+    if (now != null && "$now" == "$then") continue; // fields store typed numbers as text
+    final p = settingIsPrivate(k);
+    out.add(SettingChange(k, p, p ? "" : settingShown(now), p ? "" : settingShown(then)));
+  }
+  return out;
+}
