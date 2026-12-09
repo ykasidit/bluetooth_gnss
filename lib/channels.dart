@@ -82,7 +82,8 @@ const maxMsgListSize = 100;
 
 /// "Location sent" line for one engine event; null leaves the line as it is.
 /// The age is from the send time (mock_location_system_ts): set_ts carries the user's offset.
-String? mockStatusFor(Map<String, dynamic> ev, int nowMs) {
+/// [gapMs]: the receiver's interval ([sendFreshFor]); else the event's own "send_gap_ms".
+String? mockStatusFor(Map<String, dynamic> ev, int nowMs, {int? gapMs}) {
   if (ev["status"] == "Invalid") {
     // the receiver reports no fix (void RMC): the service sends nothing
     return "$errorMark - receiver has no fix";
@@ -104,7 +105,7 @@ String? mockStatusFor(Map<String, dynamic> ev, int nowMs) {
   final sentMs = sys is int ? sys : ts;
   final secsAgo = (nowMs - sentMs) / 1000.0;
   var state = "location sent ${secsAgo.toStringAsFixed(1)} s ago";
-  final ok = secsAgo < 3.0;
+  final ok = secsAgo * 1000 < sendFreshFor(gapMs ?? ev["send_gap_ms"]);
   if (!ok) {
     state += " (expired)";
   } else if (ev["mock_held"] == true) {
@@ -123,6 +124,22 @@ const noRmcStaleMs = 10000;
 
 /// The mock keys of the last event, so a clock tick can age the line when events stop.
 Map<String, dynamic> _lastMockEv = {};
+
+/// The phone's clock at the last sent position and the gap before it: the receiver's interval.
+int _sentAtMs = 0, _sentGapMs = 0;
+
+/// The receiver's interval for [sendFreshFor] after this event; null when it is not a sent
+/// position or no rhythm is known.
+int? _sendGapOf(Map<String, dynamic> ev) {
+  final ts = ev["mock_location_set_ts"], sys = ev["mock_location_system_ts"];
+  if (ts is! int || ts <= 0 || sys is! int || ev["status"] == "Invalid") {
+    return null;
+  }
+  final (at, gap, judge) = sendGapStep(_sentAtMs, _sentGapMs, sys);
+  _sentAtMs = at;
+  _sentGapMs = gap;
+  return judge;
+}
 
 /// Re-evaluates the "Location sent" line by the clock (called every 2 s).
 void mockStatusTick(int nowMs) {
@@ -149,8 +166,18 @@ int rateAtMs = 0; // phone clock at the last event that carried a rate; 0 = none
 /// after this long without one the last rate is no longer a rate.
 const rateStaleMs = 5000;
 
+/// How long a rate of [hz] stands without a new one: [rateStaleMs], or two of its own
+/// intervals and a second for a receiver slower than that (intervals up to 30 s, R23-A2).
+int rateStaleFor(Object? hz) {
+  if (hz is! num || !hz.isFinite || hz <= 0 || 1000 / hz > sendRhythmMaxMs) {
+    return rateStaleMs;
+  }
+  final slow = (2000 / hz).round() + 1000;
+  return slow > rateStaleMs ? slow : rateStaleMs;
+}
+
 void rateTick(int nowMs) {
-  if (rateAtMs == 0 || nowMs - rateAtMs <= rateStaleMs) {
+  if (rateAtMs == 0 || nowMs - rateAtMs <= rateStaleFor(paramMap["rx_rate_hz"]?.value)) {
     return;
   }
   rateAtMs = 0;
@@ -197,6 +224,8 @@ void mockStatusReset() {
     n.value = '';
   }
   rateAtMs = 0;
+  _sentAtMs = 0;
+  _sentGapMs = 0;
   if (_lastMockEv.isEmpty && mockLocationSetStatus.value == waitingDev) {
     return;
   }
@@ -236,7 +265,8 @@ StreamSubscription<dynamic> initEventChannels() {
       }
       return; //update messages only
     } else {
-      final status = mockStatusFor(channel_paramMap, DateTime.now().millisecondsSinceEpoch);
+      final gapMs = _sendGapOf(channel_paramMap);
+      final status = mockStatusFor(channel_paramMap, DateTime.now().millisecondsSinceEpoch, gapMs: gapMs);
       if (status != null) {
         mockLocationSetStatus.value = status;
         _lastMockEv = {
@@ -246,6 +276,7 @@ StreamSubscription<dynamic> initEventChannels() {
           "mock_demo_not_sent": channel_paramMap["mock_demo_not_sent"],
           "mock_send_off": channel_paramMap["mock_send_off"],
           "mock_held": channel_paramMap["mock_held"],
+          "send_gap_ms": gapMs,
         };
         mockHeldFrom(channel_paramMap);
         _setSend(sendState(_lastMockEv, DateTime.now().millisecondsSinceEpoch));

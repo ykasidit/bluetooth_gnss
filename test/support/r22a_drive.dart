@@ -42,7 +42,8 @@ import 'fake_platform.dart';
 import 'shot_helpers.dart';
 
 const r22aReceiver = "Garmin GLO 2";
-const _addr = "00:11:22:33:44:55";
+const r22aAddr = "00:11:22:33:44:55";
+const _addr = r22aAddr;
 const _csvHead = "time,lat,lon,alt,gnss_time,hdop,vdop,accuracy,vaccuracy,n_sats,speed_m_s,bearing,segment";
 
 /// What must never be on a screen of this trip, whatever the state.
@@ -303,7 +304,8 @@ class R22aDrive {
     }
   }
 
-  Future<void> drive() async {
+  /// [body]: another trip over the same set-up and tear-down (the R23-A receiver variants).
+  Future<void> drive([Future<void> Function()? body]) async {
     tmp = Directory.systemTemp.createTempSync("btgnss_r22a");
     fp = FakePlatform()..install();
     final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -313,7 +315,7 @@ class R22aDrive {
       return "dev.fluttercommunity.plus/share/success";
     });
     try {
-      await _drive();
+      await (body ?? _drive)();
     } finally {
       await tester.pumpWidget(const SizedBox());
       await settleIo(tester, 4);
@@ -348,7 +350,8 @@ class R22aDrive {
     File("${tmp.path}/${stamp}_rx.txt").writeAsBytesSync(List.filled(n * 480, 36));
   }
 
-  Future<void> _drive() async {
+  /// A new install on a Samsung phone with the receiver paired, nothing chosen or allowed yet.
+  Future<void> init() async {
     final start = DateTime.now();
     t0 = start.millisecondsSinceEpoch - 1000 * 1000; // the receiver's clock = the phone's at simT 1000
     String two(int v) => v.toString().padLeft(2, "0");
@@ -388,6 +391,11 @@ class R22aDrive {
     fp.devOptions = false;
     fp.deviceInfo = {"manufacturer": "samsung", "brand": "samsung", "model": "SM-S921B", "release": "16", "sdk": 36, "props": <String, String>{}};
     await setAppLang(lang);
+  }
+
+  Future<void> _drive() async {
+    String two(int v) => v.toString().padLeft(2, "0");
+    await init();
 
     // ---- first run ----
     await tester.pumpWidget(RepaintBoundary(key: rootKey, child: const app.App()));

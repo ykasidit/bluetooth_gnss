@@ -205,7 +205,14 @@ public final class status_readouts {
             r.n++;
     }
 
-    /** Index of the oldest sample still inside the window ending at the newest; -1 if none. */
+    /** The longest gap between two fixes still taken as a receiver's interval (as the stall watch's rhythm). */
+    public static final long RATE_SLOW_NS = 30_000_000_000L;
+
+    /**
+     * Index of the oldest sample still inside the window ending at the newest; -1 if none.
+     * A receiver slower than the window (a fix every 5 s or more) is measured over its last
+     * interval: it had no rate, or one that came and went with the arrival jitter.
+     */
     static int oldest_in_window(rates r) {
         if (r.n < 2)
             return -1;
@@ -216,6 +223,11 @@ public final class status_readouts {
             if (r.t[newest] - r.t[i] > RATE_WINDOW_NS)
                 break;
             k = i;
+        }
+        if (k < 0) {
+            final int prev = (newest - 1 + RATE_MAX) % RATE_MAX;
+            if (r.t[newest] - r.t[prev] <= RATE_SLOW_NS)
+                k = prev;
         }
         return k;
     }

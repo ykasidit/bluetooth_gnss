@@ -140,7 +140,36 @@ enum SendState { waiting, sending, stale, noFix, notSent, noRmc, demoLocal, off 
   final sys = lastEv["mock_location_system_ts"];
   final sent = sys is int ? sys : ts;
   final age = (nowMs - sent) / 1000.0;
-  return (age < 3.0 ? SendState.sending : SendState.stale, age);
+  return (age * 1000 < sendFreshFor(lastEv["send_gap_ms"]) ? SendState.sending : SendState.stale, age);
+}
+
+/// A sent position is "being sent" for this long: the next one of a 1 Hz or faster receiver is due.
+const sendFreshMs = 3000;
+
+/// The longest interval between positions taken as a receiver's own rhythm (as the service's
+/// stall watch, rhythm_step); a longer gap is a stop.
+const sendRhythmMaxMs = 30000;
+
+/// How long the last sent position counts as "being sent", from the receiver's interval
+/// [gapMs] (the shorter of the last two gaps between sent positions, null = not known yet):
+/// two intervals and a second for a receiver slower than 1 Hz, as the service's stall rule.
+/// A receiver set to one fix every 5 s was "No new position" for 2 s of every 5 (R23-A1).
+int sendFreshFor(Object? gapMs) {
+  if (gapMs is! int || gapMs <= 1000 || gapMs > sendRhythmMaxMs) {
+    return sendFreshMs;
+  }
+  return 2 * gapMs + 1000;
+}
+
+/// The receiver's interval after one more sent position at [sentMs] (the phone's clock):
+/// (the time kept, the last gap, the interval to judge by). A gap that is not a rhythm (time
+/// going back, a stop) forgets what was learned.
+(int, int, int?) sendGapStep(int lastSentMs, int lastGapMs, int sentMs) {
+  final gap = lastSentMs > 0 ? sentMs - lastSentMs : 0;
+  if (gap <= 0 || gap > sendRhythmMaxMs) {
+    return (sentMs, 0, null);
+  }
+  return (sentMs, gap, lastGapMs > 0 ? (gap < lastGapMs ? gap : lastGapMs) : null);
 }
 
 String sendStateTitle(SendState s) {
