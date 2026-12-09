@@ -26,6 +26,11 @@ import java.util.function.Consumer;
  * read an older state than the screen shows. Bounded: at most PENDING_MAX queued changes per
  * file; a change of the kind queued last is folded into it (newest value wins).
  *
+ * A write that fails (storage full) loses nothing while the process lives (R17-B1): what the file
+ * should hold is kept as one whole map per file (`kept`), readers go on seeing it, and the
+ * writer tries again at the next change or after RETRY_MS (30 s: at most 120 tries an hour);
+ * said once, then counted.
+ *
  * Lock order: LOCK only, held for list work; no IO, no log line and no callback under it.
  */
 public final class saved_args_writer {
@@ -35,6 +40,8 @@ public final class saved_args_writer {
     static final int SETTINGS = 2; // Settings' connect args: never the receiver, never a null
     public static final int PENDING_MAX = 16;
     static final int LOAD_TRIES = 5;
+    static volatile long retry_ms = 30_000; // RETRY_MS: between tries of a write that failed (tests shorten it)
+    static final String WRITE_FAIL_KEY = "saved_args_write";
 
     static final class op {
         final File file;
@@ -52,6 +59,7 @@ public final class saved_args_writer {
     static final Object LOCK = new Object();
     static final ArrayList<op> pending = new ArrayList<>();
     static List<op> inflight = new ArrayList<>(); // taken by the writer, not yet on disk
+    static final ArrayList<op> kept = new ArrayList<>(); // per file whose write failed: the whole map, older than `pending`
     static long batches; // finished batches: a reader's file read is checked against it
     static Thread thread;
 
@@ -112,6 +120,7 @@ public final class saved_args_writer {
                     if (pending.get(i).file.equals(o.file))
                         dropped.addAll(pending.remove(i).done);
                 }
+                kept.removeIf(k -> k.file.equals(o.file));
             } else {
                 for (op p : pending) {
                     if (!p.file.equals(o.file))
@@ -146,24 +155,41 @@ public final class saved_args_writer {
         for (;;) {
             final List<op> batch;
             synchronized (LOCK) {
-                while (pending.isEmpty()) {
+                if (pending.isEmpty() && !kept.isEmpty()) {
+                    try {
+                        LOCK.wait(retry_ms); // a failed write: again after this, or at the next change
+                    } catch (InterruptedException e) {
+                        // nobody stops this thread
+                    }
+                }
+                while (pending.isEmpty() && kept.isEmpty()) {
                     try {
                         LOCK.wait();
                     } catch (InterruptedException e) {
                         // nobody stops this thread: wait on
                     }
                 }
-                batch = new ArrayList<>(pending);
+                batch = new ArrayList<>(kept); // older than everything queued
+                batch.addAll(pending);
+                kept.clear();
                 pending.clear();
                 inflight = batch;
             }
             final HashMap<op, Boolean> changed = new HashMap<>();
+            final ArrayList<op> again = new ArrayList<>();
             try {
-                write_batch(batch, changed);
+                write_batch(batch, changed, again);
             } catch (Throwable tr) {
                 Log.repeat(TAG, "saved_args_batch", "saved connect settings: write failed: " + tr.getClass().getSimpleName());
             }
             synchronized (LOCK) {
+                for (op a : again) {
+                    boolean replaced = false; // a Connect tap queued meanwhile is newer and whole
+                    for (op p : pending)
+                        replaced |= p.kind == REPLACE && p.file.equals(a.file);
+                    if (!replaced)
+                        kept.add(a);
+                }
                 inflight = new ArrayList<>();
                 batches++;
                 LOCK.notifyAll();
@@ -182,7 +208,8 @@ public final class saved_args_writer {
         }
     }
 
-    static void write_batch(List<op> batch, Map<op, Boolean> changed) {
+    // `again`: per file whose write failed, the whole map it should hold, to be tried again
+    static void write_batch(List<op> batch, Map<op, Boolean> changed, List<op> again) {
         final ArrayList<File> files = new ArrayList<>();
         for (op o : batch)
             if (!files.contains(o.file))
@@ -209,8 +236,10 @@ public final class saved_args_writer {
                 writes.incrementAndGet();
                 for (op o : wrote)
                     changed.put(o, true);
+                Log.repeat_reset(WRITE_FAIL_KEY);
             } catch (Throwable tr) {
-                Log.repeat(TAG, "saved_args_write", "saved connect settings: write failed: " + tr.getClass().getSimpleName());
+                Log.repeat(TAG, WRITE_FAIL_KEY, "saved connect settings: write failed: " + tr.getClass().getSimpleName() + " - kept, tried again");
+                again.add(new op(f, REPLACE, doc));
             }
         }
     }
@@ -267,6 +296,9 @@ public final class saved_args_writer {
                 for (op o : inflight)
                     if (o.file.equals(f))
                         ops.add(o);
+                for (op o : kept)
+                    if (o.file.equals(f))
+                        ops.add(o);
                 for (op o : pending)
                     if (o.file.equals(f))
                         ops.add(new op(o.file, o.kind, o.map)); // a later change may still be folded into it
@@ -294,7 +326,7 @@ public final class saved_args_writer {
         }
     }
 
-    /** Waits until everything queued so far is on disk; false when `ms` passed first. */
+    /** Waits until everything queued so far was tried (a write that failed is retried later); false when `ms` passed first. */
     public static boolean flush(long ms) {
         final long end = System.nanoTime() + ms * 1_000_000L;
         synchronized (LOCK) {
