@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * sentence kinds switched on for the TCP output.
  *  - UDP: one sender thread, the only reader of a bounded queue (QUEUE_MAX datagrams; full =
  *    dropped and counted) and the only user of its socket; a host that does not resolve or a
- *    send that fails is retried every RETRY_MS.
+ *    send that fails is retried every RETRY_MS, and what waited meanwhile is dropped.
  *  - Bluetooth: one accept loop over a bt_listener (Android: an RFCOMM server socket with the
  *    Serial Port Profile UUID; tests: a fake); each connected device goes through out_sinks
  *    (own queue and writer) and its accept thread reads and drops what it sends.
@@ -192,6 +192,9 @@ public final class out_udp_bt {
                     break;
                 }
                 ds.setBroadcast(true);
+                // what was queued while nothing could be sent is as old as the outage: never sent as live (R18-C2)
+                for (byte[] old; (old = s.q.poll()) != null;)
+                    s.udp_dropped.addAndGet(old.length);
                 s.udp_state = "sending";
                 Log.d(TAG, "output: udp sending to port " + s.cfg.port + (failed ? " after failing" : ""));
                 Log.repeat_reset(UDP_FAIL_KEY);

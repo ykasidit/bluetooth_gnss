@@ -302,6 +302,10 @@ public final class nmea_out {
         for (sink k : s.sinks) {
             if (k.ours != ours || k.stuck || !nmea_out_rules.stuck(k.full_since_ns, now))
                 continue;
+            if (k.q.isEmpty()) {
+                k.full_since_ns = 0; // it took all that waited; the receiver only sent nothing since the drop (R18-C3)
+                continue;
+            }
             k.stuck = true;
             Log.repeat(TAG, "output: client stuck", "output: closed a client that took nothing for " + nmea_out_rules.STUCK_NS / 1_000_000_000L
                     + " s (" + k.dropped.get() + " bytes dropped)");

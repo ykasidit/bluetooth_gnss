@@ -605,6 +605,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 }
                 ntrip_session(m_start_connect_args);
                 //ntrip connection would start after we get next gga bashed on this m_all_ntrip_params_specified flag
+                // no session came of this start (refused, failed before its thread, or its thread
+                // already failed and closed): nobody would stop the phone's location again (R18-C1)
+                if (!session_live())
+                    phone_loc_stop();
             }
         }
     }
