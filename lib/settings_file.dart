@@ -14,6 +14,7 @@ import 'alarm_logic.dart';
 import 'app_log.dart' show secretSettings;
 import 'app_theme.dart' show themeIds, fontIds;
 import 'connection_reach.dart' show reconnectIntervals, giveUpChoices;
+import 'coord_format.dart' show lenUnitPref;
 import 'l10n.dart' show langChoices;
 import 'mock_options_logic.dart' show holdKmhChoices, antennaHMax, altEllipsoidal, altMsl, altGeoidModel;
 import 'ntrip_profiles.dart' show ggaIntervals, ggaSources, versions, typeNtrip, typeTcp, ntripPortOf, parseProfiles, profilesMax;
@@ -132,7 +133,7 @@ final Map<String, SettingSpec> settingSpecs = {
   'mock_course_filter': _ints([0, 1, 2, 3, 4, 5]), // courseFilterChoices (WP14)
   'map_compass': _b,
   'coord_format': _one(["dd", "dm", "dms"]),
-  'len_unit': _one(["metric", "feet"]),
+  'len_unit': _one(lenUnitPref.values.toList()), // every unit Settings > Look offers (WP15)
   'time_ref': _one(["utc", "local"]),
   // output to other apps
   'nmea_out_server': _b,

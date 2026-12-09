@@ -11,12 +11,14 @@ import 'package:pref/pref.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'channels.dart';
+import 'compass.dart' show compassPrefsLoad, prefSkyCompass, prefMapCompass;
 import 'experimental.dart' show tellServiceExperimental;
 import 'l10n.dart';
 import 'lang_settings.dart' show setAppLang;
 import 'log_share.dart' show freshShareDir, clearShareDir;
 import 'log_viewer.dart' show appVersion;
 import 'main.dart' show themeId, fontId, log_dir;
+import 'map_base.dart' show mapBaseReload;
 import 'settings_file.dart';
 import 'settings_link.dart' show loadSettingsFromLink;
 
@@ -53,6 +55,8 @@ Future<void> storeSettings(BasePrefService p, Map<String, Object> values) async 
   if (values['app_font'] is String) fontId.value = values['app_font'] as String;
   if (values['app_lang'] is String) await setAppLang(values['app_lang'] as String);
   if (values.keys.any((k) => k.startsWith("exp_"))) await tellServiceExperimental(p);
+  if (values.keys.any((k) => k == prefSkyCompass || k == prefMapCompass)) compassPrefsLoad(p);
+  if (values.keys.any((k) => k.startsWith("map_") && k != prefMapCompass)) mapBaseReload(p);
 }
 
 String _two(int v) => v.toString().padLeft(2, "0");

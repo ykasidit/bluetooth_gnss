@@ -363,7 +363,9 @@ Future<void> connect() async {
           'log_bt_rx_log_uri': log_bt_rx_log_uri,
           'disable_ntrip': prefService.get('disable_ntrip') ?? false,
           ...ntripArgs(prefService.get), // the active profile
-          ...corrArgs(prefService.get), // a USB serial radio instead of NTRIP (WP16, experimental)
+          // a USB serial radio instead of NTRIP (WP16, experimental): while its switch is off it
+          // is not in Settings either, so the session is an NTRIP one as before (R12-A2)
+          if (expAllowed("usb_radio", prefService)) ...corrArgs(prefService.get),
           'autostart': autostart,
 
           ...mockOptArgs(prefService.get), // send switch, altitude, antenna, time, hold, compass (WP7)

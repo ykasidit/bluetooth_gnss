@@ -275,6 +275,10 @@ class _LayerFilesSectionState extends State<LayerFilesSection> {
       builder: (context, _) {
         final recs = _recs;
         final shown = mapLayers.value;
+        // shown recordings the list below does not carry (older than its cap, renamed or deleted
+        // since): each keeps a row, so one can be removed alone (R12-A4)
+        final listed = {for (final f in (recs ?? const <RecFile>[]).take(sheetRecordingsMax)) f.path};
+        final unlisted = [for (final l in shown) if (l.recorded && recs != null && !listed.contains(l.path)) l];
         final outside = [for (final l in shown) if (!l.recorded) l];
         Widget swatch(int c) => Container(width: 14, height: 14, decoration: BoxDecoration(color: layerColors[c % layerColors.length], shape: BoxShape.circle));
         MapLayer? layerOf(String p) => shown.where((l) => l.path == p).firstOrNull;
@@ -299,6 +303,15 @@ class _LayerFilesSectionState extends State<LayerFilesSection> {
                 if (sessionRecFiles.value.contains(f.name)) tr("recording now"),
                 if (layerOf(f.path) != null) layerInfoText(layerOf(f.path)!),
               ].join(", ")),
+            ),
+          for (final l in unlisted)
+            CheckboxListTile(
+              key: ValueKey("layer ${l.path}"),
+              value: true,
+              onChanged: (_) => removeLayer(l.path),
+              secondary: swatch(l.color),
+              title: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(l.name, softWrap: false)),
+              subtitle: Text(layerInfoText(l)),
             ),
           if (recs != null && recs.length > sheetRecordingsMax)
             Padding(

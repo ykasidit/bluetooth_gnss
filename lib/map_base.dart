@@ -59,6 +59,20 @@ void mapBaseLoad(BasePrefService p) {
   }
 }
 
+/// The stored choice read again after a settings file or a device manager changed it (R12-A3):
+/// the map shows the imported base at once, not at the next start. A file already open stays open.
+void mapBaseReload(BasePrefService p) {
+  final fs = mapFileState.value;
+  if (!_loaded || baseOf(p.get<Object>(prefMapBase)) != baseFile || (fs.file == null && !fs.opening)) {
+    _loaded = false;
+    mapBaseLoad(p);
+    return;
+  }
+  mapBase.value = baseFile;
+  mapCustomUrl.value = (p.get<Object>(prefMapCustomUrl) ?? "").toString();
+  mapCustomCredit.value = (p.get<Object>(prefMapCustomCredit) ?? "").toString();
+}
+
 /// For the tests: forget what was read.
 @visibleForTesting
 void mapBaseReset() {
