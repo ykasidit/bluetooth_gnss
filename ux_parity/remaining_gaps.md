@@ -59,11 +59,7 @@ None left: the live recording formats and map layers were built in WP12, RINEX a
 
 ## Terminal and receiver configuration
 
-Decoded binary fields were built in WP15, u-blox base mode and Septentrio set-up in WP17 (both 2026-12-09; the u-blox base and Septentrio parts are experimental).
-
-| Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
-|---|---|---|---|---|---|
-| u-blox configuration file upload | GM "upload a config file" (GM-D) | A file is sent as it is (raw UBX frames); a u-center text configuration file (one hex message per line) is not read. Which format GM's upload takes was not checked | S | PC: a parser of the u-center text format to UBX frames, sent one at a time with the ACK wait of the u-blox card. Device: a u-blox receiver | u-center's file format is described in u-blox documents |
+None left: decoded binary fields were built in WP15, u-blox base mode and Septentrio set-up in WP17, u-center configuration files on the u-blox card in WP20 (all 2026-12-09; the u-blox parts and Septentrio are experimental).
 
 ## Output to other apps and devices
 

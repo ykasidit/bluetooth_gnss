@@ -29,6 +29,7 @@ public final class experimental {
     public static final String BLE = "ble";
     public static final String USB = "usb";
     public static final String TCP = "tcp";
+    public static final String UBLOX = "ublox";
     public static final String RACEBOX = "racebox";
     public static final String SERIAL_PORT = "serial_port";
     public static final String UBX_ONLY = "ubx_only";

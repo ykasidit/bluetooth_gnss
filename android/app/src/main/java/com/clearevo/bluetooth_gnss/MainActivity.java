@@ -366,7 +366,8 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     result.success(open_map_file(u instanceof String ? (String) u : ""));
                                     return;
                                 } else if (call.method.equals("pick_settings_file")) {
-                                    pick_settings_file(result);
+                                    // also the u-blox card's u-center file (WP20): "what" names it in the log only
+                                    pick_settings_file(result, "ublox".equals(call.argument("what")) ? "u-center file" : "settings file");
                                     return; // answered in onActivityResult
                                 } else if (call.method.equals("managed_config")) {
                                     result.success(managed_config());
@@ -1072,10 +1073,13 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
     MethodChannel.Result m_settings_pick = null; // main thread only
 
     // the person picks a settings file to import (WP19); answers {text}, {error: too_big|unreadable} or null
-    void pick_settings_file(MethodChannel.Result result) {
+    String m_settings_pick_what = "settings file"; // main thread only
+
+    void pick_settings_file(MethodChannel.Result result, String what) {
         if (m_settings_pick != null)
             m_settings_pick.success(null); // an older pick that never came back
         m_settings_pick = result;
+        m_settings_pick_what = what;
         try {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             startActivityForResult(i, PICK_SETTINGS_FILE);
@@ -1097,6 +1101,7 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
             return;
         }
         final Handler main = new Handler(getMainLooper());
+        final String what = m_settings_pick_what;
         new Thread(() -> {
             final HashMap<String, Object> m = new HashMap<>();
             try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
@@ -1106,7 +1111,7 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
                 else
                     m.put("text", new String(b, java.nio.charset.StandardCharsets.UTF_8));
             } catch (Throwable tr) {
-                Log.d(TAG, "settings file: not read (" + tr.getClass().getSimpleName() + ")"); // never the name
+                Log.d(TAG, what + ": not read (" + tr.getClass().getSimpleName() + ")"); // never the name
                 m.put("error", "unreadable");
             }
             main.post(() -> r.success(m));

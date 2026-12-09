@@ -186,17 +186,22 @@ public final class rx_tap {
     /** The kinds a send may name; anything else is "other" (the kind reaches the trace). */
     public static String send_kind(Object kind) {
         if ("text".equals(kind) || "hex".equals(kind) || "file".equals(kind) || "preset".equals(kind)
-                || experimental.UBLOX_BASE.equals(kind) || experimental.SEPTENTRIO.equals(kind))
+                || UBLOX_FILE.equals(kind) || experimental.UBLOX_BASE.equals(kind) || experimental.SEPTENTRIO.equals(kind))
             return (String) kind;
         return "other";
     }
 
     public static final String EXP_OFF = "exp_off";
 
-    /** The experimental feature a send of this kind needs (WP17), or null. */
+    /** A u-center configuration file sent from the u-blox card (WP20), one message at a time. */
+    public static final String UBLOX_FILE = "ublox_file";
+
+    /** The experimental feature a send of this kind needs (WP17, WP20), or null. */
     public static String send_feature(String kind) {
         if (experimental.UBLOX_BASE.equals(kind) || experimental.SEPTENTRIO.equals(kind))
             return kind;
+        if (UBLOX_FILE.equals(kind))
+            return experimental.UBLOX;
         return null;
     }
 

@@ -16,6 +16,7 @@ import 'package:bluetooth_gnss/rx_data_screen.dart';
 import 'package:bluetooth_gnss/status_logic.dart';
 import 'package:bluetooth_gnss/ublox_base_view.dart';
 import 'package:bluetooth_gnss/ublox_cfg.dart';
+import 'package:bluetooth_gnss/ublox_file.dart';
 import 'package:bluetooth_gnss/ui_logic.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
@@ -140,6 +141,98 @@ class _UbloxCardState extends State<UbloxCard> {
     setState(() => _busy = false);
   }
 
+  /// A u-center configuration file (WP20): picked, read whole, every message shown with its
+  /// exact bytes, then sent one at a time with the ACK wait; the first NAK stops it.
+  Future<void> _sendFile() async {
+    if (_busy || !expAllowed("ublox", PrefService.of(context, listen: false))) {
+      return;
+    }
+    Object? r;
+    try {
+      r = await methodChannel.invokeMethod<Object?>("pick_settings_file", {"what": "ublox"});
+    } catch (_) {
+      r = null;
+    }
+    if (!mounted || r is! Map) {
+      return; // cancelled
+    }
+    if (r["text"] is! String) {
+      dlog("u-blox config file: not read (${r["error"] ?? "?"})");
+      _result.value = r["error"] == "too_big" ? tr("Configuration file not read: larger than 1 MB.") : tr("Configuration file not read.");
+      return;
+    }
+    final read = ubxFileRead(r["text"] as String);
+    if (!read.ok) {
+      dlog("u-blox config file: refused, ${read.problems.length + read.moreProblems} problems");
+      _result.value = tr("Configuration file not sent: it has problems.");
+      await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+                title: Text(tr("Configuration file not sent")),
+                scrollable: true,
+                content: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(tr("Nothing was sent. Fix these lines, or use another file:")),
+                  const SizedBox(height: 6),
+                  for (final p in read.problems) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(p, key: const ValueKey('ubx_file_problem'))),
+                  if (read.moreProblems > 0) Text(tr("... and {n} more.", {"n": read.moreProblems})),
+                ]),
+                actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(tr("OK")))],
+              ));
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    final model = paramMap["rx_fw"]?.value;
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+              title: Text(tr("Send {n} messages from the file?", {"n": read.msgs.length})),
+              content: SizedBox(
+                  width: double.maxFinite,
+                  height: MediaQuery.of(c).size.height * 0.6,
+                  child: ListView.builder(
+                    itemCount: read.msgs.length + 1,
+                    itemBuilder: (c, i) {
+                      if (i == 0) {
+                        return Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text([
+                              tr("Each message is sent after the receiver accepted the one before it (ACK). The first refusal (NAK) or missing answer stops the file; the messages before it stay in the receiver."),
+                              tr("File made with: {v}", {"v": read.madeFor ?? tr("not stated")}),
+                              tr("This receiver: {v}", {"v": model is String && model.isNotEmpty ? model : tr("not reported")}),
+                              tr("Bytes sent to the receiver:"),
+                            ].join("\n")));
+                      }
+                      final m = read.msgs[i - 1];
+                      return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(tr("Line {line}: {name}", {"line": m.line, "name": m.name}), style: Theme.of(c).textTheme.titleSmall),
+                            SelectableText("${m.cmd.name}: ${ubxHex(m.cmd.bytes)}", style: const TextStyle(fontFamily: "monospace", fontSize: 12)),
+                            if (m.note.isNotEmpty) Text(m.note, style: Theme.of(c).textTheme.bodySmall),
+                          ]));
+                    },
+                  )),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr("Cancel"))),
+                FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr("Send"))),
+              ],
+            ));
+    if (ok != true || !mounted) {
+      return;
+    }
+    setState(() => _busy = true);
+    _result.value = tr("Configuration file: sending {n} messages...", {"n": read.msgs.length});
+    final o = await ubxRun(ubxFilePlan(read), widget.io ?? ubxTapIoFor("ublox_file"));
+    dlog(ubxFileLogText(read, o));
+    if (!mounted) {
+      return;
+    }
+    _result.value = ubxFileOutcomeText(read, o);
+    setState(() => _busy = false);
+  }
+
   Widget _row(BuildContext context, String label, String sub, List<Widget> buttons) {
     final t = Theme.of(context).textTheme;
     return Padding(
@@ -208,6 +301,9 @@ class _UbloxCardState extends State<UbloxCard> {
             ]),
           _row(context, tr("Keep after power off"), tr("Writes the receiver's current configuration to its flash."),
               [btn(tr("Save to flash"), ubxPlanSave(gen))]),
+          _row(context, tr("Configuration file"), tr("A u-center configuration file (Tools > GNSS Configuration): every message is shown with its bytes, then sent one at a time."), [
+            OutlinedButton(key: const ValueKey('ubx_file_send'), onPressed: _busy ? null : _sendFile, child: Text(tr("Send a u-center file"))),
+          ]),
         ]);
       }
       // WP17: base station, its own experimental feature (shown greyed with the way to turn it on)
