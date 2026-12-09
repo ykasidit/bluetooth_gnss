@@ -296,7 +296,8 @@ public final class track_files {
                 final String name = f.getName();
                 if (!f.isFile() || !name.endsWith(track_writers.SUFFIX[fmt]) || !track_rules.is_recorded_name(name) || open.contains(name))
                     continue;
-                if (newest == null || name.compareTo(newest.getName()) > 0)
+                // recording order, not name order: "<stamp>_2_track.gpx" (a roll in the stamp's second) sorts before "<stamp>_track.gpx"
+                if (newest == null || track_rules.recorded_later(name, newest.getName()))
                     newest = f;
             }
             if (newest != null && repair_file(newest, fmt))

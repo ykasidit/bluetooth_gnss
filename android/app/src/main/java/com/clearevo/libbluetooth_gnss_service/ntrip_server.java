@@ -67,6 +67,7 @@ public final class ntrip_server {
         volatile String srv_state = "off", srv_answer = "";
         volatile long write_since_ns, up_since_ns;
         volatile int fails;
+        final java.util.HashSet<String> fail_keys = new java.util.HashSet<>(); // server thread only: the outage's counted failure kinds
         volatile Thread srv_thread;
         // caster
         final out_sinks.group cg = new out_sinks.group(TAG, "local caster");
@@ -230,12 +231,35 @@ public final class ntrip_server {
             s.fails++;
             final long wait = ntrip_server_rules.retry_ms(s.fails);
             // the exception class or the answer code: never a message (it can name the host)
-            Log.repeat(TAG, FAIL_KEY, "ntrip server: " + code + (up != 0 ? " after streaming" : "") + ", trying again in " + wait / 1000 + " s");
+            // one count per kind of failure: under one key a change of kind (no network, then a refused
+            // password) was only counted, never written
+            Log.repeat(TAG, fail_key(s, code), "ntrip server: " + code + (up != 0 ? " after streaming" : "") + ", trying again in " + wait / 1000 + " s");
             s.srv_state = "retrying";
             if (!sleep(wait))
                 break;
         }
         s.srv_state = "off";
+    }
+
+    static final int FAIL_KEYS_MAX = 16; // kinds of failure counted apart in one outage; more share FAIL_KEY
+
+    // server thread only
+    static String fail_key(state s, String code) {
+        final String k = FAIL_KEY + ": " + code;
+        if (s.fail_keys.contains(k))
+            return k;
+        if (s.fail_keys.size() >= FAIL_KEYS_MAX)
+            return FAIL_KEY;
+        s.fail_keys.add(k);
+        return k;
+    }
+
+    // the stream is up: the next failure of any kind is written in full again
+    static void fail_keys_reset(state s) {
+        Log.repeat_reset(FAIL_KEY);
+        for (String k : s.fail_keys)
+            Log.repeat_reset(k);
+        s.fail_keys.clear();
     }
 
     static Socket open(state s) throws Exception {
@@ -288,7 +312,7 @@ public final class ntrip_server {
         s.srv_state = "sending";
         s.up_since_ns = System.nanoTime();
         Log.d(TAG, "ntrip server: the caster accepted the stream (NTRIP " + s.cfg.version + ".0)" + (s.fails > 0 ? " after failing" : ""));
-        Log.repeat_reset(FAIL_KEY);
+        fail_keys_reset(s);
         while (!s.stopped.get()) {
             final byte[] f = s.q.poll(out_sinks.TICK_MS, TimeUnit.MILLISECONDS);
             if (f == null) {

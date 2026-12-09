@@ -926,8 +926,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             due |= nm != null && track_rules.roll_due(nm.bytes, roll_mb);
             due |= m_rtcm_fos != null && track_rules.roll_due(m_rtcm_bytes, roll_mb);
             if (due) {
-                log(TAG, "recording: a file reached " + roll_mb + " MB - continuing in new files");
-                prepare_log_output_streams(); // also checks the cap
+                synchronized (REC_SET) {
+                    // the person's Stop (main thread) closed the files after this read was written:
+                    // a roll now would open a new set and go on recording
+                    if (m_log_bt_rx_fos == null)
+                        return;
+                    log(TAG, "recording: a file reached " + roll_mb + " MB - continuing in new files");
+                    prepare_log_output_streams(); // also checks the cap
+                }
                 return;
             }
             rec_cap_check();

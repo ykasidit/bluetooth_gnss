@@ -81,6 +81,20 @@ pub struct PvtCtx {
     nav: Option<(u32, u8, f64, bool)>,
     /// GPS time of the last usable HNR-PVT
     hnr_ok_itow: Option<u32>,
+    /// when each of the above arrived (the caller's clock, ms): see `fresh`
+    dop_seen_ms: u64,
+    sats_seen_ms: u64,
+    nav_seen_ms: u64,
+    hnr_seen_ms: u64,
+}
+
+/// A remembered frame counts only this long after it arrived. The time of week repeats every
+/// week, so a frame of a message the receiver stopped sending would otherwise be "near" again
+/// one week later (R13-C4); an hour is far over any delivery delay and far under a week.
+pub const CTX_MAX_AGE_MS: u64 = 3_600_000;
+
+fn fresh(seen_ms: u64, now_ms: u64) -> bool {
+    now_ms.abs_diff(seen_ms) <= CTX_MAX_AGE_MS
 }
 
 fn u16_at(p: &[u8], o: usize) -> Option<u16> {
@@ -383,7 +397,7 @@ pub fn pvt_state(
         put(&mut m, "pdop", p.pdop);
     }
     if let Some((it, h, v)) = ctx.dop {
-        if behind(p.itow, it).is_some() {
+        if behind(p.itow, it).is_some() && fresh(ctx.dop_seen_ms, now_ms) {
             if h > 0.0 && h < 99.0 {
                 put(&mut m, "hdop", h);
             }
@@ -393,7 +407,7 @@ pub fn pvt_state(
         }
     }
     if let Some((it, sats)) = &ctx.sats {
-        if behind(p.itow, *it).is_some() {
+        if behind(p.itow, *it).is_some() && fresh(ctx.sats_seen_ms, now_ms) {
             let mut view: HashMap<&str, u32> = HashMap::new();
             for s in sats {
                 *view.entry(s.sys).or_default() += 1;
@@ -468,18 +482,23 @@ pub fn augment(
         (0x01, 0x04) => {
             if let Some(d) = nav_dop(payload) {
                 ctx.dop = Some(d);
+                ctx.dop_seen_ms = now_ms;
             }
         }
         (0x01, 0x35) => {
             if let Some(s) = nav_sat(payload) {
                 ctx.sats = Some(s);
+                ctx.sats_seen_ms = now_ms;
             }
         }
         (0x01, 0x07) => {
             if let Some(p) = nav_pvt(payload) {
                 ctx.nav = Some((p.itow, p.num_sv.unwrap_or(0), p.pdop, usable(&p)));
+                ctx.nav_seen_ms = now_ms;
                 // HNR-PVT is the position while it arrives (module header)
-                if ctx.hnr_ok_itow.is_some_and(|h| near(p.itow, h)) {
+                if ctx.hnr_ok_itow.is_some_and(|h| near(p.itow, h))
+                    && fresh(ctx.hnr_seen_ms, now_ms)
+                {
                     out.insert("pvt_context_only".into(), Value::from("HNR-PVT"));
                     return;
                 }
@@ -492,9 +511,11 @@ pub fn augment(
         (0x28, 0x00) => {
             if let Some(mut p) = hnr_pvt(payload) {
                 let ok = usable(&p);
-                let nav = ctx.nav.filter(|n| near(p.itow, n.0));
+                let nav_fresh = fresh(ctx.nav_seen_ms, now_ms);
+                let nav = ctx.nav.filter(|n| nav_fresh && near(p.itow, n.0));
                 if ok {
                     ctx.hnr_ok_itow = Some(p.itow);
+                    ctx.hnr_seen_ms = now_ms;
                 } else if nav.is_some_and(|n| n.3) {
                     out.insert("pvt_context_only".into(), Value::from("NAV-PVT"));
                     return;

@@ -462,6 +462,16 @@ public class test_output {
         }
     }
 
+    void wait_for_line(String line) throws Exception {
+        wait_for("the line: " + line, () -> {
+            try {
+                return sinks().contains(line);
+            } catch (Exception e) {
+                return false;
+            }
+        }, 5000);
+    }
+
     Socket connect(int port) throws Exception {
         final Socket c = new Socket();
         c.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 2000);
@@ -516,37 +526,57 @@ public class test_output {
         stuck.setReceiveBufferSize(4096); // before connect: a small window
         stuck.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 2000);
         final Socket good = connect(port);
+        good.setSoTimeout(0); // its reader waits for data, however long the machine stalls
         wait_for("2 clients", () -> nmea_out.clients(s) == 2, 3000);
+        nmea_out.sink good_k = null;
+        for (nmea_out.sink k : s.sinks)
+            if (k.sock.getPort() == good.getLocalPort())
+                good_k = k;
+        assertNotNull("the reading client's queue", good_k);
+        final nmea_out.sink gk = good_k;
         final StringBuilder line = new StringBuilder();
         for (int i = 0; i < 10; i++)
             line.append(GGA).append("\r\n");
         final byte[] read = ascii(line.toString()); // ~720 bytes a read
         // the good client reads everything, on its own thread
         final long total_reads = 20000; // ~14 MB: far over the socket buffers and QUEUE_BYTES_MAX
-        final long[] got = {0};
+        final java.util.concurrent.atomic.AtomicLong got = new java.util.concurrent.atomic.AtomicLong();
         final Thread reader = new Thread(() -> {
             try {
                 final InputStream in = good.getInputStream();
                 final byte[] b = new byte[65536];
                 int r;
-                while (got[0] < total_reads * read.length && (r = in.read(b)) > 0)
-                    got[0] += r;
+                while (got.get() < total_reads * read.length && (r = in.read(b)) > 0)
+                    got.addAndGet(r);
             } catch (Exception e) {
                 // counted below
             }
         });
         reader.start();
-        long max_offer_ns = 0;
+        long max_offer_ns = 0, slow_offers = 0;
         for (long i = 0; i < total_reads; i++) {
+            // the reading client keeps up by condition: its own queue has room before the next read
+            // (a receiver sends far less than this loop; the stuck client's queue is never waited for)
+            wait_for("room in the reading client's queue", () -> gk.q.size() < nmea_out.QUEUE_CHUNKS_MAX / 2
+                    && gk.queued.get() < nmea_out.QUEUE_BYTES_MAX / 2, 60_000);
             final long t0 = System.nanoTime();
             nmea_out.offer(s, read, read.length);
-            max_offer_ns = Math.max(max_offer_ns, System.nanoTime() - t0);
-            if (i % 20 == 0)
-                Thread.sleep(1); // let the good reader keep up (a receiver sends far less)
+            final long dt = System.nanoTime() - t0;
+            max_offer_ns = Math.max(max_offer_ns, dt);
+            if (dt >= 200_000_000L)
+                slow_offers++;
         }
+        final long want = total_reads * read.length;
+        wait_for("the reading client got every byte (" + got.get() + " of " + want + ")", () -> got.get() >= want, 60_000);
         reader.join(20_000);
-        assertEquals("the reading client got every byte", total_reads * read.length, got[0]);
-        assertTrue("offer never waits on a client: max " + max_offer_ns / 1_000_000 + " ms", max_offer_ns < 200_000_000L);
+        assertEquals("the reading client got every byte", want, got.get());
+        assertEquals("nothing was dropped for the reading client", 0, gk.dropped.get());
+        // a wait on the stuck client would last until it is closed (STUCK_NS, 30 s) or for good;
+        // a loaded test machine can hold any single call for a moment, so: none near that, and
+        // at most a handful over 200 ms
+        assertTrue("offer never waits on a client: max " + max_offer_ns / 1_000_000 + " ms",
+                max_offer_ns < nmea_out_rules.STUCK_NS / 6);
+        assertTrue("offers over 200 ms: " + slow_offers + " of " + total_reads, slow_offers <= 5);
         final long dropped = ((Number) nmea_out.status(s).get("dropped_bytes")).longValue();
         assertTrue("the stuck client's chunks were dropped and counted: " + dropped, dropped > 0);
         nmea_out.sink st = null;
@@ -593,10 +623,11 @@ public class test_output {
         closeables.add(other);
         final nmea_out.state s = start(true, false, port, false, "", 0, null);
         wait_for("port in use", () -> "port in use".equals(s.server_state), 3000);
-        assertTrue(sinks().contains("output: the server could not listen on port " + port + ": BindException (port in use?), trying again every 5 s"));
+        // the state is set before its line is written: wait for the line itself
+        wait_for_line("output: the server could not listen on port " + port + ": BindException (port in use?), trying again every 5 s");
         other.close();
         wait_for("listening after the retry", () -> "listening".equals(s.server_state), nmea_out.RETRY_MS + 3000);
-        assertTrue(sinks().contains("output: server listening on port " + port + " (this device only) after failing"));
+        wait_for_line("output: server listening on port " + port + " (this device only) after failing");
     }
 
     @Test

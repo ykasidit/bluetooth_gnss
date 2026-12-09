@@ -22,7 +22,21 @@ public final class track_import {
     public static final int KEEP = 10;
     public static final String DIR = "track_layers";
 
-    /** A file name safe in our folder: the last path part, no control characters, at most 100 chars; "" stays "". */
+    public static final int NAME_CHARS_MAX = 100;
+    // a file name is at most 255 bytes on Android's file systems and dest() puts up to 19 before it:
+    // 100 characters of Japanese are 300
+    public static final int NAME_BYTES_MAX = 180;
+    static final int EXT_CHARS_MAX = 9; // ".geojson" and the like: kept when the name is cut
+
+    static int utf8_len(String s) {
+        return s.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+    }
+
+    /**
+     * A file name safe in our folder: the last path part, no control characters, at most
+     * NAME_CHARS_MAX characters and NAME_BYTES_MAX bytes of UTF-8; a name cut keeps its
+     * extension (it tells the format). "" stays "".
+     */
     public static String safe_name(String n) {
         if (n == null)
             return "";
@@ -30,13 +44,27 @@ public final class track_import {
         final int slash = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
         if (slash >= 0)
             s = s.substring(slash + 1);
+        final int dot = s.lastIndexOf('.');
+        String ext = dot > 0 && s.length() - dot <= EXT_CHARS_MAX ? clean(s.substring(dot), EXT_CHARS_MAX) : "";
+        if (utf8_len(ext) > 2 * EXT_CHARS_MAX)
+            ext = "";
+        final String stem = ext.isEmpty() ? s : s.substring(0, dot);
+        final StringBuilder b = new StringBuilder(clean(stem, NAME_CHARS_MAX - ext.length()));
+        if (b.length() > 0 && Character.isHighSurrogate(b.charAt(b.length() - 1)))
+            b.setLength(b.length() - 1); // half of a pair left by the character cut
+        while (b.length() > 0 && utf8_len(b.toString()) + utf8_len(ext) > NAME_BYTES_MAX)
+            b.setLength(b.length() - (b.length() > 1 && Character.isLowSurrogate(b.charAt(b.length() - 1)) ? 2 : 1));
+        final String r = b.append(ext).toString();
+        return r.equals(".") || r.equals("..") ? "_" : r;
+    }
+
+    static String clean(String s, int max) {
         final StringBuilder b = new StringBuilder();
-        for (int i = 0; i < s.length() && b.length() < 100; i++) {
+        for (int i = 0; i < s.length() && b.length() < max; i++) {
             final char c = s.charAt(i);
             b.append(c < 0x20 || c == 0x7f || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|' ? '_' : c);
         }
-        final String r = b.toString();
-        return r.equals(".") || r.equals("..") ? "_" : r;
+        return b.toString();
     }
 
     /** Copies [in] to [dst]; false (and [dst] removed) when it is larger than [max] bytes. */
