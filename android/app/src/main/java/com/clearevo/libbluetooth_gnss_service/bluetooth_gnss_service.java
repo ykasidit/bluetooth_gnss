@@ -2319,6 +2319,18 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     public void on_rfcomm_connected()
     {
+        // the person's stop or onDestroy closed this session while the manager was on its way
+        // here: its watcher reports no end, so nothing is told connected (R27-B2)
+        if (closing) {
+            log(TAG, "on_rfcomm_connected() after close(): ignored");
+            return;
+        }
+        // the watchdog gave this try up first: the same, and exactly one of the two wins (R27-B3)
+        final connect_try my_try = CONNECT_TRY.get();
+        if (my_try != null && !my_try.outcome.compareAndSet(TRY_OPEN, TRY_UP) && my_try.outcome.get() == TRY_GIVEN_UP) {
+            log(TAG, "on_rfcomm_connected() after its try was given up: ignored");
+            return;
+        }
         m_session_ns = System.nanoTime(); // the "no RMC" wait counts from link-up, not the connect attempt
         m_link_up_ns = m_session_ns;
         m_last_rx_ns = 0;
@@ -2343,6 +2355,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 new Runnable() {
                     @Override
                     public void run() {
+                        if (closing) // stopped since: "Connected" would be the last word (R27-B2)
+                            return;
                         updateNotification(connect_reach.connected_title(m_source, m_demo_mock), dev_label(), "");
                         open_app_after_connect();
                     }
@@ -2698,6 +2712,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_connect_thread = new Thread() {
             public void run() {
                 final AtomicBoolean connected = new AtomicBoolean(false);
+                CONNECT_TRY.set(ct);
                 try (mgr) {
                     log(TAG, "start_connecting_thread "+hashCode()+" start connect()");
                     NativeParser.reset();
@@ -2800,12 +2815,18 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         volatile Thread thread;
         volatile boolean done;      // connect() returned or threw
         volatile boolean abandoned; // given up by the watchdog: its result reports nothing
+        // told connected or given up, whichever comes first (connect thread vs main thread)
+        final java.util.concurrent.atomic.AtomicInteger outcome = new java.util.concurrent.atomic.AtomicInteger(TRY_OPEN);
 
         connect_try(gnss_link mgr, long start_ns) {
             this.mgr = mgr;
             this.start_ns = start_ns;
         }
     }
+
+    static final int TRY_OPEN = 0, TRY_UP = 1, TRY_GIVEN_UP = 2;
+    // the try a connect thread runs: on_rfcomm_connected() is called on that thread
+    static final ThreadLocal<connect_try> CONNECT_TRY = new ThreadLocal<>();
 
     static final int CONNECT_ABANDONED_MAX = 8; // given-up connect threads still alive at once
     static final String CONNECT_WEDGED_KEY = "link: given-up connect tries do not end";
@@ -2847,6 +2868,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             c.give_up_posted.set(false);
             return;
         }
+        if (!c.outcome.compareAndSet(TRY_OPEN, TRY_GIVEN_UP))
+            return; // the link came up first: nothing to give up
         m_connect_abandoned.add(c.thread);
         c.abandoned = true;
         m_connect_thread = null; // no longer "trying": the next auto-reconnect pass starts a new try

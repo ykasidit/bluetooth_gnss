@@ -265,20 +265,20 @@ public class rfcomm_conn_mgr implements gnss_link {
                     throw new Exception("closed while connecting");
                 Log.d(TAG, "calling m_bluetooth_socket.connect() DONE m_target_bt_server_dev: name: " + m_target_bt_server_dev.getName() + " bdaddr: " + m_target_bt_server_dev.getAddress());
                 InputStream _bs_is = m_bluetooth_socket.getInputStream();
-                m_cleanup_closables.add(_bs_is);
+                closable(_bs_is);
                 BufferedInputStream bs_is = new BufferedInputStream(_bs_is);
-                m_cleanup_closables.add(bs_is);
+                closable(bs_is);
                 OutputStream bs_os = m_bluetooth_socket.getOutputStream();
-                m_cleanup_closables.add(bs_os);
+                closable(bs_os);
 
                 /*//start thread to read from bluetooth socket to incoming_buffer
                 inputstream_to_queue_reader_thread incoming_thread = new inputstream_to_queue_reader_thread(bs_is, m_incoming_buffers);
-                m_cleanup_closables.add(incoming_thread);
+                closable(incoming_thread);
                 incoming_thread.start();*/
 
                 //start thread to read from m_outgoing_buffers to bluetooth socket
                 queue_to_outputstream_writer_thread outgoing_thread = new queue_to_outputstream_writer_thread(m_outgoing_buffers, bs_os);
-                m_cleanup_closables.add(outgoing_thread);
+                closable(outgoing_thread);
                 outgoing_thread.start();
 
                 try {
@@ -414,6 +414,7 @@ public class rfcomm_conn_mgr implements gnss_link {
         } catch (Exception e) {
             Log.d(TAG, "connect() exception: "+Log.getStackTraceString(e));
             close();
+            close_closables();
             throw e;
         }
         Log.d(TAG, "connect() done");
@@ -615,15 +616,33 @@ public class rfcomm_conn_mgr implements gnss_link {
         }
         m_tcp_server_sock = null;
 
-        final int clen  = m_cleanup_closables.size();
-        for (int c = clen - 1; c >= 0 ; c--) {
+        close_closables();
+        log(TAG, "rfcomm_conn_mgr "+hashCode()+" close() done");
+    }
+
+    void closable(Closeable c)
+    {
+        synchronized (m_cleanup_closables) {
+            m_cleanup_closables.add(c);
+        }
+    }
+
+    // also run by connect()'s catch: close() runs once, and what connect() added after
+    // it ran (streams, the writer thread) had nobody left to close it (R27-B1)
+    void close_closables()
+    {
+        final Closeable[] all;
+
+        synchronized (m_cleanup_closables) {
+            all = m_cleanup_closables.toArray(new Closeable[0]);
+            m_cleanup_closables.clear();
+        }
+        for (int c = all.length - 1; c >= 0; c--) {
             try {
-                m_cleanup_closables.get(c).close();
+                all[c].close();
             } catch (Exception e) {
             }
         }
-        m_cleanup_closables.clear();
-        log(TAG, "rfcomm_conn_mgr "+hashCode()+" close() done");
     }
 
 
