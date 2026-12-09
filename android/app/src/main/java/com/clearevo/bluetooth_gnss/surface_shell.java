@@ -61,34 +61,32 @@ public final class surface_shell {
             a = null; // unreadable = nothing to connect to: the tap opens the app
         }
         final Object addr = a == null ? null : a.get(bluetooth_gnss_service.BT_ARG_BDADDR);
-        final BluetoothDevice dev = addr instanceof String ? paired(ctx, (String) addr) : null;
-        String name = null;
-        boolean le = false;
-        if (dev != null) {
-            try {
-                name = dev.getName();
-                le = dev.getType() == BluetoothDevice.DEVICE_TYPE_LE;
-            } catch (Throwable tr) {
-                name = null; // no permission or no adapter: the saved scan name and the bt_le switch decide
-            }
-        }
+        final Object[] seen = addr instanceof String ? paired(ctx, (String) addr) : null;
+        final String name = seen == null ? null : (String) seen[0];
+        final boolean le = seen != null && (Boolean) seen[1];
         final surface_rules.last l = surface_rules.last_of(a, name, le);
         final boolean exp_ok = surface_rules.all_allowed(l, id -> experimental_store.allows(ctx, id));
         return surface_rules.view_of(now(), l, exp_ok);
     }
 
-    /** The saved address as Android knows it, only with the permission to ask; null otherwise. */
-    static BluetoothDevice paired(Context ctx, String addr) {
+    /**
+     * {name, LE-only} of the saved address as Android knows it, only with the permission to ask;
+     * null otherwise (the saved scan name and the bt_le switch then decide).
+     */
+    static Object[] paired(Context ctx, String addr) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
+            return null;
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    && ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
-                return null;
             final BluetoothAdapter ad = BluetoothAdapter.getDefaultAdapter();
             if (ad == null || !BluetoothAdapter.checkBluetoothAddress(addr))
                 return null;
-            return ad.getRemoteDevice(addr);
-        } catch (Throwable tr) {
-            return null;
+            final BluetoothDevice dev = ad.getRemoteDevice(addr);
+            return new Object[]{dev.getName(), dev.getType() == BluetoothDevice.DEVICE_TYPE_LE};
+        } catch (SecurityException e) {
+            return null; // permission taken back between the check and the call
+        } catch (RuntimeException e) {
+            return null; // no adapter on this device, or a stub on a JVM
         }
     }
 
