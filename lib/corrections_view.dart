@@ -5,6 +5,8 @@
 import 'package:flutter/material.dart';
 import 'package:pref/pref.dart';
 
+import 'coord_format.dart' show isFeetUnit, lenUnitOf;
+
 import 'app_theme.dart';
 import 'connect.dart';
 import 'channels.dart' show satsInView;
@@ -142,6 +144,7 @@ class RtkHints extends StatelessWidget {
           final hints = rtkHints(RtkInputs(
             on: on,
             radio: radio,
+            miles: isFeetUnit(lenUnitOf(p.get('len_unit'))),
             connected: isNtripConnected.value,
             upS: s['up_s'] is num ? (s['up_s'] as num).round() : null,
             lastDataS: s['last_data_s'] is num ? (s['last_data_s'] as num).floor() : null,

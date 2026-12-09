@@ -129,8 +129,10 @@ class CompassHold extends StatefulWidget {
 class _CompassHoldState extends State<CompassHold> {
   bool _held = false;
 
+  bool _shown = true; // false while another page covers this one (its tickers are off)
+
   void _sync() {
-    final want = widget.on.value;
+    final want = widget.on.value && _shown;
     if (want && !_held) {
       compassHold();
     } else if (!want && _held) {
@@ -144,6 +146,16 @@ class _CompassHoldState extends State<CompassHold> {
     super.initState();
     widget.on.addListener(_sync);
     _sync();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final shown = TickerMode.valuesOf(context).enabled;
+    if (shown != _shown) {
+      _shown = shown;
+      _sync();
+    }
   }
 
   @override

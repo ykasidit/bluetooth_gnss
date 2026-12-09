@@ -204,7 +204,7 @@ class _HomeScreenState extends State<HomeScreen> {
         drawer: wide ? null : Drawer(child: _menu(false)),
         appBar: AppBar(
           automaticallyImplyLeading: !wide,
-          title: const Text('Bluetooth GNSS'),
+          title: const AppTitle(),
           actions: [
             const FixBadge(),
             ValueListenableBuilder<ConnectState>(
@@ -229,6 +229,37 @@ class _HomeScreenState extends State<HomeScreen> {
                 Expanded(child: body),
               ])
             : body,
+      );
+    });
+  }
+}
+
+// the name on two lines (a word per line), for a bar too narrow for one
+final String _twoLines = 'Bluetooth GNSS'.replaceFirst(' ', '\n');
+
+/// The app's name in the main AppBar: one line where it fits, else two lines shrunk to the room
+/// the fix badge, Disconnect and Map leave (360 px while connected) - never cut to "Blu...".
+class AppTitle extends StatelessWidget {
+  const AppTitle({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final tp = TextPainter(
+          text: TextSpan(text: 'Bluetooth GNSS', style: DefaultTextStyle.of(context).style),
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1)
+        ..layout();
+      final fits = tp.width <= c.maxWidth;
+      tp.dispose();
+      if (fits) {
+        return const Text('Bluetooth GNSS');
+      }
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(_twoLines, maxLines: 2, softWrap: false, overflow: TextOverflow.visible, textHeightBehavior: const TextHeightBehavior(applyHeightToFirstAscent: false, applyHeightToLastDescent: false)),
       );
     });
   }

@@ -75,15 +75,19 @@ List<StreamRow> filterStreams(List<StreamRow> rows, String query) {
   ];
 }
 
-String kmText(double km) => km < 10 ? '${km.toStringAsFixed(1)} km' : '${km.round()} km';
+/// A distance to a station: km, or miles when a feet unit is chosen (as the Trip section).
+String kmText(double km, {bool miles = false}) {
+  final v = miles ? km / 1.609344 : km;
+  return '${v < 10 ? v.toStringAsFixed(1) : '${v.round()}'} ${miles ? 'mi' : 'km'}';
+}
 
 /// One stream's second line: format, systems, country, distance (each only when known).
-String streamDetail(StreamRow r) => [
+String streamDetail(StreamRow r, {bool miles = false}) => [
       if (r.ident.isNotEmpty) r.ident,
       if (r.format.isNotEmpty) r.format,
       if (r.systems.isNotEmpty) r.systems,
       if (r.country.isNotEmpty) r.country,
-      if (r.km != null) kmText(r.km!),
+      if (r.km != null) kmText(r.km!, miles: miles),
     ].join(' · ');
 
 // ---- the corrections status

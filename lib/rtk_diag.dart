@@ -102,6 +102,7 @@ const farBaseKm = 30.0; // station farther than this
 class RtkInputs {
   final bool on; // corrections switched on for the session
   final bool radio; // the source is a USB serial radio (WP16), not a caster
+  final bool miles; // the base distance in miles (a feet unit is chosen)
   final bool connected;
   final int? upS, lastDataS;
   final List<StreamSystem> stream;
@@ -112,6 +113,7 @@ class RtkInputs {
   const RtkInputs({
     required this.on,
     this.radio = false,
+    this.miles = false,
     required this.connected,
     this.upS,
     this.lastDataS,
@@ -178,7 +180,7 @@ List<RtkHint> rtkHints(RtkInputs i) {
         tr("A fixed solution needs a clear view of the sky and a nearby base. Move away from buildings and trees, and check the base distance.")));
   }
   if (!rtk && i.baseKm != null && i.baseKm! > farBaseKm) {
-    out.add(RtkHint("far", tr("The base station is {km} away", {"km": kmText(i.baseKm!)}),
+    out.add(RtkHint("far", tr("The base station is {km} away", {"km": kmText(i.baseKm!, miles: i.miles)}),
         tr("The farther the base, the slower and less likely an RTK fix. A nearer stream or a network (VRS) stream helps.")));
   }
   return out;

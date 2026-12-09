@@ -636,7 +636,11 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
   Future<void> _showOnMap(List<RecFile> fs) async {
     final drawable = [for (final f in fs) if (recLayerFormat(f.kind) != null) f];
     if (drawable.isEmpty) {
-      snackbar(context, tr("The raw receiver data file is not a track. Choose a CSV, GPX, GeoJSON, KML or NMEA file."));
+      snackbar(
+          context,
+          fs.any((f) => f.kind == RecKind.corrections)
+              ? tr("A corrections data file is not a track. Choose a CSV, GPX, GeoJSON, KML or NMEA file.")
+              : tr("The raw receiver data file is not a track. Choose a CSV, GPX, GeoJSON, KML or NMEA file."));
       return;
     }
     final room = layersMax - mapLayers.value.where((l) => !drawable.any((f) => f.path == l.path)).length;

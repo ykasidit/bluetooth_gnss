@@ -36,7 +36,7 @@ class TripSection extends StatelessWidget {
         valueListenable: tripVersion,
         builder: (context, v, child) {
           final f = tripFigures(sessionTrip);
-          final (dist, distU) = tripDistanceText(f.distanceM, isFeetUnit(lu));
+          final (dist, distU) = tripDistanceText(f.distanceM, isFeetUnit(lu), foot: 1 / lenPerMetre(lu), footSym: lenSym(lu));
           String speed(double? ms) => ms == null ? "-" : (ms * 3.6 * speedV).toStringAsFixed(1);
           (String, String) height(double m) => lenText(m, lu, 0);
           final (up, upU) = height(f.ascentM);

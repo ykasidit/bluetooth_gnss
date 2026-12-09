@@ -9,6 +9,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pref/pref.dart';
+
+import 'coord_format.dart' show isFeetUnit, lenUnitOf;
 import 'package:qr/qr.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -331,6 +333,8 @@ class StreamChooserState extends State<StreamChooser> {
   Widget build(BuildContext context) {
     final rows = widget.rows;
     final shown = filterStreams(rows, ctl.text);
+    // no PrefService above in a bare test host: km
+    final miles = isFeetUnit(lenUnitOf(context.dependOnInheritedWidgetOfExactType<PrefService>()?.service.get('len_unit')));
     final search = Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: TextField(
@@ -358,7 +362,7 @@ class StreamChooserState extends State<StreamChooser> {
             ? Column(children: [
                 search,
                 Expanded(
-                    child: StreamMap(rows: shown, ref: widget.streamRef, onChoose: (m) => Navigator.pop(context, m))),
+                    child: StreamMap(rows: shown, ref: widget.streamRef, miles: miles, onChoose: (m) => Navigator.pop(context, m))),
               ])
             : CustomScrollView(slivers: [
                 SliverToBoxAdapter(child: search),
@@ -372,7 +376,7 @@ class StreamChooserState extends State<StreamChooser> {
                   itemCount: shown.length,
                   itemBuilder: (context, i) => ListTile(
                     title: Text(shown[i].mount),
-                    subtitle: Text(streamDetail(shown[i])),
+                    subtitle: Text(streamDetail(shown[i], miles: miles)),
                     onTap: () => Navigator.pop(context, shown[i].mount),
                   ),
                 ),

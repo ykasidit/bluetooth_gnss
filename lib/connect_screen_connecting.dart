@@ -51,6 +51,16 @@ class ConnectScreenConnecting extends StatelessWidget {
                         child: Text(line, style: t.bodyLarge, textAlign: TextAlign.center));
               },
             ),
+            // the caster kept over a lost receiver link (WP14): its rows are on the Connected screen only
+            ValueListenableBuilder<Map<Object?, Object?>>(
+              valueListenable: ntripStatus,
+              builder: (context, s, _) => s["kept_away_s"] is int
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(tr("Corrections: the caster stays connected for up to 10 min while the receiver is away."),
+                          key: const ValueKey("connecting_caster_kept"), style: t.bodyLarge, textAlign: TextAlign.center))
+                  : const SizedBox.shrink(),
+            ),
             const SizedBox(height: 12),
             Text(connectingAdvice(sourceOf(PrefService.of(context).get('source'))), style: t.bodyLarge, textAlign: TextAlign.center),
             const SizedBox(height: 24),

@@ -14,7 +14,8 @@ class StreamMap extends StatefulWidget {
   final List<StreamRow> rows; // the search's result
   final (double, double)? ref;
   final ValueChanged<String> onChoose;
-  const StreamMap({super.key, required this.rows, required this.ref, required this.onChoose});
+  final bool miles; // distances in miles (a feet unit is chosen)
+  const StreamMap({super.key, required this.rows, required this.ref, required this.onChoose, this.miles = false});
 
   @override
   State<StreamMap> createState() => StreamMapState();
@@ -87,7 +88,7 @@ class StreamMapState extends State<StreamMap> {
           child: ListTile(
             key: const ValueKey("stream_map_picked"),
             title: Text(p.mount),
-            subtitle: Text(streamDetail(p)),
+            subtitle: Text(streamDetail(p, miles: widget.miles)),
             trailing: FilledButton(
               key: const ValueKey("stream_map_choose"),
               onPressed: () => widget.onChoose(p.mount),
