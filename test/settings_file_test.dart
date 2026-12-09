@@ -123,7 +123,7 @@ void main() {
     expect(back.values['ntrip_pass'], 's3cret');
     expect(back.values['device_cep'], '3.0');
     expect(back.values['reconnect_interval_secs'], 15);
-    expect(back.privateCount, 5, reason: "user, pass, host, address, antenna height");
+    expect(back.privateCount, 7, reason: "user, pass, host, address, antenna height; the local caster mountpoint and UDP host (WP17) have defaults");
     for (final e in back.values.entries) {
       expect(store[e.key], e.value, reason: e.key);
     }

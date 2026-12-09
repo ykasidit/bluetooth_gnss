@@ -21,15 +21,24 @@
     <restriction android:key="ble_gap_scan_mode" android:restrictionType="bool" android:title="ble_gap_scan_mode" />
     <restriction android:key="ble_qstarz_mode" android:restrictionType="bool" android:title="ble_qstarz_mode" />
     <restriction android:key="ble_uart_mode" android:restrictionType="bool" android:title="ble_uart_mode" />
+    <restriction android:key="bt_out_on" android:restrictionType="bool" android:title="bt_out_on" />
+    <restriction android:key="caster_lan" android:restrictionType="bool" android:title="caster_lan" />
+    <restriction android:key="caster_mount" android:restrictionType="string" android:title="caster_mount" />
+    <restriction android:key="caster_on" android:restrictionType="bool" android:title="caster_on" />
+    <restriction android:key="caster_port" android:restrictionType="string" android:title="caster_port" />
     <restriction android:key="check_settings_location" android:restrictionType="bool" android:title="check_settings_location" />
     <restriction android:key="coord_format" android:restrictionType="string" android:title="coord_format" />
     <restriction android:key="demo_mock" android:restrictionType="bool" android:title="demo_mock" />
     <restriction android:key="device_cep" android:restrictionType="string" android:title="device_cep" />
     <restriction android:key="disable_ntrip" android:restrictionType="bool" android:title="disable_ntrip" />
     <restriction android:key="exp_ble" android:restrictionType="bool" android:title="exp_ble" />
+    <restriction android:key="exp_ntrip_server" android:restrictionType="bool" android:title="exp_ntrip_server" />
     <restriction android:key="exp_on" android:restrictionType="bool" android:title="exp_on" />
+    <restriction android:key="exp_out_udp_bt" android:restrictionType="bool" android:title="exp_out_udp_bt" />
+    <restriction android:key="exp_septentrio" android:restrictionType="bool" android:title="exp_septentrio" />
     <restriction android:key="exp_tcp" android:restrictionType="bool" android:title="exp_tcp" />
     <restriction android:key="exp_ublox" android:restrictionType="bool" android:title="exp_ublox" />
+    <restriction android:key="exp_ublox_base" android:restrictionType="bool" android:title="exp_ublox_base" />
     <restriction android:key="exp_usb" android:restrictionType="bool" android:title="exp_usb" />
     <restriction android:key="keep_screen_on" android:restrictionType="bool" android:title="keep_screen_on" />
     <restriction android:key="len_unit" android:restrictionType="string" android:title="len_unit" />
@@ -72,6 +81,14 @@
     <restriction android:key="ntrip_pass" android:restrictionType="string" android:title="ntrip_pass" />
     <restriction android:key="ntrip_port" android:restrictionType="string" android:title="ntrip_port" />
     <restriction android:key="ntrip_rec" android:restrictionType="bool" android:title="ntrip_rec" />
+    <restriction android:key="ntrip_srv_host" android:restrictionType="string" android:title="ntrip_srv_host" />
+    <restriction android:key="ntrip_srv_mount" android:restrictionType="string" android:title="ntrip_srv_mount" />
+    <restriction android:key="ntrip_srv_on" android:restrictionType="bool" android:title="ntrip_srv_on" />
+    <restriction android:key="ntrip_srv_pass" android:restrictionType="string" android:title="ntrip_srv_pass" />
+    <restriction android:key="ntrip_srv_port" android:restrictionType="string" android:title="ntrip_srv_port" />
+    <restriction android:key="ntrip_srv_tls" android:restrictionType="bool" android:title="ntrip_srv_tls" />
+    <restriction android:key="ntrip_srv_user" android:restrictionType="string" android:title="ntrip_srv_user" />
+    <restriction android:key="ntrip_srv_version" android:restrictionType="string" android:title="ntrip_srv_version" />
     <restriction android:key="ntrip_tls" android:restrictionType="bool" android:title="ntrip_tls" />
     <restriction android:key="ntrip_type" android:restrictionType="string" android:title="ntrip_type" />
     <restriction android:key="ntrip_user" android:restrictionType="string" android:title="ntrip_user" />
@@ -102,6 +119,9 @@
     <restriction android:key="time_ref" android:restrictionType="string" android:title="time_ref" />
     <restriction android:key="track_accuracy" android:restrictionType="bool" android:title="track_accuracy" />
     <restriction android:key="track_speed" android:restrictionType="bool" android:title="track_speed" />
+    <restriction android:key="udp_out_host" android:restrictionType="string" android:title="udp_out_host" />
+    <restriction android:key="udp_out_on" android:restrictionType="bool" android:title="udp_out_on" />
+    <restriction android:key="udp_out_port" android:restrictionType="string" android:title="udp_out_port" />
     <restriction android:key="usb_baud" android:restrictionType="string" android:title="usb_baud" />
     <restriction android:key="usb_port" android:restrictionType="string" android:title="usb_port" />
     <restriction android:key="usb_product_id" android:restrictionType="string" android:title="usb_product_id" />
