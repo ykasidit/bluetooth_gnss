@@ -151,4 +151,55 @@ public class test_surface_rules {
         l.up = false;
         assertEquals(surface_rules.IDLE, s.surface_snap().state);
     }
+
+    // WP16 / WP17 registry: the tile's Connect needs exactly what the service's connect() refuses without
+    @Test
+    public void every_built_feature_a_link_can_need_is_honoured() {
+        assertEquals(java.util.List.of(experimental.SERIAL_PORT), surface_rules.last_of(args("source", "serial", "serial_path", "/dev/ttyS1")).features);
+        assertEquals(java.util.List.of(experimental.USB), surface_rules.last_of(args("source", "usb")).features);
+        assertEquals(java.util.List.of(experimental.TCP), surface_rules.last_of(args("source", "tcp")).features);
+        // RaceBox: LE-only and named so; a paired name or the scan name
+        assertEquals(java.util.List.of(experimental.BLE, experimental.RACEBOX),
+                surface_rules.last_of(args("bdaddr", "AA:BB:CC:DD:EE:FF"), "RaceBox Mini 1234", true).features);
+        assertEquals(java.util.List.of(experimental.BLE, experimental.RACEBOX),
+                surface_rules.last_of(args("bdaddr", "AA:BB:CC:DD:EE:FF", "bt_le", true, "bt_name", "RaceBox Micro 9")).features);
+        // the paired name wins over a scan name, as in the service
+        assertEquals(java.util.List.of(experimental.BLE),
+                surface_rules.last_of(args("bdaddr", "AA:BB:CC:DD:EE:FF", "bt_le", true, "bt_name", "RaceBox Micro 9"), "GNSS 5", false).features);
+        assertEquals(java.util.List.of(experimental.BLE), surface_rules.last_of(args("bdaddr", "AA"), "QSTARZ 818XT", false).features);
+        assertEquals(java.util.List.of(experimental.BLE), surface_rules.last_of(args("bdaddr", "AA"), "LE thing", true).features);
+        assertTrue(surface_rules.last_of(args("bdaddr", "AA"), "GLO2", false).features.isEmpty());
+        assertTrue(surface_rules.last_of(args("bdaddr", "AA", "bt_name", 7)).features.isEmpty());
+        assertTrue(surface_rules.last_of(args("source", "demo"), "RaceBox", true).features.isEmpty());
+
+        // all of them must be on; one off opens the app
+        final surface_rules.last rb = surface_rules.last_of(args("bdaddr", "AA"), "RaceBox Mini", true);
+        assertTrue(surface_rules.all_allowed(rb, id -> true));
+        assertFalse(surface_rules.all_allowed(rb, id -> !id.equals(experimental.RACEBOX)));
+        assertFalse(surface_rules.all_allowed(rb, id -> !id.equals(experimental.BLE)));
+        assertTrue(surface_rules.all_allowed(null, id -> false));
+        assertTrue(surface_rules.all_allowed(BT, id -> false));
+        assertEquals(surface_rules.ACT_OPEN, surface_rules.view_of(surface_rules.NONE, rb,
+                surface_rules.all_allowed(rb, id -> id.equals(experimental.BLE))).action);
+
+        // every built id is either one a link can need, or one that never stops a link
+        final java.util.Set<String> link = java.util.Set.of(experimental.BLE, experimental.USB, experimental.TCP,
+                experimental.SERIAL_PORT, experimental.RACEBOX);
+        final java.util.Set<String> session_only = java.util.Set.of("ublox", experimental.UBX_ONLY, experimental.USB_RADIO,
+                "out_udp_bt", "ntrip_server", experimental.UBLOX_BASE, experimental.SEPTENTRIO);
+        int built = 0;
+        for (experimental.feature f : experimental.FEATURES) {
+            if (!f.built)
+                continue;
+            built++;
+            assertTrue(f.id, link.contains(f.id) ^ session_only.contains(f.id));
+        }
+        assertEquals(link.size() + session_only.size(), built);
+        // no saved receiver ever needs a session-only feature to connect
+        for (String src : new String[]{"bt", "usb", "tcp", "serial", "demo"})
+            for (String name : new String[]{null, "RaceBox Mini", "QSTARZ", "u-blox F9P", "Septentrio mosaic"})
+                for (boolean le : new boolean[]{false, true})
+                    for (String f : surface_rules.last_of(args("source", src, "bdaddr", "AA", "bt_le", le), name, le).features)
+                        assertTrue(f, link.contains(f));
+    }
 }

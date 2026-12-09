@@ -101,6 +101,7 @@ const farBaseKm = 30.0; // station farther than this
 
 class RtkInputs {
   final bool on; // corrections switched on for the session
+  final bool radio; // the source is a USB serial radio (WP16), not a caster
   final bool connected;
   final int? upS, lastDataS;
   final List<StreamSystem> stream;
@@ -110,6 +111,7 @@ class RtkInputs {
   final double? baseKm, rxAgeS;
   const RtkInputs({
     required this.on,
+    this.radio = false,
     required this.connected,
     this.upS,
     this.lastDataS,
@@ -135,14 +137,19 @@ List<RtkHint> rtkHints(RtkInputs i) {
   if (!i.connected) {
     return [
       RtkHint("none", tr("No corrections are arriving"),
-          tr("Check the caster, stream and login in Settings, and that the phone has internet."))
+          i.radio
+              ? tr("Check that the radio is plugged in and allowed, and that it receives the base.")
+              : tr("Check the caster, stream and login in Settings, and that the phone has internet."))
     ];
   }
   final out = <RtkHint>[];
   final flowing = i.lastDataS != null && i.lastDataS! < staleDataS;
   if (i.lastDataS != null && i.lastDataS! >= staleDataS) {
-    out.add(RtkHint("stale", tr("The caster sends nothing for {dur}", {"dur": durationText(i.lastDataS!)}),
-        tr("The stream is connected but empty: its base may be offline. Try again later or choose another stream.")));
+    out.add(i.radio
+        ? RtkHint("stale", tr("The radio sends nothing for {dur}", {"dur": durationText(i.lastDataS!)}),
+            tr("The radio is open but receives nothing: check the base, its range and the radio's channel and speed."))
+        : RtkHint("stale", tr("The caster sends nothing for {dur}", {"dur": durationText(i.lastDataS!)}),
+            tr("The stream is connected but empty: its base may be offline. Try again later or choose another stream.")));
   }
   final rtk = i.fix == 4;
   if (flowing && i.rxAgeS != null && i.rxAgeS! > rxAgeOldS) {

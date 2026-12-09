@@ -24,9 +24,11 @@ const List<ExpFeature> expFeatures = [
   ExpFeature("usb", "USB receivers", "Not yet tested by the developer with a real USB receiver: standard CDC devices and the FTDI, CP210x, PL2303 and CH34x chips.", tested: false, built: true),
   ExpFeature("tcp", "Network (TCP) receivers", "Not yet tested by the developer with a real receiver or bridge that sends NMEA over a network.", tested: false, built: true),
   ExpFeature("ublox", "u-blox receiver settings", "Sends configuration commands to a u-blox receiver. Not yet tested by the developer on a real u-blox receiver.", tested: false, built: true),
-  ExpFeature("racebox", "RaceBox receivers", "Planned, not built yet.", tested: false, built: false),
-  ExpFeature("usb_radio", "Corrections from a USB serial radio", "Planned, not built yet.", tested: false, built: false),
-  ExpFeature("serial_port", "Device serial ports", "Planned, not built yet.", tested: false, built: false),
+  ExpFeature("racebox", "RaceBox receivers", "Not yet tested by the developer with a real RaceBox Mini or Micro: its binary data message over Bluetooth LE, read from a public description of the protocol. Needs Bluetooth LE receivers turned on too.", tested: false, built: true),
+  ExpFeature("ubx_only", "u-blox receivers without NMEA", "Not yet tested by the developer with a real receiver set to send only u-blox binary messages: the position is made from NAV-PVT (with NAV-DOP and NAV-SAT) while no NMEA RMC arrives.", tested: false, built: true),
+  ExpFeature("usb_radio", "Corrections from a USB serial radio", "Not yet tested by the developer with a real radio: RTCM corrections read from a second USB serial device and sent to the receiver instead of NTRIP.", tested: false, built: true),
+  ExpFeature("serial_port", "Device serial ports", "Not yet tested by the developer on a real device: a serial port (/dev/tty*) of a car head unit or similar. Most phones and tablets do not let apps open one.", tested: false, built: true),
+  ExpFeature("pointperfect", "u-blox PointPerfect corrections", "Not built: u-blox switched off PointPerfect over MQTT on 30 September 2026. Its NTRIP service works with the NTRIP client in Settings > Corrections (RTK / NTRIP).", tested: false, built: false),
   ExpFeature("out_udp_bt", "UDP and Bluetooth output", "Sends the receiver's NMEA sentences over UDP, and to a device that connects to this phone over Bluetooth (serial port). Not yet tested by the developer with real devices.", tested: false, built: true),
   ExpFeature("ntrip_server", "NTRIP server and local caster", "Sends the receiver's RTCM corrections to an NTRIP caster, or serves them to NTRIP clients from this phone. Not yet tested by the developer with a real base receiver or caster.", tested: false, built: true),
   ExpFeature("ublox_base", "u-blox base station setup", "Survey-in, a fixed base position, RTCM output, raw data (RAWX / SFRBX) and reading settings back on a u-blox receiver. Not yet tested by the developer on a real u-blox receiver.", tested: false, built: true),
@@ -73,6 +75,7 @@ List<String> expOnIds(Object? masterOn, Object? Function(String key) get) =>
 String? expFeatureOfSource(String source, {bool ble = false}) => switch (source) {
       "usb" => "usb",
       "tcp" => "tcp",
+      "serial" => "serial_port",
       "bt" => ble ? "ble" : null,
       _ => null,
     };
@@ -80,9 +83,31 @@ String? expFeatureOfSource(String source, {bool ble = false}) => switch (source)
 bool usesBle({required String name, required int btType, required bool scanned}) =>
     scanned || btType == 2 || name.startsWith("QSTARZ");
 
+/// A RaceBox Mini / Micro by its advertised name (same rule as the service's
+/// pvt_rules.is_racebox_name): it also needs the experimental "racebox" feature.
+bool isRaceBoxName(String name) => name.trim().toLowerCase().startsWith("racebox");
+
+/// The experimental features a Bluetooth receiver needs that are off, first one first; null when
+/// it may connect. Needs [allowed] for each id (expAllowed in the app).
+String? expOffForBt({required String name, required bool ble, required bool Function(String id) allowed}) {
+  if (ble && !allowed("ble")) {
+    return "ble";
+  }
+  if (isRaceBoxName(name) && !allowed("racebox")) {
+    return "racebox";
+  }
+  return null;
+}
+
 /// Why the service did not connect; the same words as experimental.java refusal_text.
 String expRefusalText(String id) =>
     "Not connected: this receiver needs an experimental feature that is turned off (${expFeature(id)?.name ?? id}). Turn it on in Settings > Experimental features.";
+
+/// The status detail while a receiver sends its position only as binary messages whose
+/// experimental feature is off (WP16: u-blox NAV-PVT without NMEA, RaceBox).
+String pvtOffDetail(String id) => tr(
+    "The receiver sends its position only as binary messages. To use them, turn on \"{name}\" in Settings > Experimental features.",
+    {"name": tr(expFeature(id)?.name ?? id)});
 
 /// The trace line of a change: ids and on/off only.
 String expLogLine(bool masterOn, List<String> ids) => "experimental: ${masterOn ? "on" : "off"}, features on: ${ids.isEmpty ? "none" : ids.join(",")}";

@@ -69,7 +69,7 @@ void main() {
     final bad = <String, Object>{
       'reconnect': 'true',
       'reconnect_interval_secs': 16,
-      'source': 'serial',
+      'source': 'serial9', // 'serial' is a source since WP16
       'ntrip_port': '0x835',
       'device_cep': '0',
       'mock_lat_offset_meters': 'NaN',

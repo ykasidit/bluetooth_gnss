@@ -44,6 +44,10 @@ void main() {
       "mock_course_filter", "ntrip_rec",
       // experimental features (WP13): switches named by feature id
       "exp_on", "exp_ble", "exp_usb", "exp_tcp", "exp_ublox", "exp_out_udp_bt", "exp_ntrip_server", "exp_ublox_base", "exp_septentrio",
+      // WP16: switches, a speed from a fixed list, a source choice, USB ids and the product name
+      // the radio reports (as usb_product_name; the device node is masked)
+      "exp_racebox", "exp_ubx_only", "exp_usb_radio", "exp_serial_port", "serial_baud", "corr_src",
+      "usb_radio_vid", "usb_radio_pid", "usb_radio_product", "usb_radio_baud", "usb_radio_port",
       // experimental outputs (WP17): switches, port numbers, a version (hosts, mountpoints and the login are masked)
       "ntrip_srv_on", "ntrip_srv_port", "ntrip_srv_version", "ntrip_srv_tls", "caster_on", "caster_port", "caster_lan", "udp_out_on",
       "udp_out_port", "bt_out_on",

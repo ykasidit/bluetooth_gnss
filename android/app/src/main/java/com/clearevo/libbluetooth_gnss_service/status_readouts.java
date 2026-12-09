@@ -14,6 +14,8 @@ public final class status_readouts {
 
     public static final String SRC_GST = "GST";
     public static final String SRC_PUBX = "u-blox PUBX";
+    public static final String SRC_PVT = "u-blox NAV-PVT";
+    public static final String SRC_RACEBOX = "RaceBox";
     public static final String SRC_DOP = "HDOP x CEP";
     public static final String SRC_VDOP = "VDOP x CEP";
 
@@ -64,6 +66,9 @@ public final class status_readouts {
         } else if (usable(num(p, "UBX_POSITION_hAcc"))) {
             h = num(p, "UBX_POSITION_hAcc");
             hs = SRC_PUBX;
+        } else if (usable(num(p, "pvt_hacc_m"))) {
+            h = num(p, "pvt_hacc_m"); // a binary position's own estimate (pvt_fix.rs)
+            hs = pvt_src(p);
         } else if (usable(num(p, "hdop") * cep)) {
             h = num(p, "hdop") * cep;
             hs = SRC_DOP;
@@ -74,11 +79,18 @@ public final class status_readouts {
         } else if (usable(num(p, "UBX_POSITION_vAcc"))) {
             v = num(p, "UBX_POSITION_vAcc");
             vs = SRC_PUBX;
+        } else if (usable(num(p, "pvt_vacc_m"))) {
+            v = num(p, "pvt_vacc_m");
+            vs = pvt_src(p);
         } else if (usable(num(p, "vdop") * cep)) {
             v = num(p, "vdop") * cep;
             vs = SRC_VDOP;
         }
         return new accuracy(h, hs, v, vs);
+    }
+
+    static String pvt_src(Map<String, Object> p) {
+        return "RaceBox".equals(p.get("pvt_source")) ? SRC_RACEBOX : SRC_PVT;
     }
 
     /** The UI's keys for an accuracy: values only when known, the source beside them. */

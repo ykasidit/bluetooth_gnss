@@ -137,7 +137,8 @@ fn l16_checked_mixed_ubx_nmea_stream_is_counted_and_tells_no_event() {
     no_position(&texts);
 }
 
-// An older u-blox (7 series: NAV-PVT is 84 bytes, not 92) for an hour at 1 Hz, and the same
+// A NAV-PVT the parser cannot read (80 bytes: shorter than any layout; the 84-byte protocol-14
+// one of a u-blox 7 is read since WP16, pvt_fix_tests) for an hour at 1 Hz, and the same
 // stream with a noisy link dropping a byte in every 7th frame. Checked: the frame the parser
 // cannot read is one event for the whole hour ("first ubx_unparsed on 01-07") plus a count, a
 // damaged frame is counted (checksum / junk), the NMEA beside it is still taken, and no event
@@ -146,7 +147,7 @@ fn l16_checked_mixed_ubx_nmea_stream_is_counted_and_tells_no_event() {
 fn l16_checked_short_nav_pvt_and_damaged_frames_are_one_event_and_counts() {
     let epoch = |n: u32, damage: bool| {
         let t = format!("{:02}{:02}{:02}.00", 10 + n / 3600, n / 60 % 60, n % 60);
-        let mut f = nav_pvt(84);
+        let mut f = nav_pvt(80);
         if damage && n % 7 == 3 {
             f.remove(30);
         }

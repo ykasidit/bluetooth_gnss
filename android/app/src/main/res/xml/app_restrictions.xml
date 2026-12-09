@@ -28,6 +28,7 @@
     <restriction android:key="caster_port" android:restrictionType="string" android:title="caster_port" />
     <restriction android:key="check_settings_location" android:restrictionType="bool" android:title="check_settings_location" />
     <restriction android:key="coord_format" android:restrictionType="string" android:title="coord_format" />
+    <restriction android:key="corr_src" android:restrictionType="string" android:title="corr_src" />
     <restriction android:key="demo_mock" android:restrictionType="bool" android:title="demo_mock" />
     <restriction android:key="device_cep" android:restrictionType="string" android:title="device_cep" />
     <restriction android:key="disable_ntrip" android:restrictionType="bool" android:title="disable_ntrip" />
@@ -35,11 +36,15 @@
     <restriction android:key="exp_ntrip_server" android:restrictionType="bool" android:title="exp_ntrip_server" />
     <restriction android:key="exp_on" android:restrictionType="bool" android:title="exp_on" />
     <restriction android:key="exp_out_udp_bt" android:restrictionType="bool" android:title="exp_out_udp_bt" />
+    <restriction android:key="exp_racebox" android:restrictionType="bool" android:title="exp_racebox" />
     <restriction android:key="exp_septentrio" android:restrictionType="bool" android:title="exp_septentrio" />
+    <restriction android:key="exp_serial_port" android:restrictionType="bool" android:title="exp_serial_port" />
     <restriction android:key="exp_tcp" android:restrictionType="bool" android:title="exp_tcp" />
     <restriction android:key="exp_ublox" android:restrictionType="bool" android:title="exp_ublox" />
     <restriction android:key="exp_ublox_base" android:restrictionType="bool" android:title="exp_ublox_base" />
+    <restriction android:key="exp_ubx_only" android:restrictionType="bool" android:title="exp_ubx_only" />
     <restriction android:key="exp_usb" android:restrictionType="bool" android:title="exp_usb" />
+    <restriction android:key="exp_usb_radio" android:restrictionType="bool" android:title="exp_usb_radio" />
     <restriction android:key="keep_screen_on" android:restrictionType="bool" android:title="keep_screen_on" />
     <restriction android:key="len_unit" android:restrictionType="string" android:title="len_unit" />
     <restriction android:key="list_nearest_streams_first" android:restrictionType="bool" android:title="list_nearest_streams_first" />
@@ -110,6 +115,8 @@
     <restriction android:key="reconnect_max_tries" android:restrictionType="integer" android:title="reconnect_max_tries" />
     <restriction android:key="ref_lat_lon" android:restrictionType="string" android:title="ref_lat_lon" />
     <restriction android:key="secure" android:restrictionType="bool" android:title="secure" />
+    <restriction android:key="serial_baud" android:restrictionType="string" android:title="serial_baud" />
+    <restriction android:key="serial_path" android:restrictionType="string" android:title="serial_path" />
     <restriction android:key="sky_compass" android:restrictionType="bool" android:title="sky_compass" />
     <restriction android:key="source" android:restrictionType="string" android:title="source" />
     <restriction android:key="speed_unit" android:restrictionType="string" android:title="speed_unit" />
@@ -126,6 +133,11 @@
     <restriction android:key="usb_port" android:restrictionType="string" android:title="usb_port" />
     <restriction android:key="usb_product_id" android:restrictionType="string" android:title="usb_product_id" />
     <restriction android:key="usb_product_name" android:restrictionType="string" android:title="usb_product_name" />
+    <restriction android:key="usb_radio_baud" android:restrictionType="string" android:title="usb_radio_baud" />
+    <restriction android:key="usb_radio_pid" android:restrictionType="string" android:title="usb_radio_pid" />
+    <restriction android:key="usb_radio_port" android:restrictionType="string" android:title="usb_radio_port" />
+    <restriction android:key="usb_radio_product" android:restrictionType="string" android:title="usb_radio_product" />
+    <restriction android:key="usb_radio_vid" android:restrictionType="string" android:title="usb_radio_vid" />
     <restriction android:key="usb_vendor_id" android:restrictionType="string" android:title="usb_vendor_id" />
     <restriction android:key="use_ntrip" android:restrictionType="bool" android:title="use_ntrip" />
 </restrictions>

@@ -19,7 +19,7 @@ import 'mock_options_logic.dart' show holdKmhChoices, antennaHMax, altEllipsoida
 import 'ntrip_profiles.dart' show ggaIntervals, ggaSources, versions, typeNtrip, typeTcp, ntripPortOf, parseProfiles, profilesMax;
 import 'plot_logic.dart' show storedPointsMax;
 import 'recording_logic.dart' show recIntervals, recMinSpeeds, recMaxFileMbs, recSpaceMbs;
-import 'ui_logic.dart' show sourceIds, demoSourceId, usbBauds;
+import 'ui_logic.dart' show sourceIds, demoSourceId, usbBauds, serialBauds;
 
 const String settingsFileApp = "Bluetooth GNSS";
 const String settingsFileKind = "settings";
@@ -160,6 +160,19 @@ final Map<String, SettingSpec> settingSpecs = {
   'exp_usb': _b,
   'exp_tcp': _b,
   'exp_ublox': _b,
+  'exp_racebox': _b,
+  'exp_ubx_only': _b,
+  'exp_usb_radio': _b,
+  'exp_serial_port': _b,
+  // device serial port and USB serial radio (WP16)
+  'serial_path': _text,
+  'serial_baud': _one([for (final b in serialBauds) "$b"]),
+  'corr_src': _one(["ntrip", "usb_radio"]),
+  'usb_radio_vid': _text,
+  'usb_radio_pid': _text,
+  'usb_radio_product': _text,
+  'usb_radio_baud': _one([for (final b in usbBauds) "$b"]),
+  'usb_radio_port': _one([for (var i = 0; i < 16; i++) "$i"]),
   'exp_out_udp_bt': _b,
   'exp_ntrip_server': _b,
   'exp_ublox_base': _b,
@@ -191,6 +204,7 @@ final Map<String, SettingSpec> settingSpecs = {
 /// Stored settings that only mean something on the phone that wrote them: never exported, refused.
 const Set<String> deviceOnlySettings = {
   'usb_device_name', // the bus name Android gave the device this time
+  'usb_radio_name', // the radio's bus name, as usb_device_name
   'log_bt_rx_log_uri', // a folder this phone's Android let the app write
   'demo_uri', // a file picked on this phone
   'demo_name',

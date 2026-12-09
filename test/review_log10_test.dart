@@ -33,6 +33,9 @@ void main() {
       "map_custom_credit": "My county orthophoto",
       "map_file_uri": "content://com.android.providers.downloads.documents/document/77",
       "map_file_name": "farm-2026.mbtiles",
+      // WP16: a head unit's port and a radio's device name
+      "serial_path": "/dev/ttyS1",
+      "usb_radio_name": "/dev/bus/usb/001/005",
       // experimental outputs (WP17): the caster this phone pushes to, its login, a LAN host
       "ntrip_srv_host": "caster.home.lan",
       "ntrip_srv_mount": "MYBASE01",

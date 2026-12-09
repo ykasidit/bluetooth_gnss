@@ -13,3 +13,4 @@ serde_json = "1.0.109"
 jni = "0.8.1"
 nmea = { version = "0.7.0", features = ["serde"] }
 anyhow = "1.0.89"
+libc = "0.2"

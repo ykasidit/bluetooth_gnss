@@ -43,7 +43,8 @@ void main() {
     });
     test('sourceOf: unknown or missing is Bluetooth', () {
       expect(sourceOf(null), "bt");
-      expect(sourceOf("serial"), "bt");
+      expect(sourceOf("i2c"), "bt");
+      expect(sourceOf("serial"), "serial"); // WP16
       expect(sourceOf(3), "bt");
       expect(sourceOf("usb"), "usb");
       expect(sourceOf("tcp"), "tcp");
@@ -61,7 +62,7 @@ void main() {
       final u = sourceArgs("usb", {"usb_device_name": "d", "usb_vendor_id": "5446", "usb_product_id": "425"});
       expect(u["usb_baud"], "$defaultUsbBaud", reason: "no baud chosen: the default");
       expect(u["source"], "usb");
-      expect(betaSources, {"usb", "tcp"});
+      expect(betaSources, {"usb", "tcp", "serial"});
     });
   });
 

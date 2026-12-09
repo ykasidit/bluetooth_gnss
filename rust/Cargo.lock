@@ -945,6 +945,7 @@ dependencies = [
  "binrw",
  "flutter_rust_bridge",
  "jni",
+ "libc",
  "nmea",
  "serde_json",
 ]

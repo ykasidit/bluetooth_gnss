@@ -117,12 +117,23 @@ fn parse_framed(
         GnssPacket::Ubx(ubx_packet) => {
             let id = format!("{:02X}-{:02X}", ubx_packet[2], ubx_packet[3]);
             match parse_ubx_pkt(&ubx_packet) {
-                Ok(ret) => {
+                Ok(mut ret) => {
                     diag_count(diag, "ubx_ok", 1);
                     crate::status_fields::mon_ver_to_params(params_state, &ret);
+                    let now = crate::utils::get_current_time_millis();
+                    crate::pvt_fix::augment(&mut shapes.pvt, &ubx_packet, now, params_state, &mut ret);
                     Ok(ret)
                 }
                 Err(e) => {
+                    // a protocol-14 NAV-PVT (84 bytes, u-blox 7) is too short for the struct above
+                    let mut ret = Map::new();
+                    ret.insert("type".into(), Value::from("ubx"));
+                    let now = crate::utils::get_current_time_millis();
+                    crate::pvt_fix::augment(&mut shapes.pvt, &ubx_packet, now, params_state, &mut ret);
+                    if ret.contains_key("pvt_state") {
+                        diag_count(diag, "ubx_ok", 1);
+                        return Ok(ret);
+                    }
                     diag_first(diag, "ubx_unparsed", &id);
                     Err(e)
                 }

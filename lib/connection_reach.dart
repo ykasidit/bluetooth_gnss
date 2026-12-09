@@ -12,6 +12,7 @@ import 'channels.dart';
 import 'connect.dart';
 import 'main.dart';
 import 'ui_logic.dart';
+import 'experimental.dart';
 import 'l10n.dart';
 
 // ---- auto-reconnect ----
@@ -456,6 +457,19 @@ class _BleScanSectionState extends State<BleScanSection> {
     }
   }
 
+  // a RaceBox while its experimental feature is off is listed greyed out, with the way to turn it on
+  Widget _foundTile(BleFound d) {
+    final line = tr("Bluetooth LE{service} - {addr}", {"service": d.nus ? tr(", UART service") : "", "addr": shortAddr(d.addr)});
+    final off = isRaceBoxName(d.name) && !expAllowed("racebox", prefService);
+    return ListTile(
+      leading: const Icon(Icons.satellite_alt),
+      title: Text(d.name),
+      subtitle: Text(off ? "$line\n${tr("RaceBox: experimental, turned off. Turn it on in Settings > Experimental features.")}" : line),
+      enabled: !off,
+      onTap: off ? null : () => _choose(d),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
@@ -477,12 +491,7 @@ class _BleScanSectionState extends State<BleScanSection> {
           child: Text(tr("No Bluetooth LE receiver found. Switch it on, keep it close, and scan again."), style: t.bodyMedium),
         ),
       for (final d in found ?? const <BleFound>[])
-        ListTile(
-          leading: const Icon(Icons.satellite_alt),
-          title: Text(d.name),
-          subtitle: Text(tr("Bluetooth LE{service} - {addr}", {"service": d.nus ? tr(", UART service") : "", "addr": shortAddr(d.addr)})),
-          onTap: () => _choose(d),
-        ),
+        _foundTile(d),
     ]);
   }
 }

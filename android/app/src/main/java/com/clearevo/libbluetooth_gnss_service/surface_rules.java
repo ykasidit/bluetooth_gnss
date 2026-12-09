@@ -1,5 +1,8 @@
 package com.clearevo.libbluetooth_gnss_service;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -56,16 +59,50 @@ public final class surface_rules {
     /** What a Connect from the tile would start, read from the saved connect settings. */
     public static final class last {
         public final boolean saved;
-        public final String feature; // experimental feature it needs (experimental.feature_of), null = none
+        // the experimental features the service's connect() would refuse without, in its order
+        public final List<String> features;
+        public final String feature; // the first of them, null = none
 
-        public last(boolean saved, String feature) {
+        public last(boolean saved, List<String> features) {
             this.saved = saved;
-            this.feature = feature;
+            this.features = features == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(features));
+            this.feature = this.features.isEmpty() ? null : this.features.get(0);
         }
     }
 
-    /** null args (no file, unreadable) = nothing saved; an unknown source is not offered either. */
+    /**
+     * The features a link to this receiver needs, as bluetooth_gnss_service.connect() refuses them:
+     * the source's (USB, network, serial port), Bluetooth LE (asked for, a QSTARZ name, or a paired
+     * LE-only device) and RaceBox (by name). Corrections from a USB radio, u-blox without NMEA and
+     * the outputs never stop a link: the session starts and leaves them off.
+     */
+    public static List<String> link_needs(String source, boolean ble, String name, boolean le_type) {
+        final List<String> out = new ArrayList<>();
+        final String src = experimental.feature_of(source, false);
+        if (src != null) {
+            out.add(src);
+            return out;
+        }
+        if (!bluetooth_gnss_service.SOURCE_BT.equals(source))
+            return out;
+        final String n = name == null ? "" : name;
+        if (ble || le_type || n.startsWith("QSTARZ"))
+            out.add(experimental.BLE);
+        if (pvt_rules.is_racebox_name(n))
+            out.add(experimental.RACEBOX);
+        return out;
+    }
+
     public static last last_of(Map<String, Object> args) {
+        return last_of(args, null, false);
+    }
+
+    /**
+     * null args (no file, unreadable) = nothing saved; an unknown source is not offered either.
+     * paired_name / le_type: what Android says of the saved address (null / false when unknown);
+     * the paired name wins over a scan name, as in the service.
+     */
+    public static last last_of(Map<String, Object> args, String paired_name, boolean le_type) {
         if (args == null || args.isEmpty())
             return new last(false, null);
         final String source;
@@ -81,7 +118,19 @@ public final class surface_rules {
         }
         final Object le = args.get(connect_reach.ARG_BT_LE);
         final boolean ble = Boolean.TRUE.equals(le) || "true".equals(le);
-        return new last(true, experimental.feature_of(source, ble));
+        final Object scan = args.get(connect_reach.ARG_BT_NAME);
+        final String name = paired_name != null ? paired_name : scan instanceof String ? (String) scan : null;
+        return new last(true, link_needs(source, ble, name, le_type));
+    }
+
+    /** All of the features this link needs are allowed (allowed: experimental_store.allows per id). */
+    public static boolean all_allowed(last l, java.util.function.Predicate<String> allowed) {
+        if (l == null)
+            return true;
+        for (String f : l.features)
+            if (!allowed.test(f))
+                return false;
+        return true;
     }
 
     /** One drawing of the tile or widget: state, title, second line and what a tap does. */
@@ -102,8 +151,8 @@ public final class surface_rules {
     }
 
     /**
-     * exp_allowed: whether the experimental switch the last receiver needs is on (ignored when it
-     * needs none). A gated receiver is never connected from here: the tap opens the app.
+     * exp_allowed: whether every experimental switch the last receiver needs is on (all_allowed;
+     * ignored when it needs none). A gated receiver is never connected from here: the tap opens the app.
      */
     public static view view_of(snap s, last l, boolean exp_allowed) {
         if (s == null)
@@ -117,7 +166,7 @@ public final class surface_rules {
             return new view(TILE_ACTIVE, "", "Connecting...", ACT_DISCONNECT);
         if (l == null || !l.saved)
             return new view(TILE_INACTIVE, "", "Choose a receiver in the app", ACT_OPEN);
-        if (l.feature != null && !exp_allowed)
+        if (!l.features.isEmpty() && !exp_allowed)
             return new view(TILE_INACTIVE, "", "Needs an experimental feature", ACT_OPEN);
         return new view(TILE_INACTIVE, "", "Not connected", ACT_CONNECT);
     }

@@ -54,7 +54,7 @@ public final class alarm_shell {
         boolean ntrip_up = false;
         double last_data = Double.NaN;
         try {
-            ntrip_up = s.is_ntrip_connected();
+            ntrip_up = s.corrections_up();
             final ntrip_stats st = s.m_ntrip_stats;
             if (st != null) {
                 final Object v = ntrip_stats.snapshot(st, now_ns).get("last_data_s");

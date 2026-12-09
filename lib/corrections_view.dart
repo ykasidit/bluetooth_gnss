@@ -16,6 +16,7 @@ import 'status_logic.dart' show fixQualityOf;
 import 'ntrip_logic.dart';
 import 'ntrip_profiles.dart';
 import 'l10n.dart';
+import 'usb_radio_logic.dart' show radioSession;
 
 bool correctionsOn(BasePrefService p) => p.get('use_ntrip') as bool? ?? false;
 
@@ -42,8 +43,10 @@ class CorrectionsStatusLine extends StatelessWidget {
         final sess = sessionSource(ntripStatus.value);
         // a session without corrections is "off" to the service also when they are switched on
         // but not set up: that the settings still say, and the person is told
-        final on = sess == null ? prefOn : (sess.on || (prefOn && !prefReady));
-        final ready = sess != null && sess.on ? true : prefReady;
+        // a USB serial radio is the session's source (WP16): set up when chosen, its reason as NTRIP's
+        final radio = radioSession(ntripStatus.value);
+        final on = radio || (sess == null ? prefOn : (sess.on || (prefOn && !prefReady)));
+        final ready = radio || (sess != null && sess.on ? true : prefReady);
         final line = correctionsLine(on: on, ready: ready, connected: isNtripConnected.value, status: ntripStatus.value);
         if (line == null) {
           return const SizedBox.shrink();
@@ -130,13 +133,15 @@ class RtkHints extends StatelessWidget {
         builder: (context, _) {
           final s = ntripStatus.value;
           final sess = sessionSource(s);
-          final on = sess?.on ?? (correctionsOn(p) && !(p.get('disable_ntrip') as bool? ?? false));
+          final radio = radioSession(s);
+          final on = radio || (sess?.on ?? (correctionsOn(p) && !(p.get('disable_ntrip') as bool? ?? false)));
           final now = DateTime.now().millisecondsSinceEpoch;
           final fix = live ? fixIndex(fixQualityOf(v)) : -1;
           _floatSince = floatSinceStep(_floatSince, fix, now);
           final age = v["diff_age_s"];
           final hints = rtkHints(RtkInputs(
             on: on,
+            radio: radio,
             connected: isNtripConnected.value,
             upS: s['up_s'] is num ? (s['up_s'] as num).round() : null,
             lastDataS: s['last_data_s'] is num ? (s['last_data_s'] as num).floor() : null,

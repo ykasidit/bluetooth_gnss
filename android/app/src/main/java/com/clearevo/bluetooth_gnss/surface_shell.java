@@ -1,8 +1,13 @@
 package com.clearevo.bluetooth_gnss;
 
+import android.Manifest;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.service.quicksettings.TileService;
 
 import com.clearevo.libbluetooth_gnss_service.Log;
@@ -55,9 +60,36 @@ public final class surface_shell {
         } catch (Throwable tr) {
             a = null; // unreadable = nothing to connect to: the tap opens the app
         }
-        final surface_rules.last l = surface_rules.last_of(a);
-        final boolean exp_ok = l.feature == null || experimental_store.allows(ctx, l.feature);
+        final Object addr = a == null ? null : a.get(bluetooth_gnss_service.BT_ARG_BDADDR);
+        final BluetoothDevice dev = addr instanceof String ? paired(ctx, (String) addr) : null;
+        String name = null;
+        boolean le = false;
+        if (dev != null) {
+            try {
+                name = dev.getName();
+                le = dev.getType() == BluetoothDevice.DEVICE_TYPE_LE;
+            } catch (Throwable tr) {
+                name = null; // no permission or no adapter: the saved scan name and the bt_le switch decide
+            }
+        }
+        final surface_rules.last l = surface_rules.last_of(a, name, le);
+        final boolean exp_ok = surface_rules.all_allowed(l, id -> experimental_store.allows(ctx, id));
         return surface_rules.view_of(now(), l, exp_ok);
+    }
+
+    /** The saved address as Android knows it, only with the permission to ask; null otherwise. */
+    static BluetoothDevice paired(Context ctx, String addr) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    && ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
+                return null;
+            final BluetoothAdapter ad = BluetoothAdapter.getDefaultAdapter();
+            if (ad == null || !BluetoothAdapter.checkBluetoothAddress(addr))
+                return null;
+            return ad.getRemoteDevice(addr);
+        } catch (Throwable tr) {
+            return null;
+        }
     }
 
     /** The activity intent for an action: the same paths as Tasker and the notification. */

@@ -29,6 +29,7 @@ import 'output_settings.dart';
 import 'alarm_view.dart' show AlarmSettings, pushAlarms;
 import 'l10n.dart';
 import 'lang_settings.dart';
+import 'usb_radio_settings.dart';
 
 const _settingsEventChannel =
     EventChannel("com.clearevo.bluetooth_gnss/settings_events");
@@ -275,6 +276,7 @@ class SettingsScreenState extends State<SettingsScreen> {
               children: [const NtripProfileBar(), ...ntripSourceFields(context, _changed), ...ntripFields(context), ...ntripGgaFields(context, _changed), ntripRecField()],
             ),
           ),
+        const UsbRadioSettings(),
         PrefTitle(title: Text(tr("Recording"))),
         const RecordingSettings(),
         PrefTitle(title: Text(tr("Output to other apps"))),
