@@ -57,6 +57,11 @@ public class test_review_r27b {
     // (Tasker CONNECT: not busy, the given-up thread is forgotten); "giveup2" = two give-ups in a
     // row (the next try hangs too) with the first try's thread still at its step
     static final String[] EVENTS_R28 = {"restart", "giveup_start", "giveup2"};
+    // R29-B (guards, no cell failed): "connect2" = two connects queued by the auto-reconnect loop
+    // run beside the try (a main-thread stall, R5-C1); "start2" = a Tasker CONNECT and a second
+    // tap beside the try. Neither may make the live try stale: it must still be told connected,
+    // take the wake lock, show "Connected" and take the kept recording and caster back.
+    static final String[] EVENTS_R29 = {"connect2", "start2"};
     static final String LABEL = "127.0.0.1:1"; // dev_label() of the test's source
 
     // one cell runs at a time
@@ -447,6 +452,22 @@ public class test_review_r27b {
                 test_review_ux6.link_dead.countDown();
             };
             break;
+        case "connect2":
+            body = () -> {
+                svc.connect(a);
+                svc.connect(a);
+            };
+            break;
+        case "start2":
+            body = () -> {
+                try {
+                    test_review_ux9.start(svc, args(reconnect), 2);
+                    test_review_ux9.start(svc, args(reconnect), 3);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            };
+            break;
         case "restart":
             c.hold = true;
             body = () -> {
@@ -620,7 +641,7 @@ public class test_review_r27b {
                     bad.append("the chosen app was opened " + (svc.opened.get() - opened0[0]) + " times; ");
                 return bad.toString();
             }
-            final boolean session_goes_on = ev.equals("start");
+            final boolean session_goes_on = ev.equals("start") || ev.equals("connect2") || ev.equals("start2");
             if (step.equals("slow")) {
                 test_review_ux9.wait_until(() -> !tt.isAlive() || svc.is_bt_connected(), 5000);
                 c.release.countDown();
@@ -770,7 +791,7 @@ public class test_review_r27b {
             return !step.equals("slow") && !step.equals("in_cb") && !step.equals("post_cb") && !step.equals("after");
         if (ev.equals("giveup") && step.equals("after"))
             return false; // the try is done: the watchdog has nothing to give up
-        if (step.equals("slow") && (ev.equals("drop") || ev.equals("start")))
+        if (step.equals("slow") && (ev.equals("drop") || ev.equals("start") || ev.equals("connect2") || ev.equals("start2")))
             return false; // nothing closes the socket
         return true;
     }
@@ -822,6 +843,19 @@ public class test_review_r27b {
     @Test
     public void classic_connect_table_r28_reconnect_try_after_a_lost_link() throws Exception {
         final String bad = table(true, EVENTS_R28);
+        assertTrue("cells that fail:" + bad, bad.isEmpty());
+    }
+
+    // R29-B: starts and connects that land beside a live try leave it its own (EVENTS_R29)
+    @Test
+    public void classic_connect_table_r29_first_connect() throws Exception {
+        final String bad = table(false, EVENTS_R29);
+        assertTrue("cells that fail:" + bad, bad.isEmpty());
+    }
+
+    @Test
+    public void classic_connect_table_r29_reconnect_try_after_a_lost_link() throws Exception {
+        final String bad = table(true, EVENTS_R29);
         assertTrue("cells that fail:" + bad, bad.isEmpty());
     }
 }
