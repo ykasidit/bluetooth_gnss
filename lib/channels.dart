@@ -158,7 +158,15 @@ int _sentAtMs = 0, _sentGapMs = 0;
 int? _sendGapOf(Map<String, dynamic> ev, int nowMs) {
   final ts = ev["mock_location_set_ts"], sys = ev["mock_location_system_ts"];
   final local = ev["mock_send_off"] == true || ev["mock_demo_not_sent"] == true;
-  if (ts is! int || (ts <= 0 && !local) || (sys is! int && !local) || ev["status"] == "Invalid") {
+  if (ev["status"] == "Invalid" || (ts is int && ts <= 0 && !local)) {
+    // an epoch without a sent position: the gap over it is not the receiver's interval. Sent
+    // positions 8 s apart with void epochs between them had the last one stand as "being
+    // sent" for 17 s after the receiver went silent (R25-A2)
+    _sentAtMs = 0;
+    _sentGapMs = 0;
+    return null;
+  }
+  if (ts is! int || (sys is! int && !local)) {
     return null;
   }
   final (at, gap, judge) = sendGapStep(_sentAtMs, _sentGapMs, sys is int ? sys : nowMs);

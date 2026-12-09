@@ -43,7 +43,13 @@ double? _d(Object? v) => v is double ? v : (v is int ? v.toDouble() : null);
 /// point is where the antenna is. A void fix ("Invalid") adds nothing.
 void sessionPlotFeed(Map<String, dynamic> ev) {
   final ts = ev["ANY_rmc_ts"];
-  if (ts is! int || ev["status"] == "Invalid") {
+  if (ev["status"] == "Invalid") {
+    // an epoch without a fix: the step over it is not the receiver's interval (R25-A1)
+    trackNoFix(sessionTrack);
+    tripNoFix(sessionTrip);
+    return;
+  }
+  if (ts is! int) {
     return;
   }
   final lat = _d(ev["lat"]), lon = _d(ev["lon"]);

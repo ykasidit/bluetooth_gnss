@@ -107,6 +107,17 @@ class TrackState {
 
   /// The two steps before the last fix (receiver time), 0 = none: the receiver's interval ([fixBreakFor]).
   int prevDtMs = 0, prev2DtMs = 0;
+
+  /// An epoch without a fix came since the last fix ([trackNoFix]).
+  bool noFixSince = false;
+}
+
+/// The receiver sent an epoch without a fix (void RMC): the step to the next fix is not its
+/// interval. Fixes 8 s apart with void epochs between them (a 1 Hz receiver whose fix comes
+/// and goes) had made 17 s the gap limit, and the map drew lines over the stretches without
+/// a fix (R25-A1).
+void trackNoFix(TrackState s) {
+  s.noFixSince = true;
 }
 
 /// Feeds one fix; true when a point was added (the map redraws only then).
@@ -119,7 +130,8 @@ bool trackAdd(TrackState s, double lat, double lon, int ms) {
   final gap = s.lastFixMs < 0 || ms < s.lastFixMs || step > fixBreakFor(s.prevDtMs, s.prev2DtMs);
   s.lastFixMs = ms;
   s.prev2DtMs = s.prevDtMs;
-  s.prevDtMs = step;
+  s.prevDtMs = s.noFixSince ? 0 : step;
+  s.noFixSince = false;
   if (!gap && s.pts.isNotEmpty) {
     final last = s.pts.last;
     final dt = ms - last.ms;
@@ -143,6 +155,7 @@ void trackClear(TrackState s) {
   s.lastFixMs = -1;
   s.prevDtMs = 0;
   s.prev2DtMs = 0;
+  s.noFixSince = false;
 }
 
 /// The track as lines: a new list at each gap.

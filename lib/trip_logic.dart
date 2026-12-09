@@ -43,6 +43,9 @@ class TripState {
   int _pendMs = 0;
   // the two steps before the last fix, 0 = none: the receiver's interval
   int _prevDt = 0, _prev2Dt = 0;
+
+  /// An epoch without a fix came since the last fix ([tripNoFix]).
+  bool _noFix = false;
 }
 
 /// Figures to show.
@@ -75,7 +78,8 @@ void tripStep(TripState s, int tMs, double lat, double lon, {double? alt, double
   final stepMs = s.lastMs >= 0 && tMs > s.lastMs ? tMs - s.lastMs : 0;
   final gap = s.lastMs < 0 || tMs <= s.lastMs || stepMs > fixBreakFor(s._prevDt, s._prev2Dt);
   s._prev2Dt = s._prevDt;
-  s._prevDt = stepMs;
+  s._prevDt = s._noFix ? 0 : stepMs;
+  s._noFix = false;
   // session time counts every forward step, gaps included; time going back (a receiver reset)
   // adds nothing and the clock goes on from there
   if (s.lastMs >= 0 && tMs > s.lastMs) {
@@ -146,6 +150,12 @@ TripFigures tripFigures(TripState s) => TripFigures(
       s.descentM,
     );
 
+/// The receiver sent an epoch without a fix: the step to the next fix is not its interval
+/// (as trackNoFix, R25-A1).
+void tripNoFix(TripState s) {
+  s._noFix = true;
+}
+
 void tripClear(TripState s) {
   s.distanceM = 0;
   s.sessionMs = 0;
@@ -159,6 +169,7 @@ void tripClear(TripState s) {
   s._pendMs = 0;
   s._prevDt = 0;
   s._prev2Dt = 0;
+  s._noFix = false;
 }
 
 /// Distance in the person's length family: km / m, or mi / ft for any feet unit.

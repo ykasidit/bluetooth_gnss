@@ -285,3 +285,9 @@ Future<void> r24aDrive(R22aDrive d, String variant) async {
     clockMs = () => DateTime.now().millisecondsSinceEpoch;
   }
 }
+
+/// The same set-up and epochs for a later round's drive (r25a_drive.dart).
+Future<void> r24aConnect(R22aDrive d, {Map<String, Object> prefs = const {}}) => _connect(d, prefs: prefs);
+Map<String, Object?> r24aEv(R22aDrive d, R24aClock c, {bool valid = true, bool off = false, double hz = 1.0, bool sats = false}) =>
+    _ev(d, c, valid: valid, off: off, hz: hz, sats: sats);
+void r24aLive(R22aDrive d, String why) => _live(d, why);
