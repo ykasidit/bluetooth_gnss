@@ -15,6 +15,8 @@ const absentIsUnknown = [
   // a binary position (NAV-PVT, RaceBox) has no height in a 2D fix and no PDOP when unknown;
   // a Qstarz packet without a fix has no height
   "ANY_alt", "ANY_ellipsoidal_height", "ANY_geoidal_height", "ANY_pdop",
+  // a binary position has them only with a NAV-DOP of its epoch (NMEA and Qstarz always send them)
+  "hdop", "vdop",
 ];
 
 /// One GPS week-number era (1024 weeks) in ms, as Java gnss_time.ERA_MS.
@@ -31,9 +33,10 @@ int? rolloverCorrectedMs(Object? receiverMs, Object? eras) {
   return n > 0 && receiverMs is int && receiverMs > 0 ? receiverMs + n * gpsEraMs : null;
 }
 
-/// An event that describes a whole fix: the parser's RMC state (always has "lat") or a Qstarz
-/// packet ("fix_status"). Other events (GGA-only counts) say nothing about these keys.
-bool isFixEvent(Map<String, dynamic> ev) => ev.containsKey("lat") || ev.containsKey("fix_status");
+/// An event that describes a whole fix: the parser's RMC state (always has "lat"), a Qstarz
+/// packet ("fix_status") or a binary position ("pvt_source"; it has "lat" only with a usable
+/// fix). Other events (GGA-only counts) say nothing about these keys.
+bool isFixEvent(Map<String, dynamic> ev) => ev.containsKey("lat") || ev.containsKey("fix_status") || ev.containsKey("pvt_source");
 
 /// The [absentIsUnknown] keys a fix event left out.
 Iterable<String> keysToClear(Map<String, dynamic> ev) =>

@@ -47,9 +47,14 @@ public final class location_extras {
     }
 
     // NMEA state carries "<key>_ts" (system ms of the put); Qstarz packets are one snapshot (no "lat_ts")
+    // a binary position's state (pvt_fix.rs) is one snapshot too: Rust checked each frame's age
+    static boolean snapshot(Map<String, Object> p) {
+        return !p.containsKey("lat_ts") || p.get("pvt_source") != null;
+    }
+
     static boolean fresh(Map<String, Object> p, String key) {
         final double ref = num(p, "lat_ts");
-        if (!finite(ref))
+        if (!finite(ref) || snapshot(p))
             return true;
         final double ts = num(p, key + "_ts");
         return finite(ts) && Math.abs(ref - ts) <= FRESH_MS;
@@ -58,7 +63,9 @@ public final class location_extras {
     /** Eos diffStatus: 1 GPS, 2 DGPS, 4 RTK fixed, 5 RTK float (the GGA quality numbers); null for the rest. */
     static Integer diff_status(Map<String, Object> p) {
         Object q = null;
-        if (!p.containsKey("lat_ts")) {
+        if (p.get("pvt_source") != null) {
+            q = p.get("ANY_fix_quality"); // NAV-PVT / HNR-PVT / RaceBox: this frame's
+        } else if (!p.containsKey("lat_ts")) {
             q = p.get("fix_quality"); // Qstarz
         } else {
             // the newest GGA's, by talker (ANY_fix_quality carries no time of its own)
@@ -113,7 +120,9 @@ public final class location_extras {
     }
 
     static boolean from_receiver(String src) {
-        return status_readouts.SRC_GST.equals(src) || status_readouts.SRC_PUBX.equals(src);
+        return status_readouts.SRC_GST.equals(src) || status_readouts.SRC_PUBX.equals(src)
+                || status_readouts.SRC_PVT.equals(src) || status_readouts.SRC_HNR.equals(src)
+                || status_readouts.SRC_RACEBOX.equals(src); // the frame's own hAcc / vAcc
     }
 
     static String model(Object v) {
@@ -156,7 +165,7 @@ public final class location_extras {
         final double id = num(p, "diff_station");
         if (finite(id) && id >= 0)
             x.put("diffID", Long.toString((long) id));
-        // receiver error estimates only (GST, u-blox PUBX): "HDOP x CEP" is our guess, not an RMS
+        // receiver error estimates only (GST, u-blox PUBX, a binary fix's hAcc / vAcc): "HDOP x CEP" is our guess, not an RMS
         final boolean h = acc != null && finite(acc.h) && acc.h > 0 && from_receiver(acc.h_src);
         final boolean v = acc != null && finite(acc.v) && acc.v > 0 && from_receiver(acc.v_src);
         if (h && v)

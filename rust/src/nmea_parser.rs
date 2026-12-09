@@ -719,7 +719,8 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
 		Some(alt_plus_geodal_height) => {
 		    put_param(params, TALKER_NONE.to_string(), "ellipsoidal_height".to_string(), Value::from(alt_plus_geodal_height));
 		}
-		None => {}
+		// unknown now (a 2D fix, no geoid separation): never the last 3D epoch's height (R20-B1)
+		None => put_param(params, TALKER_NONE.to_string(), "ellipsoidal_height".to_string(), Value::Null),
 	    }
             put_param(params, TALKER_NONE.to_string(), "vdop".to_string(), Value::from(parser.vdop));
             put_param(params, TALKER_NONE.to_string(), "hdop".to_string(), Value::from(parser.hdop));

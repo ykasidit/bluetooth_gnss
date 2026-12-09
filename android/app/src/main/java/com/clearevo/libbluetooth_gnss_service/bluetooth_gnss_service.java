@@ -2633,6 +2633,42 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             pvt_rules.racebox_battery(state, m_dev_name);
         m_pvt_last_ns = now;
         onPositionUpdate(state);
+        pvt_to_caster(state, now);
+    }
+
+    long m_pvt_gga_ns; // the last GGA made from a binary position for the caster, 0 = none
+
+    // A receiver that sends only binary positions sends no GGA: the stream that waits for the
+    // receiver's GGA is started at its first usable fix, and the caster gets a GGA made from it.
+    void pvt_to_caster(Map<String, Object> state, long now) {
+        try {
+            final Object la = state.get("lat"), lo = state.get("lon");
+            if (!(la instanceof Number) || !(lo instanceof Number) || !mock_fix_usable(state))
+                return;
+            if (m_all_ntrip_params_specified && ntrip_cfg.starts_on_receiver_gga(m_ntrip_cfg))
+                start_ntrip_conn_if_specified_but_not_connected();
+            if (!m_send_gga_to_ntrip || !is_ntrip_connected())
+                return;
+            final long every = gga_every_ms();
+            if (!ntrip_gga.due(m_pvt_gga_ns, now, every))
+                return;
+            final String gga = ntrip_gga.fixed(((Number) la).doubleValue(), ((Number) lo).doubleValue(), System.currentTimeMillis());
+            if (gga == null)
+                return;
+            m_pvt_gga_ns = now;
+            caster_send(gga.getBytes("ascii"));
+            Log.repeat(TAG, "pvt_gga_sent", "ntrip: position from the receiver's binary fix sent to the caster as GGA ("
+                    + gga.length() + " bytes; every " + every / 1000 + " s while connected)");
+        } catch (Throwable t) {
+            Log.repeat(TAG, "pvt_gga_fail", "ntrip: GGA from a binary fix not sent: " + t.getClass().getSimpleName());
+        }
+    }
+
+    // the one place a position made from a binary fix leaves for the caster (tests replace it)
+    void caster_send(byte[] b) throws Exception {
+        final ntrip_conn_mgr m = m_ntrip_conn_mgr;
+        if (m != null)
+            m.send_buff_to_server(b);
     }
 
     volatile int m_link_gen = 0; // bumped at each start / connect and per connect thread, main thread only
