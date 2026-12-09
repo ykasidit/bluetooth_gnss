@@ -98,6 +98,10 @@ final class ui_text_ja {
         {"BluetoothGNSS needs to check coarse location settings - please allow...", "Bluetooth GNSS がおおよその位置情報の設定を確認する必要があります - 許可してください..."},
         {"your receiver", "受信機"},
         {"Connected", "接続済み"},
+        // Quick Settings tile and home-screen widget (WP19)
+        {"No data", "データなし"},
+        {"Choose a receiver in the app", "アプリで受信機を選んでください"},
+        {"Needs an experimental feature", "試験的な機能が必要です"},
         {"Sending location to your apps", "アプリに位置情報を送信中"},
         {"No fix - no location sent to your apps", "測位なし - アプリに位置情報を送信していません"},
         {"No data from the receiver - no location sent to your apps", "受信機からデータなし - アプリに位置情報を送信していません"},

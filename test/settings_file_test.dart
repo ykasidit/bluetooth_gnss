@@ -176,7 +176,7 @@ void main() {
   test('app_restrictions.xml is made from the table: types and keys', () {
     final want = appRestrictionsXml();
     if (Platform.environment["WRITE_APP_RESTRICTIONS"] == "1") File(restrictionsPath).writeAsStringSync(want);
-    expect(File(restrictionsPath).readAsStringSync(), want, reason: "run WRITE_APP_RESTRICTIONS=1 flutter test $restrictionsPath");
+    expect(File(restrictionsPath).readAsStringSync(), want, reason: "run WRITE_APP_RESTRICTIONS=1 flutter test test/settings_file_test.dart");
     expect(managedKeys, isNot(contains('stored_points')));
     expect(managedKeys, isNot(contains('ntrip_profiles')));
     expect(managedKeys, contains('ntrip_pass'), reason: "a fleet sets its caster login");

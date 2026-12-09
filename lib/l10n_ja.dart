@@ -1247,4 +1247,7 @@ const Map<String, String> jaText = {
   "Settings not imported": "設定を読み込みませんでした",
   "Your organisation's device manager set {n} settings at this start: {keys}. A change made here lasts until the app starts again.": "組織のデバイス管理が今回の起動時に {n} 件の設定を指定しました: {keys}。ここで変更しても、アプリを次に起動するまでの間だけ有効です。",
   "{n} settings, {private} of them private. They replace the ones on this phone.": "{n} 件の設定 (うち非公開 {private} 件)。この端末の設定を置き換えます。",
+  // Quick Settings tile and home-screen widget (WP19)
+  "Choose a receiver in the app": "アプリで受信機を選んでください",
+  "Needs an experimental feature": "試験的な機能が必要です",
 };

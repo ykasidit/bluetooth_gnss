@@ -10,8 +10,25 @@ more, each with its tests.
 a device or a receiver to be verified is said per item. "n/a" is used only where the feature is vendor-locked or
 not a bridge's job, with the reason; everything else is a gap to close.
 
-Rows marked "nobody to match" in the matrix (mountpoint map, UDP output, home-screen widget / quick-settings tile)
-are not listed: no competitor in the survey was verified to have them, so they are not parity gaps.
+Rows marked "nobody to match" in the matrix (UDP output) are not listed: no competitor in the survey was verified
+to have them, so they are not parity gaps. WP19 (2026-12-09) built the mountpoint map, the home-screen widget and
+the Quick Settings tile anyway, with satellite imagery, offline map files, and the settings file / managed
+configurations; their rows are removed here.
+
+### Satellite imagery: what the terms allow (WP19, 2026-12-09, pages fetched that day)
+
+- USGS The National Map "USGSImageryOnly" (basemap.nationalmap.gov): public domain US government data, no key;
+  the USGS asks for the credit "USDA, USGS The National Map: Orthoimagery"
+  (https://www.usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map). Offered as
+  "Aerial imagery (USGS, United States only)", zoom 0-16; outside the United States it has only low-resolution
+  images, and the app says so.
+- Esri World Imagery: use is under Esri's Master License Agreement with an ArcGIS Location Platform account and
+  API key; not offered.
+- EOX Sentinel-2 cloudless: CC BY-NC-SA (commercial use needs a paid licence); not offered.
+- Google imagery: only through the Google Maps SDK with an API key and billing; not offered.
+- NASA GIBS: low resolution for this use; not offered.
+- For anything else the person enters a tile address of a source they have the right to use (`{z}/{x}/{y}`,
+  `{-y}` for TMS) with its credit line, or opens an MBTiles / PMTiles raster file they bring.
 
 ## Receiver connection
 
@@ -81,8 +98,6 @@ are not listed: no competitor in the survey was verified to have them, so they a
 
 | Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
 |---|---|---|---|---|---|
-| Satellite imagery | DRG "Picture" switch (Google) (DRG-G); EOS Google Maps (EOS-G) | OSM streets only | M | PC: a second TileLayer and a layer choice; tile URLs already masked in the trace (L19-L21) | Needs a source whose terms allow use in a free app: Google imagery only through the Google Maps SDK (API key, billing, its terms); Esri World Imagery has its own terms of use; check attribution and request limits before choosing. This is the deciding constraint |
-| Offline maps | BEU Mapbox offline (BEU-H); SWM mbtiles | Online OSM tiles only | M | PC: an MBTiles / PMTiles file reader as a tile provider (flutter_map) with fixture files. Device: storage access to a file the person picked | Bulk download from tile.openstreetmap.org is forbidden by the OSMF tile usage policy: support files the person brings (or a source that permits offline use), never a "download area" against OSM's servers |
 | Map turns with the phone's compass | DRG compass on the map (DRG-G) | North-up button and moving heading cone only | S | PC: rotation from a given azimuth (as the sky plot). Device: the sensor (compass_shell exists) | none |
 
 ## App shell
@@ -90,7 +105,7 @@ are not listed: no competitor in the survey was verified to have them, so they a
 | Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
 |---|---|---|---|---|---|
 | Screen reader checked with TalkBack | GCMD "Better TalkBack support" (GCMD-P) | Labels exist (WP10) but were never run with TalkBack | S | PC: Flutter semantics tests already; Device: a TalkBack pass on a phone (cannot be done on a PC) | none |
-| Settings by MDM (managed configurations) or a settings file / URL | EOS MDM (EOS-M); BEF "URL-based method for loading app and GNSS receiver settings" (BEF-N) | NTRIP profiles by link / QR and Tasker JSON only | M | PC: a pure "apply settings map" with the same masking and validation as Tasker `config` (ACT:559) and tests. Device: Android managed configurations need a device with a test DPC (e.g. Test DPC) | Secrets (NTRIP password) in a shared settings file must follow the confirm-before-export rule |
+| Settings loaded from a URL | BEF "URL-based method for loading app and GNSS receiver settings" (BEF-N) | A settings file and managed configurations are built (WP19); no download of that file from a URL | S | PC: fetch with a size cap and the same all-or-nothing check (`settingsImport`, lib/settings_file.dart) over a fake HTTP server. Device: none essential | The link must never carry a caster password the person did not choose to share |
 
 ## Vendor-locked or not a bridge's job (n/a, with the reason)
 

@@ -122,7 +122,7 @@ Ours: **Have** / **Partial** / **Missing** / **Building (WP12)**. "n/a" = vendor
 | Provider directory / marketplace | BEF "provider directory including an RTK Marketplace" (BEF-I 2.0.0) | **Missing** - n/a: a commercial directory of paid services |
 | Mountpoint list from the sourcetable | LEF "Refresh Stream List", stream picker (LEF-M 3.4; "pick a stream from list in settings menu", LEF-P via search, unverified); GM "source table fetch button" (GM-D); EOS mountpoint picker (EOS-R); BEF "NTRIP source table browsing" (BEF-I 2.0.6); RTKP PRO "Mountpoint browser" (RTKP-P) | **Have** - "Choose stream...", full-screen chooser lib/ntrip_settings.dart:277-300, lib/settings_screen.dart:423 |
 | Nearest stream by distance | RTKP PRO "pick the nearest base station by distance" (RTKP-P) | **Have, free** - `parseStreamRows(nearestFirst)` lib/ntrip_logic.dart:32-48, `list_nearest_streams_first` |
-| Mountpoint map | none verified in any of these apps | **Missing** (nobody to match) |
+| Mountpoint map | none verified in any of these apps | **Have** (WP19) - list / map switch in the stream chooser, `StreamMap` lib/stream_map.dart, `placedStreams` / `streamBounds` lib/ntrip_logic.dart (0.00 / 0.00 = no position, cap 3000) |
 | Stream details in the list (format, systems, carrier) | not verified for any app | **Have** - `streamDetail` lib/ntrip_logic.dart:81 (format, carrier, systems, distance); search over them lib/ntrip_settings.dart:300 |
 | Test the caster login before connecting | not verified elsewhere | **Have** - "Test", lib/settings_screen.dart:427 |
 | NTRIP v1 | all NTRIP apps | **Have** - NTR:433-445 |
@@ -262,11 +262,11 @@ Ours: **Have** / **Partial** / **Missing** / **Building (WP12)**. "n/a" = vendor
 
 | Feature | Which apps have it | Ours |
 |---|---|---|
-| Map with the receiver's position | EOS "Map View" (EOS-L 4.2.4), DRG (DRG-G), SWM, GCMD | **Have** - OSM, `osmTiles` lib/map_screen.dart:46-47, `MapScreen` :337 |
+| Map with the receiver's position | EOS "Map View" (EOS-L 4.2.4), DRG (DRG-G), SWM, GCMD | **Have** - OSM or another base map (`baseTiles` lib/map_base.dart, WP19), `MapScreen` lib/map_screen.dart |
 | Accuracy circle | not verified elsewhere | **Have** - lib/map_screen.dart:70 |
 | Track trace on the map | DRG, 1800 points (DRG-G); GCMD | **Have** - session track up to `trackMax` 3600 points, lib/map_screen.dart:210-220, lib/session_plot.dart:13 (WP11); tracks of recorded / opened files **Building (WP12)** |
-| Satellite imagery | DRG "Picture" switch (Google) (DRG-G); EOS Google Maps (EOS-G) | **Missing** - constraint: needs a tile source whose terms allow it |
-| Offline maps | BEU Mapbox offline (BEU-H); SWM mbtiles | **Missing** |
+| Satellite imagery | DRG "Picture" switch (Google) (DRG-G); EOS Google Maps (EOS-G) | **Have** (WP19) - USGS The National Map imagery (public domain, United States only, zoom 16) or a tile address the person enters with its credit; Esri / Google / EOX not offered (terms: key, licence or non-commercial). lib/map_base_logic.dart, lib/map_base.dart; ux_parity/remaining_gaps.md has the terms |
+| Offline maps | BEU Mapbox offline (BEU-H); SWM mbtiles | **Have** (WP19) - MBTiles / PMTiles raster files the person brings (lib/map_files.dart readers, `MapFileTileProvider` lib/map_base.dart, read in place through the picked file's descriptor). No download of areas. Unverified on a phone |
 | Compass on the map, north-up toggle | DRG (DRG-G) | **Partial** - north-up button when rotated (lib/map_screen.dart:584), heading cone when moving; the map does not turn with the phone's compass |
 | Positions by system | not verified elsewhere | **Have** - lib/map_screen.dart:176-181 |
 | Scale bar, zoom, follow | common | **Have** - lib/map_screen.dart:539, 595 |
@@ -281,9 +281,9 @@ Ours: **Have** / **Partial** / **Missing** / **Building (WP12)**. "n/a" = vendor
 | App language choice / localisation | RTKP "choose app language" (RTKP-P); DRG has Japanese and English guides (DRG-G); GC site in German (GC-W) | **Have** - English and Japanese, `app_lang` auto/en/ja (lib/lang_settings.dart:12, 41; lib/l10n.dart, lib/l10n_ja.dart; Java ui_text_ja.java). Japanese not yet checked by a native reader; no other language |
 | Landscape, large fonts | RTKP (RTKP-P) | **Have** - wide layout at 900 px (lib/home.dart), 640x360 with text 1.3-1.5 tested (CLAUDE.md UX / R rounds) |
 | Screen reader support | GCMD "Better TalkBack support" (GCMD-P) | **Partial** - TalkBack labels for status block, bars, sky plot, checklist (lib/a11y_text.dart; WP10); never run with TalkBack on a phone |
-| Home-screen widget / quick-settings tile | not verified in any app (BEF "widgets" are in-app, BEF-I 1.3.4) | **Missing** (nobody to match; no TileService / AppWidgetProvider in android/app/src/main) |
+| Home-screen widget / quick-settings tile | not verified in any app (BEF "widgets" are in-app, BEF-I 1.3.4) | **Have** (WP19) - Quick Settings tile `quick_tile.java` and widget `status_widget.java` (state and fix type, redrawn once per change), rules in `surface_rules.java`. Unverified on a phone |
 | In-app help, link to guide | DRG help button (DRG-P); GC video tutorials (GC-W) | **Have** - lib/help_screen.dart; lib/mock_guide.dart |
-| Settings pushed by MDM / loaded from a URL | EOS MDM (EOS-M); BEF "URL-based method for loading app and GNSS receiver settings" (BEF-N) | **Partial** - NTRIP profiles by `ntrip://` link / QR (lib/connect.dart:47); Tasker JSON overrides (ACT:559). No Android managed configurations (MDM), no settings file / URL for the whole app |
+| Settings pushed by MDM / loaded from a URL | EOS MDM (EOS-M); BEF "URL-based method for loading app and GNSS receiver settings" (BEF-N) | **Have** except a URL (WP19) - settings file export / import (lib/settings_file.dart, lib/settings_transfer.dart; private settings only when ticked) and Android managed configurations for the same keys (res/xml/app_restrictions.xml, applied at start). NTRIP profiles also by `ntrip://` link / QR. No download from a URL |
 | Usage statistics / crash reporting to the developer | RTKP Crashlytics, usage-statistics switch (RTKP-P) | none by design - nothing is uploaded unless the person taps Report |
 | Price | GC: ads + IAP, PRO for BLE/TCP/binary (GC-P); LEF: IAP "subscription for the premium features" (LEF-P; which features: unverified); GM: IAP flag on Play, docs call it free with a paid PointPerfect subscription (GM-P, GM-R); RTKP: one-time PRO (RTKP-P); DRG, EOS, BEF, SWM, GCMD: no ads/IAP flag | **Have, better** - free, no ads, no purchases, GPL v2 source |
 | Works with any receiver | EOS: Arrow/Skadi only (EOS-P); BEF: Flex only (BEF-P); DRG: tested with its own only (DRG-P) | **Have** - any NMEA receiver |
@@ -497,7 +497,8 @@ emoji; the OEM guide's link titles must stay the pages' own titles.
 
 Build: session track on the map (bounded ring of points, e.g. 3600, clear button); position scatter with
 mean, standard deviation E/N/U, CEP50/CEP95 over a chosen time (for checking an RTK setup); store a point.
-Not applicable: satellite imagery and offline tiles (tile-source terms; the person's map app has them).
+Not applicable: satellite imagery and offline tiles (tile-source terms; the person's map app has them). WP19 later
+built both within those terms: USGS public-domain imagery or the person's own tile address, and files the person brings.
 CLAUDE.md constraints: caps stated; no timer that only calls setState; tile URLs never in the trace (L19-L21
 already mask them); the long run counts elements with the map excluded.
 

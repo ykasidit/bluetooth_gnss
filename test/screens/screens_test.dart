@@ -37,6 +37,7 @@ import 'wp13_shots.dart';
 import 'wp10_shots.dart';
 import 'wp11_shots.dart';
 import 'wp12_shots.dart';
+import 'wp19_shots.dart';
 import 'package:bluetooth_gnss/ntrip_settings.dart' show ensureProfiles;
 import 'ntrip_shots.dart';
 import 'wp2_shots.dart';
@@ -490,6 +491,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await wp12Shots(tester, outDir);
+  });
+
+  testWidgets('WP19: base map choice, own tile address, stream chooser map, settings file', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await wp19Shots(tester, outDir);
   });
 }
 

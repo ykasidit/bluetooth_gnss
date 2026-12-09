@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the app's navy look (lib/app_theme.dart) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#E6101C2E" />
+    <corners android:radius="16dp" />
+</shape>

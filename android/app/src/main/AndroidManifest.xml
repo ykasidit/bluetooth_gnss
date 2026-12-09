@@ -117,6 +117,32 @@
                 <data android:mimeType="application/vnd.geo+json" />
             </intent-filter>
         </activity>
+        <!-- Quick Settings tile (WP19): connect to the last receiver / disconnect, via MainActivity -->
+        <service
+            android:name=".quick_tile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_gnss"
+            android:label="@string/app_name_display"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+        <!-- home-screen widget (WP19): connection state and fix type -->
+        <receiver
+            android:name=".status_widget"
+            android:exported="false"
+            android:label="@string/app_name_display">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/status_widget_info" />
+        </receiver>
         <receiver android:name=".StartConnectionReceiver" android:exported="true" >
             <intent-filter>
                 <action android:name="bluetooth.CONNECT" />

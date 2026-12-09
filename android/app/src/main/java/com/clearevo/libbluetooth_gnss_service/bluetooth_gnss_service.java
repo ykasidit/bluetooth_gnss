@@ -2789,6 +2789,23 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         } catch (Throwable tr) {
             log(TAG, "updateNotification failed: " + tr); // 2.1.5 crashed here with SecurityException
         }
+        surface_publish();
+    }
+
+    // The tile and the widget follow the notification; they redraw only on a change (WP19).
+    void surface_publish() {
+        try {
+            com.clearevo.bluetooth_gnss.surface_shell.publish(getApplicationContext(), surface_snap());
+        } catch (Throwable tr) {
+            Log.repeat(TAG, "surface " + tr.getClass().getSimpleName(), "surface: not updated (" + tr.getClass().getSimpleName() + ")");
+        }
+    }
+
+    /** What the tile and the widget show: the session's state and the notification's fix word. */
+    public surface_rules.snap surface_snap() {
+        final int st = surface_rules.state_of(is_bt_connected(), is_trying_bt_connect(), is_auto_reconnecting());
+        final String fix = m_notif_silent ? surface_rules.NO_DATA : m_notif_no_fix ? "No fix" : m_notif_fix;
+        return new surface_rules.snap(st, dev_label(), fix);
     }
 
     public static boolean is_location_enabled(Context context)
@@ -4174,6 +4191,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         stop_auto_reconnect_thread();
         close_log_files(); // close() kept them if it ran while auto-reconnect was still on
         nmea_out.stop_shared("service stopped");
+        try {
+            com.clearevo.bluetooth_gnss.surface_shell.publish(getApplicationContext(), surface_rules.NONE);
+        } catch (Throwable tr) {
+            Log.repeat(TAG, "surface " + tr.getClass().getSimpleName(), "surface: not updated (" + tr.getClass().getSimpleName() + ")");
+        }
         log(TAG, "Stopped Bluetooth GNSS Service");
     }
 }

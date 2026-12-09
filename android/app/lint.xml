@@ -55,4 +55,10 @@
     <issue id="UnusedResources">
         <ignore path="src/main/res/values/strings.xml" />
     </issue>
+
+    <!-- Managed configurations (WP19): each restriction's title is its setting key, which a device
+         manager's admin types and which the settings file uses; generated from lib/settings_file.dart. -->
+    <issue id="HardcodedText">
+        <ignore path="src/main/res/xml/app_restrictions.xml" />
+    </issue>
 </lint>
