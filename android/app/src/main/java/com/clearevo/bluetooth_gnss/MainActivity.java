@@ -321,6 +321,14 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     if (s != null)
                                         s.alarm_silence();
                                     return_success_val = s != null;
+                                } else if (call.method.equals("pick_track_file")) {
+                                    pick_track_file(result);
+                                    return; // answered in onActivityResult
+                                } else if (call.method.equals("take_track_import")) {
+                                    // a track file opened with or shared to this app, once (WP12)
+                                    final HashMap<String, Object> t = m_track_import;
+                                    m_track_import = null;
+                                    return_success_val = t;
                                 } else if (call.method.equals("take_ntrip_import")) {
                                     // an ntrip:// link opened from a QR scanner or a browser, once
                                     final String u = m_ntrip_import;
@@ -350,7 +358,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     return_success_val = s == null ? rx_tap.NOT_CONNECTED : s.rx_send(data instanceof byte[] ? (byte[]) data : null, kind);
                                 } else if (call.method.equals("rx_log_set")) {
                                     bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
-                                    return_success_val = s != null && s.rx_log_set(Boolean.TRUE.equals(call.argument("on")));
+                                    return_success_val = s != null && s.rx_log_set(Boolean.TRUE.equals(call.argument("on")), call.argument("types"));
                                 } else if (call.method.equals("rec_pause")) {
                                     bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
                                     return_success_val = s != null && s.rec_pause(Boolean.TRUE.equals(call.argument("on")));
@@ -537,11 +545,22 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
 
     // an ntrip:// link this activity was opened with, until Dart takes it (never logged: it can hold a password)
     volatile String m_ntrip_import = null;
+    // a track file opened with or shared to this app, copied for the map, until Dart takes it (WP12)
+    volatile HashMap<String, Object> m_track_import = null;
 
     private void handleExternalIntent(Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
         if (action == null) return;
+
+        final Uri track = track_intent_uri(intent);
+        if (track != null) {
+            Log.d(TAG, "handleExternalIntent: a track file for the map"); // never its name
+            intent.setAction(null);
+            intent.setData(null);
+            new Thread(() -> m_track_import = import_track(track), "track_import").start();
+            return;
+        }
 
         if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null && "ntrip".equalsIgnoreCase(intent.getData().getScheme())) {
             Log.d(TAG, "handleExternalIntent: a corrections profile link (asks before it is saved)");
@@ -612,6 +631,23 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                  Intent resultData) {
         if (requestCode == PICK_DEMO_FILE) {
             demo_file_picked(resultCode, resultData);
+            return;
+        }
+        if (requestCode == PICK_TRACK_FILE) {
+            final MethodChannel.Result r = m_track_pick;
+            m_track_pick = null;
+            if (r == null)
+                return;
+            final Uri uri = resultCode == RESULT_OK && resultData != null ? resultData.getData() : null;
+            if (uri == null) {
+                r.success(null);
+                return;
+            }
+            final Handler main = new Handler(getMainLooper());
+            new Thread(() -> {
+                final HashMap<String, Object> m = import_track(uri);
+                main.post(() -> r.success(m));
+            }, "track_import").start();
             return;
         }
         if (requestCode == RX_SEND_FILE) {
@@ -953,6 +989,79 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
     public static volatile boolean g_in_front = false;
     final java.util.concurrent.atomic.AtomicBoolean m_ble_scanning = new java.util.concurrent.atomic.AtomicBoolean(false);
     static final int PICK_DEMO_FILE = 3; // 1 CHOOSE_FOLDER, 2 RX_SEND_FILE
+    static final int PICK_TRACK_FILE = 4;
+    MethodChannel.Result m_track_pick = null; // main thread only
+
+    // the person picks a track file for the map (WP12); answers {path, name}, {error}, or null
+    void pick_track_file(MethodChannel.Result result) {
+        if (m_track_pick != null)
+            m_track_pick.success(null); // an older pick that never came back
+        m_track_pick = result;
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+            startActivityForResult(i, PICK_TRACK_FILE);
+        } catch (Throwable tr) {
+            Log.d(TAG, "pick_track_file: no file picker: " + tr.getClass().getSimpleName());
+            m_track_pick = null;
+            result.success(null);
+        }
+    }
+
+    // a VIEW of a file or a SEND of one stream: the track file's address, else null
+    static Uri track_intent_uri(Intent intent) {
+        final String a = intent.getAction();
+        if (Intent.ACTION_VIEW.equals(a)) {
+            final Uri u = intent.getData();
+            return u != null && ("content".equalsIgnoreCase(u.getScheme()) || "file".equalsIgnoreCase(u.getScheme())) ? u : null;
+        }
+        if (Intent.ACTION_SEND.equals(a)) {
+            try {
+                final Object o = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                return o instanceof Uri ? (Uri) o : null;
+            } catch (Throwable tr) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    // copies a track file into the cache for the map (off the main thread); {path, name} or {error}
+    HashMap<String, Object> import_track(Uri uri) {
+        final HashMap<String, Object> m = new HashMap<>();
+        String name = "";
+        try (android.database.Cursor c = getContentResolver().query(uri, new String[] {android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst())
+                name = c.getString(0);
+        } catch (Throwable tr) {
+            // no name: the format comes from the first bytes
+        }
+        if (name == null || name.isEmpty())
+            name = uri.getLastPathSegment() == null ? "" : uri.getLastPathSegment();
+        name = com.clearevo.libbluetooth_gnss_service.track_import.safe_name(name);
+        try {
+            final File dir = new File(getCacheDir(), com.clearevo.libbluetooth_gnss_service.track_import.DIR);
+            if (!dir.isDirectory() && !dir.mkdirs())
+                throw new java.io.IOException("no cache folder");
+            final File dst = com.clearevo.libbluetooth_gnss_service.track_import.dest(dir, name, System.currentTimeMillis());
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null)
+                    throw new java.io.IOException("no stream");
+                if (!com.clearevo.libbluetooth_gnss_service.track_import.copy_bounded(in, dst, com.clearevo.libbluetooth_gnss_service.track_import.MAX_BYTES)) {
+                    Log.d(TAG, "track import: larger than the cap");
+                    m.put("error", "too_big");
+                    return m;
+                }
+            }
+            com.clearevo.libbluetooth_gnss_service.track_import.prune(dir, com.clearevo.libbluetooth_gnss_service.track_import.KEEP);
+            Log.d(TAG, "track import: copied " + dst.length() + " bytes"); // never the name or the path
+            m.put("path", dst.getAbsolutePath());
+            m.put("name", name);
+        } catch (Throwable tr) {
+            Log.d(TAG, "track import: failed: " + tr.getClass().getSimpleName());
+            m.put("error", "unreadable");
+        }
+        return m;
+    }
     static final int MAX_LAUNCHABLE_APPS = 500;
     MethodChannel.Result m_demo_pick = null; // main thread only
 

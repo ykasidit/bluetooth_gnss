@@ -20,6 +20,7 @@ import 'ntrip_profiles.dart';
 import 'ui_logic.dart';
 import 'l10n.dart';
 import 'lang_settings.dart' show screenOnWanted, prefKeepScreenOn;
+import 'map_layers.dart' show pollTrackImport;
 
 enum ConnectState {
   Loading,
@@ -609,6 +610,7 @@ Future<void> _pollNtrip() async {
     if (link is String && link.isNotEmpty) {
       ntripImport.value = link;
     }
+    await pollTrackImport(); // a track file opened with or shared to this app (WP12)
   } catch (e) {
     logError("ntrip_status failed: $e");
   }
