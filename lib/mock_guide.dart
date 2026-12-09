@@ -13,6 +13,7 @@ import 'channels.dart';
 import 'connect.dart';
 import 'oem_guides.dart';
 import 'l10n.dart';
+import 'fix_badge.dart';
 
 class MockGuideScreen extends StatefulWidget {
   const MockGuideScreen({super.key});
@@ -110,7 +111,7 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(tr("Let Android use your receiver"))),
+      appBar: AppBar(title: Text(tr("Let Android use your receiver")), actions: const [FixBadge()]),
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [

@@ -54,10 +54,12 @@ Map<String, Object> alarmArgs(Object? Function(String) get) => {
       "alarm_notify": _on(get('alarm_notify'), true),
       "alarm_repeat": _on(get('alarm_repeat'), false),
       // the person's length unit: the service words the accuracy alarm in it (R5-A4)
-      "alarm_feet": lenUnitOf(get('len_unit')) == LenUnit.feet,
+      "alarm_feet": isFeetUnit(lenUnitOf(get('len_unit'))),
+      // which feet (WP15): decimal, feet and inches, US survey; Java alarm_rules K_LEN_UNIT
+      "alarm_len_unit": lenUnitPref[lenUnitOf(get('len_unit'))]!,
     };
 
-const Set<String> _notRules = {"alarm_sound", "alarm_vibrate", "alarm_notify", "alarm_repeat", "alarm_feet"};
+const Set<String> _notRules = {"alarm_sound", "alarm_vibrate", "alarm_notify", "alarm_repeat", "alarm_feet", "alarm_len_unit"};
 
 /// How many alarms are on (for the Settings summary).
 int alarmsOn(Map<String, Object> args) {
@@ -146,9 +148,12 @@ String accLabel(int cm, LenUnit u) {
   if (cm == 0) {
     return tr("Off");
   }
-  if (u == LenUnit.feet) {
-    final ft = cm / 100 / metresPerFoot;
-    return "${ft < 1 ? ft.toStringAsFixed(2) : ft.toStringAsFixed(1)} ft";
+  if (u == LenUnit.feetInches) {
+    return feetInchesText(cm / 100, 2);
+  }
+  if (isFeetUnit(u)) {
+    final ft = cm / 100 * lenPerMetre(u);
+    return "${ft < 1 ? ft.toStringAsFixed(2) : ft.toStringAsFixed(1)} ${lenSym(u)}";
   }
   return cm < 100 ? "$cm cm" : "${cm / 100 == (cm ~/ 100) ? cm ~/ 100 : cm / 100} m";
 }

@@ -8,7 +8,9 @@ import 'package:flutter/material.dart';
 
 import 'a11y_text.dart';
 import 'app_theme.dart';
+import 'compass_logic.dart';
 import 'gnss_view.dart';
+import 'signal_names.dart';
 
 /// A titled block of the main screen; [trailing] sits right of the header.
 class SectionCard extends StatelessWidget {
@@ -176,8 +178,70 @@ class SignalBars extends StatelessWidget {
     final sc = systemColors(context);
     final cs = Theme.of(context).colorScheme;
     const barW = 22.0, gap = 4.0, h = 140.0;
-    // PRN and C/N0 under each bar: two 10 px lines, grown with the text size (44 at 1.0)
-    final under = 10 + 2 * MediaQuery.textScalerOf(context).scale(10) * 1.7;
+    // a band's bar is as wide as two digits at the chosen text size, so "L1" "44" stay apart
+    final subW = (MediaQuery.textScalerOf(context).scale(10) * 2.0).clamp(18.0, 32.0);
+    // a receiver that sends NMEA 4.10 signal IDs gets one bar per band, its name under it
+    final banded = sats.any((s) => s.sigs.isNotEmpty);
+    final lines = banded ? 3 : 2;
+    // PRN and C/N0 (and band) under each bar: 10 px lines, grown with the text size (44 at 1.0)
+    final under = 10 + lines * MediaQuery.textScalerOf(context).scale(10) * 1.7;
+    final small = it.unit.copyWith(fontSize: 10, fontFeatures: const [FontFeature.tabularFigures()]);
+    final strong = it.unit.copyWith(fontSize: 10, color: cs.onSurface);
+    Widget bar(Sat s, double? cn0, double w) => SizedBox(
+          width: w,
+          height: h,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              height: cn0 == null ? 0 : (cn0.clamp(0, cn0Max) / cn0Max) * h,
+              decoration: BoxDecoration(
+                color: s.used ? sc.of(s.sys) : Colors.transparent,
+                border: Border.all(color: sc.of(s.sys), width: 1.5),
+              ),
+            ),
+          ),
+        );
+    Widget column(Sat s) {
+      if (s.sigs.isEmpty) {
+        return Container(
+          width: barW,
+          margin: const EdgeInsets.only(right: gap),
+          child: Column(children: [
+            bar(s, s.cn0, barW),
+            const SizedBox(height: 2),
+            Text("${s.prn}", style: small),
+            if (banded) Text(" ", style: small),
+            Text(s.cn0 == null ? "-" : "${s.cn0!.round()}", style: strong),
+          ]),
+        );
+      }
+      return Container(
+        margin: const EdgeInsets.only(right: gap + 2),
+        child: Column(children: [
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final (_, cn0) in s.sigs)
+              Padding(padding: const EdgeInsets.only(right: 2), child: bar(s, cn0, subW - 2)),
+          ]),
+          const SizedBox(height: 2),
+          Text("${s.prn}", style: small),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final (id, _) in s.sigs)
+              Container(
+                  width: subW,
+                  padding: const EdgeInsets.only(right: 2),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(signalName(s.sys, id), style: small, maxLines: 1))),
+          ]),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final (_, cn0) in s.sigs)
+              Container(
+                  width: subW,
+                  padding: const EdgeInsets.only(right: 2),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text("${cn0.round()}", style: strong, maxLines: 1))),
+          ]),
+        ]),
+      );
+    }
+
     // TalkBack: one summary; the satellite table below has every satellite
     return Semantics(
       container: true,
@@ -206,29 +270,7 @@ class SignalBars extends StatelessWidget {
                 child: CustomPaint(
                   painter: _GridPainter(h, cs.outlineVariant),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    for (final s in sats)
-                      Container(
-                        width: barW,
-                        margin: const EdgeInsets.only(right: gap),
-                        child: Column(children: [
-                          SizedBox(
-                            height: h,
-                            child: Align(
-                              alignment: Alignment.bottomCenter,
-                              child: Container(
-                                height: s.cn0 == null ? 0 : (s.cn0!.clamp(0, cn0Max) / cn0Max) * h,
-                                decoration: BoxDecoration(
-                                  color: s.used ? sc.of(s.sys) : Colors.transparent,
-                                  border: Border.all(color: sc.of(s.sys), width: 1.5),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text("${s.prn}", style: it.unit.copyWith(fontSize: 10, fontFeatures: const [FontFeature.tabularFigures()])),
-                          Text(s.cn0 == null ? "-" : "${s.cn0!.round()}", style: it.unit.copyWith(fontSize: 10, color: cs.onSurface)),
-                        ]),
-                      ),
+                    for (final s in sats) column(s),
                   ]),
                 ),
               ),
@@ -259,31 +301,38 @@ class _GridPainter extends CustomPainter {
   bool shouldRepaint(_GridPainter o) => o.h != h || o.c != c;
 }
 
-/// Polar plot: zenith in the centre, rings at 30 and 60 degrees elevation, north up.
+/// Polar plot: zenith in the centre, rings at 30 and 60 degrees elevation, north up, or
+/// [heading] at the top when it turns with the phone.
 class SkyPlot extends StatelessWidget {
   final List<Sat> sats;
-  const SkyPlot(this.sats, {super.key});
+  final double? heading;
+  const SkyPlot(this.sats, {super.key, this.heading});
 
   @override
   Widget build(BuildContext context) {
     final it = instrumentText(context);
     final cs = Theme.of(context).colorScheme;
     final sc = systemColors(context);
-    final placed = [for (final s in sats) (s, skyXY(s))].where((e) => e.$2 != null).toList();
+    final h = heading;
+    (double, double) turn((double, double) xy) => h == null ? xy : skyTurned(xy, h);
+    final placed = [
+      for (final s in sats)
+        if (skyXY(s) case final xy?) (s, turn(xy))
+    ];
     return LayoutBuilder(builder: (context, c) {
       final d = math.min(c.maxWidth, 320.0);
       final r = d / 2 - 16;
       return Center(
         child: Semantics(
           container: true,
-          label: skySummary(sats),
+          label: skySummary(sats, heading: h),
           excludeSemantics: true,
           child: SizedBox(
             width: d,
             height: d,
             child: Stack(children: [
               Positioned.fill(child: CustomPaint(painter: _SkyPainter(cs.outlineVariant, cs.outline))),
-              for (final (t, x, y) in [("N", 0.0, -1.0), ("E", 1.0, 0.0), ("S", 0.0, 1.0), ("W", -1.0, 0.0)])
+              for (final (t, x, y) in [for (final (t, xy) in [("N", (0.0, 1.0)), ("E", (1.0, 0.0)), ("S", (0.0, -1.0)), ("W", (-1.0, 0.0))]) (t, turn(xy).$1, -turn(xy).$2)])
                 Positioned(
                   left: d / 2 + x * (r + 9) - 6,
                   top: d / 2 + y * (r + 9) - 8,
@@ -291,7 +340,7 @@ class SkyPlot extends StatelessWidget {
                 ),
               for (final (s, xy) in placed)
                 Positioned(
-                  left: d / 2 + xy!.$1 * r - 11,
+                  left: d / 2 + xy.$1 * r - 11,
                   top: d / 2 - xy.$2 * r - 11,
                   child: Container(
                     width: 22,

@@ -13,6 +13,7 @@ import 'connection_reach.dart' show PrefListen;
 import 'instrument.dart';
 import 'l10n.dart';
 import 'output_extra.dart' show NtripServerSettings, UdpBtOutputSettings, outExtraArgs, outExtraStatusRows, udpBtWanted;
+import 'fix_badge.dart';
 
 const int nmeaOutDefaultPort = 10110; // IANA "nmea-0183"
 const int nmeaOutPortMin = 1024; // lower ports need root on Android
@@ -284,7 +285,7 @@ class _OutputStatusPageState extends State<OutputStatusPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(tr("Output status"))),
+      appBar: AppBar(title: Text(tr("Output status")), actions: const [FixBadge()]),
       body: ValueListenableBuilder<Map<Object?, Object?>>(
         valueListenable: _status,
         builder: (context, s, _) {

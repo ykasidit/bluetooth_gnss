@@ -48,8 +48,9 @@ public final class alarm_rules {
     public static final String K_NOTIFY = "alarm_notify";
     public static final String K_REPEAT = "alarm_repeat";
     public static final String K_FEET = "alarm_feet"; // the person's length unit, for the accuracy alarm's words
+    public static final String K_LEN_UNIT = "alarm_len_unit"; // which: metric, feet, ft_in, us_ft (WP15); K_FEET when absent
     public static final String[] ARGS = {K_LINK, K_NOFIX_S, K_RTK_LOST, K_RTK_NOTFIXED_S, K_NTRIP_DOWN_S, K_CORR_AGE_S, K_ACC_M, K_PDOP,
-            K_SATS_MIN, K_SOUND, K_VIBRATE, K_NOTIFY, K_REPEAT, K_FEET};
+            K_SATS_MIN, K_SOUND, K_VIBRATE, K_NOTIFY, K_REPEAT, K_FEET, K_LEN_UNIT};
 
     // ---- bounds and times (stated) ----
     static final int SECS_MAX = 3600;
@@ -68,6 +69,7 @@ public final class alarm_rules {
         public final boolean link, rtk_lost, sound, vibrate, notify, repeat, feet;
         public final int nofix_s, rtk_notfixed_s, ntrip_down_s, corr_age_s, sats_min;
         public final double acc_m, pdop;
+        public final String len; // metric, feet, ft_in, us_ft
 
         public cfg(boolean link, int nofix_s, boolean rtk_lost, int rtk_notfixed_s, int ntrip_down_s, int corr_age_s, double acc_m,
                    double pdop, int sats_min, boolean sound, boolean vibrate, boolean notify, boolean repeat) {
@@ -76,7 +78,14 @@ public final class alarm_rules {
 
         public cfg(boolean link, int nofix_s, boolean rtk_lost, int rtk_notfixed_s, int ntrip_down_s, int corr_age_s, double acc_m,
                    double pdop, int sats_min, boolean sound, boolean vibrate, boolean notify, boolean repeat, boolean feet) {
-            this.feet = feet;
+            this(link, nofix_s, rtk_lost, rtk_notfixed_s, ntrip_down_s, corr_age_s, acc_m, pdop, sats_min, sound, vibrate, notify, repeat,
+                    feet ? LEN_FEET : LEN_METRIC);
+        }
+
+        public cfg(boolean link, int nofix_s, boolean rtk_lost, int rtk_notfixed_s, int ntrip_down_s, int corr_age_s, double acc_m,
+                   double pdop, int sats_min, boolean sound, boolean vibrate, boolean notify, boolean repeat, String len) {
+            this.len = len;
+            this.feet = !LEN_METRIC.equals(len);
             this.link = link;
             this.nofix_s = nofix_s;
             this.rtk_lost = rtk_lost;
@@ -126,7 +135,7 @@ public final class alarm_rules {
                 (int) arg_num(a, K_RTK_NOTFIXED_S, SECS_MAX), (int) arg_num(a, K_NTRIP_DOWN_S, SECS_MAX),
                 (int) arg_num(a, K_CORR_AGE_S, SECS_MAX), arg_num(a, K_ACC_M, ACC_MAX_M), arg_num(a, K_PDOP, PDOP_MAX),
                 (int) arg_num(a, K_SATS_MIN, SATS_MAX), arg_bool(a, K_SOUND), arg_bool(a, K_VIBRATE), arg_bool(a, K_NOTIFY),
-                arg_bool(a, K_REPEAT), arg_bool(a, K_FEET));
+                arg_bool(a, K_REPEAT), len_unit_of(a));
     }
 
     static boolean on(cfg c, String id) {
@@ -156,6 +165,42 @@ public final class alarm_rules {
     }
 
     static final double M_PER_FT = 0.3048;
+    static final double M_PER_US_FT = 1200.0 / 3937.0; // US survey foot
+    static final double M_PER_IN = 0.0254;
+
+    public static final String LEN_METRIC = "metric";
+    public static final String LEN_FEET = "feet";
+    public static final String LEN_FT_IN = "ft_in";
+    public static final String LEN_US_FT = "us_ft";
+
+    // the unit the app sent; an old app (or Tasker) sends only alarm_feet; anything else is metric
+    static String len_unit_of(Map<String, ?> a) {
+        final Object v = a == null ? null : a.get(K_LEN_UNIT);
+        final String s = v == null ? "" : v.toString().trim();
+        if (LEN_FEET.equals(s) || LEN_FT_IN.equals(s) || LEN_US_FT.equals(s) || LEN_METRIC.equals(s))
+            return s;
+        return arg_bool(a, K_FEET) ? LEN_FEET : LEN_METRIC;
+    }
+
+    // as Dart feetInchesText(m, 2): inches to one decimal, rounded as a whole (never 12.0)
+    static String feet_inches(double m) {
+        final long total = Math.round(Math.abs(m) / M_PER_IN * 10);
+        return (total / 120) + "' " + String.format(Locale.ROOT, "%.1f", (total % 120) / 10.0) + "\"";
+    }
+
+    static String us_feet(double m) {
+        final double ft = m / M_PER_US_FT;
+        return String.format(Locale.ROOT, ft < 1 ? "%.2f" : "%.1f", ft);
+    }
+
+    static String acc_words(cfg c) {
+        switch (c.len == null ? LEN_METRIC : c.len) {
+            case LEN_FEET: return feet(c.acc_m) + " ft";
+            case LEN_FT_IN: return feet_inches(c.acc_m);
+            case LEN_US_FT: return us_feet(c.acc_m) + " ftUS";
+            default: return num(c.acc_m) + " m";
+        }
+    }
 
     // as Settings > Alarms shows the threshold (Dart accLabel): two decimals below 1 ft, else one
     static String feet(double m) {
@@ -172,7 +217,7 @@ public final class alarm_rules {
             case RTK_NOTFIXED: return "Not RTK fixed for " + c.rtk_notfixed_s + " s";
             case NTRIP_DOWN: return "Corrections stream down for " + c.ntrip_down_s + " s";
             case CORR_AGE: return "Corrections older than " + c.corr_age_s + " s";
-            case ACC: return "Accuracy worse than " + (c.feet ? feet(c.acc_m) + " ft" : num(c.acc_m) + " m");
+            case ACC: return "Accuracy worse than " + acc_words(c);
             case PDOP: return "PDOP above " + num(c.pdop);
             case SATS: return "Fewer than " + c.sats_min + " satellites used";
             default: return id;
