@@ -98,6 +98,9 @@ Row paramRow(BuildContext context, String param,
           if (value is double && !value.isFinite) {
             value = null; // the receiver did not send it: "No data", never "NaN"
           }
+          if (param.endsWith("_ts") && value is int && value <= 0) {
+            value = null; // no time (an RMC without a date is -1): "No data", never 1970 (R21-C1)
+          }
           if (value is double) {
             if (param.endsWith("_lat") || param.endsWith("_lon")) {
               double_fraction_digits = 7;
