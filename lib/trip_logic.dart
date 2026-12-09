@@ -19,7 +19,7 @@ const tripMaxStepM = 25.0;
 const tripMinClimbM = 3.0;
 const tripMaxClimbM = 20.0;
 
-/// Moving: above this speed (m/s), or a counted step when the receiver sends no speed.
+/// Moving: above this speed (m/s), or the way to a counted step when the receiver sends no speed.
 const tripMovingMs = 0.5;
 
 /// Speeds above this (m/s, ~1800 km/h) are a receiver's error, never a maximum.
@@ -36,6 +36,8 @@ class TripState {
   // the last counted point and height, the previous speed
   double? _aLat, _aLon, _aAlt;
   double? _prevSpeed;
+  // time since the last counted step over epochs that carried no speed
+  int _pendMs = 0;
 }
 
 /// Figures to show.
@@ -79,6 +81,7 @@ void tripStep(TripState s, int tMs, double lat, double lon, {double? alt, double
     s._aLon = lon;
     s._aAlt = _ok(alt) ? alt : null;
     s._prevSpeed = sp;
+    s._pendMs = 0;
     return;
   }
   final step = math.max(tripMinStepM, math.min(tripMaxStepM, _ok(accH) && accH! > 0 ? accH : tripMinStepM));
@@ -90,8 +93,19 @@ void tripStep(TripState s, int tMs, double lat, double lon, {double? alt, double
     s._aLon = lon;
     counted = true;
   }
-  if (sp != null ? sp > tripMovingMs : counted) {
-    s.movingMs += dt;
+  if (sp != null) {
+    s._pendMs = 0;
+    if (sp > tripMovingMs) {
+      s.movingMs += dt;
+    }
+  } else {
+    // no speed: a counted step is moving for the epochs it took to leave the accuracy circle,
+    // unless that is slower than the moving speed (a wait, then one step: its last epoch only)
+    s._pendMs += dt;
+    if (counted) {
+      s.movingMs += d * 1000 > tripMovingMs * s._pendMs ? s._pendMs : dt;
+      s._pendMs = 0;
+    }
   }
   if (sp != null && s._prevSpeed != null) {
     s.maxSpeed = math.max(s.maxSpeed, math.min(sp, s._prevSpeed!));
@@ -134,6 +148,7 @@ void tripClear(TripState s) {
   s.descentM = 0;
   s._aLat = s._aLon = s._aAlt = null;
   s._prevSpeed = null;
+  s._pendMs = 0;
 }
 
 /// Distance in the person's length family: km / m, or mi / ft for any feet unit.
