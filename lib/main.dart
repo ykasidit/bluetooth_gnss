@@ -39,6 +39,13 @@ const Map<String, Object> appDefaults = {
     'rec_space_mb': 0, // no cap (logging still stops under 200 MB free)
     'track_speed': true,
     'track_accuracy': true,
+    // WP12: the files a recording writes (recording_logic recFileTypes, Java track_files.from_args)
+    'rec_csv': true,
+    'rec_raw': true,
+    'rec_gpx': false,
+    'rec_geojson': false,
+    'rec_kml': false,
+    'rec_nmea': false,
     'disable_ntrip': false,
     'auto_offer_done': false,
     'speed_unit': "auto",

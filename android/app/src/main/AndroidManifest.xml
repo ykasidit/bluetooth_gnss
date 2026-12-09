@@ -89,6 +89,28 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="ntrip" />
             </intent-filter>
+            <!-- track files (GPX, KML, GeoJSON) opened with or shared to this app: shown on the map as a layer -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/gpx+xml" />
+                <data android:mimeType="application/gpx" />
+                <data android:mimeType="application/vnd.google-earth.kml+xml" />
+                <data android:mimeType="application/geo+json" />
+                <data android:mimeType="application/vnd.geo+json" />
+            </intent-filter>
+            <!-- SEND carries no data URI: a filter with a scheme would never match it -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/gpx+xml" />
+                <data android:mimeType="application/gpx" />
+                <data android:mimeType="application/vnd.google-earth.kml+xml" />
+                <data android:mimeType="application/geo+json" />
+                <data android:mimeType="application/vnd.geo+json" />
+            </intent-filter>
         </activity>
         <receiver android:name=".StartConnectionReceiver" android:exported="true" >
             <intent-filter>

@@ -27,6 +27,7 @@ void main() {
       "ble_scan_name",
       // track recording (WP5): choices from fixed lists and switches
       "rec_interval_s", "rec_min_speed_kmh", "rec_max_file_mb", "rec_space_mb", "track_speed", "track_accuracy",
+      "rec_csv", "rec_raw", "rec_gpx", "rec_geojson", "rec_kml", "rec_nmea", // WP12: which files, booleans
       // corrections profiles (WP1): a profile number, choices from fixed lists, switches
       "ntrip_profile_active", "ntrip_type", "ntrip_tls", "ntrip_version", "ntrip_gga", "ntrip_gga_src", "ntrip_gga_every",
       // output to other apps (WP6): switches and port numbers (the client host is masked)

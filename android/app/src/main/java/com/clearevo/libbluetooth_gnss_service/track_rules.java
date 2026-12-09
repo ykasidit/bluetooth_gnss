@@ -67,17 +67,28 @@ public final class track_rules {
     // frees anything in one long session: the person's size when it fits the cap twice, else
     // a quarter of the cap (raw log + CSV open = at most half of it). 0 = no limit.
     public static int roll_mb(int max_file_mb, int space_mb) {
-        if (space_mb <= 0 || max_file_mb > 0 && 2L * max_file_mb <= space_mb)
+        return roll_mb(max_file_mb, space_mb, 2);
+    }
+
+    // the same for a recording of n_files files (WP12: CSV, raw, GPX, GeoJSON, KML, NMEA): the
+    // person's size when all of them at it fit the cap, else the open files take at most half of it
+    public static int roll_mb(int max_file_mb, int space_mb, int n_files) {
+        final int n = Math.max(1, n_files);
+        if (space_mb <= 0 || max_file_mb > 0 && (long) n * max_file_mb <= space_mb)
             return max_file_mb;
-        return Math.max(1, space_mb / 4);
+        return Math.max(1, space_mb / (2 * n));
     }
 
     public static boolean roll_due(long bytes, int max_mb) {
         return max_mb > 0 && bytes >= max_mb * MB;
     }
 
-    // the files this app records: <yyyy-MM-dd_HH-mm-ss>_rx.txt and _location.csv
-    static final Pattern RECORDED = Pattern.compile("\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}(_\\d+)?_(rx\\.txt|location\\.csv)");
+    // the files this app records: <yyyy-MM-dd_HH-mm-ss>_rx.txt, _location.csv, and (WP12)
+    // _track.gpx, _track.geojson, _track.kml, _receiver.nmea
+    static final Pattern RECORDED = Pattern.compile("\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}(_\\d+)?_(rx\\.txt|location\\.csv|track\\.gpx|track\\.geojson|track\\.kml|receiver\\.nmea)");
+
+    // every file name a recording of [stamp] can have
+    public static final String[] SUFFIXES = {"_rx.txt", "_location.csv", "_track.gpx", "_track.geojson", "_track.kml", "_receiver.nmea"};
 
     public static boolean is_recorded_name(String name) {
         return name != null && RECORDED.matcher(name).matches();
