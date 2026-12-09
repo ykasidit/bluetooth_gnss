@@ -13,6 +13,8 @@
 //!   version), `rx_hw` (hardware version), `rx_protver` ("PROTVER="): text, printable ASCII.
 //! - `rx_pkts` (packets framed since the link started), `rx_bad` (of them, or of the bytes
 //!   framing dropped: checksum, refused format/shape, bad UBX length or checksum, cut lines).
+//! - `rmc_prev_at_ms` (written in nmea_parser.rs): the arrival (system ms, as `lat_ts`) of the RMC
+//!   before this one; absent on a link's first RMC. Java `status_readouts.since_prev_rmc` reads it.
 //!
 //! Pure: values in, params out; no IO, no clock (an age is the difference of two sentences'
 //! own time fields).

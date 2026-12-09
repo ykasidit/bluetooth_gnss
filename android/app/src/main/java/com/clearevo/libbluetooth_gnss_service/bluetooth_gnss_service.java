@@ -2144,13 +2144,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             m_fix_flapping = false;
             m_fix_flap_ns = 0;
             m_gga_only_told = false;
+            m_rmc_late_told = false; // told with the line it corrects: a retry that keeps one keeps both (R31-B1)
         } else if (m_fix_state != 0) {
             m_fix_state_ns = System.nanoTime();
         }
         m_gga_count = 0;
         m_last_rmc_ns = 0;
         m_rmc_gap_ns = 0;
-        m_rmc_late_told = false;
         m_last_gga_only_ns = 0;
         m_session_ns = System.nanoTime();
     }
