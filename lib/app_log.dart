@@ -121,6 +121,13 @@ const Set<String> secretSettings = {
   // WP16: a device node the person chose, as usb_device_name
   "serial_path",
   "usb_radio_name",
+  // experimental outputs (WP17): a caster with its login and mountpoint, a host on the person's network
+  "ntrip_srv_host",
+  "ntrip_srv_mount",
+  "ntrip_srv_user",
+  "ntrip_srv_pass",
+  "caster_mount",
+  "udp_out_host",
 };
 
 String settingLogText(String key, Object? value) {
@@ -186,6 +193,15 @@ const List<String> otherSettings = [
   "usb_radio_product",
   "usb_radio_baud",
   "usb_radio_port",
+  "exp_out_udp_bt",
+  "exp_ntrip_server",
+  "exp_ublox_base",
+  "exp_septentrio",
+  // experimental outputs (WP17): typed values beside appDefaults' (masked above)
+  "ntrip_srv_host",
+  "ntrip_srv_mount",
+  "ntrip_srv_user",
+  "ntrip_srv_pass",
 ];
 
 /// Logs each change of a known setting; returns the remover.

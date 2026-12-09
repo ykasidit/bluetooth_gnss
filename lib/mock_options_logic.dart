@@ -42,8 +42,8 @@ bool mockSendOf(Object? v) => v is bool ? v : true;
 /// positions to Android" is off ("off"). [demo] as demoSessionOf() answers.
 /// With sending off but the NMEA output on ([nmeaOut]) the apps that read it still get the
 /// receiver's sentences ("nmea"): the output has its own switch (R9-B1).
-String idleSendKind(String demo, Object? mockSend, {bool nmeaOut = false}) =>
-    demo == "local" ? "demo" : (mockSendOf(mockSend) ? "sends" : (nmeaOut ? "nmea" : "off"));
+String idleSendKind(String demo, Object? mockSend, {bool nmeaOut = false, bool rtcmOut = false}) =>
+    demo == "local" ? "demo" : (mockSendOf(mockSend) ? "sends" : (nmeaOut ? "nmea" : (rtcmOut ? "rtcm" : "off")));
 
 /// The idle screen's line for a session that sends nothing; "" when it sends (R8-A2).
 String idleNoSendText(String kind) => switch (kind) {
@@ -51,6 +51,8 @@ String idleNoSendText(String kind) => switch (kind) {
       "off" => tr("Sending to Android is turned off in Settings: other apps get no position from this app."),
       "nmea" => tr(
           "Sending to Android is turned off in Settings: apps that use Android's location get no position from this app. The NMEA output is on: while connected it sends the receiver's sentences."),
+      "rtcm" => tr(
+          "Sending to Android is turned off in Settings: apps that use Android's location get no position from this app. The NTRIP server or local caster is on: while connected it sends the receiver's correction data."),
       _ => "",
     };
 

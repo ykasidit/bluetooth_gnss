@@ -269,6 +269,45 @@ public class test_usb_radio {
         assertEquals(1, s.src.closes.get());
     }
 
+    // WP16 x WP17: the local caster / NTRIP server carry the receiver's OWN RTCM (on_bt_rx), never
+    // corrections coming in (radio or caster): a rover's input re-served as a base would mislabel the base
+    @Test(timeout = 20000)
+    public void radio_rtcm_goes_to_the_receiver_not_to_the_local_caster() throws Exception {
+        final int port = test_wp17_outputs.free_caster_port();
+        final Map<String, Object> a = new HashMap<>();
+        a.put(ntrip_server_rules.ARG_CASTER_ON, true);
+        a.put(ntrip_server_rules.ARG_CASTER_PORT, String.valueOf(port));
+        out_extra.start_shared(a, id -> true, false);
+        final ntrip_server.state ns = out_extra.NS.get();
+        try {
+            test_wp17_outputs.wait_for("caster", () -> ns != null && "listening".equals(ns.caster_state), 5000);
+            final svc_radio s = svc(true);
+            final test_ntrip_parity.send_link link = new test_ntrip_parity.send_link();
+            s.g_rfcomm_mgr = link;
+            s.ntrip_session(RADIO);
+            try (java.net.Socket c = test_wp17_outputs.client(port, "GET /BTGNSS HTTP/1.0\r\n\r\n")) {
+                assertEquals("ICY 200 OK", test_wp17_outputs.line(c.getInputStream()));
+                while (!test_wp17_outputs.line(c.getInputStream()).isEmpty())
+                    ;
+                test_wp17_outputs.wait_for("joined", () -> ns.cg.sinks.size() == 1, 3000);
+                out_extra.link_up();
+                s.radio_start();
+                assertTrue(test_ntrip_parity.wait_for(() -> s.m_radio_up, 3000));
+                final byte[] rtcm = test_ntrip_parity_rtcm();
+                s.src.to.write(rtcm);
+                s.src.to.flush();
+                assertTrue(test_ntrip_parity.wait_for(() -> !link.sent.isEmpty(), 3000));
+                // the receiver's own frame, offered as on_bt_rx does, is the first thing the client reads
+                final byte[] own = rtcm_cut.frame(1074, new byte[60]);
+                out_extra.offer(own, own.length);
+                assertTrue(Arrays.equals(own, test_wp17_outputs.read_n(c.getInputStream(), own.length)));
+                s.radio_stop();
+            }
+        } finally {
+            out_extra.stop_shared("test");
+        }
+    }
+
     @Test
     public void feature_off_opens_nothing_and_says_why() throws Exception {
         final StringBuilder lines = new StringBuilder();

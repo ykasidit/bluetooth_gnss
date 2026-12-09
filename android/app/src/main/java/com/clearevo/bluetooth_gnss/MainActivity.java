@@ -330,6 +330,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     // Output settings, every 2 s while shown: writes nothing to the trace
                                     final java.util.Map<String, Object> st = com.clearevo.libbluetooth_gnss_service.nmea_out.status(com.clearevo.libbluetooth_gnss_service.nmea_out.current());
                                     st.put("extras", new java.util.HashMap<>(bluetooth_gnss_service.g_last_extras));
+                                    st.put("extra", com.clearevo.libbluetooth_gnss_service.out_extra.status()); // WP17
                                     return_success_val = st;
                                 } else if (call.method.equals("alarm_status")) {
                                     // every 2 s: writes nothing to the trace

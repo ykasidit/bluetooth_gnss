@@ -43,11 +43,14 @@ void main() {
       // WP14: a smoothing level from a fixed list, a switch
       "mock_course_filter", "ntrip_rec",
       // experimental features (WP13): switches named by feature id
-      "exp_on", "exp_ble", "exp_usb", "exp_tcp", "exp_ublox",
+      "exp_on", "exp_ble", "exp_usb", "exp_tcp", "exp_ublox", "exp_out_udp_bt", "exp_ntrip_server", "exp_ublox_base", "exp_septentrio",
       // WP16: switches, a speed from a fixed list, a source choice, USB ids and the product name
       // the radio reports (as usb_product_name; the device node is masked)
       "exp_racebox", "exp_ubx_only", "exp_usb_radio", "exp_serial_port", "serial_baud", "corr_src",
       "usb_radio_vid", "usb_radio_pid", "usb_radio_product", "usb_radio_baud", "usb_radio_port",
+      // experimental outputs (WP17): switches, port numbers, a version (hosts, mountpoints and the login are masked)
+      "ntrip_srv_on", "ntrip_srv_port", "ntrip_srv_version", "ntrip_srv_tls", "caster_on", "caster_port", "caster_lan", "udp_out_on",
+      "udp_out_port", "bt_out_on",
     };
     final keys = <String>{...otherSettings};
     final main = File("lib/main.dart").readAsStringSync();
@@ -68,7 +71,8 @@ void main() {
     }
     // the settings that hold what the person typed or chose are all masked
     for (final k in ["ntrip_host", "ntrip_user", "ntrip_pass", "ntrip_mountpoint", "ref_lat_lon", "tcp_host", "target_bdaddr",
-      "usb_device_name", "log_bt_rx_log_uri", "demo_uri", "demo_name", "ble_scan_addr", "ntrip_profiles", "ntrip_gga_pos", "nmea_out_client_host"]) {
+      "usb_device_name", "log_bt_rx_log_uri", "demo_uri", "demo_name", "ble_scan_addr", "ntrip_profiles", "ntrip_gga_pos", "nmea_out_client_host",
+      "ntrip_srv_host", "ntrip_srv_mount", "ntrip_srv_user", "ntrip_srv_pass", "caster_mount", "udp_out_host"]) {
       expect(secretSettings.contains(k), isTrue, reason: k);
     }
   });

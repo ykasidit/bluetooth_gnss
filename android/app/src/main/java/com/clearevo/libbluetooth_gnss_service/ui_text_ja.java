@@ -25,6 +25,11 @@ final class ui_text_ja {
         {"Not connected: this receiver needs an experimental feature that is turned off (u-blox receivers without NMEA). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (NMEA を送らない u-blox 受信機) が必要です。設定 > 試験的な機能 でオンにしてください。"},
         {"Not connected: this receiver needs an experimental feature that is turned off (Corrections from a USB serial radio). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (USB シリアル無線機からの補正データ) が必要です。設定 > 試験的な機能 でオンにしてください。"},
         {"Not connected: this receiver needs an experimental feature that is turned off (Device serial ports). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (本体のシリアルポート) が必要です。設定 > 試験的な機能 でオンにしてください。"},
+        // WP17: the registry's refusal for each feature (the outputs themselves report "exp_off" on the Output status page)
+        {"Not connected: this receiver needs an experimental feature that is turned off (UDP and Bluetooth output). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (UDP と Bluetooth の出力) が必要です。設定 > 試験的な機能 でオンにしてください。"},
+        {"Not connected: this receiver needs an experimental feature that is turned off (NTRIP server and local caster). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (NTRIP サーバーとローカルキャスター) が必要です。設定 > 試験的な機能 でオンにしてください。"},
+        {"Not connected: this receiver needs an experimental feature that is turned off (u-blox base station setup). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (u-blox ベース局の設定) が必要です。設定 > 試験的な機能 でオンにしてください。"},
+        {"Not connected: this receiver needs an experimental feature that is turned off (Septentrio receiver setup). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (Septentrio 受信機の設定) が必要です。設定 > 試験的な機能 でオンにしてください。"},
         {"Loading selected device...", "選択したデバイスを読み込み中..."},
         {"Connecting...", "接続中..."},
         {"No receiver chosen", "受信機が選ばれていません"},

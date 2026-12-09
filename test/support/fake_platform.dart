@@ -421,6 +421,11 @@ const Map<String, Object> expAllOn = {
   "exp_ubx_only": true,
   "exp_usb_radio": true,
   "exp_serial_port": true,
+  // WP17
+  "exp_out_udp_bt": true,
+  "exp_ntrip_server": true,
+  "exp_ublox_base": true,
+  "exp_septentrio": true,
 };
 
 /// main()'s prefService, over the shared_preferences test fake.
