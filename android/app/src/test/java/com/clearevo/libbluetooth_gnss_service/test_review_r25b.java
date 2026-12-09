@@ -227,7 +227,9 @@ public class test_review_r25b {
             };
             final int n1 = svc.links.get();
             assertTrue(test_review_ux9.wait_until(() -> svc.links.get() >= n1 + 2, 10_000));
-            assertFalse("premise: no link", svc.is_bt_connected());
+            // waited for: the fake socket reads as connected from its making to its failed connect,
+            // and a retry is made every 50 ms (R29-B: failed once on the read alone)
+            assertTrue("premise: no link", test_review_ux9.wait_until(() -> !svc.is_bt_connected(), 3000));
             assertEquals("premise: the caster is still kept", 0, svc.ntrip_closed.get());
             assertTrue("the caster is kept for a receiver that is away, and the service holds it as not away"
                     + " (a failed connect had reported connected)", svc.m_ntrip_away_ns != 0);
