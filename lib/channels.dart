@@ -183,8 +183,11 @@ void mockStatusTick(int nowMs) {
   rateTick(nowMs);
   if (_lastMockEv.isEmpty) {
     // "GGA arrives, no RMC" holds only while GGA still arrives (the service repeats it each second)
-    if (sendStateNotifier.value.$1 == SendState.noRmc && nowMs - _noRmcAtMs > noRmcStaleFor(_noRmcJudge)) {
-      _setSend((SendState.waiting, 0));
+    final (s, age) = sendStateNotifier.value;
+    if ((s == SendState.noRmc && nowMs - _noRmcAtMs > noRmcStaleFor(_noRmcJudge)) || (s == SendState.waiting && age > 0)) {
+      // with an age when RMC epochs reached the screen before the notes (R30-A4 forgot the
+      // last one): their marker is an old position, not a session start's (R31-A1)
+      _setSend((SendState.waiting, _sentAtMs > 0 && nowMs > _noRmcAtMs ? (nowMs - _noRmcAtMs) / 1000.0 : 0));
       pvtOffFeature.value = "";
     }
     return;
