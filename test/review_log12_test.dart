@@ -27,6 +27,7 @@ void main() {
       "ble_scan_name",
       // track recording (WP5): choices from fixed lists and switches
       "rec_interval_s", "rec_min_speed_kmh", "rec_max_file_mb", "rec_space_mb", "track_speed", "track_accuracy",
+      "rec_csv", "rec_raw", "rec_gpx", "rec_geojson", "rec_kml", "rec_nmea", // WP12: which files, booleans
       // corrections profiles (WP1): a profile number, choices from fixed lists, switches
       "ntrip_profile_active", "ntrip_type", "ntrip_tls", "ntrip_version", "ntrip_gga", "ntrip_gga_src", "ntrip_gga_every",
       // output to other apps (WP6): switches and port numbers (the client host is masked)
@@ -37,6 +38,8 @@ void main() {
       "alarm_acc_cm", "alarm_pdop", "alarm_sats_min", "alarm_sound", "alarm_vibrate", "alarm_notify", "alarm_repeat",
       // mock location options (WP7): switches and choices from fixed lists (the antenna height is masked)
       "mock_send", "mock_alt_ref", "mock_hold_kmh", "mock_compass_bearing",
+      // WP14: a smoothing level from a fixed list, a switch
+      "mock_course_filter", "ntrip_rec",
       // experimental features (WP13): switches named by feature id
       "exp_on", "exp_ble", "exp_usb", "exp_tcp", "exp_ublox", "exp_out_udp_bt", "exp_ntrip_server", "exp_ublox_base", "exp_septentrio",
       // experimental outputs (WP17): switches, port numbers, a version (hosts, mountpoints and the login are masked)

@@ -28,6 +28,7 @@ import 'plot_screen.dart';
 import 'session_plot.dart';
 import 'ui_logic.dart';
 import 'l10n.dart';
+import 'map_layers.dart';
 
 final ValueNotifier<LatLng?> mapInternalDevPos = ValueNotifier(null);
 final ValueNotifier<LatLng?> mapExternalDevPos = ValueNotifier(null);
@@ -351,14 +352,41 @@ class MapScreenState extends State<MapScreen> {
   void initState() {
     super.initState();
     mapExternalDevPos.addListener(_onPos);
+    mapLayerFit.addListener(_onFit);
     storedPointsLoad(prefService);
+    if (mapLayerFit.value != null) {
+      follow = false; // opened to show a layer (Recorded files, a shared file)
+    }
   }
 
   @override
   void dispose() {
     mapExternalDevPos.removeListener(_onPos);
+    mapLayerFit.removeListener(_onFit);
     mapController.dispose();
     super.dispose();
+  }
+
+  // a layer was added: show its whole extent once, and stop following the receiver
+  void _onFit() {
+    final b = mapLayerFit.value;
+    if (b == null || !mounted) {
+      return;
+    }
+    if (follow) {
+      setState(() => follow = false);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || mapLayerFit.value != b) {
+        return;
+      }
+      try {
+        mapController.fitCamera(CameraFit.bounds(bounds: b, padding: const EdgeInsets.all(48), maxZoom: 18));
+        mapLayerFit.value = null;
+      } catch (_) {
+        // not laid out yet: onMapReady fits it
+      }
+    });
   }
 
   void _onPos() {
@@ -488,6 +516,8 @@ class MapScreenState extends State<MapScreen> {
                 value: showStoredPoints.value,
                 onChanged: (v) => showStoredPoints.value = v,
               ),
+              const Divider(),
+              const LayerFilesSection(),
               const SizedBox(height: 8),
             ]));
           },
@@ -520,7 +550,10 @@ class MapScreenState extends State<MapScreen> {
             initialCenter: mapExternalDevPos.value ?? const LatLng(0, 0),
             initialZoom: mapExternalDevPos.value == null ? 2 : 18,
             onLongPress: (_, latlng) => _longPress(latlng),
-            onMapReady: _onPos,
+            onMapReady: () {
+              _onPos();
+              _onFit();
+            },
             onPositionChanged: (camera, hasGesture) {
               if (hasGesture && follow) {
                 setState(() => follow = false);
@@ -532,6 +565,7 @@ class MapScreenState extends State<MapScreen> {
           ),
           children: [
             osmTiles(),
+            fileLayers(),
             trackLayer(),
             storedPointsLayer(),
             systemPositionsLayer(context),
