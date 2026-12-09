@@ -33,6 +33,7 @@ import '../support/shot_helpers.dart';
 import 'r6a_shots.dart';
 import 'r10a_shots.dart';
 import 'r11a_shots.dart';
+import 'r15a_shots.dart';
 import 'r8a_shots.dart';
 import 'wp13_shots.dart';
 import 'wp16_shots.dart';
@@ -318,6 +319,16 @@ void main() {
     fp.mockApp = true;
     await tester.pumpWidget(const SizedBox());
     await wait(1);
+  });
+
+  testWidgets('R15-A: the road trip, EN and JA, phone and tablet, text 1.0 and 1.5, navy and light', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await r15aShots(tester, outDir);
   });
 
   testWidgets('log and help, small phone and landscape', (tester) async {

@@ -88,7 +88,13 @@ class Readout extends StatelessWidget {
           const SizedBox(width: 8),
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: math.max(c.maxWidth * 0.25, math.min(c.maxWidth * 0.6, c.maxWidth - 8 - unitW - word))),
-            child: Text(value, textAlign: TextAlign.end, style: dim ? it.value.copyWith(color: dis) : it.value, softWrap: true),
+            // one number or word is never broken inside ("179.991757" over "1"): it shrinks (R15-A5)
+            child: value.contains(" ")
+                ? Text(value, textAlign: TextAlign.end, style: dim ? it.value.copyWith(color: dis) : it.value, softWrap: true)
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(value, style: dim ? it.value.copyWith(color: dis) : it.value, softWrap: false, maxLines: 1)),
           ),
           SizedBox(
               width: unitW,
@@ -113,17 +119,19 @@ class BigReadout extends StatelessWidget {
   Widget build(BuildContext context) {
     final it = instrumentText(context);
     final dis = Theme.of(context).disabledColor;
+    final span = TextSpan(children: [
+      TextSpan(text: value, style: dim ? it.valueLarge.copyWith(color: dis) : it.valueLarge),
+      if (unit.isNotEmpty) TextSpan(text: " $unit", style: it.unit),
+    ]);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(label, style: it.label),
-        Text.rich(
-          TextSpan(children: [
-            TextSpan(text: value, style: dim ? it.valueLarge.copyWith(color: dis) : it.valueLarge),
-            if (unit.isNotEmpty) TextSpan(text: " $unit", style: it.unit),
-          ]),
-          softWrap: true,
-        ),
+        // one word or number is never broken inside ("Autono" over "mous"): it shrinks (R15-A5)
+        if (value.contains(" "))
+          Text.rich(span, softWrap: true)
+        else
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text.rich(span, softWrap: false, maxLines: 1)),
       ]),
     );
   }

@@ -22,6 +22,7 @@ import 'plot_logic.dart';
 import 'session_plot.dart';
 import 'l10n.dart';
 import 'fix_badge.dart';
+import 'text_fit.dart';
 
 /// Window choices: seconds of fix time back from the newest sample, 0 = every sample kept.
 List<(int, String)> get plotWindows => [(60, "1 min"), (300, "5 min"), (900, "15 min"), (3600, "1 h"), (0, tr("All"))];
@@ -39,7 +40,7 @@ Future<void> openPlot(BuildContext context) => Navigator.of(context)
 class PlotPage extends StatelessWidget {
   const PlotPage({super.key});
   @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: Text(tr("Position scatter")), actions: const [FixBadge()]), body: const PlotScreen());
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: WrapTitle(trPhrases("Position scatter")), actions: const [FixBadge()]), body: const PlotScreen());
 }
 
 /// Colour of a sample by fix type: RTK fixed / float in the state colours, others the theme's.

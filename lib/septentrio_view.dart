@@ -13,6 +13,7 @@ import 'fix_badge.dart';
 import 'l10n.dart';
 import 'rx_data_logic.dart';
 import 'septentrio.dart';
+import 'text_fit.dart';
 import 'ublox_card.dart' show UbxIo, ubxTapIoFor;
 
 /// The outcome of a plan: the result, commands sent, rx_send's status, the receiver's reason.
@@ -132,7 +133,7 @@ class _SeptentrioScreenState extends State<SeptentrioScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(tr("Septentrio receiver")), actions: const [FixBadge()]),
+      appBar: AppBar(title: WrapTitle(trPhrases("Septentrio receiver")), actions: const [FixBadge()]),
       body: ExpListen(builder: (context, p) => _body(context, expAllowed("septentrio", p))),
       // pinned: the buttons are far down a long page, the answer must be seen where they are
       bottomNavigationBar: ValueListenableBuilder<String>(

@@ -256,10 +256,14 @@ class AppTitle extends StatelessWidget {
       if (fits) {
         return const Text('Bluetooth GNSS');
       }
-      return FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: Text(_twoLines, maxLines: 2, softWrap: false, overflow: TextOverflow.visible, textHeightBehavior: const TextHeightBehavior(applyHeightToFirstAscent: false, applyHeightToLastDescent: false)),
+      // an AppBar gives its title no height limit and clips it: two lines are scaled to the toolbar too (R15-A3)
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(_twoLines, maxLines: 2, softWrap: false, overflow: TextOverflow.visible, textHeightBehavior: const TextHeightBehavior(applyHeightToFirstAscent: false, applyHeightToLastDescent: false)),
+        ),
       );
     });
   }
