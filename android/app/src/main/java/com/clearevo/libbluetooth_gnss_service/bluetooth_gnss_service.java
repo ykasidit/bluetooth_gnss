@@ -2145,6 +2145,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             m_fix_flap_ns = 0;
             m_gga_only_told = false;
             m_rmc_late_told = false; // told with the line it corrects: a retry that keeps one keeps both (R31-B1)
+            // the other once-a-session reasons why nothing is sent, as the fix state they explain (R32-B1/B2)
+            m_pvt_off_told = null;
+            m_mock_gate_logged = null;
         } else if (m_fix_state != 0) {
             m_fix_state_ns = System.nanoTime();
         }
