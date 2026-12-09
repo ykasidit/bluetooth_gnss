@@ -3350,17 +3350,28 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return new surface_rules.snap(st, dev_label(), fix);
     }
 
+    // The phone's Location switch: Android's own answer (API 28+) when known, else any provider on.
+    public static boolean location_on(Boolean master, boolean gps, boolean network)
+    {
+        return master != null ? master : gps || network;
+    }
+
     public static boolean is_location_enabled(Context context)
     {
-        log(TAG, "is_location_enabled() 0");
-        LocationManager lm = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
-        boolean gps_enabled = false;
+        Boolean master = null;
+        boolean gps = false, network = false;
         try {
-            gps_enabled = gps_enabled && lm.isProviderEnabled(GPS_PROVIDER);
+            LocationManager lm = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
+            if (Build.VERSION.SDK_INT >= 28) {
+                master = lm.isLocationEnabled();
+            } else {
+                gps = lm.isProviderEnabled(GPS_PROVIDER);
+                network = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+            }
         } catch(Exception e) {
-            event_fail(TAG, "check gps_enabled", e); // the app asks every 2 s
+            event_fail(TAG, "check location enabled", e);
         }
-        return gps_enabled;
+        return location_on(master, gps, network);
     }
 
     public static boolean is_mock_location_enabled(Context context, int app_uid, String app_id_string)
