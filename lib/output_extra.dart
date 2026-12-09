@@ -10,7 +10,7 @@ import 'package:pref/pref.dart';
 import 'connection_reach.dart' show PrefListen;
 import 'experimental.dart' show ExpListen, expAllowed, expOffHint;
 import 'l10n.dart';
-import 'output_settings.dart' show nmeaOutDefaultPort, nmeaOutHostOk, validateNmeaOutPort;
+import 'output_settings.dart' show nmeaOutDefaultPort, nmeaOutHostOk, nmeaOutPort, validateNmeaOutPort;
 
 const int ntripSrvDefaultPort = 2101; // IANA "ntrip"
 const String casterDefaultMount = "BTGNSS";
@@ -71,11 +71,33 @@ List<String> ntripSrvMissing(Map<String, Object?> a) {
   final pass = "${a["ntrip_srv_pass"] ?? ""}";
   return [
     if (host.isEmpty || !nmeaOutHostOk(host)) tr("caster host"),
-    if (ntripSrvPort(a["ntrip_srv_port"]) == null) tr("caster port"),
+    if (ntripSrvPort(a["ntrip_srv_port"] ?? ntripSrvDefaultPort) == null) tr("caster port"),
     if (!ntripSrvMountOk("${a["ntrip_srv_mount"] ?? ""}")) tr("mountpoint"),
     if (pass.isEmpty || !ntripSrvSecretOk(pass, noBlank: v1)) tr("password"),
-    if (!v1 && !ntripSrvSecretOk("${a["ntrip_srv_user"] ?? ""}", noBlank: false)) tr("user"),
+    if (!v1 && !(ntripSrvSecretOk("${a["ntrip_srv_user"] ?? ""}", noBlank: false) && !"${a["ntrip_srv_user"] ?? ""}".contains(":"))) tr("user"),
   ];
+}
+
+/// The session these connect args start pushes RTCM out (NTRIP server or local caster), as Java
+/// out_extra.wanted: only with its experimental switch on (`allowed`).
+bool rtcmOutWanted(Map<String, Object?> a, {required bool allowed}) {
+  if (!allowed) {
+    return false;
+  }
+  final server = a["ntrip_srv_on"] == true && ntripSrvMissing(a).isEmpty;
+  final caster = a["caster_on"] == true && nmeaOutPort(a["caster_port"] ?? ntripSrvDefaultPort) != null;
+  return server || caster;
+}
+
+/// The session sends NMEA over UDP or Bluetooth, as Java out_udp_bt_rules.from_args / any():
+/// only with its experimental switch on; `sentences` = some sentence is chosen.
+bool udpBtWanted(Map<String, Object?> a, {required bool allowed, required bool sentences}) {
+  if (!allowed || !sentences) {
+    return false;
+  }
+  final h = "${a["udp_out_host"] ?? ""}".trim();
+  final udp = a["udp_out_on"] == true && nmeaOutPort(a["udp_out_port"] ?? nmeaOutDefaultPort) != null && nmeaOutHostOk(h.isEmpty ? udpOutDefaultHost : h);
+  return udp || a["bt_out_on"] == true;
 }
 
 String? validateNtripSrvPort(String? v) => ntripSrvPort(v) == null ? tr("A port from 1 to 65535") : null;

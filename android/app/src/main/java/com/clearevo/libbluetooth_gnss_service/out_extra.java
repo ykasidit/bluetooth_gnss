@@ -27,6 +27,20 @@ public final class out_extra {
     static final AtomicReference<out_udp_bt.state> UB = new AtomicReference<>();
     static volatile int ns_exp_off, ub_exp_off; // 1 server / udp, 2 caster / bluetooth: asked for, refused
 
+    /**
+     * Pure: what start_shared would start from these args, as {udp/bluetooth NMEA, NTRIP server or
+     * caster RTCM}. An output whose experimental switch is off counts for nothing. Dart mirrors it
+     * (nmeaOutWanted's udpBt, rtcmOutWanted) for the idle line.
+     */
+    public static boolean[] wanted(Map<String, Object> a, exp_check exp, boolean demo_blocked) {
+        if (demo_blocked)
+            return new boolean[] {false, false};
+        final boolean rtcm = ntrip_server.any(ntrip_server_rules.from_args(a), ntrip_server_rules.caster_from_args(a))
+                && exp.allows(EXP_NTRIP_SERVER);
+        final boolean nmea = out_udp_bt_rules.from_args(a).any() && exp.allows(EXP_OUT_UDP_BT);
+        return new boolean[] {nmea, rtcm};
+    }
+
     /** The session's outputs from its connect args; the old ones stopped first (ports freed). */
     public static void start_shared(Map<String, Object> a, exp_check exp, boolean demo_blocked) {
         stop_shared("new session");

@@ -993,4 +993,46 @@ public class test_wp17_outputs {
         a.put(ntrip_server_rules.ARG_HOST, "");
         assertTrue(bluetooth_gnss_service.args_for_log(a).contains(ntrip_server_rules.ARG_HOST + "=(empty)"));
     }
+
+    static Map<String, Object> kv(Object... p) {
+        final Map<String, Object> a = new HashMap<>();
+        for (int i = 0; i < p.length; i += 2)
+            a.put((String) p[i], p[i + 1]);
+        return a;
+    }
+
+    // the same table as test/wp17_test.dart "idle line: outputs a session would start"
+    @Test
+    public void wanted_counts_each_output_only_with_its_switch_on() {
+        final out_extra.exp_check all = id -> true, none = id -> false;
+        final Object[][] cases = {
+            // args, udp/bt NMEA, server/caster RTCM (both switches on)
+            {kv(), false, false},
+            {kv("udp_out_on", true), true, false},
+            {kv("udp_out_on", true, "udp_out_port", "80"), false, false},
+            {kv("udp_out_on", true, "udp_out_host", "http://x/"), false, false},
+            {kv("bt_out_on", true), true, false},
+            {kv("bt_out_on", true, "nmea_out_sentences", ""), false, false},
+            {kv("caster_on", true), false, true},
+            {kv("caster_on", true, "caster_port", "0x835"), false, false},
+            {kv("ntrip_srv_on", true), false, false},
+            {kv("ntrip_srv_on", true, "ntrip_srv_host", "caster.example", "ntrip_srv_mount", "M1", "ntrip_srv_pass", "p", "ntrip_srv_user", "u"), false, true},
+            {kv("ntrip_srv_on", true, "ntrip_srv_host", "caster.example", "ntrip_srv_mount", "M1", "ntrip_srv_pass", "p", "ntrip_srv_user", "a:b"), false, false},
+            {kv("ntrip_srv_on", true, "ntrip_srv_host", "caster.example", "ntrip_srv_mount", "M1", "ntrip_srv_pass", "p q", "ntrip_srv_version", "1"), false, false},
+        };
+        for (Object[] c : cases) {
+            @SuppressWarnings("unchecked") final Map<String, Object> a = (Map<String, Object>) c[0];
+            final boolean[] w = out_extra.wanted(a, all, false);
+            assertEquals(a.toString(), c[1], w[0]);
+            assertEquals(a.toString(), c[2], w[1]);
+            final boolean[] off = out_extra.wanted(a, none, false);
+            assertFalse(a.toString(), off[0] || off[1]);
+            final boolean[] demo = out_extra.wanted(a, all, true);
+            assertFalse(a.toString(), demo[0] || demo[1]);
+        }
+        // one switch on: only its outputs count
+        final Map<String, Object> both = kv("udp_out_on", true, "caster_on", true);
+        assertArrayEquals(new boolean[] {true, false}, out_extra.wanted(both, id -> id.equals(out_extra.EXP_OUT_UDP_BT), false));
+        assertArrayEquals(new boolean[] {false, true}, out_extra.wanted(both, id -> id.equals(out_extra.EXP_NTRIP_SERVER), false));
+    }
 }

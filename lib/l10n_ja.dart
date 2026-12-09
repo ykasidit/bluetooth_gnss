@@ -797,6 +797,7 @@ const Map<String, String> jaText = {
   "Sending {d} of {parts}...": "{parts} 件中 {d} 件を送信中...",
   "Sending to Android is turned off in Settings: other apps get no position from this app.": "設定で Android への送信がオフになっています。他のアプリはこのアプリから位置を受け取りません。",
   "Sending to Android is turned off in Settings: apps that use Android's location get no position from this app. The NMEA output is on: while connected it sends the receiver's sentences.": "設定で Android への送信がオフになっています。Android の位置情報を使うアプリはこのアプリから位置を受け取りません。NMEA 出力はオンです。接続中は受信機のセンテンスを送ります。",
+  "Sending to Android is turned off in Settings: apps that use Android's location get no position from this app. The NTRIP server or local caster is on: while connected it sends the receiver's correction data.": "設定で Android への送信がオフになっています。Android の位置情報を使うアプリはこのアプリから位置を受け取りません。NTRIP サーバーまたはローカルキャスターはオンです。接続中は受信機の補正データを送ります。",
   "Sends the sentences to an app or device that listens on a host and port.": "ホストとポートで待ち受けているアプリや機器にセンテンスを送ります。",
   "Sends: {bytes}": "送信内容: {bytes}",
   "Sent by the receiver: {systems}. Apps still get the receiver's combined position.": "受信機が送っているもの: {systems}。アプリには受信機の統合位置が送られます。",

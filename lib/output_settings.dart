@@ -12,7 +12,7 @@ import 'channels.dart';
 import 'connection_reach.dart' show PrefListen;
 import 'instrument.dart';
 import 'l10n.dart';
-import 'output_extra.dart' show NtripServerSettings, UdpBtOutputSettings, outExtraArgs, outExtraStatusRows;
+import 'output_extra.dart' show NtripServerSettings, UdpBtOutputSettings, outExtraArgs, outExtraStatusRows, udpBtWanted;
 
 const int nmeaOutDefaultPort = 10110; // IANA "nmea-0183"
 const int nmeaOutPortMin = 1024; // lower ports need root on Android
@@ -81,7 +81,8 @@ Map<String, Object?> outputArgs(BasePrefService p) {
 
 /// The session these connect args start sends NMEA out, as Java nmea_out_rules.from_args / any():
 /// a switch whose port or host is not usable is off, and so is an output with no sentence chosen.
-bool nmeaOutWanted(Map<String, Object?> a) {
+/// UDP / Bluetooth (WP17) count only with their experimental switch on (`udpBt`).
+bool nmeaOutWanted(Map<String, Object?> a, {bool udpBt = false}) {
   bool hostOk(Object? v) => v is String && nmeaOutHostOk(v.trim());
 
   final known = {for (final (k, _) in nmeaOutKinds) k};
@@ -89,7 +90,7 @@ bool nmeaOutWanted(Map<String, Object?> a) {
   final any = s == null || "$s".split(",").any((k) => known.contains(k.trim().toUpperCase()));
   final server = a["nmea_out_server"] == true && nmeaOutPort(a["nmea_out_port"] ?? nmeaOutDefaultPort) != null;
   final client = a["nmea_out_client"] == true && nmeaOutPort(a["nmea_out_client_port"] ?? nmeaOutDefaultPort) != null && hostOk(a["nmea_out_client_host"]);
-  return (server || client) && any;
+  return ((server || client) && any) || udpBtWanted(a, allowed: udpBt, sentences: any);
 }
 
 String _num(Object? v) => v is num ? "${v.toInt()}" : "-";
