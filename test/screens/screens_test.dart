@@ -33,6 +33,7 @@ import 'r6a_shots.dart';
 import 'r10a_shots.dart';
 import 'r11a_shots.dart';
 import 'r8a_shots.dart';
+import 'wp13_shots.dart';
 import 'wp10_shots.dart';
 import 'wp11_shots.dart';
 import 'package:bluetooth_gnss/ntrip_settings.dart' show ensureProfiles;
@@ -468,6 +469,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await r11aShots(tester, outDir);
+  });
+
+  testWidgets('experimental features (WP13): Settings off and on, the picker while off', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await wp13Shots(tester, outDir);
   });
 }
 

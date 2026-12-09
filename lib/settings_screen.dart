@@ -11,6 +11,7 @@ import 'package:pref/pref.dart';
 import 'app_theme.dart';
 
 import 'channels.dart';
+import 'experimental.dart';
 import 'connect.dart';
 import 'coord_format.dart';
 import 'banners.dart';
@@ -279,6 +280,8 @@ class SettingsScreenState extends State<SettingsScreen> {
         const OutputSettings(),
         PrefTitle(title: Text(tr("Alarms"))),
         const AlarmSettings(),
+        PrefTitle(title: Text(tr("Experimental features"))),
+        const ExperimentalSettings(),
         PrefTitle(title: Text(tr("Advanced"))),
         ExpansionTile(
           title: Text(tr("Advanced settings")),

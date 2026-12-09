@@ -13,6 +13,7 @@ import 'alarm_view.dart' show pollAlarms;
 import 'recording_logic.dart';
 import 'output_settings.dart' show outputArgs, nmeaOutWanted;
 import 'connection_reach.dart';
+import 'experimental.dart';
 import 'const.dart';
 import 'mock_options_logic.dart';
 import 'session_plot.dart';
@@ -287,6 +288,12 @@ Future<void> connect() async {
   if (source != "bt" && streamName(source, sourcePrefs(prefService)).isEmpty) {
     throw "No receiver chosen";
   }
+  // the service refuses it too (Tasker, boot); here it is said before anything starts (WP13)
+  final expOff = await expOffFor(source, bdaddr);
+  if (expOff != null) {
+    dlog("connect: experimental feature $expOff is turned off");
+    throw expRefusalText(expOff);
+  }
   if (source == "usb") {
     // Android forgets the permission on a replug and the service cannot ask: ask here
     final d = findUsbDevice(await listUsbDevices(), sourcePrefs(prefService));
@@ -371,6 +378,18 @@ Future<void> connect() async {
   } else {
     connectStatus.value = status;
   }
+}
+
+/// The experimental feature the chosen receiver needs that is turned off, or null.
+Future<String?> expOffFor(String source, String bdaddr) async {
+  var ble = false;
+  if (source == "bt") {
+    final scanned = scannedNameFor(bdaddr, prefService);
+    final d = (await getPairedDevices()).where((d) => d.addr == bdaddr).firstOrNull;
+    ble = usesBle(name: d?.name ?? scanned, btType: d?.type ?? 0, scanned: d == null && scanned.isNotEmpty);
+  }
+  final f = expFeatureOfSource(source, ble: ble);
+  return f != null && !expAllowed(f, prefService) ? f : null;
 }
 
 /// The source prefs as plain values for the pure source functions.

@@ -31,6 +31,8 @@ import com.clearevo.libbluetooth_gnss_service.alarm_rules;
 import com.clearevo.libbluetooth_gnss_service.alarm_shell;
 import com.clearevo.libbluetooth_gnss_service.Log;
 import com.clearevo.libbluetooth_gnss_service.ui_text;
+import com.clearevo.libbluetooth_gnss_service.experimental;
+import com.clearevo.libbluetooth_gnss_service.experimental_store;
 import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
 import com.clearevo.libbluetooth_gnss_service.ntrip_cfg;
 import com.clearevo.libbluetooth_gnss_service.ntrip_conn_mgr;
@@ -171,6 +173,14 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     // the language of notifications and toasts (Settings > Look)
                                     final Object lang = call.argument("lang");
                                     ui_text.save(getApplicationContext(), lang == null ? ui_text.AUTO : lang.toString());
+                                    return_success_val = 0;
+                                } else if (call.method.equals("set_experimental")) {
+                                    // Settings > Experimental features, kept for starts with the app closed (WP13)
+                                    final Object on = call.argument("on");
+                                    final Object ids = call.argument("ids");
+                                    final java.util.Set<String> set = experimental.parse_ids(ids instanceof java.util.List
+                                            ? android.text.TextUtils.join(",", (java.util.List<?>) ids) : "");
+                                    experimental_store.save(getApplicationContext(), Boolean.TRUE.equals(on), set);
                                     return_success_val = 0;
                                 } else if (call.method.equals("toast")) {
                                     String msg = call.argument("msg");

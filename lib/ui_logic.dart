@@ -42,7 +42,8 @@ class PairedDevice {
   final String name;
   final int majorClass; // BluetoothClass.Device.Major, -1 unknown
   final bool spp; // advertises the Serial Port service (cached UUIDs, may be missing)
-  const PairedDevice(this.addr, this.name, {this.majorClass = -1, this.spp = false});
+  final int type; // BluetoothDevice.getType(): 1 classic, 2 LE only, 3 dual, 0 unknown
+  const PairedDevice(this.addr, this.name, {this.majorClass = -1, this.spp = false, this.type = 0});
 
   static PairedDevice? fromMap(Object? m) {
     if (m is! Map) {
@@ -55,8 +56,9 @@ class PairedDevice {
     final name = m["name"];
     final mc = m["major_class"];
     final spp = m["spp"];
+    final type = m["type"];
     return PairedDevice(addr, name is String && name.isNotEmpty ? name : addr,
-        majorClass: mc is int ? mc : -1, spp: spp == true);
+        majorClass: mc is int ? mc : -1, spp: spp == true, type: type is int ? type : 0);
   }
 }
 

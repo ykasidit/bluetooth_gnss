@@ -40,6 +40,9 @@ void main() {
     }
     expect(settingLogText("ntrip_port", "2101"), "setting: ntrip_port = 2101");
     expect(settingLogText("use_ntrip", true), "setting: use_ntrip = true");
+    // experimental switches (WP13): ids and on/off only
+    expect(settingLogText("exp_on", true), "setting: exp_on = true");
+    expect(settingLogText("exp_usb", false), "setting: exp_usb = false");
   });
 
   // An error that repeats with only its numbers changing (every frame, every event) is one

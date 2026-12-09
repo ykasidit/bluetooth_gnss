@@ -59,6 +59,7 @@ class FakePlatform {
   Map<String, String> bdMap = {"00:11:22:33:44:55": "SIM GNSS"};
   Map<String, int> bdClass = {}; // BluetoothClass major per address; default uncategorized
   Map<String, bool> bdSpp = {};
+  Map<String, int> bdType = {}; // BluetoothDevice.getType(): 1 classic (default), 2 LE only, 3 dual
   List<String> permissionsMissing = [];
   bool permissionsAsked = false, permissionsBlocked = false;
   bool bluetoothOn = true, mockApp = true, devOptions = true;
@@ -114,6 +115,7 @@ class FakePlatform {
   List<Map<String, Object?>> launchableApps = []; // list_launchable_apps: {package, label}
   Map<String, Object?>? demoPick; // pick_demo_file's answer ({uri, name}), null = cancelled
   String? appLang; // the last set_app_lang
+  Map<Object?, Object?>? experimental; // the last set_experimental ({on, ids})
 
   int get methodCalls => calls.values.fold(0, (a, b) => a + b);
 
@@ -228,7 +230,7 @@ class FakePlatform {
       case "get_bd_list":
         return [
           for (final e in bdMap.entries)
-            {"addr": e.key, "name": e.value, "major_class": bdClass[e.key] ?? 0x1F00, "spp": bdSpp[e.key] ?? true, "type": 1}
+            {"addr": e.key, "name": e.value, "major_class": bdClass[e.key] ?? 0x1F00, "spp": bdSpp[e.key] ?? true, "type": bdType[e.key] ?? 1}
         ];
       case "get_last_end":
         return {"reason": lastEndReason, "ts": lastEndTs};
@@ -337,6 +339,9 @@ class FakePlatform {
       case "set_app_lang": // Java keeps it for notifications and toasts (ui_text)
         appLang = (call.arguments as Map<Object?, Object?>)["lang"] as String?;
         return 0;
+      case "set_experimental": // Java keeps the switches for starts with the app closed (WP13)
+        experimental = Map<Object?, Object?>.from(call.arguments as Map<Object?, Object?>);
+        return 0;
     }
     return null;
   }
@@ -389,6 +394,9 @@ class FakePlatform {
 }
 
 bool _prefDone = false;
+
+/// Every experimental feature on (WP13): for tests of those features themselves.
+const Map<String, Object> expAllOn = {"exp_on": true, "exp_ble": true, "exp_usb": true, "exp_tcp": true, "exp_ublox": true};
 
 /// main()'s prefService, over the shared_preferences test fake.
 Future<void> initPrefs([Map<String, Object> values = const {}]) async {
