@@ -118,6 +118,9 @@ const Set<String> secretSettings = {
   // output to other apps (WP6): a host on the person's network
   "nmea_out_client_host",
   "mock_antenna_height_m", // a typed number (WP7): only "set" in the trace
+  // WP16: a device node the person chose, as usb_device_name
+  "serial_path",
+  "usb_radio_name",
   // experimental outputs (WP17): a caster with its login and mountpoint, a host on the person's network
   "ntrip_srv_host",
   "ntrip_srv_mount",
@@ -176,6 +179,20 @@ const List<String> otherSettings = [
   "exp_usb",
   "exp_tcp",
   "exp_ublox",
+  // WP16: experimental switches, a device serial port, a USB serial radio for corrections
+  "exp_racebox",
+  "exp_ubx_only",
+  "exp_usb_radio",
+  "exp_serial_port",
+  "serial_path",
+  "serial_baud",
+  "corr_src",
+  "usb_radio_name",
+  "usb_radio_vid",
+  "usb_radio_pid",
+  "usb_radio_product",
+  "usb_radio_baud",
+  "usb_radio_port",
   "exp_out_udp_bt",
   "exp_ntrip_server",
   "exp_ublox_base",

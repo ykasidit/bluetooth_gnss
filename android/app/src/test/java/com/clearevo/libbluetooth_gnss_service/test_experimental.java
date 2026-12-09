@@ -71,7 +71,7 @@ public class test_experimental {
 
     @Test
     public void stored_ids_keep_only_known_built_features() {
-        assertEquals(new HashSet<>(Arrays.asList("usb", "ble")), experimental.parse_ids(" usb,ble,racebox,junk,,"));
+        assertEquals(new HashSet<>(Arrays.asList("usb", "ble", "racebox")), experimental.parse_ids(" usb,ble,racebox,junk,,"));
         assertTrue(experimental.parse_ids(null).isEmpty());
         assertTrue(experimental.parse_ids("").isEmpty());
         assertEquals("none", experimental.ids_text(Collections.emptySet()));

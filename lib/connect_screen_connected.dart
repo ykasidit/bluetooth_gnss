@@ -12,6 +12,8 @@ import 'channels.dart';
 import 'coord_format.dart';
 import 'gnss_view.dart';
 import 'corrections_view.dart';
+import 'experimental.dart' show pvtOffDetail;
+import 'usb_radio_logic.dart' show radioLabel, radioSession;
 import 'ntrip_logic.dart' show sessionSource, sourceDiffers;
 import 'ntrip_profiles.dart' show profileLabel, profileReady, typeTcp;
 import 'instrument.dart';
@@ -105,7 +107,14 @@ class SendStatusBlock extends StatelessWidget {
                   const SizedBox(height: 6),
                   const FixRateLine(),
                   const SizedBox(height: 6),
-                  Text(sendStateDetail(s, age, source: sourceOf(PrefService.of(context).get('source'))), style: t.bodyLarge),
+                  ValueListenableBuilder<String>(
+                    valueListenable: pvtOffFeature,
+                    builder: (context, off, _) => Text(
+                        s == SendState.noRmc && off.isNotEmpty
+                            ? pvtOffDetail(off)
+                            : sendStateDetail(s, age, source: sourceOf(PrefService.of(context).get('source'))),
+                        style: t.bodyLarge),
+                  ),
                   const HeldLine(), // a held (frozen) position is never just "sent" (WP7)
                   const CorrectionsStatusLine(),
                   const SizedBox(height: 6),
@@ -394,6 +403,16 @@ class CorrectionsSection extends StatelessWidget {
       child: ListenableBuilder(
         listenable: Listenable.merge([isNtripConnected, ntripPacketsCount, ntripStatus]),
         builder: (context, _) {
+          if (radioSession(ntripStatus.value)) {
+            // the session takes its corrections from a USB serial radio (WP16): no caster rows
+            final name = radioLabel(p.get);
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Readout(tr("State"), ntripLine(configured: true, enabled: true, connected: isNtripConnected.value, packets: ntripPacketsCount.value)),
+              Readout(tr("Source"), name.isEmpty ? tr("USB serial radio") : tr("USB serial radio: {name}", {"name": name})),
+              Readout(tr("Correction packets received"), "${ntripPacketsCount.value}"),
+              const CorrectionsDetails(),
+            ]);
+          }
           final prof = activeProfile(p);
           final enabled = !(p.get('disable_ntrip') as bool? ?? false);
           // the running session's own source: the settings are read once, at its start

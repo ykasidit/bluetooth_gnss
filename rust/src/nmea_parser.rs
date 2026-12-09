@@ -260,6 +260,8 @@ pub struct Shapes {
     pub sat_panics: u64,
     /// GST / GGA differential values that expire when their sentence stops
     pub fresh: crate::status_fields::Fresh,
+    /// the latest NAV-DOP / NAV-SAT for a binary position (pvt_fix.rs)
+    pub pvt: crate::pvt_fix::PvtCtx,
 }
 
 /// Satellites and per-system positions for the UI, kept out of `params` (which is sent whole
@@ -280,7 +282,7 @@ pub struct Sky {
 
 impl Shapes {
     pub fn new() -> Self {
-        Shapes { last: HashMap::new(), pending: HashMap::new(), tracks: HashMap::new(), track_time: HashMap::new(), sky: Sky::default(), blanked: 0, sat_panics: 0, fresh: Default::default() }
+        Shapes { last: HashMap::new(), pending: HashMap::new(), tracks: HashMap::new(), track_time: HashMap::new(), sky: Sky::default(), blanked: 0, sat_panics: 0, fresh: Default::default(), pvt: Default::default() }
     }
 
     /// keys held by the largest of the per-key maps (tests)
@@ -295,6 +297,7 @@ impl Shapes {
         self.track_time.clear();
         self.sky = Sky::default();
         self.fresh = Default::default();
+        self.pvt = Default::default();
     }
 }
 

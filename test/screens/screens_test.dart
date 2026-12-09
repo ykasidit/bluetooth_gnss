@@ -34,6 +34,7 @@ import 'r10a_shots.dart';
 import 'r11a_shots.dart';
 import 'r8a_shots.dart';
 import 'wp13_shots.dart';
+import 'wp16_shots.dart';
 import 'wp17_shots.dart';
 import 'wp18_shots.dart';
 import 'wp10_shots.dart';
@@ -524,6 +525,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await wp12Shots(tester, outDir);
+  });
+
+  testWidgets('WP16: the Serial port source in the picker, a USB serial radio in Settings', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await wp16Shots(tester, outDir);
   });
 
   testWidgets('WP18: recording gate, the per-file menu, rename, RINEX, datum and geoid model', (tester) async {

@@ -21,16 +21,13 @@ course low-pass filter.
 
 | Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
 |---|---|---|---|---|---|
-| RaceBox Mini / Micro over BLE | GC PRO "BLE support for Qstarz and RaceBox Mini/Micro" (GC-P) | No RaceBox characteristic or frame decoder; BLE handles Nordic UART and Qstarz only | M | PC: a pure decoder (Rust, like qstarz_parser.rs) with frames built from the published protocol description, positive and negative tests. Device: the GATT service and notification size on a real RaceBox | RaceBox publishes its BLE protocol document; read its terms of use before implementing from it |
-| Device serial ports ("Serial interfaces", head units) | GC "Serial interfaces" (GC-P) | No source that opens a `/dev/tty*` port | M | PC: the line reader over a pipe / pty (stream_conn seam). Device: whether a head unit's port is readable by an app at all (permissions are set by the unit's maker); cannot be verified without such a unit | none known |
-| Binary receivers without NMEA as the position source | DRG UBX NAV-PVT / NAV-SAT / HNR-PVT, "NMEA message unnecessary" (DRG-P) | The mock still needs NMEA RMC; NAV-PVT is decoded but does not drive `fix_from_params`; NAV-SAT / HNR-PVT not decoded | M | PC: Rust decoders + the fix path from recorded UBX files, joins `tool/longrun.sh` as a new input kind. Device: a u-blox receiver set to UBX-only output | u-blox interface descriptions are public documents |
+| UBX HNR-PVT (high-rate navigation) as the position source | DRG HNR-PVT (DRG-P) | NAV-PVT drives a UBX-only position since WP16 (experimental `ubx_only`); HNR-PVT is not decoded | S | PC: Rust decoder beside pvt_fix.rs with frames from the interface description. Device: a u-blox ADR / UDR receiver with HNR output | u-blox interface descriptions are public documents |
 
 ## NTRIP / corrections
 
 | Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
 |---|---|---|---|---|---|
-| Corrections from a USB serial radio | GM "Correction input from USB Serial" (GM-P what's new); BEF "UHF radio support" (BEF-I 1.2.0) | No corrections source other than NTRIP / raw TCP | M | PC: a second USB link (usb_serial_conn + usb_chips over the existing fakes) feeding the RTCM queue; rx_frames already frames RTCM3. Device: a radio modem on OTG beside a Bluetooth receiver | none |
-| PointPerfect (SPARTN over the internet) | GM (GM-D) | No SPARTN / key handling | L | PC: the transport (MQTT or NTRIP to the service) against a fake broker; key file parsing. Device: a receiver that takes SPARTN (e.g. u-blox F9P with the right firmware) and a live subscription | Paid u-blox service: the person brings the subscription and its credentials; its service terms apply. Not n/a: nothing locks it to one receiver vendor's app |
+| PointPerfect (SPARTN over the internet) | GM (GM-D) | Not built (WP16): u-blox switched off PointPerfect over MQTT on 30 September 2026 (Thingstream docs; u-blox notice quoted in SparkFun RTK Everywhere issue #789). Its NTRIP service works with the NTRIP client (Settings > Corrections); registered as `pointperfect`, `built: false` | - | Device: a receiver that takes SPARTN and a live subscription, to confirm the NTRIP route | Paid u-blox service: the person brings the subscription and its credentials |
 
 ## Status readouts
 
