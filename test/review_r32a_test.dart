@@ -18,7 +18,7 @@ import 'support/r27a_table.dart';
 void main() {
   test("R32-A1: the fix word is this moment's while epochs arrive, with or without a fix", () {
     for (final s in SendState.values) {
-      expect(fixWordLive(s), sendIsLive(s) || s == SendState.noFix, reason: s.name);
+      expect(fixWordLive((s, 0)), sendIsLive(s) || s == SendState.noFix || s == SendState.notSent, reason: s.name); // notSent: R33-A1
     }
   });
   test('R32-A2: an unknown fix is not a last known one', () {

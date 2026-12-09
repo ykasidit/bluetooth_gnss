@@ -147,7 +147,11 @@ enum SendState { waiting, sending, stale, noFix, notSent, noRmc, demoLocal, off,
     return (SendState.waiting, 0);
   }
   if (ts == 0) {
-    return (SendState.notSent, 0);
+    // the headline stays true of the last position (R28-A); the age says the fixes stopped,
+    // so the values around it are drawn as old only then (R33-A1)
+    final shown = lastEv["shown_ms"];
+    final old = shown is int && nowMs - shown >= sendFreshFor(lastEv["send_gap_ms"]);
+    return (SendState.notSent, old ? (nowMs - shown) / 1000.0 : 0);
   }
   final sys = lastEv["mock_location_system_ts"];
   final sent = sys is int ? sys : ts;

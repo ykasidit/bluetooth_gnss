@@ -15,11 +15,14 @@
 import 'dart:math' as math;
 
 import 'package:bluetooth_gnss/channels.dart';
+import 'package:bluetooth_gnss/connect_screen_connected.dart' show ConnectScreenConnected;
+import 'package:bluetooth_gnss/connect_screen_connecting.dart' show ConnectScreenConnecting;
 import 'package:bluetooth_gnss/fix_badge.dart';
-import 'package:bluetooth_gnss/map_screen.dart' show mapExternalDevPos, positionIsLive;
+import 'package:bluetooth_gnss/map_screen.dart' show MapPreviewSection, mapExternalDevPos, positionIsLive;
 import 'package:bluetooth_gnss/mock_options_logic.dart';
 import 'package:bluetooth_gnss/plot_logic.dart';
 import 'package:bluetooth_gnss/session_plot.dart';
+import 'package:bluetooth_gnss/status_view.dart' show FixRateLine;
 import 'package:bluetooth_gnss/trip_logic.dart';
 // ignore: deprecated_member_use -- as lib/: pref and flutter_map still take package:flutter/material types
 import 'package:flutter/material.dart';
@@ -57,6 +60,10 @@ const r29aRows = ["rmc_slow_gga", "time_stuck", "no_date", "demo_void_silence"];
 /// whose date changes by years between two fixes, and one that sends epochs without a fix
 /// and then GGA without any RMC.
 const r30aRows = ["whole_second", "date_jump", "void_then_gga"];
+
+/// R33-A: the "Sent:" rows under Sent to Android in a tunnel, and the map preview after the
+/// link was lost and came back over a session that has a track.
+const r33aRows = ["sent_rows", "reconnect_preview"];
 const _other = {100: 10000, 1000: 5000, 5000: 1000, 10000: 100};
 
 /// A clock only the drive moves.
@@ -162,7 +169,7 @@ class _Cell {
     d.has(d.t(_old), why);
     d.hasNot(d.t(_sending), why);
     d.hasNot(d.t(_off), "as the headline $why");
-    d.check(d.tile("Fix").dim && d.tile("Speed").dim, "the last position's tiles are drawn as this moment's $why");
+    d.check(d.tile("Fix").dim && d.tile("Speed").dim && fixLineDim, "the last position's tiles are drawn as this moment's $why");
     d.check(badge.endsWith(badgeOldEnd), "the fix badge reads \"$badge\" $why");
     d.check(!positionIsLive(), "the map's marker is drawn as a live position $why");
   }
@@ -184,8 +191,19 @@ class _Cell {
     d.hasNot(d.t(_off), "as the headline $why");
     d.hasNot(d.t(_old), "$why (void epochs arrive on time)");
     d.check(d.tile("Speed").dim, "the last fix's tiles are not dimmed $why");
+    // R33-A2: as the badge, the Fix tile and the status line's Fix word are this epoch's
+    d.check(!d.tile("Fix").dim, "the Fix tile \"${d.tile("Fix").value}\" is drawn as an old value $why");
+    d.check(!fixLineDim, "the status line's Fix word is drawn as an old value $why");
     d.check(!positionIsLive(), "the map's marker is drawn as a live position $why");
     d.check(!satsStale.value, "the satellite list is called old $why");
+  }
+
+  /// The status line's Fix word ("Fix No fix  Rate ...") is drawn in the disabled colour.
+  bool get fixLineDim {
+    final line = find.byType(FixRateLine);
+    final tx = d.tester.widget<Text>(find.descendant(of: line, matching: find.byType(Text)).first);
+    final v = (tx.textSpan! as TextSpan).children![1] as TextSpan;
+    return v.style?.color == Theme.of(d.tester.element(line)).disabledColor;
   }
 
   Future<void> connect() async {
@@ -294,6 +312,10 @@ Future<void> _refused(_Cell x) async {
     x.d.hasNot(x.d.t(_old), "$why (fixes arrive on time)");
     x.d.check(mapExternalDevPos.value?.latitude == e["lat"], "the map's marker does not follow a fix Android did not take");
     x.d.check(!satsStale.value, "the satellite list is called old $why");
+    // R33-A1: the fix arrives this epoch; only its way into Android is closed
+    x.d.check(!x.badge.endsWith(x.badgeOldEnd) && x.badge.isNotEmpty, "the fix badge reads \"${x.badge}\" $why (fixes arrive on time)");
+    x.d.hasNot(x.d.t("Last known"), "over the position $why (fixes arrive on time)");
+    x.d.check(!x.d.tile("Fix").dim && !x.d.tile("Speed").dim && !x.fixLineDim, "this epoch's tiles are drawn as old values $why");
     x.c.skewMs += x.p - x.probe;
   }
   x.d.check(x.segs == s0, "fixes Android did not take cut the map's line");
@@ -479,6 +501,7 @@ Future<void> _refusedSilence(_Cell x) async {
   x.d.hasNot(x.d.t(_noFix), gone);
   x.d.hasNot(x.d.t("No valid position yet - nothing is sent"), gone);
   x.d.check(x.d.tile("Fix").dim && x.d.tile("Speed").dim, "the last fix's tiles are drawn as this moment's $gone");
+  x.d.check(x.badge.endsWith(x.badgeOldEnd), "the fix badge reads \"${x.badge}\" $gone");
   x.d.check(!positionIsLive(), "the map's marker is drawn as a live position $gone");
   x.d.check(satsStale.value, "the satellite list is not called old $gone");
   x.d.check(rateAtMs == 0, "the rate still stands $gone");
@@ -829,6 +852,65 @@ Future<void> _voidThenGga(_Cell x) async {
   await x.silent("void_then_gga_end");
 }
 
+// R33-A (t) the "Sent:" rows keep the last sent fix's values (they come only with a sent
+// fix): drawn as old once no position is being sent (a tunnel, silence), as the tiles are
+Future<void> _sentRows(_Cell x) async {
+  const rows = ["Sent: time", "Sent: lat (deg)", "Sent: lon (deg)", "Sent: accuracy (m)"];
+  await x.warm();
+  await x.d.expand("Sent to Android (advanced)");
+  await x.epoch("fix", () {
+    for (final en in rows) {
+      x.d.check(x.d.detailDim(en) == false, "\"$en\" is drawn as old (${x.d.detailDim(en)}) while positions are sent");
+    }
+  });
+  for (var i = 0; i < 3; i++) {
+    x.d.step = "sent_rows_void_$i";
+    await x.epoch("void", () {
+      x.d.has(x.d.t("NOT SENT - receiver has no fix"), "at an epoch without a fix");
+      for (final en in rows) {
+        x.d.check(x.d.detailDim(en) == true, "\"$en\" shows the last sent fix's ${x.d.detailText(en)?.data} as a current value under NOT SENT - receiver has no fix");
+        x.d.check(x.d.val(en) != x.d.t("No data") && x.d.val(en) != x.d.t("Not sent"), "\"$en\" lost its last sent value");
+      }
+    });
+  }
+  x.d.step = "sent_rows_fix_again";
+  await x.epoch("fix", () {
+    for (final en in rows) {
+      x.d.check(x.d.detailDim(en) == false, "\"$en\" is drawn as old after a fix was sent again");
+    }
+  });
+  x.c.skewMs += x.limit + 200 - x.p;
+  await x.tick();
+  x.d.step = "sent_rows_silent";
+  for (final en in rows) {
+    x.d.check(x.d.detailDim(en) == true, "\"$en\" is drawn as a current value ${(x.limit + 200) / 1000} s after the last epoch");
+  }
+}
+
+// R33-A (u) the receiver is switched off and on (auto-reconnect): the session keeps its
+// track, and the map preview must not say the session has had no position
+Future<void> _reconnectPreview(_Cell x) async {
+  await x.warm();
+  x.d.check(x.segs > 0 && x.dist > 0, "premise: the session has a track");
+  x.d.fp.btConnected = false;
+  x.d.fp.autoReconnecting = true;
+  await x.d.wait(5);
+  x.d.check(find.byType(ConnectScreenConnecting).evaluate().isNotEmpty, "premise: the Connecting screen after the link was lost");
+  x.d.fp.autoReconnecting = false;
+  x.d.fp.btConnected = true;
+  await x.d.wait(3);
+  x.d.step = "reconnected_before_fix";
+  x.d.check(find.byType(ConnectScreenConnected).evaluate().isNotEmpty, "premise: the Connected screen after the link came back");
+  x.d.check(x.segs > 0 && x.dist > 0, "premise: the session kept its track over the reconnect");
+  const why = "after a reconnect, over a session that has a track";
+  // by the preview's own text (in Japanese the sky view's line holds the same words)
+  bool says(String en) => find.descendant(of: find.byType(MapPreviewSection), matching: find.text(x.d.t(en))).evaluate().isNotEmpty;
+  x.d.check(!says("No position yet"), "the map preview says \"No position yet\" $why");
+  x.d.check(says("Waiting for the receiver's position"), "the map preview does not say it waits for the receiver's position $why");
+  await x.epoch("fix");
+  x.d.check(!says("Waiting for the receiver's position") && !says("No position yet"), "the map preview has no map after the new link's first fix");
+}
+
 /// One cell of the table through the real App. [text]: the text size; [appTick]: the clock
 /// tick is the app's own 2 s check.
 Future<void> r27aCell(WidgetTester tester, String row, int everyMs, String lang, {double text = 1.0, bool appTick = false}) async {
@@ -870,6 +952,8 @@ Future<void> r27aCell(WidgetTester tester, String row, int everyMs, String lang,
         "whole_second" => _wholeSecond(x),
         "date_jump" => _dateJump(x),
         "void_then_gga" => _voidThenGga(x),
+        "sent_rows" => _sentRows(x),
+        "reconnect_preview" => _reconnectPreview(x),
         _ => throw ArgumentError(row),
       };
       await d.mark("end"); // a layout exception at this text size is a problem of the cell

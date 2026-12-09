@@ -9,6 +9,7 @@ import 'package:pref/pref.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'channels.dart';
+import 'fix_badge.dart' show fixWordLive;
 import 'coord_format.dart';
 import 'gnss_view.dart';
 import 'corrections_view.dart';
@@ -154,7 +155,7 @@ Widget liveParams(List<String> keys, Widget Function(BuildContext, Map<String, d
   return ListenableBuilder(
     listenable: Listenable.merge([sendStateNotifier, ...ns.values]),
     builder: (context, _) {
-      final live = sendIsLive(sendStateNotifier.value.$1);
+      final live = valuesLive(sendStateNotifier.value);
       return b(context, {for (final e in ns.entries) e.key: e.value.value}, live);
     },
   );
@@ -180,7 +181,8 @@ class GlanceGrid extends StatelessWidget {
       final (acc, accU) = lenGlance(v["mock_location_set_accuracy"], lu);
       final (alt, altU) = lenText(v["ANY_alt"], lu, 1);
       return ReadoutGrid(children: [
-        BigReadout(tr("Fix"), fixQualityText(fixQualityOf(v)), dim: !live),
+        // "No fix" is what the receiver says this epoch, as the title-bar badge (R33-A2)
+        BigReadout(tr("Fix"), fixQualityText(fixQualityOf(v)), dim: !fixWordLive(sendStateNotifier.value)),
         BigReadout(tr("Accuracy"), acc, unit: accU, dim: !live),
         BigReadout(tr("Satellites used"), v["n_sats"] is int ? "${v["n_sats"]}" : fixed(v["n_sats"], 0), dim: !live),
         BigReadout(tr("Speed"), sp is num && sp.isFinite ? (sp * speedV).toStringAsFixed(1) : "-", unit: speedU, dim: !live),

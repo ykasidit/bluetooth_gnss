@@ -284,7 +284,8 @@ class MapPreviewSection extends StatelessWidget {
           valueListenable: mapExternalDevPos,
           builder: (context, p, _) {
             if (p == null) {
-              return Center(child: Text(tr("No position yet"), style: instrumentText(context).label));
+              // not "No position yet": after a reconnect the session has a track (R33-A4)
+              return Center(child: Text(tr("Waiting for the receiver's position"), style: instrumentText(context).label));
             }
             return Stack(children: [
               FlutterMap(

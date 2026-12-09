@@ -4,7 +4,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
-import 'channels.dart' show sendIsLive, sendStateNotifier;
+import 'channels.dart' show sendStateNotifier, valuesLive;
 import 'connect.dart';
 import 'connect_screen_connected.dart' show liveParams;
 import 'l10n.dart';
@@ -48,7 +48,7 @@ FixBadgeModel fixBadgeOf(Object? q, bool live) {
 /// The fix word is this moment's while epochs arrive, also epochs without a fix: in a tunnel
 /// "No fix" was read as "last known, not current" and drawn grey (R32-A1). [SendState.noFix]
 /// ages to waiting once the epochs stop.
-bool fixWordLive(SendState s) => sendIsLive(s) || s == SendState.noFix;
+bool fixWordLive((SendState, double) v) => valuesLive(v) || v.$1 == SendState.noFix;
 
 /// The fix type while a session is connected; nothing otherwise. Put in an AppBar's actions.
 class FixBadge extends StatelessWidget {
@@ -61,7 +61,7 @@ class FixBadge extends StatelessWidget {
       builder: (context, st, _) => st != ConnectState.Connected
           ? const SizedBox.shrink()
           : liveParams(["ANY_fix_quality", "fix_quality"], // liveParams listens to the send state: this builder runs at each change of it
-              (context, v, _) => _chip(context, fixBadgeOf(fixQualityOf(v), fixWordLive(sendStateNotifier.value.$1)))),
+              (context, v, _) => _chip(context, fixBadgeOf(fixQualityOf(v), fixWordLive(sendStateNotifier.value)))),
     );
   }
 

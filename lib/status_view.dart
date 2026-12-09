@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:pref/pref.dart';
 
 import 'app_theme.dart';
+import 'channels.dart' show sendStateNotifier;
 import 'connect_screen_connected.dart' show liveParams;
 import 'coord_format.dart';
+import 'fix_badge.dart' show fixWordLive;
 import 'gnss_view.dart';
 import 'instrument.dart';
 import 'status_logic.dart';
@@ -21,15 +23,15 @@ class FixRateLine extends StatelessWidget {
     return liveParams(["ANY_fix_quality", "fix_quality", "rx_rate_hz", "rx_bytes_per_s"], (context, v, live) {
       final it = instrumentText(context);
       final dis = Theme.of(context).disabledColor;
-      Widget pair(String label, String value, String unit) => Text.rich(
+      Widget pair(String label, String value, String unit, [bool? on]) => Text.rich(
             TextSpan(children: [
               TextSpan(text: "$label ", style: it.label),
-              TextSpan(text: value, style: (live ? it.value : it.value.copyWith(color: dis)).copyWith(fontSize: 16)),
+              TextSpan(text: value, style: ((on ?? live) ? it.value : it.value.copyWith(color: dis)).copyWith(fontSize: 16)),
               if (unit.isNotEmpty && value != "-") TextSpan(text: " $unit", style: it.unit),
             ]),
           );
       return Wrap(spacing: 16, runSpacing: 2, children: [
-        pair(tr("Fix"), fixQualityText(fixQualityOf(v)), ""),
+        pair(tr("Fix"), fixQualityText(fixQualityOf(v)), "", fixWordLive(sendStateNotifier.value)), // as the badge (R33-A2)
         pair(tr("Rate"), rateText(v["rx_rate_hz"]), "Hz"),
         pair(tr("Data"), dataRateText(v["rx_bytes_per_s"]), "B/s"),
       ]);
