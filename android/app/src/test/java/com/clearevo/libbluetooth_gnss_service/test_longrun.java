@@ -78,8 +78,35 @@ public class test_longrun {
         public void on_target_tcp_connected() {}
         public void on_target_tcp_disconnected() {}
 
+        long start_ms, pvt_rows = 0, pvt_bad = 0, sig_lists = 0, sigs_max = 0;
+
+        // R12-C: a NAV-PVT's own position against the truth at its own time; signals per satellite bounded
+        void pvt(JSONObject st) throws Exception {
+            if (!"Valid".equals(st.optString("status")) || !st.has("ANY_rmc_ts"))
+                return;
+            final longrun_sim.truth r = longrun_sim.truth_at((st.getLong("ANY_rmc_ts") - start_ms) / 1000.0);
+            pvt_rows++;
+            if (Math.abs(st.getDouble("lat") - r.lat) > 2e-7 || Math.abs(st.getDouble("lon") - r.lon) > 2e-7
+                    || Math.abs(st.getDouble("alt") - r.alt_msl) > 0.002)
+                pvt_bad++; // counted: a damaged frame passes its 16-bit checksum once in 65536
+        }
+
+        void sats(org.json.JSONArray sats) throws Exception {
+            for (int i = 0; i < sats.length(); i++) {
+                final org.json.JSONArray g = sats.getJSONObject(i).optJSONArray("sigs");
+                if (g == null)
+                    continue;
+                sig_lists++;
+                sigs_max = Math.max(sigs_max, g.length());
+            }
+        }
+
         public void on_read_object(JSONObject o) {
             try {
+                if (o.has("pvt_state"))
+                    pvt(o.getJSONObject("pvt_state"));
+                if (o.has("state") && o.getJSONObject("state").has("sats"))
+                    sats(o.getJSONObject("state").getJSONArray("sats"));
                 if (!o.has("nmea") || !"RMC".equals(o.optString("name")))
                     return;
                 Map<String, Object> p = bluetooth_gnss_service.jsonToMap(o.getJSONObject("state"));
@@ -239,6 +266,7 @@ public class test_longrun {
         try {
             os.write(bluetooth_gnss_service.CSV_HEADER.getBytes(StandardCharsets.US_ASCII));
             sh = new service_shell(os);
+            sh.start_ms = start;
             byte[] buf = new byte[4096]; // rfcomm read buffer size
             boolean was_off = false;
             NativeParser.reset();
@@ -324,6 +352,13 @@ public class test_longrun {
         System.out.printf("%d rows with GST accuracy, %d rows with the MON-VER model checked%n", chk.gst_rows, sh.model_rows);
         if (epochs * period > 2 * longrun_sim.MON_VER_EVERY_MS)
             assertTrue("no row was checked for GST accuracy / the MON-VER model", chk.gst_rows > 0 && sh.model_rows > 0);
+        System.out.printf("%d NAV-PVT positions checked (%d off), %d per-signal satellite lists, at most %d signals per satellite%n",
+                sh.pvt_rows, sh.pvt_bad, sh.sig_lists, sh.sigs_max);
+        assertTrue("NAV-PVT positions: " + sh.pvt_rows + " for " + chk.rows + " rows", sh.pvt_rows > chk.rows / 2);
+        assertTrue("NAV-PVT positions off the truth: " + sh.pvt_bad, sh.pvt_bad <= 2 + sh.pvt_rows / 10_000_000);
+        if (epochs * period > 10_000)
+            assertTrue("no per-signal satellite list", sh.sig_lists > 0);
+        assertTrue("signals kept per satellite: " + sh.sigs_max, sh.sigs_max <= 2);
         assertTrue("Java heap grew " + (heap_max - heap0) / 1024 + " KB", heap_max - heap0 < 16L * 1024 * 1024);
         assertTrue("native memory grew " + (native_max - native0) + " KB", native_max - native0 < 32L * 1024);
         assertTrue("CPU per epoch " + cpu_us + " us", cpu_us < 2000);

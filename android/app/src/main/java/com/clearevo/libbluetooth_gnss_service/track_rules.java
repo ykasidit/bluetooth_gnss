@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 // Track recording (Dec 2026, WP5): which fixes become location CSV rows (interval, minimum speed),
@@ -126,8 +127,29 @@ public final class track_rules {
         }
     }
 
+    // a roll's number in a recorded name: "<stamp>_rx.txt" is 1, "<stamp>_2_rx.txt" is 2
+    static long roll_of(String name) {
+        final Matcher m = RECORDED.matcher(name);
+        final String g = m.matches() ? m.group(1) : null;
+        if (g == null || g.length() > 10)
+            return 1;
+        return Long.parseLong(g.substring(1));
+    }
+
+    // By time; files of one time (a roll writes the new set's empty track file in the millisecond
+    // of the old set's last bytes) in recording order: start stamp, then roll number. The plain
+    // name order put "<stamp>_2_track.gpx" before "<stamp>_receiver.nmea".
+    static int older_first(file_info a, file_info b) {
+        if (a.mtime_ms != b.mtime_ms)
+            return Long.compare(a.mtime_ms, b.mtime_ms);
+        int c = a.name.substring(0, 19).compareTo(b.name.substring(0, 19)); // recorded names start with the 19-character stamp
+        if (c == 0)
+            c = Long.compare(roll_of(a.name), roll_of(b.name));
+        return c != 0 ? c : a.name.compareTo(b.name);
+    }
+
     /**
-     * The recordings to delete, oldest first (by time, then name), until the recordings' total is
+     * The recordings to delete, oldest first (by time, then recording order), until the recordings' total is
      * at most cap_mb; open files are never deleted, other files of the folder (the trace) are not
      * counted. cap 0 = nothing.
      */
@@ -144,7 +166,7 @@ public final class track_rules {
             total += Math.max(0, f.bytes);
         }
         final long cap = cap_mb * MB;
-        Collections.sort(rec, (a, b) -> a.mtime_ms != b.mtime_ms ? Long.compare(a.mtime_ms, b.mtime_ms) : a.name.compareTo(b.name));
+        Collections.sort(rec, track_rules::older_first);
         for (file_info f : rec) {
             if (total <= cap)
                 break;

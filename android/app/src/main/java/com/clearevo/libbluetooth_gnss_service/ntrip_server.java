@@ -1,6 +1,7 @@
 package com.clearevo.libbluetooth_gnss_service;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
@@ -18,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
+import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
@@ -249,6 +251,12 @@ public final class ntrip_server {
         s.sock = ss;
         if (s.stopped.get())
             throw new InterruptedException("stopped");
+        // as ntrip_conn_mgr: the certificate must name this caster (else the password goes to any
+        // server with a trusted certificate), and a handshake nobody answers ends
+        final SSLParameters sp = ss.getSSLParameters();
+        sp.setEndpointIdentificationAlgorithm("HTTPS");
+        ss.setSSLParameters(sp);
+        ss.setSoTimeout(CONNECT_TIMEOUT_MS);
         ss.startHandshake();
         return ss;
     }
@@ -299,6 +307,28 @@ public final class ntrip_server {
     }
 
     /** One line up to LF (CR cut), at most ANSWER_LINE_MAX bytes; null at the end of the stream. */
+    // a socket's bytes until a deadline (monotonic): each read waits only for what is left of it
+    static final class deadline_in extends InputStream {
+        final Socket c;
+        final InputStream is;
+        final long end_ns;
+
+        deadline_in(Socket c, long end_ns) throws IOException {
+            this.c = c;
+            this.is = c.getInputStream();
+            this.end_ns = end_ns;
+        }
+
+        @Override
+        public int read() throws IOException {
+            final long left_ms = (end_ns - System.nanoTime()) / 1_000_000L;
+            if (left_ms <= 0)
+                throw new java.net.SocketTimeoutException("request deadline");
+            c.setSoTimeout((int) left_ms);
+            return is.read();
+        }
+    }
+
     static String read_line(InputStream is) throws Exception {
         final ByteArrayOutputStream b = new ByteArrayOutputStream(64);
         while (b.size() < ANSWER_LINE_MAX) {
@@ -383,9 +413,9 @@ public final class ntrip_server {
         Log.set_quiet(false);
         boolean kept = false;
         try {
-            c.setSoTimeout(REQUEST_TIMEOUT_MS);
             c.setTcpNoDelay(true);
-            final InputStream is = c.getInputStream();
+            // the whole request in REQUEST_TIMEOUT_MS, not each byte of it
+            final InputStream is = new deadline_in(c, System.nanoTime() + REQUEST_TIMEOUT_MS * 1_000_000L);
             final List<String> lines = new ArrayList<>();
             while (lines.size() < ntrip_server_rules.REQUEST_LINES_MAX) {
                 final String l = read_line(is);
@@ -418,8 +448,10 @@ public final class ntrip_server {
             os.flush();
             final out_sinks.sink k = new out_sinks.sink(os, c, r.v2, null);
             kept = out_sinks.admit(s.cg, k);
-            if (kept)
-                drain(s.cg, k, is); // this thread reads what the client sends (GGA lines): dropped, never kept
+            if (kept) {
+                c.setSoTimeout(REQUEST_TIMEOUT_MS); // drain's tick
+                drain(s.cg, k, c.getInputStream()); // this thread reads what the client sends (GGA lines): dropped, never kept
+            }
         } catch (Throwable tr) {
             Log.repeat(TAG, "local caster: request failed", "local caster: a client's request failed: " + tr.getClass().getSimpleName());
         } finally {
