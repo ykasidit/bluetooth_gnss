@@ -37,7 +37,7 @@ final class ui_text_ja {
         {"NOT SENT - receiver has no fix", "未送信 - 受信機が測位していません"},
         {"DEMO - shown here only, not sent", "デモ - ここに表示のみ、送信なし"},
         {"OFF - sending to Android is turned off in Settings", "オフ - 設定で Android への送信がオフになっています"},
-        {"NOT SENT - no valid location", "未送信 - 有効な位置がありません"},
+        {"NOT SENT - Android did not take the position", "未送信 - Android が位置を受け取りませんでした"},
         {"OK - location sent {s} s ago", "OK - {s} 秒前に位置を送信"},
         {"OK - location sent {s} s ago (held while stopped)", "OK - {s} 秒前に位置を送信 (停止中は保持)"},
         {"NOT SENT - location sent {s} s ago (expired)", "未送信 - 位置の送信は {s} 秒前 (期限切れ)"},

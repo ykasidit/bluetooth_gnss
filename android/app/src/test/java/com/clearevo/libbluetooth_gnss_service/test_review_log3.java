@@ -287,7 +287,7 @@ public class test_review_log3 {
     // Scenario: the most common report - "connected, but Google Maps has no position": the app
     // is not (or no longer) the selected mock location app, so no test provider is registered
     // and setMock gives the fix to nobody (activate_mock_location waits for its next 5 s try,
-    // reported_mock_ts is 0, the screen says "No valid position yet - nothing is sent"); or
+    // reported_mock_ts is 0, the screen says "Android did not take the position - nothing is sent"); or
     // setMock throws. The trace of that session says "position: valid fix, sending to Android"
     // and every heartbeat counts "fixes sent 54000": the two things L2 added to tell "sent"
     // from "not sent" say the opposite of what happened. Since review R1 the test service

@@ -34,7 +34,7 @@ void main() {
     expect(sendFreshFor(30000), 61000);
   });
 
-  test('R23-A1 the interval is learned from two gaps and forgotten at a stop', () {
+  test('R23-A1 the interval is learned from two gaps and kept over a stop', () {
     var s = sendGapStep(0, 0, 100000);
     expect(s, (100000, 0, null), reason: "the first position: no interval");
     s = sendGapStep(s.$1, s.$2, 105000);
@@ -44,10 +44,13 @@ void main() {
     // a receiver changed to 1 Hz: the shorter of the last two gaps, at once
     s = sendGapStep(s.$1, s.$2, 111000);
     expect(s.$3, 1000);
-    // a stop, the clock going back and a repeated stamp forget it
-    expect(sendGapStep(110000, 5000, 110000 + 30001), (140001, 0, null));
-    expect(sendGapStep(110000, 5000, 109000), (109000, 0, null));
-    expect(sendGapStep(110000, 5000, 110000), (110000, 0, null));
+    // a stop, the clock going back and a repeated stamp tell nothing new: what was learned
+    // stays (R27-A1; R23 forgot it there)
+    expect(sendGapStep(110000, 5000, 110000 + 30001, 5000), (140001, 5000, 5000));
+    expect(sendGapStep(110000, 5000, 109000, 5000), (109000, 5000, 5000));
+    expect(sendGapStep(110000, 5000, 110000, 1000), (110000, 5000, 1000));
+    expect(sendGapStep(110000, 5000, 110000 + 30001), (140001, 5000, null), reason: "nothing was judged yet");
+    expect(sendGapStep(0, 0, 100000, 5000), (100000, 0, null), reason: "a new session");
   });
 
   // R23-A2: the rates were cleared 5 s after the last position event, which is every interval

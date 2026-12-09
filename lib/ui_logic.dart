@@ -167,13 +167,17 @@ int sendFreshFor(Object? gapMs) {
   return 2 * gapMs + 1000;
 }
 
-/// The receiver's interval after one more sent position at [sentMs] (the phone's clock):
-/// (the time kept, the last gap, the interval to judge by). A gap that is not a rhythm (time
-/// going back, a stop) forgets what was learned.
-(int, int, int?) sendGapStep(int lastSentMs, int lastGapMs, int sentMs) {
+/// The receiver's interval after one more epoch at [sentMs] (the phone's clock): (the time
+/// kept, the last gap, the interval to judge by). A gap that is not a rhythm (a stop, time
+/// going back, events queued and delivered in one millisecond) tells nothing new and keeps
+/// what was learned ([lastGapMs], [judged]: the interval judged by so far): forgetting it
+/// made a receiver with one epoch every 10 s "No new position" for 7 s of every 10 after
+/// each of its first two epochs that followed a stop (R27-A1). A real change of rate still
+/// shows: the shorter of the last two gaps counts.
+(int, int, int?) sendGapStep(int lastSentMs, int lastGapMs, int sentMs, [int? judged]) {
   final gap = lastSentMs > 0 ? sentMs - lastSentMs : 0;
   if (gap <= 0 || gap > sendRhythmMaxMs) {
-    return (sentMs, 0, null);
+    return (sentMs, lastGapMs, lastSentMs > 0 ? judged : null);
   }
   return (sentMs, gap, lastGapMs > 0 ? (gap < lastGapMs ? gap : lastGapMs) : null);
 }
@@ -188,7 +192,7 @@ String sendStateTitle(SendState s) {
     case SendState.shownStale:
       return tr("No new position from the receiver");
     case SendState.notSent:
-      return tr("No valid position yet - nothing is sent");
+      return tr("Android did not take the position - nothing is sent");
     case SendState.waiting:
       return tr("Waiting for data from the receiver");
     case SendState.noRmc:

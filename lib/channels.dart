@@ -103,7 +103,8 @@ String? mockStatusFor(Map<String, dynamic> ev, int nowMs, {int? gapMs}) {
     return null;
   }
   if (ts == 0) {
-    return "$errorMark - no valid location";
+    // a valid fix (fix_from_params gave one), no test provider registered to take it
+    return "$errorMark - Android did not take the position";
   }
   final sys = ev["mock_location_system_ts"];
   final sentMs = sys is int ? sys : ts;
@@ -139,7 +140,7 @@ int noRmcStaleFor(Object? gapMs) {
 }
 
 void _noRmcSeen(int nowMs) {
-  final (at, gap, judge) = sendGapStep(_noRmcAtMs, _noRmcGapMs, nowMs);
+  final (at, gap, judge) = sendGapStep(_noRmcAtMs, _noRmcGapMs, nowMs, _noRmcJudge);
   _noRmcAtMs = at;
   _noRmcGapMs = gap;
   _noRmcJudge = judge;
@@ -150,6 +151,7 @@ Map<String, dynamic> _lastMockEv = {};
 
 /// The phone's clock at the receiver's last epoch and the gap before it: the receiver's interval.
 int _sentAtMs = 0, _sentGapMs = 0;
+int? _sentJudge;
 
 /// The receiver's interval for [sendFreshFor] after this event; null when the event is not
 /// an epoch of the receiver or no rhythm is known.
@@ -168,9 +170,10 @@ int? _sendGapOf(Map<String, dynamic> ev, int nowMs) {
   if (!noPos && (ts is! int || (sys is! int && !local))) {
     return null;
   }
-  final (at, gap, judge) = sendGapStep(_sentAtMs, _sentGapMs, !noPos && sys is int ? sys : nowMs);
+  final (at, gap, judge) = sendGapStep(_sentAtMs, _sentGapMs, !noPos && sys is int ? sys : nowMs, _sentJudge);
   _sentAtMs = at;
   _sentGapMs = gap;
+  _sentJudge = judge;
   return judge;
 }
 
@@ -238,7 +241,7 @@ int satsStaleFor(Object? gapMs) {
 }
 
 void _satsSeen(int nowMs) {
-  final (at, gap, judge) = sendGapStep(satsAtMs, _satsGapMs, nowMs);
+  final (at, gap, judge) = sendGapStep(satsAtMs, _satsGapMs, nowMs, _satsJudge);
   satsAtMs = at;
   _satsGapMs = gap;
   _satsJudge = judge;
@@ -284,6 +287,7 @@ void mockStatusReset() {
   rateAtMs = 0;
   _sentAtMs = 0;
   _sentGapMs = 0;
+  _sentJudge = null;
   if (_lastMockEv.isEmpty && mockLocationSetStatus.value == waitingDev) {
     return;
   }
