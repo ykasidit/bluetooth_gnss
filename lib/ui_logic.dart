@@ -113,7 +113,8 @@ String shortAddr(String addr) => addr.length <= 5 ? addr : "...${addr.substring(
 
 /// demoLocal: a DEMO replay that is shown here only, by the person's choice (nothing to fix).
 /// off: "Send positions to Android" is off in Settings (WP7).
-enum SendState { waiting, sending, stale, noFix, notSent, noRmc, demoLocal, off }
+/// shownStale: demoLocal or off, and no new position came (the receiver or the replay stopped).
+enum SendState { waiting, sending, stale, noFix, notSent, noRmc, demoLocal, off, shownStale }
 
 /// What other apps get right now, from the last engine event and the clock.
 /// [lastEv]: status, mock_location_set_ts, mock_location_system_ts of the last event, or empty.
@@ -124,11 +125,16 @@ enum SendState { waiting, sending, stale, noFix, notSent, noRmc, demoLocal, off 
   if (lastEv["status"] == "Invalid") {
     return (SendState.noFix, 0);
   }
-  if (lastEv["mock_demo_not_sent"] == true) {
-    return (SendState.demoLocal, 0);
-  }
-  if (lastEv["mock_send_off"] == true) {
-    return (SendState.off, 0);
+  final demo = lastEv["mock_demo_not_sent"] == true;
+  if (demo || lastEv["mock_send_off"] == true) {
+    // shown here only: still a position that ages when no new one comes (R24-A3: a receiver
+    // that went silent kept its last position on screen as this moment's, for good)
+    final sys = lastEv["mock_location_system_ts"], shown = lastEv["shown_ms"];
+    final at = sys is int ? sys : shown;
+    if (at is int && nowMs - at >= sendFreshFor(lastEv["send_gap_ms"])) {
+      return (SendState.shownStale, (nowMs - at) / 1000.0);
+    }
+    return (demo ? SendState.demoLocal : SendState.off, 0);
   }
   final ts = lastEv["mock_location_set_ts"];
   if (ts is! int) {
@@ -179,6 +185,7 @@ String sendStateTitle(SendState s) {
     case SendState.noFix:
       return tr("Receiver has no fix - nothing is sent");
     case SendState.stale:
+    case SendState.shownStale:
       return tr("No new position from the receiver");
     case SendState.notSent:
       return tr("No valid position yet - nothing is sent");
@@ -199,6 +206,8 @@ String sendStateDetail(SendState s, double ageSecs, {String source = "bt"}) {
       return ageSecs < 1.5 ? tr("Last position sent just now") : tr("Last position sent {ageSecs} s ago", {"ageSecs": ageSecs.toStringAsFixed(0)});
     case SendState.stale:
       return tr("Last position sent {ageSecs} s ago", {"ageSecs": ageSecs.toStringAsFixed(0)});
+    case SendState.shownStale:
+      return tr("Last position received {ageSecs} s ago", {"ageSecs": ageSecs.toStringAsFixed(0)});
     case SendState.noFix:
       return tr("Give the receiver a clear view of the sky. A cold start can take a few minutes.");
     case SendState.notSent:

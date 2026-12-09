@@ -468,6 +468,7 @@ const Map<String, String> jaText = {
   "Last known position: no new fix is being sent": "最後の位置: 新しい測位は送られていません",
   "Last known receiver position": "受信機の最後の位置",
   "Last known: no satellite data for over {satsStaleSecs} s": "最後の値: {satsStaleSecs} 秒以上衛星データがありません",
+  "Last position received {ageSecs} s ago": "{ageSecs} 秒前に最後の位置を受信",
   "Last position sent just now": "たった今、最後の位置を送信",
   "Last position sent {ageSecs} s ago": "{ageSecs} 秒前に最後の位置を送信",
   "Last used - {addr}": "前回使用 - {addr}",
@@ -1373,8 +1374,8 @@ const Map<String, String> jaText = {
   "Maximum speed": "最高速度",
   "Ascent": "上昇",
   "Descent": "下降",
-  "From this session's positions, kept in memory only. Movement within the accuracy and gaps over 5 s are not counted.":
-      "このセッションの位置から計算し、メモリにのみ保持します。精度の範囲内の動きと 5 秒を超える途切れは数えません。",
+  "From this session's positions, kept in memory only. Movement within the accuracy and gaps over 5 s (over two fix intervals of a slower receiver) are not counted.":
+      "このセッションの位置から計算し、メモリにのみ保持します。精度の範囲内の動きと 5 秒を超える途切れ (測位の間隔がそれより長い受信機では、間隔 2 回分を超える途切れ) は数えません。",
   "Compass: waiting for the phone's sensor.": "コンパス: 端末のセンサーを待っています。",
   "This phone has no compass sensor: shown north up.": "この端末にはコンパスセンサーがありません。北を上に表示します。",
   "Turned with the phone: top of the screen {h} degrees from true north.": "端末の向きに合わせて回転: 画面の上は真北から {h} 度。",

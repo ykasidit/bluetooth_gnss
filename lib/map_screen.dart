@@ -113,7 +113,7 @@ List<Widget> puckLayers(BuildContext context, {bool withAccuracy = true}) {
 
 /// The marker is old: the fix stopped, went void or is not taken by Android. "Waiting" (no event
 /// yet this session) is not old: the marker is cleared at each session start.
-bool positionIsLive() => !const {SendState.stale, SendState.noFix, SendState.notSent, SendState.noRmc}.contains(sendStateNotifier.value.$1);
+bool positionIsLive() => !const {SendState.stale, SendState.shownStale, SendState.noFix, SendState.notSent, SendState.noRmc}.contains(sendStateNotifier.value.$1);
 
 /// Where a system's name sits beside its square, so names of points metres apart do not cover
 /// each other: one side per system.

@@ -6,12 +6,15 @@
 // - distance: a fix counts only once it is farther from the last counted point than the
 //   horizontal accuracy (at least [tripMinStepM], at most [tripMaxStepM]); the wander inside
 //   that circle adds nothing.
-// - a gap over [tripGapMs], or time going back, restarts from the next fix: the distance over a
+// - a gap over [tripGapMs] (two intervals and a second of a slower receiver, [fixBreakFor]),
+//   or time going back, restarts from the next fix: the distance over a
 //   gap (tunnel, lost link) is not counted, and the gap is not moving time.
 // - maximum speed: the smaller of two following speeds, so a one-epoch spike never counts.
 // - ascent / descent: a height change counts once it is larger than the vertical accuracy
 //   (at least [tripMinClimbM], at most [tripMaxClimbM]) from the last counted height.
 import 'dart:math' as math;
+
+import 'plot_logic.dart' show fixBreakFor;
 
 const tripGapMs = 5000;
 const tripMinStepM = 1.0;
@@ -38,6 +41,8 @@ class TripState {
   double? _prevSpeed;
   // time since the last counted step over epochs that carried no speed
   int _pendMs = 0;
+  // the two steps before the last fix, 0 = none: the receiver's interval
+  int _prevDt = 0, _prev2Dt = 0;
 }
 
 /// Figures to show.
@@ -67,7 +72,10 @@ void tripStep(TripState s, int tMs, double lat, double lon, {double? alt, double
   if (!lat.isFinite || !lon.isFinite || lat.abs() > 90 || lon.abs() > 180) {
     return;
   }
-  final gap = s.lastMs < 0 || tMs <= s.lastMs || tMs - s.lastMs > tripGapMs;
+  final stepMs = s.lastMs >= 0 && tMs > s.lastMs ? tMs - s.lastMs : 0;
+  final gap = s.lastMs < 0 || tMs <= s.lastMs || stepMs > fixBreakFor(s._prevDt, s._prev2Dt);
+  s._prev2Dt = s._prevDt;
+  s._prevDt = stepMs;
   // session time counts every forward step, gaps included; time going back (a receiver reset)
   // adds nothing and the clock goes on from there
   if (s.lastMs >= 0 && tMs > s.lastMs) {
@@ -149,6 +157,8 @@ void tripClear(TripState s) {
   s._aLat = s._aLon = s._aAlt = null;
   s._prevSpeed = null;
   s._pendMs = 0;
+  s._prevDt = 0;
+  s._prev2Dt = 0;
 }
 
 /// Distance in the person's length family: km / m, or mi / ft for any feet unit.

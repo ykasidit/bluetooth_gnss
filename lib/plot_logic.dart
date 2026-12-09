@@ -21,6 +21,26 @@ const trackStillMs = 30000;
 /// straight line over the gap.
 const trackBreakMs = 5000;
 
+/// The longest step between fixes taken as a receiver's own interval (as sendRhythmMaxMs).
+const fixRhythmMaxMs = 30000;
+
+/// How long a step between two fixes (receiver time) may be before it is a gap:
+/// [trackBreakMs], or two of the receiver's own intervals and a second for a slower receiver.
+/// The interval is the shorter of the two steps before this one ([prevDtMs], [prev2DtMs];
+/// 0 = none, a step over [fixRhythmMaxMs] is a stop and tells nothing).
+/// A receiver set to one fix every 10 s had every fix taken as a gap: no line on the map and
+/// a Trip distance of 0 for the whole drive (R24-A1).
+int fixBreakFor(int prevDtMs, int prev2DtMs) {
+  var r = 0;
+  for (final d in [prevDtMs, prev2DtMs]) {
+    if (d > 0 && d <= fixRhythmMaxMs && (r == 0 || d < r)) {
+      r = d;
+    }
+  }
+  final slow = 2 * r + 1000;
+  return r > 0 && slow > trackBreakMs ? slow : trackBreakMs;
+}
+
 /// Position samples for the precision plot: an hour at 10 Hz, 10 hours at 1 Hz.
 const samplesMax = 36000;
 
@@ -84,6 +104,9 @@ class TrackState {
 
   /// Fix time of the last fix seen (taken or not), -1 = none yet.
   int lastFixMs = -1;
+
+  /// The two steps before the last fix (receiver time), 0 = none: the receiver's interval ([fixBreakFor]).
+  int prevDtMs = 0, prev2DtMs = 0;
 }
 
 /// Feeds one fix; true when a point was added (the map redraws only then).
@@ -92,8 +115,11 @@ bool trackAdd(TrackState s, double lat, double lon, int ms) {
   if (!_isLatLon(lat, lon)) {
     return false;
   }
-  final gap = s.lastFixMs < 0 || ms < s.lastFixMs || ms - s.lastFixMs > trackBreakMs;
+  final step = s.lastFixMs >= 0 && ms > s.lastFixMs ? ms - s.lastFixMs : 0;
+  final gap = s.lastFixMs < 0 || ms < s.lastFixMs || step > fixBreakFor(s.prevDtMs, s.prev2DtMs);
   s.lastFixMs = ms;
+  s.prev2DtMs = s.prevDtMs;
+  s.prevDtMs = step;
   if (!gap && s.pts.isNotEmpty) {
     final last = s.pts.last;
     final dt = ms - last.ms;
@@ -115,6 +141,8 @@ bool trackAdd(TrackState s, double lat, double lon, int ms) {
 void trackClear(TrackState s) {
   s.pts.clear();
   s.lastFixMs = -1;
+  s.prevDtMs = 0;
+  s.prev2DtMs = 0;
 }
 
 /// The track as lines: a new list at each gap.

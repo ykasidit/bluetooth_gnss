@@ -52,7 +52,7 @@ class TripSection extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                  tr("From this session's positions, kept in memory only. Movement within the accuracy and gaps over 5 s are not counted."),
+                  tr("From this session's positions, kept in memory only. Movement within the accuracy and gaps over 5 s (over two fix intervals of a slower receiver) are not counted."),
                   style: instrumentText(context).unit),
             ),
           ]);

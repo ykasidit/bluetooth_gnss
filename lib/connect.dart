@@ -501,7 +501,7 @@ Future<void> _checkConnectStateOnce() async {
   if (_refusalChecks > 0) {
     _refusalChecks--;
   }
-  mockStatusTick(DateTime.now().millisecondsSinceEpoch);
+  mockStatusTick(clockMs());
   await pollAlarms(); // also on the idle screen: a lost link without auto-reconnect
   final rows = <CheckRow>[];
   ConnectState state = await _checkUpdateSelectedDev(rows);

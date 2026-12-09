@@ -55,6 +55,7 @@ Color _sendColor(BuildContext context, SendState s) {
     case SendState.sending:
       return statusColors(context).ok;
     case SendState.stale:
+    case SendState.shownStale:
     case SendState.noFix:
     case SendState.notSent:
     case SendState.noRmc:
@@ -499,7 +500,7 @@ List<Widget> connectedRows(BuildContext context) {
     // can follow, and "that app is not using the mock location" would be the wrong reason (R20-A4)
     ValueListenableBuilder<(SendState, double)>(
       valueListenable: sendStateNotifier,
-      builder: (context, st, _) => st.$1 == SendState.off || st.$1 == SendState.demoLocal
+      builder: (context, st, _) => st.$1 == SendState.off || st.$1 == SendState.demoLocal || st.$1 == SendState.shownStale
           ? const SizedBox.shrink()
           : Card(
               child: ExpansionTile(

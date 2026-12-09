@@ -17,6 +17,10 @@ import 'session_plot.dart';
 import 'status_logic.dart';
 import 'ui_logic.dart';
 
+/// The phone's clock (ms) for what is judged by age here; tests set it.
+int Function() clockMs = _realClockMs;
+int _realClockMs() => DateTime.now().millisecondsSinceEpoch;
+
 /// The values on screen are this moment's: a fix is arriving (sent, or shown here only).
 bool sendIsLive(SendState s) => const {SendState.sending, SendState.demoLocal, SendState.off}.contains(s);
 
@@ -33,7 +37,7 @@ const double staleLogSecs = 30;
 bool _staleLogged = false;
 
 void _logSend((SendState, double) v) {
-  if (v.$1 == SendState.stale) {
+  if (v.$1 == SendState.stale || v.$1 == SendState.shownStale) {
     if (!_staleLogged && v.$2 >= staleLogSecs) {
       _staleLogged = true;
       dlog("send state: no location reached the screen for ${v.$2.round()} s");
@@ -122,6 +126,25 @@ final ValueNotifier<String> pvtOffFeature = ValueNotifier("");
 int _noRmcAtMs = 0;
 const noRmcStaleMs = 10000;
 
+/// The gap before the last "no RMC" event and the interval they come at (as [_sentGapMs]).
+int _noRmcGapMs = 0;
+int? _noRmcJudge;
+
+/// How long the "no RMC" verdict holds without a new event: [noRmcStaleMs], or two of the
+/// receiver's own intervals and a second when its GGA comes slower than that. A receiver
+/// with one GGA every 10 s was "Waiting for data" for up to 2 s of every 10 (R24-A4).
+int noRmcStaleFor(Object? gapMs) {
+  final slow = sendFreshFor(gapMs);
+  return slow > noRmcStaleMs ? slow : noRmcStaleMs;
+}
+
+void _noRmcSeen(int nowMs) {
+  final (at, gap, judge) = sendGapStep(_noRmcAtMs, _noRmcGapMs, nowMs);
+  _noRmcAtMs = at;
+  _noRmcGapMs = gap;
+  _noRmcJudge = judge;
+}
+
 /// The mock keys of the last event, so a clock tick can age the line when events stop.
 Map<String, dynamic> _lastMockEv = {};
 
@@ -130,12 +153,15 @@ int _sentAtMs = 0, _sentGapMs = 0;
 
 /// The receiver's interval for [sendFreshFor] after this event; null when it is not a sent
 /// position or no rhythm is known.
-int? _sendGapOf(Map<String, dynamic> ev) {
+/// A valid fix that is shown here only (sending off, a DEMO replay not sent) counts like a
+/// sent one, from its own stamp or else its arrival [nowMs] (R24-A3).
+int? _sendGapOf(Map<String, dynamic> ev, int nowMs) {
   final ts = ev["mock_location_set_ts"], sys = ev["mock_location_system_ts"];
-  if (ts is! int || ts <= 0 || sys is! int || ev["status"] == "Invalid") {
+  final local = ev["mock_send_off"] == true || ev["mock_demo_not_sent"] == true;
+  if (ts is! int || (ts <= 0 && !local) || (sys is! int && !local) || ev["status"] == "Invalid") {
     return null;
   }
-  final (at, gap, judge) = sendGapStep(_sentAtMs, _sentGapMs, sys);
+  final (at, gap, judge) = sendGapStep(_sentAtMs, _sentGapMs, sys is int ? sys : nowMs);
   _sentAtMs = at;
   _sentGapMs = gap;
   return judge;
@@ -147,7 +173,7 @@ void mockStatusTick(int nowMs) {
   rateTick(nowMs);
   if (_lastMockEv.isEmpty) {
     // "GGA arrives, no RMC" holds only while GGA still arrives (the service repeats it each second)
-    if (sendStateNotifier.value.$1 == SendState.noRmc && nowMs - _noRmcAtMs > noRmcStaleMs) {
+    if (sendStateNotifier.value.$1 == SendState.noRmc && nowMs - _noRmcAtMs > noRmcStaleFor(_noRmcJudge)) {
       _setSend((SendState.waiting, 0));
       pvtOffFeature.value = "";
     }
@@ -192,12 +218,32 @@ int satsAtMs = 0; // phone clock at the last list; 0 = none this session
 /// Seconds after the last satellite list before the bars and sky plot are called old.
 const satsStaleSecs = 10;
 
+/// The gap before the last list and the interval the lists come at (as [_sentGapMs]).
+int _satsGapMs = 0;
+int? _satsJudge;
+
+/// How long a list stands without a new one: [satsStaleSecs], or two of the receiver's own
+/// intervals and a second when its lists come slower than that. A receiver with one fix
+/// (and GSV cycle) every 10 s or more was "Last known" between its lists (R24-A2).
+int satsStaleFor(Object? gapMs) {
+  final slow = sendFreshFor(gapMs);
+  return slow > satsStaleSecs * 1000 ? slow : satsStaleSecs * 1000;
+}
+
+void _satsSeen(int nowMs) {
+  final (at, gap, judge) = sendGapStep(satsAtMs, _satsGapMs, nowMs);
+  satsAtMs = at;
+  _satsGapMs = gap;
+  _satsJudge = judge;
+  satsStale.value = false;
+}
+
 /// True once the list is older than [satsStaleSecs] (the receiver stopped sending GSV while
 /// the link stays up); the 2 s state tick drives it.
 final ValueNotifier<bool> satsStale = ValueNotifier(false);
 
 void satsTick(int nowMs) {
-  final st = satsAtMs > 0 && nowMs - satsAtMs > satsStaleSecs * 1000;
+  final st = satsAtMs > 0 && nowMs - satsAtMs > satsStaleFor(_satsJudge);
   if (satsStale.value != st) {
     satsStale.value = st;
   }
@@ -211,6 +257,11 @@ final ValueNotifier<Map<String, LatLng>> posBySys = ValueNotifier(const {});
 void mockStatusReset() {
   satsInView.value = const [];
   satsAtMs = 0;
+  _satsGapMs = 0;
+  _satsJudge = null;
+  _noRmcAtMs = 0;
+  _noRmcGapMs = 0;
+  _noRmcJudge = null;
   satsStale.value = false;
   posBySys.value = const {};
   mapExternalDevPos.value = null;
@@ -265,8 +316,9 @@ StreamSubscription<dynamic> initEventChannels() {
       }
       return; //update messages only
     } else {
-      final gapMs = _sendGapOf(channel_paramMap);
-      final status = mockStatusFor(channel_paramMap, DateTime.now().millisecondsSinceEpoch, gapMs: gapMs);
+      final nowMs = clockMs();
+      final gapMs = _sendGapOf(channel_paramMap, nowMs);
+      final status = mockStatusFor(channel_paramMap, nowMs, gapMs: gapMs);
       if (status != null) {
         mockLocationSetStatus.value = status;
         _lastMockEv = {
@@ -277,15 +329,15 @@ StreamSubscription<dynamic> initEventChannels() {
           "mock_send_off": channel_paramMap["mock_send_off"],
           "mock_held": channel_paramMap["mock_held"],
           "send_gap_ms": gapMs,
+          "shown_ms": nowMs,
         };
         mockHeldFrom(channel_paramMap);
-        _setSend(sendState(_lastMockEv, DateTime.now().millisecondsSinceEpoch));
+        _setSend(sendState(_lastMockEv, nowMs));
       }
       final sats = parseSats(channel_paramMap["sats"]);
       if (sats != null) {
         satsInView.value = sats;
-        satsAtMs = DateTime.now().millisecondsSinceEpoch;
-        satsStale.value = false;
+        _satsSeen(nowMs);
       }
       // the parser leaves the key out once the receiver stops sending them: clear, do not keep
       final bySys = shiftPosBySys(parsePosBySys(channel_paramMap["pos_by_sys"]) ?? const {}, channel_paramMap);
@@ -324,7 +376,7 @@ StreamSubscription<dynamic> initEventChannels() {
       }
       // a value the receiver stopped sending is unknown, not its last value
       if (channel_paramMap["rx_rate_hz"] != null || channel_paramMap["rx_bytes_per_s"] != null) {
-        rateAtMs = DateTime.now().millisecondsSinceEpoch;
+        rateAtMs = nowMs;
       }
       for (final k in keysToClear(channel_paramMap)) {
         paramMap[k]?.value = null;
@@ -338,11 +390,11 @@ StreamSubscription<dynamic> initEventChannels() {
       final pvtOff = channel_paramMap["pvt_off"];
       if (_lastMockEv.isEmpty && pvtOff is String && pvtOff.isNotEmpty) {
         // a binary position arrives, its experimental feature is off: nothing can be mocked
-        _noRmcAtMs = DateTime.now().millisecondsSinceEpoch;
+        _noRmcSeen(nowMs);
         pvtOffFeature.value = pvtOff;
         _setSend((SendState.noRmc, 0));
       } else if (_lastMockEv.isEmpty && gga > 0 && rmc == 0) {
-        _noRmcAtMs = DateTime.now().millisecondsSinceEpoch;
+        _noRmcSeen(nowMs);
         pvtOffFeature.value = "";
         _setSend((SendState.noRmc, 0)); // data arrives, but no RMC: nothing can be mocked
       }
