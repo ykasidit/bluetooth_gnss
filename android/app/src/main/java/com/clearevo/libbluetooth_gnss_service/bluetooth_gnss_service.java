@@ -1413,8 +1413,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         reconnect_wake_loop_ended(this);
                     } catch (Throwable tr) {
                         log(TAG, "auto-reconnect thread exception: " + getStackTraceString(tr));
-                        if (m_auto_reconnect_thread == this)
-                            reconnect_wake(false); // ended on its own: nothing retries
+                        reconnect_wake_loop_threw(this);
                     }
 
                     log(TAG, "auto-reconnect thread: " + this.hashCode() + " END");
@@ -3809,6 +3808,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         synchronized (RECONNECT_WAKE) {
             if (m_auto_reconnect_thread == loop && !m_auto_reconnect)
                 reconnect_wake(false);
+        }
+    }
+
+    // The loop threw: the same test under the lock (R36-B1).
+    void reconnect_wake_loop_threw(Thread loop) {
+        synchronized (RECONNECT_WAKE) {
+            if (m_auto_reconnect_thread == loop)
+                reconnect_wake(false); // ended on its own: nothing retries
         }
     }
 
