@@ -148,28 +148,27 @@ void _noRmcSeen(int nowMs) {
 /// The mock keys of the last event, so a clock tick can age the line when events stop.
 Map<String, dynamic> _lastMockEv = {};
 
-/// The phone's clock at the last sent position and the gap before it: the receiver's interval.
+/// The phone's clock at the receiver's last epoch and the gap before it: the receiver's interval.
 int _sentAtMs = 0, _sentGapMs = 0;
 
-/// The receiver's interval for [sendFreshFor] after this event; null when it is not a sent
-/// position or no rhythm is known.
+/// The receiver's interval for [sendFreshFor] after this event; null when the event is not
+/// an epoch of the receiver or no rhythm is known.
 /// A valid fix that is shown here only (sending off, a DEMO replay not sent) counts like a
 /// sent one, from its own stamp or else its arrival [nowMs] (R24-A3).
+/// An epoch without a sent position (void RMC, no provider took it) is an epoch too, at its
+/// arrival: the interval is the gap between epochs, never the gap between sent positions.
+/// Sent positions 8 s apart with void epochs between them had the last one stand as "being
+/// sent" for 17 s after the receiver went silent (R25-A2); forgetting the rhythm at such an
+/// epoch instead made a receiver with one epoch every 10 s "No new position" for 7 s of
+/// every 10, twice, after each epoch without a fix (R26-A1).
 int? _sendGapOf(Map<String, dynamic> ev, int nowMs) {
   final ts = ev["mock_location_set_ts"], sys = ev["mock_location_system_ts"];
   final local = ev["mock_send_off"] == true || ev["mock_demo_not_sent"] == true;
-  if (ev["status"] == "Invalid" || (ts is int && ts <= 0 && !local)) {
-    // an epoch without a sent position: the gap over it is not the receiver's interval. Sent
-    // positions 8 s apart with void epochs between them had the last one stand as "being
-    // sent" for 17 s after the receiver went silent (R25-A2)
-    _sentAtMs = 0;
-    _sentGapMs = 0;
+  final noPos = ev["status"] == "Invalid" || (ts is int && ts <= 0 && !local);
+  if (!noPos && (ts is! int || (sys is! int && !local))) {
     return null;
   }
-  if (ts is! int || (sys is! int && !local)) {
-    return null;
-  }
-  final (at, gap, judge) = sendGapStep(_sentAtMs, _sentGapMs, sys is int ? sys : nowMs);
+  final (at, gap, judge) = sendGapStep(_sentAtMs, _sentGapMs, !noPos && sys is int ? sys : nowMs);
   _sentAtMs = at;
   _sentGapMs = gap;
   return judge;

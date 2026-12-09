@@ -466,6 +466,8 @@ const Map<String, String> jaText = {
   "The receiver gives a date {weeks} weeks back (GPS week rollover). The corrected date is used in the receiver's time sent to Android and in the CSV, GPX, GeoJSON and KML recordings. The receiver's own sentences keep its date: NMEA output, raw and NMEA recordings.":
       "受信機の日付は {weeks} 週前のものです (GPS 週番号のロールオーバー)。Android に送る受信機の時刻と、CSV・GPX・GeoJSON・KML の記録には、補正した日付を使います。受信機のセンテンスそのものは受信機の日付のままです: NMEA 出力、生データと NMEA の記録。",
   "Last known position: no new fix is being sent": "最後の位置: 新しい測位は送られていません",
+  "Last known position: no new position is arriving": "最後の位置: 新しい位置は届いていません",
+  "This position is not sent: Android did not take it": "この位置は送信されていません: Android が受け取りませんでした",
   "Last known receiver position": "受信機の最後の位置",
   "Last known: no satellite data for over {satsStaleSecs} s": "最後の値: {satsStaleSecs} 秒以上衛星データがありません",
   "Last position received {ageSecs} s ago": "{ageSecs} 秒前に最後の位置を受信",

@@ -22,7 +22,7 @@ import 'const.dart';
 import 'gnss_view.dart';
 import 'instrument.dart';
 import 'mock_options.dart' show MockOptionsBanner;
-import 'mock_options_logic.dart' show accuracyCircleNote, mapOffsetQuestion, prefMockSend, systemsNote;
+import 'mock_options_logic.dart' show accuracyCircleNote, mapOffsetQuestion, oldPositionHint, prefMockSend, systemsNote;
 import 'plot_logic.dart';
 import 'plot_screen.dart';
 import 'session_plot.dart';
@@ -596,7 +596,7 @@ class MapScreenState extends State<MapScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 0, 0),
               child: ListenableBuilder(
-                listenable: Listenable.merge([isBtConnected, sendStateNotifier, mapExternalDevPos, demoSession]),
+                listenable: Listenable.merge([isBtConnected, sendStateNotifier, mapExternalDevPos, demoSession, sessionMock]),
                 builder: (context, _) => Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(color: cs.surface.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
@@ -606,7 +606,7 @@ class MapScreenState extends State<MapScreen> {
                         : (mapExternalDevPos.value == null
                             ? tr("Waiting for the receiver's position")
                             : (!positionIsLive()
-                                ? tr("Last known position: no new fix is being sent")
+                                ? oldPositionHint(sessionOrPref(prefMockSend), demo: demoForBanners(), notTaken: sendStateNotifier.value.$1 == SendState.notSent)
                                 : (demoForBanners() == "local"
                                     ? tr("DEMO replay shown here only: a test offset does not move it")
                                     : tr("Long press the map to move the position for a test")))),

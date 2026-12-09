@@ -146,6 +146,17 @@ String systemsNote(String systems, Object? send, {String demo = ""}) => demo == 
     ? tr("Sent by the receiver: {systems}.", {"systems": systems})
     : tr("Sent by the receiver: {systems}. Apps still get the receiver's combined position.", {"systems": systems});
 
+/// The map's hint over a marker that is not this moment's position: "being sent" only for a
+/// session that sends (R26-A2: it said "no new fix is being sent" with sending off and for a
+/// DEMO replay shown here only, where no fix is ever sent).
+/// [notTaken]: positions still arrive and the marker follows them, but no Android provider
+/// takes them (R26-A3: that marker is not a "last known" one).
+String oldPositionHint(Object? send, {String demo = "", bool notTaken = false}) => demo == "local" || !mockSendOf(send)
+    ? tr("Last known position: no new position is arriving")
+    : notTaken
+        ? tr("This position is not sent: Android did not take it")
+        : tr("Last known position: no new fix is being sent");
+
 /// The test-offset banner's text.
 String offsetNotice(Object? send, {String demo = ""}) => demo == "local"
     ? tr("A test offset is set. It does not move a DEMO replay shown here only")
