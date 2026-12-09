@@ -304,6 +304,8 @@ public class rfcomm_conn_mgr implements gnss_link {
                 // told only now: a failure up to here is a connect that failed, and from here the
                 // watcher reports the loss (R25-B1: told before the streams, a try that then
                 // threw had reported connected with nobody left to report its end)
+                if (closed) // close() ends the writer last, after the socket's close: it can still be alive (R26-B1)
+                    throw new Exception("closed while connecting");
                 if (m_rfcomm_to_tcp_callbacks != null)
                     m_rfcomm_to_tcp_callbacks.on_rfcomm_connected();
 

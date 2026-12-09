@@ -75,7 +75,13 @@ public class test_review_ux6 {
             h.run();
     }
 
+    // BluetoothSocket.close(): a test may make it take a while (R26-B1)
+    public static volatile Runnable close_hook;
+
     public static void sock_close() {
+        final Runnable h = close_hook;
+        if (h != null)
+            h.run();
         sock_closed.set(true);
         link_dead.countDown();
     }
