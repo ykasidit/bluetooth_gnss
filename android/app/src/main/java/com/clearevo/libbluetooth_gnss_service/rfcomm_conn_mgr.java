@@ -307,7 +307,13 @@ public class rfcomm_conn_mgr implements gnss_link {
                 m_conn_state_watcher = new Thread() {
                     public void run() {
                         Log.d(TAG, "m_conn_state_watcher "+hashCode()+" start bluetooth socket");
+                        // closed by its owner (the service's close()) before the loop ended: that
+                        // session is over, and its `closing` guard may already belong to the next one
+                        // (R16-C1). Read inside the try: the try-with-resources closes this manager
+                        // before the catch runs (UX6-1).
+                        boolean owner_closed = false;
                         try (rfcomm_conn_mgr.this) {
+                            try {
                             byte[] read_buf = new byte[RFCOMM_READ_BUFF_SIZE];
                             int nread;
                             int n_avail;
@@ -340,6 +346,8 @@ public class rfcomm_conn_mgr implements gnss_link {
                                 if (nread <= 0) {
                                     throw new Exception("read_buf nread <= 0 means disconnected: "+nread);
                                 }
+                                if (closed)
+                                    throw new Exception("closed"); // a read that ended after close(): no longer this session's data
                                 try {
                                     deliver_rx(read_buf, nread, 0, m_rfcomm_to_tcp_callbacks, NativeParser::feed_bytes);
                                 } catch (Exception e) {
@@ -374,6 +382,9 @@ public class rfcomm_conn_mgr implements gnss_link {
                                     throw new Exception("bluetooth device disconnected");
                                 }
                             }
+                            } finally {
+                                owner_closed = closed;
+                            }
                         } catch (Exception e) {
                             if (e instanceof InterruptedException) {
                                 Log.d(TAG, "rfcomm_to_tcp m_conn_state_watcher ending with signal from close()");
@@ -382,7 +393,7 @@ public class rfcomm_conn_mgr implements gnss_link {
                                 try {
                                     // no "!closed" here: the try-with-resources has closed this manager before
                                     // the catch runs; the service ignores the call during its own close()
-                                    if (m_rfcomm_to_tcp_callbacks != null)
+                                    if (m_rfcomm_to_tcp_callbacks != null && !owner_closed)
                                         m_rfcomm_to_tcp_callbacks.on_rfcomm_disconnected();
                                 } catch (Exception ee) {
                                 }
