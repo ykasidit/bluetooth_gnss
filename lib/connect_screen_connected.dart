@@ -153,7 +153,7 @@ Widget liveParams(List<String> keys, Widget Function(BuildContext, Map<String, d
   return ListenableBuilder(
     listenable: Listenable.merge([sendStateNotifier, ...ns.values]),
     builder: (context, _) {
-      final live = const {SendState.sending, SendState.demoLocal, SendState.off}.contains(sendStateNotifier.value.$1);
+      final live = sendIsLive(sendStateNotifier.value.$1);
       return b(context, {for (final e in ns.entries) e.key: e.value.value}, live);
     },
   );

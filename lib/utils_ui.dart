@@ -66,6 +66,10 @@ String? validateDoublePositive(String? newValue) {
   return null;
 }
 
+/// Keys the service sends only with a usable fix: without one their row keeps the last fix's
+/// value, drawn as old (as the At a glance tiles are) while no position is being sent.
+const fixOnlyParams = {"n_sats", "speed_kmh", "speed_mph", "speed_m_s", "mock_location_gnss_bearing"};
+
 Row paramRow(BuildContext context, String param,
     {TextStyle? style, int double_fraction_digits = 2, String title = ""}) {
   paramMapSubscribe(param);
@@ -76,7 +80,12 @@ Row paramRow(BuildContext context, String param,
     paramMapSubscribe("mock_location_set_ts");
   }
   final ValueNotifier<dynamic> shown = paramMap[param]!;
-  final Listenable changes = sentRow ? Listenable.merge([shown, paramMap["mock_location_set_ts"]!]) : shown;
+  final fixOnly = fixOnlyParams.contains(param);
+  final Listenable changes = sentRow
+      ? Listenable.merge([shown, paramMap["mock_location_set_ts"]!])
+      : fixOnly
+          ? Listenable.merge([shown, sendStateNotifier])
+          : shown;
   final ValueNotifier<dynamic>? setTs = sentRow ? paramMap["mock_location_set_ts"] : null;
   return Row(
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -114,11 +123,12 @@ Row paramRow(BuildContext context, String param,
             value = display_dir(value);
           }
           //dlog("paramRow updated - param: $param value: $value");
+          final old = fixOnly && !sendIsLive(sendStateNotifier.value.$1);
           return Expanded(
               child: Text(
                 value == null ? tr("No data"):'$value',
                 textAlign: TextAlign.end,
-                style: style,
+                style: old ? (style ?? const TextStyle()).copyWith(color: Theme.of(context).disabledColor) : style,
                 softWrap: true,
                 overflow: TextOverflow.fade,
               )

@@ -17,6 +17,9 @@ import 'session_plot.dart';
 import 'status_logic.dart';
 import 'ui_logic.dart';
 
+/// The values on screen are this moment's: a fix is arriving (sent, or shown here only).
+bool sendIsLive(SendState s) => const {SendState.sending, SendState.demoLocal, SendState.off}.contains(s);
+
 /// What other apps get now, for the big status block.
 final ValueNotifier<(SendState, double)> sendStateNotifier = ValueNotifier((SendState.waiting, 0));
 
@@ -124,6 +127,7 @@ Map<String, dynamic> _lastMockEv = {};
 /// Re-evaluates the "Location sent" line by the clock (called every 2 s).
 void mockStatusTick(int nowMs) {
   satsTick(nowMs);
+  rateTick(nowMs);
   if (_lastMockEv.isEmpty) {
     // "GGA arrives, no RMC" holds only while GGA still arrives (the service repeats it each second)
     if (sendStateNotifier.value.$1 == SendState.noRmc && nowMs - _noRmcAtMs > noRmcStaleMs) {
@@ -137,6 +141,21 @@ void mockStatusTick(int nowMs) {
     mockLocationSetStatus.value = status;
   }
   _setSend(sendState(_lastMockEv, nowMs));
+}
+
+int rateAtMs = 0; // phone clock at the last event that carried a rate; 0 = none this session
+
+/// The service measures the rates over 5 s and sends them only with a position event:
+/// after this long without one the last rate is no longer a rate.
+const rateStaleMs = 5000;
+
+void rateTick(int nowMs) {
+  if (rateAtMs == 0 || nowMs - rateAtMs <= rateStaleMs) {
+    return;
+  }
+  rateAtMs = 0;
+  paramMap["rx_rate_hz"]?.value = null;
+  paramMap["rx_bytes_per_s"]?.value = null;
 }
 
 /// Satellites in view from the receiver's GSV (about once per second), and when they came.
@@ -177,6 +196,7 @@ void mockStatusReset() {
   for (final n in paramMap.values) {
     n.value = '';
   }
+  rateAtMs = 0;
   if (_lastMockEv.isEmpty && mockLocationSetStatus.value == waitingDev) {
     return;
   }
@@ -272,6 +292,9 @@ StreamSubscription<dynamic> initEventChannels() {
         }
       }
       // a value the receiver stopped sending is unknown, not its last value
+      if (channel_paramMap["rx_rate_hz"] != null || channel_paramMap["rx_bytes_per_s"] != null) {
+        rateAtMs = DateTime.now().millisecondsSinceEpoch;
+      }
       for (final k in keysToClear(channel_paramMap)) {
         paramMap[k]?.value = null;
       }

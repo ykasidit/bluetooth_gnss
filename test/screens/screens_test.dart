@@ -36,6 +36,7 @@ import 'r11a_shots.dart';
 import 'r15a_shots.dart';
 import 'r17a_shots.dart';
 import 'r19a_shots.dart';
+import 'r22a_shots.dart';
 import 'r8a_shots.dart';
 import 'wp13_shots.dart';
 import 'wp16_shots.dart';
@@ -321,6 +322,16 @@ void main() {
     fp.mockApp = true;
     await tester.pumpWidget(const SizedBox());
     await wait(1);
+  });
+
+  testWidgets('R22-A: the road trip drive step by step, EN and JA, 360x640', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await r22aShots(tester, outDir);
   });
 
   testWidgets('R15-A: the road trip, EN and JA, phone and tablet, text 1.0 and 1.5, navy and light', (tester) async {
