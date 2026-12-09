@@ -4,8 +4,9 @@
 //! Keys go into the parser params, so they ride on every RMC "state" object; a key is ABSENT
 //! when the receiver did not send the value (never 0 or NaN):
 //! - `gst_rms`, `gst_lat_sd`, `gst_lon_sd`, `gst_alt_sd`: NMEA GST fields 2, 6, 7, 8 in metres
-//!   (RMS of the range residuals; 1-sigma error of latitude, longitude, altitude). Present only
-//!   while a GST came in this or the previous RMC epoch (`fresh_epoch`).
+//!   (RMS of the range residuals; 1-sigma error of latitude, longitude, altitude). Present
+//!   while a GST came within [`FRESH_S`] of the RMC's own time, or in this or the previous RMC
+//!   epoch (`fresh_epoch`).
 //! - `diff_age_s` (GGA field 13, seconds since the last differential correction) and
 //!   `diff_station` (GGA field 14, reference station id 0..=1023, a number); same freshness.
 //! - `rx_model` (u-blox MON-VER extension "MOD="), `rx_fw` ("FWVER=", else the software
@@ -13,7 +14,8 @@
 //! - `rx_pkts` (packets framed since the link started), `rx_bad` (of them, or of the bytes
 //!   framing dropped: checksum, refused format/shape, bad UBX length or checksum, cut lines).
 //!
-//! Pure: values in, params out; no IO, no clock.
+//! Pure: values in, params out; no IO, no clock (an age is the difference of two sentences'
+//! own time fields).
 
 use std::collections::HashMap;
 
@@ -25,12 +27,41 @@ use crate::utils::put_param;
 
 pub const STATUS_KEYS_VERSION: u64 = 1;
 
+/// A value is kept this long (seconds of the receiver's own time) after its sentence: an RMC
+/// at 10 Hz beside a GST / GGA at 1 Hz (or one per 5 s) must not lose the value between two of
+/// them (R22-B1). 5 s as Java `status_readouts.PUBX_FRESH_MS` and `location_extras.FRESH_MS`,
+/// so every accuracy source ages alike.
+pub const FRESH_S: f64 = 5.0;
+
 /// Keys that expire when their sentence stops coming.
 #[derive(Default)]
 pub struct Fresh {
-    /// key -> RMC epoch it was last set in
-    at: HashMap<&'static str, u64>,
+    /// key -> RMC epoch it was last set in, and its sentence's time of day (NaN: none)
+    at: HashMap<&'static str, (u64, f64)>,
     rmc_n: u64,
+}
+
+/// Seconds of day of an hhmmss[.f] field; NaN when it is not one.
+pub fn time_of_day(f: &str) -> f64 {
+    let b = f.as_bytes();
+    if b.len() < 6 || !b[..6].iter().all(u8::is_ascii_digit) {
+        return f64::NAN;
+    }
+    let n = |s: &str| s.parse::<f64>().unwrap_or(f64::NAN);
+    n(&f[0..2]) * 3600.0 + n(&f[2..4]) * 60.0 + n(&f[4..])
+}
+
+/// Field 1 of a sentence (RMC, GGA, GST: its UTC time) as seconds of day.
+pub fn line_time(line: &str) -> f64 {
+    time_of_day(line.split(',').nth(1).unwrap_or(""))
+}
+
+/// Whether a value last seen `epochs` RMCs ago at time `then` still counts at an RMC of time
+/// `now`: seen in this or the previous RMC epoch (receivers put GST before or after RMC; the
+/// only rule when a time is missing), or at most `FRESH_S` old by the receiver's time (midnight
+/// wraps; a time ahead of `now` is not an age).
+pub fn still_fresh(epochs: u64, then: f64, now: f64) -> bool {
+    epochs <= 1 || (now - then).rem_euclid(86400.0) <= FRESH_S
 }
 
 fn remove_key(params: &mut HashMap<String, Value>, key: &str) {
@@ -38,9 +69,15 @@ fn remove_key(params: &mut HashMap<String, Value>, key: &str) {
     params.remove(&format!("ANY_{key}"));
 }
 
-fn fresh_put(f: &mut Fresh, params: &mut HashMap<String, Value>, key: &'static str, v: Value) {
+fn fresh_put(
+    f: &mut Fresh,
+    params: &mut HashMap<String, Value>,
+    key: &'static str,
+    v: Value,
+    time: f64,
+) {
     put_param(params, String::new(), key.to_string(), v);
-    f.at.insert(key, f.rmc_n);
+    f.at.insert(key, (f.rmc_n, time));
 }
 
 fn fresh_remove(f: &mut Fresh, params: &mut HashMap<String, Value>, key: &'static str) {
@@ -48,13 +85,13 @@ fn fresh_remove(f: &mut Fresh, params: &mut HashMap<String, Value>, key: &'stati
     f.at.remove(key);
 }
 
-/// At each RMC, before its state is sent: drop values not seen in this or the previous epoch
-/// (receivers put GST before or after RMC), then count the epoch.
-pub fn fresh_epoch(f: &mut Fresh, params: &mut HashMap<String, Value>) {
+/// At each RMC (`now`: its time of day, NaN when it has none), before its state is sent: drop
+/// the values that no longer count (`still_fresh`), then count the epoch.
+pub fn fresh_epoch(f: &mut Fresh, params: &mut HashMap<String, Value>, now: f64) {
     let n = f.rmc_n;
     let old: Vec<&'static str> =
         f.at.iter()
-            .filter(|(_, &at)| n.saturating_sub(at) > 1)
+            .filter(|(_, &(at, then))| !still_fresh(n.saturating_sub(at), then, now))
             .map(|(k, _)| *k)
             .collect();
     for k in old {
@@ -105,6 +142,7 @@ const SD_MAX_M: f64 = 1.0e6;
 /// GST -> gst_* keys; an empty field removes its key (the receiver has no value now).
 pub fn gst_to_params(f: &mut Fresh, params: &mut HashMap<String, Value>, line: &str) {
     let fields = body_fields(line);
+    let time = line_time(line);
     for (i, key) in [
         (2usize, "gst_rms"),
         (6, "gst_lat_sd"),
@@ -116,7 +154,7 @@ pub fn gst_to_params(f: &mut Fresh, params: &mut HashMap<String, Value>, line: &
             .and_then(|s| s.parse::<f64>().ok())
             .filter(|v| v.is_finite() && (0.0..=SD_MAX_M).contains(v));
         match v {
-            Some(v) => fresh_put(f, params, key, Value::from(v)),
+            Some(v) => fresh_put(f, params, key, Value::from(v), time),
             None => fresh_remove(f, params, key),
         }
     }
@@ -125,6 +163,7 @@ pub fn gst_to_params(f: &mut Fresh, params: &mut HashMap<String, Value>, line: &
 /// GGA fields 13 / 14 -> diff_age_s / diff_station; absent (or malformed) removes the key.
 pub fn gga_diff_to_params(f: &mut Fresh, params: &mut HashMap<String, Value>, line: &str) {
     let fields = body_fields(line);
+    let time = line_time(line);
     let age = fields
         .get(13)
         .copied()
@@ -132,7 +171,7 @@ pub fn gga_diff_to_params(f: &mut Fresh, params: &mut HashMap<String, Value>, li
         .and_then(|s| s.parse::<f64>().ok())
         .filter(|v| v.is_finite());
     match age {
-        Some(v) => fresh_put(f, params, "diff_age_s", Value::from(v)),
+        Some(v) => fresh_put(f, params, "diff_age_s", Value::from(v), time),
         None => fresh_remove(f, params, "diff_age_s"),
     }
     // station id: NMEA 0000-1023
@@ -143,7 +182,7 @@ pub fn gga_diff_to_params(f: &mut Fresh, params: &mut HashMap<String, Value>, li
         .and_then(|s| s.parse::<u64>().ok())
         .filter(|v| *v <= 1023);
     match st {
-        Some(v) => fresh_put(f, params, "diff_station", Value::from(v)),
+        Some(v) => fresh_put(f, params, "diff_station", Value::from(v), time),
         None => fresh_remove(f, params, "diff_station"),
     }
 }

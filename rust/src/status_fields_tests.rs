@@ -73,7 +73,9 @@ fn gst_after_rmc_counts_for_the_next_epoch_and_expires_when_it_stops() {
     gst(&mut s, 0, "1.8,,,,1.7,1.3,2.2"); // this receiver puts GST after RMC
     assert_eq!(rmc(&mut s, 1)["gst_lat_sd"], 1.7);
     assert_eq!(rmc(&mut s, 2)["gst_lat_sd"], 1.7, "kept over one epoch");
-    let st = rmc(&mut s, 3);
+    // by the receiver's time since R22-B1: kept while under 5 s old, gone after
+    assert_eq!(rmc(&mut s, 5)["gst_lat_sd"], 1.7);
+    let st = rmc(&mut s, 6);
     assert!(
         st.get("gst_lat_sd").is_none(),
         "GST stopped: the value must go: {st}"

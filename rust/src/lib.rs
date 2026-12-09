@@ -303,3 +303,6 @@ mod review_r17c_tests;
 mod review_r20b_tests;
 #[cfg(test)]
 mod review_r21b_tests;
+
+#[cfg(test)]
+mod review_r22b_tests;

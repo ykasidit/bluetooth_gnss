@@ -95,8 +95,8 @@ fn positions_by_system_only_valid_and_recent() {
 	let st = rmc(&mut s, "GN", 2, "4807.0380");
 	let m = st["pos_by_sys"].as_object().unwrap();
 	assert!(!m.contains_key("GL") && !m.contains_key("GA"), "{m:?}");
-	// GP not seen for two epochs: dropped, not shown as a stale dot
-	let st = rmc(&mut s, "GN", 3, "4807.0380");
+	// GP not seen for over 5 s of the receiver's time (R22-B2): dropped, not shown as a stale dot
+	let st = rmc(&mut s, "GN", 7, "4807.0380");
 	assert!(!st["pos_by_sys"].as_object().unwrap().contains_key("GP"));
 }
 
