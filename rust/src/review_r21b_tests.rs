@@ -183,3 +183,94 @@ fn r21_b3_a_navic_gsa_is_not_gps() {
         assert_eq!(n(&s[0], &format!("{k}_n_sats_used")), want, "{k}");
     }
 }
+
+/// A talker-specific GSA without a system ID.
+fn gsa_of(talker: &str, prns: &[u32]) -> String {
+    gsa(prns).replacen("GN", talker, 1)
+}
+
+// An old receiver sends GLONASS in a second $GPGSA. When that one is empty it says nothing about
+// GPS: the count the first $GPGSA gave must stay (an alarm on "0 satellites" would be false).
+#[test]
+fn r21_b1_a_second_empty_gpgsa_does_not_zero_gps() {
+    let mut st = State::new();
+    let s = states(
+        &mut st,
+        &[
+            gga(20, 10),
+            gsa_of("GP", &GPS),
+            gsa_of("GP", &GLO),
+            rmc(20),
+            gga(21, 6),
+            gsa_of("GP", &GPS),
+            gsa_of("GP", &[]),
+            rmc(21),
+            gga(22, 6),
+            gsa_of("GP", &GPS),
+            gsa_of("GP", &[]),
+            rmc(22),
+        ],
+    );
+    assert_eq!(s.len(), 3);
+    assert_eq!((n(&s[0], "GP_n_sats_used"), n(&s[0], "GL_n_sats_used")), (6, 4));
+    for e in &s[1..] {
+        assert_eq!(n(e, "GP_n_sats_used"), 6, "the empty second $GPGSA took the GPS count");
+    }
+}
+
+// The empty $GNGSA rule is for the GN talker only: an empty $GLGSA or $GPGSA zeroes its own
+// system as before and never another one.
+#[test]
+fn r21_b1_talker_specific_gsa_only_speaks_for_itself() {
+    let mut st = State::new();
+    let s = states(
+        &mut st,
+        &[
+            gga(20, 10),
+            gsa_of("GP", &GPS),
+            gsa_of("GL", &GLO),
+            rmc(20),
+            gga(21, 6),
+            gsa_of("GP", &GPS),
+            gsa_of("GL", &[]),
+            rmc(21),
+            gga(22, 4),
+            gsa_of("GL", &GLO),
+            rmc(22),
+            gga(23, 0),
+            gsa_of("GP", &[]),
+            rmc(23),
+        ],
+    );
+    assert_eq!(s.len(), 4);
+    assert_eq!((n(&s[1], "GP_n_sats_used"), n(&s[1], "GL_n_sats_used")), (6, 0));
+    // no $GPGSA in this epoch: an empty $GLGSA / a missing GSA changes no other system
+    assert_eq!((n(&s[2], "GP_n_sats_used"), n(&s[2], "GL_n_sats_used")), (6, 4));
+    // a lone empty $GPGSA (single-GSA receiver that lost its fix) still means none
+    assert_eq!((n(&s[3], "GP_n_sats_used"), n(&s[3], "GL_n_sats_used")), (0, 4));
+}
+
+// The capture's shape (Telit SL869, gpsd test/daemon/sl869.log): one $GNGSA with satellites,
+// then two all-empty ones in the same epoch. The named system keeps its count.
+#[test]
+fn r21_b1_one_named_then_two_empty_gngsa() {
+    let mut st = State::new();
+    let s = states(
+        &mut st,
+        &[
+            gga(20, 10),
+            gsa(&GPS),
+            gsa(&GLO),
+            gsa(&[]),
+            rmc(20),
+            gga(21, 2),
+            gsa(&[10, 17]),
+            gsa(&[]),
+            gsa(&[]),
+            rmc(21),
+        ],
+    );
+    assert_eq!(s.len(), 2);
+    assert_eq!((n(&s[0], "GP_n_sats_used"), n(&s[0], "GL_n_sats_used")), (6, 4));
+    assert_eq!((n(&s[1], "GP_n_sats_used"), n(&s[1], "GL_n_sats_used")), (2, 0));
+}
