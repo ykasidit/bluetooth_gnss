@@ -33,6 +33,8 @@ pub const PVT_KEYS_V: u32 = 1;
 /// A NAV-DOP / NAV-SAT is used with a NAV-PVT at most this far behind it (one epoch at 0.5 Hz).
 pub const AUX_MAX_AGE_MS: u32 = 2000;
 const WEEK_MS: u32 = 604_800_000;
+/// Keys also written as `ANY_<key>`, as the NMEA parser writes them.
+const ANY_TWINS: [&str; 4] = ["alt", "ellipsoidal_height", "geoidal_height", "pdop"];
 /// NAV-SAT holds at most this many satellites (u-blox: numSvs is a u8).
 const SAT_MAX: usize = 255;
 
@@ -431,6 +433,13 @@ pub fn pvt_state(
     for k in ["rx_pkts", "rx_bad"] {
         if let Some(v) = counts.get(k) {
             m.insert(k.into(), v.clone());
+        }
+    }
+    // the NMEA state has every value under ANY_ too, and that is the name the screen and the
+    // PDOP alarm read
+    for k in ANY_TWINS {
+        if let Some(v) = m.get(k).cloned() {
+            m.insert(format!("ANY_{k}"), v);
         }
     }
     m

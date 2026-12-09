@@ -2497,6 +2497,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     double vaccuracy = acc.v;
                     int satellite_count_used = object.getInt("satellite_count_used");
                     long new_ts = (object.getLong("timestamp_s")*1000L) + object.getLong("millisecond");
+                    // the names the screen reads the fix time and the height by (as the NMEA state):
+                    // without them a Qstarz session had no track, trip, scatter, time or altitude
+                    qstarz_param_map.put("ANY_rmc_ts", new_ts);
+                    if (!Double.isNaN(float_height_m) && !Double.isInfinite(float_height_m))
+                        qstarz_param_map.put("ANY_alt", float_height_m);
                     try {
                         String time_str = QstarzUtils.getQstarzDatetime(object.getLong("timestamp_s"), object.getLong("millisecond"));//convertUnixTimeStampToSQLDateTime(new_ts);
                         object.put("time", time_str);
