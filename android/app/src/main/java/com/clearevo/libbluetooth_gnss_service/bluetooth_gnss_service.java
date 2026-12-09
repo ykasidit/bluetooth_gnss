@@ -1208,6 +1208,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (m_auto_reconnect_thread != loop)
             return; // the person stopped or restarted meanwhile
         m_auto_reconnect_thread = null;
+        reconnect_wake(false);
         // each try reset it: the session ends as the lost link it is, so the link alarm is not
         // ended as "link back" (R24-B1); the next start resets it
         m_link_lost = true;
@@ -1352,6 +1353,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 }
             });
         }
+        reconnect_wake(false); // no retries left to keep the CPU for
         log(TAG, "stop_auto_reconnect_thread end");
     }
 
@@ -1409,6 +1411,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         }
                     } catch (Throwable tr) {
                         log(TAG, "auto-reconnect thread exception: " + getStackTraceString(tr));
+                        if (m_auto_reconnect_thread == this)
+                            reconnect_wake(false); // ended on its own: nothing retries
                     }
 
                     log(TAG, "auto-reconnect thread: " + this.hashCode() + " END");
@@ -2380,6 +2384,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         nmea_out.link_up(nmea_out.current()); // the output is kept over a lost link: no line joined across it
         run_record(true);
         link_wake(true);
+        reconnect_wake(false); // the outage is over
         // an auto-reconnect is a new link: the reason of the earlier drop is old news
         g_last_end_reason = "";
         g_last_end_ts = 0;
@@ -2424,6 +2429,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             return;
         }
         link_wake(false);
+        reconnect_wake(true);
         log(TAG, "on_rfcomm_disconnected() m_auto_reconnect: "+m_auto_reconnect);
         m_handler.post(
                 new Runnable() {
@@ -2790,6 +2796,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     // close() for a lost link interrupts this thread: that is the loss, not a stop
                     final Exception e = lost && caught instanceof InterruptedException ? new Exception("link lost", caught) : caught;
                     link_wake(false); // also when connect() failed after reporting connected
+                    if (!by_user)
+                        reconnect_wake(true); // a failed try or a drop: the retries need the CPU
                     m_handler.post(
                             new Runnable() {
                                 @Override
@@ -2923,6 +2931,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         c.abandoned = true;
         m_connect_thread = null; // no longer "trying": the next auto-reconnect pass starts a new try
         m_link_last_fail = CONNECT_HUNG_KEY;
+        reconnect_wake(true); // a hung try is an outage too
         Log.repeat(TAG, CONNECT_HUNG_KEY, "link: the connect try did not end within " + connect_give_up_ns() / 1_000_000_000L + " s - closed and given up");
         // closing the socket is what ends a blocked connect(); off the main thread, a wedged stack may block it too
         final Thread closer = new Thread(() -> {
@@ -3748,6 +3757,62 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             } catch (Throwable tr) {
                 log(TAG, "link wake lock: " + tr);
             }
+        }
+    }
+
+    // CPU awake while auto-reconnect waits and tries without a link (R33-B1): the loop's
+    // Thread.sleep and the main Handler run on the uptime clock, which stops in deep sleep, so with
+    // the screen off a lost receiver was retried only when something else woke the phone. Taken
+    // once per outage (a connect try failed or the link dropped) for at most RECONNECT_WAKE_MAX_MS
+    // (Android releases it then; later tries run whenever the phone is awake, as before), released
+    // at link-up, give-up, Disconnect and onDestroy. Cost: up to 30 min of partial wake lock per
+    // outage, counted by Play vitals like the link's own.
+    static final long RECONNECT_WAKE_MAX_MS = 30L * 60 * 1000;
+    volatile boolean m_reconnect_wake_taken; // this outage had its lock (held or timed out)
+    private android.os.PowerManager.WakeLock m_reconnect_wake;
+
+    static boolean reconnect_wake_due(boolean want, boolean auto_reconnecting, boolean taken) {
+        return want && auto_reconnecting && !taken;
+    }
+
+    // want: an outage began or goes on; !want: the outage or the retries ended
+    void reconnect_wake(boolean want) {
+        if (!want) {
+            if (!m_reconnect_wake_taken)
+                return;
+            m_reconnect_wake_taken = false;
+            reconnect_wake_lock(false);
+            return;
+        }
+        if (!reconnect_wake_due(want, is_auto_reconnecting(), m_reconnect_wake_taken))
+            return;
+        m_reconnect_wake_taken = true;
+        reconnect_wake_lock(true);
+        if (!is_auto_reconnecting()) // stopped while it was taken (the stop forgets the loop first)
+            reconnect_wake(false);
+    }
+
+    // the PowerManager half (a JVM test records it instead)
+    void reconnect_wake_lock(boolean hold) {
+        try {
+            synchronized (m_wake_guard) {
+                if (hold) {
+                    if (m_reconnect_wake == null) {
+                        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                        m_reconnect_wake = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "bluetooth_gnss:reconnect");
+                        m_reconnect_wake.setReferenceCounted(false);
+                    }
+                    m_reconnect_wake.acquire(RECONNECT_WAKE_MAX_MS);
+                    // per outage: counted, a link that keeps dropping must not fill the trace (L23)
+                    Log.repeat(TAG, "reconnect wake held", "reconnect wake lock: held while auto-reconnect retries (at most " + RECONNECT_WAKE_MAX_MS / 60_000 + " min per outage)");
+                } else if (m_reconnect_wake != null) {
+                    if (m_reconnect_wake.isHeld())
+                        m_reconnect_wake.release();
+                    m_reconnect_wake = null;
+                }
+            }
+        } catch (Throwable tr) {
+            Log.repeat(TAG, "reconnect wake lock", "reconnect wake lock: " + tr.getClass().getSimpleName());
         }
     }
 

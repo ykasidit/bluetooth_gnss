@@ -146,6 +146,12 @@ public class test_review_r30b {
             svc.on_read_object(rmc());
         }
         assertEquals(0, gga_only(svc.events));
+        // the service reads the real clock too: the interval it learned is 1 s plus the real time
+        // between the last two RMC, and a stall of this JVM there (a full parallel run) made the
+        // wait 3 s + twice that stall, so the verdict came at 4 s (R33-B2). Learned at all, and
+        // as a 1 Hz interval, is the premise; the rule is then asked with exactly 1 s.
+        assertTrue("premise: the interval was learned from the RMCs: " + svc.m_rmc_gap_ns, svc.m_rmc_gap_ns >= S && svc.m_rmc_gap_ns <= bluetooth_gnss_service.RMC_RHYTHM_MAX_NS);
+        svc.m_rmc_gap_ns = S;
         int first = 0;
         for (int t = 1; t <= 6 && first == 0; t++) {
             advance(svc, 1);
