@@ -57,10 +57,6 @@ final Map<String, SettingSpec> settingSpecs = {
   'demo_mock': _b,
   'secure': _b,
   'autostart': _b,
-  'check_settings_location': _b,
-  'ble_gap_scan_mode': _b,
-  'ble_uart_mode': _b,
-  'ble_qstarz_mode': _b,
   'tcp_host': _text,
   'tcp_port': _port,
   'usb_baud': _one([for (final b in usbBauds) "$b"]),
@@ -224,6 +220,11 @@ const Set<String> deviceOnlySettings = {
   'auto_offer_done', // a one-time offer on this phone
 };
 
+/// Stored values from earlier versions that no page shows or changes: never exported and
+/// refused in a file, so a file cannot set what the person cannot see or undo in Settings
+/// (`ble_gap_scan_mode` makes the checklist say "broadcast mode" with no receiver chosen; R14-A5).
+const Set<String> noPageSettings = {'check_settings_location', 'ble_gap_scan_mode', 'ble_uart_mode', 'ble_qstarz_mode'};
+
 bool settingIsPrivate(String k) => secretSettings.contains(k);
 
 /// Why a value does not fit its setting: an English template (shown through tr) and its values.
@@ -238,7 +239,10 @@ class SettingProblem {
 SettingProblem? settingValueError(String key, Object? v) {
   SettingProblem problem(String why, [Map<String, Object> args = const {}]) => SettingProblem(key, why, args);
   final s = settingSpecs[key];
-  if (s == null) return problem(deviceOnlySettings.contains(key) ? "only for the phone that wrote it" : "not a setting of this app");
+  if (s == null) {
+    if (noPageSettings.contains(key)) return problem("no page in Settings shows this setting, so a file cannot set it");
+    return problem(deviceOnlySettings.contains(key) ? "only for the phone that wrote it" : "not a setting of this app");
+  }
   switch (s.kind) {
     case SKind.boolean:
       return v is bool ? null : problem("must be true or false");

@@ -84,6 +84,21 @@ Future<void> storeSettings(BasePrefService p, Map<String, Object> values) async 
   settingsGen.value++;
 }
 
+// The confirmation's count lines: one setting is not "1 settings" (R14-A4).
+String importCountText(int n, int private) => n != 1
+    ? tr("{n} settings, {private} of them private. They replace the ones on this phone.", {"n": n, "private": private})
+    : (private == 1
+        ? tr("1 setting, a private one. It replaces the one on this phone.")
+        : tr("1 setting, not a private one. It replaces the one on this phone."));
+
+String expLeftOutText(int n) => n == 1
+    ? tr("1 experimental switch in this file is not turned on: only you turn it on, in Settings > Experimental features.")
+    : tr("{n} experimental switches in this file are not turned on: only you turn them on, in Settings > Experimental features.", {"n": n});
+
+String privateChangedText(int n) => n == 1
+    ? tr("1 private setting (one of: caster logins and passwords, hosts, positions) would replace yours.")
+    : tr("{n} private settings (caster logins and passwords, hosts, positions) would replace yours.", {"n": n});
+
 String _two(int v) => v.toString().padLeft(2, "0");
 
 String settingsFileName(DateTime t) =>
@@ -193,7 +208,7 @@ Future<void> offerSettings(BuildContext context, BasePrefService p, SettingsRead
       title: Text(tr("Import these settings?")),
       scrollable: true,
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(tr("{n} settings, {private} of them private. They replace the ones on this phone.", {"n": read.values.length, "private": read.privateCount})),
+        Text(importCountText(read.values.length, read.privateCount)),
         const SizedBox(height: 8),
         Text(changes.isEmpty
             ? tr("Nothing would change: this phone has the same values.")
@@ -213,15 +228,14 @@ Future<void> offerSettings(BuildContext context, BasePrefService p, SettingsRead
         if (read.expLeftOut.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(
-            tr("{n} experimental switches in this file are not turned on: only you turn them on, in Settings > Experimental features.",
-                {"n": read.expLeftOut.length}),
+            expLeftOutText(read.expLeftOut.length),
             key: const ValueKey("import_exp_left_out"),
           ),
         ],
         if (privateChanged > 0) ...[
           const SizedBox(height: 8),
           Text(
-            tr("{n} private settings (caster logins and passwords, hosts, positions) would replace yours.", {"n": privateChanged}),
+            privateChangedText(privateChanged),
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ],

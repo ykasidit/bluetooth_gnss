@@ -18,15 +18,11 @@
     <restriction android:key="app_lang" android:restrictionType="string" android:title="app_lang" />
     <restriction android:key="app_theme" android:restrictionType="string" android:title="app_theme" />
     <restriction android:key="autostart" android:restrictionType="bool" android:title="autostart" />
-    <restriction android:key="ble_gap_scan_mode" android:restrictionType="bool" android:title="ble_gap_scan_mode" />
-    <restriction android:key="ble_qstarz_mode" android:restrictionType="bool" android:title="ble_qstarz_mode" />
-    <restriction android:key="ble_uart_mode" android:restrictionType="bool" android:title="ble_uart_mode" />
     <restriction android:key="bt_out_on" android:restrictionType="bool" android:title="bt_out_on" />
     <restriction android:key="caster_lan" android:restrictionType="bool" android:title="caster_lan" />
     <restriction android:key="caster_mount" android:restrictionType="string" android:title="caster_mount" />
     <restriction android:key="caster_on" android:restrictionType="bool" android:title="caster_on" />
     <restriction android:key="caster_port" android:restrictionType="string" android:title="caster_port" />
-    <restriction android:key="check_settings_location" android:restrictionType="bool" android:title="check_settings_location" />
     <restriction android:key="coord_format" android:restrictionType="string" android:title="coord_format" />
     <restriction android:key="corr_src" android:restrictionType="string" android:title="corr_src" />
     <restriction android:key="demo_mock" android:restrictionType="bool" android:title="demo_mock" />

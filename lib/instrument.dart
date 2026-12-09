@@ -217,24 +217,25 @@ class SignalBars extends StatelessWidget {
           ]),
         );
       }
+      final bands = bandLevels(s.sys, s.sigs);
       return Container(
         margin: const EdgeInsets.only(right: gap + 2),
         child: Column(children: [
           Row(mainAxisSize: MainAxisSize.min, children: [
-            for (final (_, cn0) in s.sigs)
+            for (final (_, cn0) in bands)
               Padding(padding: const EdgeInsets.only(right: 2), child: bar(s, cn0, subW - 2)),
           ]),
           const SizedBox(height: 2),
           Text("${s.prn}", style: small, softWrap: false),
           Row(mainAxisSize: MainAxisSize.min, children: [
-            for (final (id, _) in s.sigs)
+            for (final (name, _) in bands)
               Container(
                   width: subW,
                   padding: const EdgeInsets.only(right: 2),
-                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(signalName(s.sys, id), style: small, maxLines: 1))),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(name, style: small, maxLines: 1))),
           ]),
           Row(mainAxisSize: MainAxisSize.min, children: [
-            for (final (_, cn0) in s.sigs)
+            for (final (_, cn0) in bands)
               Container(
                   width: subW,
                   padding: const EdgeInsets.only(right: 2),

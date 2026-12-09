@@ -165,9 +165,6 @@ const Map<String, (String, String)> settingTitles = {
   'stored_points': ("", "Stored points"),
 };
 
-/// Settings no page shows (kept for old receivers and set by the app itself): named as such.
-const Set<String> settingsWithoutPage = {'check_settings_location', 'ble_gap_scan_mode', 'ble_uart_mode', 'ble_qstarz_mode'};
-
 /// The English (part, title) of a setting, or null when no page shows it.
 (String, String)? settingTitleEn(String key) {
   final t = settingTitles[key];

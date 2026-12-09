@@ -62,7 +62,7 @@ class ConnectScreenConnecting extends StatelessWidget {
                   : const SizedBox.shrink(),
             ),
             const SizedBox(height: 12),
-            Text(connectingAdvice(sourceOf(PrefService.of(context).get('source'))), style: t.bodyLarge, textAlign: TextAlign.center),
+            Text(connectingAdvice(sourceShown(PrefService.of(context).get('source'))), style: t.bodyLarge, textAlign: TextAlign.center),
             const SizedBox(height: 24),
             OutlinedButton.icon(
               icon: const Icon(Icons.close),

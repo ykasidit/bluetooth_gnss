@@ -87,7 +87,7 @@ Future<bool> ubxConfirm(BuildContext context, UbxPlan plan) async {
   final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-            title: Text("${plan.title}?"),
+            title: Text(tr("{title}?", {"title": plan.title})),
             content: SingleChildScrollView(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Text(tr("Bytes sent to the receiver:")),

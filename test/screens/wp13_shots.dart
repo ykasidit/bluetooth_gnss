@@ -30,7 +30,7 @@ Future<void> wp13Shots(WidgetTester tester, String outDir) async {
   app.log_dir = tmp.path;
   final rootKey = GlobalKey();
   for (final lang in const [langEn, langJa]) {
-    for (final (w, h) in const [(360.0, 640.0), (1280.0, 720.0)]) {
+    for (final (w, h) in const [(360.0, 640.0), (640.0, 360.0), (1280.0, 720.0)]) {
       tester.platformDispatcher.textScaleFactorTestValue = double.parse(shotText);
       final fp = FakePlatform()..install();
       paramMap.clear();
@@ -86,6 +86,7 @@ Future<void> wp13Shots(WidgetTester tester, String outDir) async {
       await tester.tap(master);
       await wait();
       await tester.ensureVisible(find.byKey(const ValueKey("exp_usb")));
+      await wait();
       await tester.tap(find.byKey(const ValueKey("exp_usb")));
       await wait();
       await tester.ensureVisible(master);

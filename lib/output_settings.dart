@@ -154,7 +154,10 @@ class OutputSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PrefListen(
-      keys: const ['nmea_out_server', 'nmea_out_client', 'udp_out_on', 'bt_out_on'],
+      keys: [
+        'nmea_out_server', 'nmea_out_client', 'udp_out_on', 'bt_out_on', 'nmea_out_client_host',
+        for (final (k, _) in nmeaOutKinds) nmeaOutKindPref(k),
+      ],
       builder: (context, p) {
         final server = p.get<Object>('nmea_out_server') == true;
         final client = p.get<Object>('nmea_out_client') == true;
@@ -198,6 +201,13 @@ class OutputSettings extends StatelessWidget {
               validator: validateNmeaOutHost,
               keyboardType: TextInputType.url,
             ),
+            // an empty host is no error in the field, and the client then stays off (R14-A13)
+            if ("${p.get<Object>('nmea_out_client_host') ?? ""}".trim().isEmpty)
+              ListTile(
+                key: const ValueKey('nmea_out_client_nohost'),
+                dense: true,
+                title: Text(tr("No host entered: the client stays off until you enter one."), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ),
             PrefText(
               key: const ValueKey('nmea_out_client_port'),
               pref: 'nmea_out_client_port',
@@ -214,6 +224,12 @@ class OutputSettings extends StatelessWidget {
               children: [
                 for (final (k, label) in nmeaOutKinds) PrefCheckbox(title: Text(label), pref: nmeaOutKindPref(k)),
               ],
+            ),
+          if ((server || client || other) && !nmeaOutKinds.any((e) => p.get<Object>(nmeaOutKindPref(e.$1)) != false))
+            ListTile(
+              key: const ValueKey('nmea_out_no_sentence'),
+              dense: true,
+              title: Text(tr("No sentence is chosen: nothing is sent."), style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
           const NtripServerSettings(),
           ListTile(
