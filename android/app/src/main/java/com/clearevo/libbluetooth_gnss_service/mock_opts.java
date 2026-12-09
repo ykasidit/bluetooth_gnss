@@ -16,6 +16,7 @@ public final class mock_opts {
     public static final String ARG_ANTENNA_H = "mock_antenna_height_m";
     public static final String ARG_HOLD_KMH = "mock_hold_kmh";
     public static final String ARG_COMPASS = "mock_compass_bearing";
+    public static final String ARG_COURSE_FILTER = "mock_course_filter";
 
     public static final String ALT_ELLIPSOIDAL = "ellipsoidal"; // WGS84: what Android's Location.getAltitude() means
     public static final String ALT_MSL = "msl"; // mean sea level as the receiver reports it (GGA field 9)
@@ -33,18 +34,20 @@ public final class mock_opts {
         public final double antenna_h_m;
         public final int hold_kmh;
         public final boolean compass;
+        public final int course_filter; // 0 = off, 1..COURSE_FILTER_MAX = stronger smoothing
 
-        opts(boolean send, String alt_ref, double antenna_h_m, int hold_kmh, boolean compass) {
+        opts(boolean send, String alt_ref, double antenna_h_m, int hold_kmh, boolean compass, int course_filter) {
             this.send = send;
             this.alt_ref = alt_ref;
             this.antenna_h_m = antenna_h_m;
             this.hold_kmh = hold_kmh;
             this.compass = compass;
+            this.course_filter = course_filter;
         }
     }
 
     /** The behaviour before these options existed. */
-    public static final opts DEFAULTS = new opts(true, ALT_ELLIPSOIDAL, 0, 0, false);
+    public static final opts DEFAULTS = new opts(true, ALT_ELLIPSOIDAL, 0, 0, false, 0);
 
     public static opts or_default(opts o) {
         return o == null ? DEFAULTS : o;
@@ -55,7 +58,7 @@ public final class mock_opts {
         if (a == null)
             return DEFAULTS;
         return new opts(bool(a.get(ARG_SEND), true), alt_ref(a.get(ARG_ALT_REF)), antenna_h(a.get(ARG_ANTENNA_H)),
-                hold_kmh(a.get(ARG_HOLD_KMH)), bool(a.get(ARG_COMPASS), false));
+                hold_kmh(a.get(ARG_HOLD_KMH)), bool(a.get(ARG_COMPASS), false), course_filter(a.get(ARG_COURSE_FILTER)));
     }
 
     static boolean bool(Object v, boolean dflt) {
@@ -107,7 +110,60 @@ public final class mock_opts {
     /** For the trace: no typed number (the antenna height is only "set"). */
     public static String for_log(opts o) {
         return "send " + (o.send ? "on" : "off") + ", altitude " + o.alt_ref + ", antenna height " + (o.antenna_h_m > 0 ? "set" : "none")
-                + ", hold " + (o.hold_kmh > 0 ? "below " + o.hold_kmh + " km/h" : "off") + ", compass bearing " + (o.compass ? "on" : "off");
+                + ", hold " + (o.hold_kmh > 0 ? "below " + o.hold_kmh + " km/h" : "off") + ", compass bearing " + (o.compass ? "on" : "off")
+                + ", course filter " + (o.course_filter > 0 ? Integer.toString(o.course_filter) : "off");
+    }
+
+    // ---- course low-pass filter (WP14, as Drogger's "COG low pass filter" 1-5; off by default) ----
+
+    public static final int COURSE_FILTER_MAX = 5;
+    public static final long COURSE_GAP_NS = 5_000_000_000L; // no moving fix this long: start again
+
+    /** 0..COURSE_FILTER_MAX; anything else is 0 (off). */
+    public static int course_filter(Object v) {
+        final double d = num(v);
+        return Double.isNaN(d) || d != Math.floor(d) || d < 0 || d > COURSE_FILTER_MAX ? 0 : (int) d;
+    }
+
+    /** Weight of a new course: level 1 = 1/2 ... level 5 = 1/6 (an exponential moving average). */
+    public static double course_alpha(int level) {
+        return level <= 0 ? 1 : 1.0 / (level + 1);
+    }
+
+    /** Filter state for one session; mutated only by course_step (one writer: the fix path). */
+    public static final class course {
+        double x, y; // the mean direction as a unit vector (east, north)
+        long t_ns;
+        boolean on;
+    }
+
+    /**
+     * One fix: the course sent. Averaged as a direction vector, so 359 and 1 give 0, never 180.
+     * A course that is not sent (NaN: stopped or slower than the bearing gate), the option off,
+     * or a gap over COURSE_GAP_NS restarts the mean at the next course.
+     */
+    public static double course_step(course s, double c, int level, long now_ns) {
+        if (level <= 0 || Double.isNaN(c) || Double.isInfinite(c)) {
+            s.on = false;
+            return c;
+        }
+        final double r = Math.toRadians(c);
+        final double ex = Math.sin(r), ny = Math.cos(r);
+        if (!s.on || now_ns - s.t_ns > COURSE_GAP_NS || now_ns < s.t_ns) {
+            s.x = ex;
+            s.y = ny;
+        } else {
+            final double a = course_alpha(level);
+            s.x += a * (ex - s.x);
+            s.y += a * (ny - s.y);
+            if (Math.hypot(s.x, s.y) < 1e-9) { // exactly opposite: take the new one
+                s.x = ex;
+                s.y = ny;
+            }
+        }
+        s.on = true;
+        s.t_ns = now_ns;
+        return norm360(Math.toDegrees(Math.atan2(s.x, s.y)));
     }
 
     // ---- altitude ----

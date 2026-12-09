@@ -272,7 +272,7 @@ class SettingsScreenState extends State<SettingsScreen> {
             builder: (context, gen, _) => Column(
               key: ValueKey('ntrip_fields_$gen'),
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [const NtripProfileBar(), ...ntripSourceFields(context, _changed), ...ntripFields(context), ...ntripGgaFields(context, _changed)],
+              children: [const NtripProfileBar(), ...ntripSourceFields(context, _changed), ...ntripFields(context), ...ntripGgaFields(context, _changed), ntripRecField()],
             ),
           ),
         PrefTitle(title: Text(tr("Recording"))),

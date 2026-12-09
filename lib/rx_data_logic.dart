@@ -196,6 +196,31 @@ String rxLineText(RxLine l) {
   return l.info.isEmpty ? body : "$body\n    ${l.id}: ${l.info}";
 }
 
+/// Bytes of a frame shown on the page's line; a whole frame (kept for a tap's decoding, up to
+/// rx_frames.HEX_DECODE_MAX) is cut here as rx_frames.HEX_MAX cuts the others.
+const int rxHexShown = 64;
+
+/// The hex text cut to [rxHexShown] bytes, the rest counted as rx_frames.hex counts it.
+String rxHexCut(String hex) {
+  var body = hex.trim();
+  var more = 0;
+  final m = RegExp(r"\s*\.\.\.\s*\(\+(\d+) bytes\)\s*$").firstMatch(body);
+  if (m != null) {
+    more = int.tryParse(m.group(1)!) ?? 0;
+    body = body.substring(0, m.start);
+  }
+  final parts = body.split(" ");
+  if (parts.length <= rxHexShown) {
+    return hex;
+  }
+  return "${parts.take(rxHexShown).join(" ")} ... (+${parts.length - rxHexShown + more} bytes)";
+}
+
+/// The line as the page shows it: binary frames cut to [rxHexShown] bytes.
+String rxViewText(RxLine l) => (l.kind == "ubx" || l.kind == "rtcm")
+    ? rxLineText(RxLine(l.kind, l.id, rxHexCut(l.text), info: l.info, ts: l.ts, cs: l.cs, n: l.n))
+    : rxLineText(l);
+
 /// The lines as a text file, one per line with the phone's time of the read.
 String rxShareText(List<RxLine> lines) {
   final sb = StringBuffer();

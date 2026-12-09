@@ -240,6 +240,7 @@ List<Widget> ntripGgaFields(BuildContext context, VoidCallback changed) {
   final p = PrefService.of(context);
   final on = p.get('ntrip_gga') as bool? ?? true;
   final fixed = (p.get('ntrip_gga_src') ?? 'receiver') == 'fixed';
+  final phone = (p.get('ntrip_gga_src') ?? 'receiver') == 'phone';
   return [
     PrefSwitch(
       title: Text(tr("Send a position to the caster (GGA)")),
@@ -254,6 +255,11 @@ List<Widget> ntripGgaFields(BuildContext context, VoidCallback changed) {
         items: [for (final s in ggaSources) DropdownMenuItem(value: s, child: Text(ggaSourceLabels[s]!))],
         onChange: (_) => changed(),
       ),
+      if (phone)
+        ListTile(
+          key: const ValueKey('ntrip_gga_phone_help'),
+          subtitle: Text(phoneGgaHelp()),
+        ),
       if (fixed)
         PrefText(
           label: tr("Position to send (lat, lon)"),
@@ -270,6 +276,17 @@ List<Widget> ntripGgaFields(BuildContext context, VoidCallback changed) {
     ],
   ];
 }
+
+/// What "The phone's own position" sends, and when it cannot (Java phone_fix).
+String phoneGgaHelp() => tr(
+    "The phone's own GPS or network location, for a caster that needs a position before the receiver has a fix. Positions this app itself sends to Android are never used: while Send positions to Android is on, the phone's location is then the receiver's, so this choice usually has nothing to send. A phone position older than 10 min is not sent.");
+
+/// Save the corrections stream beside the receiver data while recording (WP14).
+Widget ntripRecField() => PrefSwitch(
+      title: Text(tr("Save corrections data while recording")),
+      subtitle: Text(tr("The RTCM bytes from the caster go to a _rtcm.bin file beside the recording, under the same space limit.")),
+      pref: 'ntrip_rec',
+    );
 
 /// The where for the distance column: this session's receiver position, else the reference.
 (double, double)? streamRef(BasePrefService p, (double, double)? receiver) =>

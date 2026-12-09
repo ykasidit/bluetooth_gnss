@@ -41,11 +41,13 @@ import 'wp19_shots.dart';
 import 'package:bluetooth_gnss/ntrip_settings.dart' show ensureProfiles;
 import 'ntrip_shots.dart';
 import 'wp2_shots.dart';
+import 'wp15_shots.dart';
 import 'wp3_shots.dart';
 import 'wp5_shots.dart';
 import 'wp9_shots.dart';
 import 'wp6_shots.dart';
 import 'wp7_shots.dart';
+import 'wp14_shots.dart';
 
 const outDir = String.fromEnvironment('SCREENS_OUT');
 const glo = "00:11:22:33:44:55";
@@ -333,6 +335,16 @@ void main() {
     await wp2Shots(tester, outDir);
   });
 
+  testWidgets('WP15: fix badge, signal bands, sky compass, trip, decoded frame (EN, JA)', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await wp15Shots(tester, outDir);
+  });
+
   testWidgets('connection reach: picker scan + DEMO, settings, DEMO status and map', (tester) async {
     if (outDir.isEmpty) {
       markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
@@ -421,6 +433,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await wp7Shots(tester, outDir);
+  });
+
+  testWidgets('corrections summary, RTK check, phone GGA, course filter (WP14)', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await wp14Shots(tester, outDir);
   });
 
   testWidgets('language (WP10): Japanese at three sizes, text 1.5', (tester) async {

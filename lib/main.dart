@@ -10,6 +10,7 @@ import 'alarm_logic.dart' show alarmDefaults;
 import 'app_log.dart';
 import 'app_theme.dart';
 import 'channels.dart';
+import 'compass.dart' show compassPrefsLoad;
 import 'experimental.dart';
 import 'map_base.dart' show mapBaseLoad;
 import 'settings_transfer.dart' show applyManagedConfig;
@@ -28,6 +29,8 @@ String log_dir = "";
 /// The settings' values before the person changes them.
 const Map<String, Object> appDefaults = {
     'reconnect': false,
+    'sky_compass': false, // the sky plot turns with the phone's compass (WP15); north up by default
+    'map_compass': false, // the full map turns with the phone's compass (WP15)
     'reconnect_interval_secs': 15,
     'reconnect_max_tries': 0, // never give up
     'demo_mock': false, // a DEMO replay is not sent to other apps unless the person turns it on
@@ -69,6 +72,8 @@ const Map<String, Object> appDefaults = {
     "mock_antenna_height_m": "0.0",
     "mock_hold_kmh": 0,
     "mock_compass_bearing": false,
+    "mock_course_filter": 0, // off (WP14)
+    "ntrip_rec": false, // corrections data not saved (WP14)
     'app_theme': defaultThemeId,
     'app_font': defaultFontId,
     prefAppLang: langAuto, // follows the phone's language
@@ -119,6 +124,7 @@ Future<void> main() async {
   await ensureProfiles(prefService); // the caster set up before becomes profile 1
   await applyManagedConfig(prefService); // a device manager's settings, whole or not at all (WP19)
   themeId.value = (prefService.get('app_theme') ?? defaultThemeId).toString();
+  compassPrefsLoad(prefService);
   fontId.value = (prefService.get('app_font') ?? defaultFontId).toString();
   langPref.value = langPrefOf(prefService.get(prefAppLang));
   applyLang();

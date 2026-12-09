@@ -28,6 +28,8 @@ import 'plot_screen.dart';
 import 'session_plot.dart';
 import 'ui_logic.dart';
 import 'l10n.dart';
+import 'compass_map.dart';
+import 'fix_badge.dart';
 import 'map_layers.dart';
 import 'map_base.dart';
 
@@ -332,7 +334,7 @@ class MapPage extends StatelessWidget {
   const MapPage({super.key});
   @override
   Widget build(BuildContext context) {
-    return Scaffold(appBar: AppBar(title: Text(tr("Map"))), body: const MapScreen());
+    return Scaffold(appBar: AppBar(title: Text(tr("Map")), actions: const [FixBadge()]), body: const MapScreen());
   }
 }
 
@@ -518,6 +520,7 @@ class MapScreenState extends State<MapScreen> {
                 value: showStoredPoints.value,
                 onChanged: (v) => showStoredPoints.value = v,
               ),
+              mapCompassTile(),
               const Divider(),
               const BaseMapSection(),
               const Divider(),
@@ -587,6 +590,8 @@ class MapScreenState extends State<MapScreen> {
             const OffsetBanner(),
             const MockOptionsBanner(),
             const DemoBanner(),
+            // rotate() does not report through onPositionChanged: the turner tells the North up button
+            CompassMapTurner(controller: mapController, onTurned: (r) => setState(() => rotation = r)),
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 0, 0),
               child: ListenableBuilder(
@@ -620,6 +625,7 @@ class MapScreenState extends State<MapScreen> {
             bottom: 72,
             left: 12,
             child: fab(tr("North up"), Icons.navigation, () {
+              mapCompassOff();
               mapController.rotate(0);
               setState(() => rotation = 0);
             }),
