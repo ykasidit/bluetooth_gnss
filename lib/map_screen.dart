@@ -610,9 +610,8 @@ class MapScreenState extends State<MapScreen> {
                                 : (demoForBanners() == "local"
                                     ? tr("DEMO replay shown here only: a test offset does not move it")
                                     : tr("Long press the map to move the position for a test")))),
+                    // whole, on as many lines as it needs: two lines cut its meaning at large text (R19-A2)
                     style: Theme.of(context).textTheme.bodySmall,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),

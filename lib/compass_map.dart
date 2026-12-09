@@ -79,7 +79,7 @@ class _CompassMapTurnerState extends State<CompassMapTurner> {
             margin: const EdgeInsets.fromLTRB(8, 4, 0, 0),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(color: cs.surface.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
-            child: Text(compassNote(c), style: Theme.of(context).textTheme.bodySmall, maxLines: 3, overflow: TextOverflow.ellipsis),
+            child: Text(compassNote(c), style: Theme.of(context).textTheme.bodySmall), // whole: three lines cut it at large text (R19-A2)
           );
         },
       ),

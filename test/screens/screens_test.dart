@@ -35,6 +35,7 @@ import 'r10a_shots.dart';
 import 'r11a_shots.dart';
 import 'r15a_shots.dart';
 import 'r17a_shots.dart';
+import 'r19a_shots.dart';
 import 'r8a_shots.dart';
 import 'wp13_shots.dart';
 import 'wp16_shots.dart';
@@ -330,6 +331,26 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await r15aShots(tester, outDir);
+  });
+
+  testWidgets('R19-A: a DEMO road trip shown here only, EN and JA, text 1.0 and 1.5', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await r19aShots(tester, outDir);
+  });
+
+  testWidgets('R19-A menus: every dropdown and popup menu of Settings opened, text 1.0 and 1.5', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await r19aMenuShots(tester, outDir);
   });
 
   testWidgets('R17-A: Settings, corrections dialogs, streams, output status, import, Help, rollover and alarms', (tester) async {

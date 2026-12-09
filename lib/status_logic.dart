@@ -93,3 +93,7 @@ Object? fixQualityOf(Map<String, dynamic> v) {
   }
   return v["fix_quality"];
 }
+
+/// An event's mock_location_set_ts says its fix was not sent (0: an unmocked DEMO, "Send
+/// positions to Android" off, no provider took it). Unknown (no event yet) is not "not sent".
+bool nothingSent(Object? setTs) => setTs is int && setTs <= 0;

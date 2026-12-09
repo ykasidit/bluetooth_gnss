@@ -572,6 +572,7 @@ const Map<String, String> jaText = {
   "No apps found.": "アプリが見つかりません。",
   "No connect settings": "接続の設定がありません",
   "No data": "データなし",
+  "Not sent": "未送信",
   "No data from the caster for 20 s: the base station may be offline": "キャスターから 20 秒間データがありません: 基準局がオフラインの可能性があります",
   "No data from the receiver yet.": "受信機からのデータはまだありません。",
   "No fix": "測位なし",

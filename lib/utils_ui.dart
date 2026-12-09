@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'channels.dart';
 import 'connect.dart';
 import 'l10n.dart';
+import 'status_logic.dart';
 
 const double defaultChecklistIconSize = 35;
 const double defaultConnectStateIconSize = 60;
@@ -68,6 +69,14 @@ String? validateDoublePositive(String? newValue) {
 Row paramRow(BuildContext context, String param,
     {TextStyle? style, int double_fraction_digits = 2, String title = ""}) {
   paramMapSubscribe(param);
+  // a "Sent:" row of a fix that was not sent (set time 0) says so, never the epoch or a value (R19-A1)
+  final sentRow = param.startsWith("mock_location_set_");
+  if (sentRow) {
+    paramMapSubscribe("mock_location_set_ts");
+  }
+  final ValueNotifier<dynamic> shown = paramMap[param]!;
+  final Listenable changes = sentRow ? Listenable.merge([shown, paramMap["mock_location_set_ts"]!]) : shown;
+  final ValueNotifier<dynamic>? setTs = sentRow ? paramMap["mock_location_set_ts"] : null;
   return Row(
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: <Widget>[
@@ -78,9 +87,13 @@ Row paramRow(BuildContext context, String param,
           style: style,
         ),
       ),
-      ValueListenableBuilder<dynamic>(
-        valueListenable: paramMap[param]!,
-        builder: (context, value, child) {
+      ListenableBuilder(
+        listenable: changes,
+        builder: (context, child) {
+          dynamic value = shown.value;
+          if (setTs != null && nothingSent(setTs.value)) {
+            return Expanded(child: Text(tr("Not sent"), textAlign: TextAlign.end, style: style, softWrap: true));
+          }
           if (value is double && !value.isFinite) {
             value = null; // the receiver did not send it: "No data", never "NaN"
           }
