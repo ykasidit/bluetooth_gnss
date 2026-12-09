@@ -3825,6 +3825,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return SystemClock.elapsedRealtimeNanos();
     }
 
+    static final String ROLLOVER_KEY = "time: gps week rollover";
+
     private void setMock(double latitude, double longitude, float accuracy, float vaccuracy, double altitude, double bearing_degrees, float speed_m_s, boolean alt_is_elipsoidal, int n_sats, double hdop, String talker, long gnss_ts, HashMap<String, Object> out_object) throws Exception
     {
         if (closing) {
@@ -3841,6 +3843,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             return;
         }
         accuracy = mock_accuracy(accuracy);
+        // a receiver past its GPS week rollover: the date it gives is 1024 weeks back (R16-C2)
+        final int eras = gnss_time.eras_behind(gnss_ts, System.currentTimeMillis());
+        if (eras > 0) {
+            gnss_ts += eras * gnss_time.ERA_MS;
+            out_object.put("gnss_week_rollover", eras);
+            Log.repeat(TAG, ROLLOVER_KEY, "time: the receiver's date is " + eras + " x 1024 weeks behind the phone's clock (GPS week rollover)"
+                    + " - corrected in the time sent, recorded and used for the datum");
+        }
         if (!connect_reach.demo_may_mock(m_source, m_demo_mock)) {
             out_object.put("mock_location_set_ts", 0L); // DEMO: never sent unless the person turned it on
             out_object.put("mock_demo_not_sent", true);
