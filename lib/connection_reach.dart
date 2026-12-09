@@ -269,7 +269,7 @@ class OpenAppTile extends StatelessWidget {
     final picked = await showDialog<Map<String, Object?>>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: Text(tr("Open an app after connecting")),
+        title: PhraseText(trPhrases("Open an app after connecting")),
         children: [
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, const <String, Object?>{"package": "", "label": ""}),
@@ -300,7 +300,7 @@ class OpenAppTile extends StatelessWidget {
         final pkg = (p.get<Object>('open_app') ?? "").toString();
         final label = (p.get<Object>('open_app_label') ?? "").toString();
         return ListTile(
-          title: Text(tr("Open an app after connecting")),
+          title: PhraseText(trPhrases("Open an app after connecting")),
           subtitle: Text(pkg.isEmpty
               ? tr("None. Opens the app you choose once, when a connection you started comes up (not after a reconnect). If Bluetooth GNSS is not on screen then, Android does not allow it: a notification offers the app instead.")
               : tr("{label}. Opened once when a connection you started comes up; if Bluetooth GNSS is not on screen then, a notification offers it.", {"label": label.isEmpty ? pkg : label})),

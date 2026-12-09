@@ -252,6 +252,7 @@ class PositionSection extends StatelessWidget {
         "speed_m_s",
         "mock_location_gnss_bearing",
         "ANY_rmc_ts",
+        "gnss_week_rollover",
         "hdop",
         "vdop",
         "ANY_pdop",
@@ -278,6 +279,19 @@ class PositionSection extends StatelessWidget {
           Readout(tr("Course"), hd == null ? "-" : hd.toStringAsFixed(1), unit: "deg", dim: !live),
           Readout(timeLabel(tref), timeOfDayText(v["ANY_rmc_ts"], tref), dim: !live),
           Readout(dateLabel(tref), dateText(v["ANY_rmc_ts"], tref), dim: !live),
+          // a receiver past its GPS week rollover: the date above is its own, the one used differs (R17-A1)
+          if (rolloverCorrectedMs(v["ANY_rmc_ts"], v["gnss_week_rollover"]) case final int fixedMs) ...[
+            Readout(tr("Date used"), dateText(fixedMs, tref), dim: !live),
+            Padding(
+              key: const ValueKey("week_rollover_note"),
+              padding: const EdgeInsets.only(top: 2, bottom: 6),
+              child: Text(
+                tr("The receiver gives a date {weeks} weeks back (GPS week rollover). Where this app sends or records the receiver's time, it uses the corrected date.",
+                    {"weeks": 1024 * rolloverEras(v["gnss_week_rollover"])}),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ],
           Readout("PDOP", fixed(v["ANY_pdop"], 2), dim: !live),
           Readout("HDOP", fixed(v["hdop"], 2), dim: !live),
           Readout("VDOP", fixed(v["vdop"], 2), dim: !live),

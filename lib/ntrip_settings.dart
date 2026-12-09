@@ -95,7 +95,7 @@ class NtripProfileBar extends StatelessWidget {
     final cur = activeProfile(p).id;
     final x = await showDialog<NtripProfile>(
       context: context,
-      builder: (context) => SimpleDialog(title: Text(tr("Corrections profile")), children: [
+      builder: (context) => SimpleDialog(title: PhraseText(trPhrases("Corrections profile")), children: [
         for (final e in l)
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, e),
@@ -548,7 +548,7 @@ Future<void> showExport(BuildContext context) async {
             appBar: AppBar(
               leading:
                   IconButton(icon: const Icon(Icons.close), tooltip: tr("Close"), onPressed: () => Navigator.pop(context)),
-              title: Text(tr("Share \"{a}\"", {"a": profileLabel(a)}), maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: WrapTitle([tr("Share \"{a}\"", {"a": profileLabel(a)})]), // R17-A4: was cut with an ellipsis
             ),
             body: LayoutBuilder(builder: (context, c) {
               final wide = c.maxWidth > c.maxHeight;

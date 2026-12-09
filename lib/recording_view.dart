@@ -180,7 +180,7 @@ class RecordingSettings extends StatelessWidget {
       PrefDropdown<int>(
         title: Text(tr("Space for recordings")),
         pref: 'rec_space_mb',
-        items: [for (final m in recSpaceMbs) DropdownMenuItem(value: m, child: Text(spaceLabel(m)))],
+        items: [for (final m in recSpaceMbs) DropdownMenuItem(value: m, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(spaceLabel(m), maxLines: 1)))],
       ),
       const RecGateSettings(),
       ListTile(

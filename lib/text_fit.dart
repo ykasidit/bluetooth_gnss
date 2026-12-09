@@ -27,6 +27,17 @@ const Map<String, List<String>> jaPhrases = {
   "Choose your receiver.": ["受信機を", "選択して", "ください。"], // the first-run card's heading
   "Reconnect if the link drops": ["接続が切れたら", "再接続"],
   "Connect when the device starts": ["端末の起動時に", "接続"],
+  // R17-A5: titles that left one character alone at 360 px, text 1.5
+  "Open an app after connecting": ["接続後に", "アプリを開く"],
+  "Send positions to Android": ["Android に", "位置を送る"],
+  "Nearest streams first": ["近いストリームから", "表示"],
+  "NMEA Bluetooth output": ["NMEA Bluetooth ", "出力"],
+  "Corrections profile": ["補正", "プロファイル"],
+  "u-blox base station setup": ["u-blox ", "ベース局の", "設定"],
+  "Septentrio receiver setup": ["Septentrio ", "受信機の", "設定"],
+  "Septentrio receiver": ["Septentrio ", "受信機"],
+  "About": ["このアプリに", "ついて"],
+  "Date used": ["使用する", "日付"],
 };
 
 final Map<String, List<String>> _shownPhrases = {for (final p in jaPhrases.values) p.join(): p};
