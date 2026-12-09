@@ -196,15 +196,20 @@ public final class out_udp_bt {
                 for (byte[] old; (old = s.q.poll()) != null;)
                     s.udp_dropped.addAndGet(old.length);
                 s.udp_state = "sending";
-                Log.d(TAG, "output: udp sending to port " + s.cfg.port + (failed ? " after failing" : ""));
-                Log.repeat_reset(UDP_FAIL_KEY);
-                failed = false;
+                // a socket opens with no network at all: only a send that went out ends an outage (R19-C2)
+                if (!failed)
+                    Log.d(TAG, "output: udp sending to port " + s.cfg.port);
                 while (!s.stopped.get()) {
                     final byte[] d = s.q.poll(out_sinks.TICK_MS, TimeUnit.MILLISECONDS);
                     if (d == null)
                         continue;
                     ds.send(new DatagramPacket(d, d.length, a, s.cfg.port));
                     s.udp_sent.incrementAndGet();
+                    if (failed) {
+                        failed = false;
+                        Log.d(TAG, "output: udp sending to port " + s.cfg.port + " after failing (" + Log.repeat_count(UDP_FAIL_KEY) + " tries)");
+                        Log.repeat_reset(UDP_FAIL_KEY);
+                    }
                 }
             } catch (InterruptedException e) {
                 break;

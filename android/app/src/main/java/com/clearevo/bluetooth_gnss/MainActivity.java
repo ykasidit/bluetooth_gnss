@@ -579,14 +579,19 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
 
                                 } else {
                                     result.notImplemented();
+                                    return; // answered: a second answer throws "Reply already submitted"
                                 }
                             } catch (Throwable tr) {
-                                log(TAG, "WARNING: exception in mainactivity handler: " + call.method + " exception: " + Log.getStackTraceString(tr));
+                                // a question the app asks every 2 s can fail every 2 s: once, then counted
+                                Log.repeat(TAG, "handler " + call.method + " " + tr.getClass().getSimpleName(),
+                                        "WARNING: exception in mainactivity handler: " + call.method + " exception: " + Log.short_stack(tr, 6));
                             }
                             if (return_success_val != null) {
                                 result.success(return_success_val);
                             } else {
-                                log(TAG, "WARNING: return_success_val not set in mainactivity handler: " + call.method);
+                                // "nothing" is the everyday answer of the NULL_IS_AN_ANSWER methods: no line (R19-C1)
+                                if (!java.util.Arrays.asList(NULL_IS_AN_ANSWER).contains(call.method))
+                                    Log.repeat(TAG, "handler no value " + call.method, "WARNING: return_success_val not set in mainactivity handler: " + call.method);
                                 result.success(false);
                             }
                         }
@@ -603,6 +608,10 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
         super.onNewIntent(intent);
         handleExternalIntent(intent);
     }
+
+    // methods whose handler sets no value when there is nothing to tell (nothing opened with the
+    // app, no session, no geoid model); the first two are asked every 2 s
+    static final String[] NULL_IS_AN_ANSWER = {"take_ntrip_import", "take_track_import", "session_info", "geoid_info"};
 
     // an ntrip:// link this activity was opened with, until Dart takes it (never logged: it can hold a password)
     volatile String m_ntrip_import = null;
