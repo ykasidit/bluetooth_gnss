@@ -146,7 +146,7 @@ void main() {
     expect(find.text("Speed unit: Automatic -> mph"), findsOneWidget);
     expect(find.text("Corrections (RTK / NTRIP) > Password: (private value, not shown)"), findsOneWidget);
     expect(find.textContaining("NEW-PASS"), findsNothing);
-    expect(find.textContaining("1 private settings"), findsOneWidget);
+    expect(find.textContaining("1 private setting ("), findsOneWidget);
     await tester.tap(find.text("Cancel"));
     await tester.pumpAndSettle();
     expect(app.prefService.get('ntrip_pass'), 'old-pass');

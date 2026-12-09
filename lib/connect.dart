@@ -102,6 +102,13 @@ final ValueNotifier<String> sessionReceiverName = ValueNotifier("");
 /// name, and its session must not be taken for a new one at every check.
 bool sessionSeen = false;
 
+/// The source the running session was started with ("" = none): Settings can change the source
+/// while connected, and that applies from the next connection (R14-A14).
+String sessionLinkSource = "";
+
+/// The source the screen's hints are about: the running session's, else the one Settings holds.
+String sourceShown(Object? pref) => sessionSeen && sessionLinkSource.isNotEmpty ? sessionLinkSource : sourceOf(pref);
+
 /// Counts the sessions this app started: a check that began before connect() named the session
 /// read the service as it was before, and must not take the session's name away.
 int _sessionGen = 0;
@@ -331,6 +338,7 @@ Future<void> connect() async {
   connectSelectedDevice.value = await getSelectedBdSummary(prefService);
   sessionReceiverName.value = selectedReceiverName.value;
   sessionSeen = true;
+  sessionLinkSource = source;
   _sessionGen++;
   _startGrace = startGraceChecks;
   demoSession.value = demoSessionOf(source, prefService.get('demo_mock'));
@@ -548,6 +556,7 @@ Future<void> _checkConnectStateOnce() async {
       held = connectState.value == ConnectState.Connecting;
     } else {
       sessionSeen = false;
+      sessionLinkSource = "";
       if (sessionReceiverName.value.isNotEmpty) {
         sessionReceiverName.value = ""; // no session
       }
@@ -732,6 +741,7 @@ Future<ConnectState> _checkUpdateSelectedDev(List<CheckRow> rows) async {
       }
       if (!sessionSeen) {
         sessionSeen = true;
+        sessionLinkSource = sourceOf(prefService.get('source')); // as the name: read once, when first seen
         sessionReceiverName.value = selectedReceiverName.value; // a session the service already had
         sessionPlotReset(); // or one it started (Tasker, boot): not the last session's track
         // from the session itself: it was started from the saved connection, the settings may differ

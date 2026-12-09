@@ -112,7 +112,7 @@ class SendStatusBlock extends StatelessWidget {
                     builder: (context, off, _) => Text(
                         s == SendState.noRmc && off.isNotEmpty
                             ? pvtOffDetail(off)
-                            : sendStateDetail(s, age, source: sourceOf(PrefService.of(context).get('source'))),
+                            : sendStateDetail(s, age, source: sourceShown(PrefService.of(context).get('source'))),
                         style: t.bodyLarge),
                   ),
                   const HeldLine(), // a held (frozen) position is never just "sent" (WP7)

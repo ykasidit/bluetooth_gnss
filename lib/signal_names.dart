@@ -33,3 +33,19 @@ List<String> bandsPresent(Iterable<(String, int)> sigs) {
   }
   return out;
 }
+
+/// One level per band of a satellite, in first-seen order: two signals of one band (GPS L2C-M
+/// and L2C-L, ids 5 and 6) are one bar with the stronger C/N0, so no two bars share a name.
+List<(String, double)> bandLevels(String sys, List<(int, double)> sigs) {
+  final out = <(String, double)>[];
+  for (final (id, cn0) in sigs) {
+    final n = signalName(sys, id);
+    final i = out.indexWhere((e) => e.$1 == n);
+    if (i < 0) {
+      out.add((n, cn0));
+    } else if (cn0 > out[i].$2) {
+      out[i] = (n, cn0);
+    }
+  }
+  return out;
+}

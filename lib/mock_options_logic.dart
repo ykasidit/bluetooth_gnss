@@ -191,3 +191,9 @@ String heldText(Object? kmh, {Object? send}) {
       ? tr("Held while stopped{h}: other apps get the stop position, not the live one.", {"h": h})
       : tr("Held while stopped{h}: the stop position is shown and recorded, not the live one.", {"h": h});
 }
+
+/// Settings > Test offsets: what an offset moves. With "Send positions to Android" off nothing is
+/// sent to other apps; the offset still moves what is shown and recorded here (R14-A11).
+String testOffsetsHint(Object? send) => send == false
+    ? tr("Move the position shown and recorded here, for testing only. A banner shows while any is set.")
+    : tr("Move the position sent to other apps, for testing only. A banner shows while any is set.");

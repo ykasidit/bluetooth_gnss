@@ -196,7 +196,7 @@ class _AlarmSettingsState extends State<AlarmSettings> {
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         child: Wrap(spacing: 8, runSpacing: 4, children: [
-          for (final pr in alarmPresets)
+          for (final pr in alarmPresetsFor(u))
             ChoiceChip(
               key: ValueKey('alarm_preset_${pr.id}'),
               label: Text(pr.label),
@@ -207,7 +207,7 @@ class _AlarmSettingsState extends State<AlarmSettings> {
         ]),
       ),
       if (current != null)
-        ListTile(dense: true, title: Text(alarmPresets.firstWhere((x) => x.id == current).detail)),
+        ListTile(dense: true, title: Text(alarmPresetsFor(u).firstWhere((x) => x.id == current).detail)),
       PrefSwitch(title: Text(tr("Receiver link lost")), subtitle: Text(tr("Also says when it is back")), pref: 'alarm_link'),
       PrefDropdown<int>(
         title: Text(tr("No position sent for")),

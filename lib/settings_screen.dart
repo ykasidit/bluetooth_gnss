@@ -19,6 +19,7 @@ import 'connection_reach.dart';
 import 'main.dart';
 import 'map_screen.dart' show mapExternalDevPos;
 import 'mock_options.dart' show MockOptionsSettings;
+import 'mock_options_logic.dart' show prefMockSend, testOffsetsHint;
 import 'ntrip_logic.dart';
 import 'ntrip_profiles.dart' show ntripArgs, ntripPortOf, typeTcp;
 import 'settings_transfer.dart';
@@ -122,8 +123,14 @@ class SettingsScreenState extends State<SettingsScreen> {
               return;
             }
             String? chosenMountpoint;
-            if (mounted && rows.isNotEmpty) {
-              chosenMountpoint = await showStreamChooser(context, rows, ref: ref);
+            // Test, then Choose stream before the answer: two answers, one chooser (R14-A10)
+            if (mounted && rows.isNotEmpty && !_chooserOpen) {
+              _chooserOpen = true;
+              try {
+                chosenMountpoint = await showStreamChooser(context, rows, ref: ref);
+              } finally {
+                _chooserOpen = false;
+              }
             }
             dlog("chosen_mountpoint: ${chosenMountpoint == null ? 'none' : '(set)'}");
             if (chosenMountpoint != null) {
@@ -300,7 +307,7 @@ class SettingsScreenState extends State<SettingsScreen> {
                 pref: 'secure'),
             ListTile(
               title: Text(tr("Test offsets")),
-              subtitle: Text(tr("Move the position sent to other apps, for testing only. A banner shows while any is set.")),
+              subtitle: Text(testOffsetsHint(PrefService.of(context).get(prefMockSend))),
             ),
             for (final (key, label, hint) in [
               ('mock_timestamp_offset_secs', tr("Time offset (seconds)"), tr("Example: -1.5")),
@@ -353,6 +360,8 @@ class SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
+
+  bool _chooserOpen = false;
 
   Future<void> _listStreams({required bool testOnly}) async {
     final args = ntripArgs(prefService.get);

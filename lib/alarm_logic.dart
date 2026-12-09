@@ -95,9 +95,13 @@ const Map<String, Object> _allOff = {
   'alarm_sats_min': 0,
 };
 
-List<AlarmPreset> get alarmPresets => List.unmodifiable(<AlarmPreset>[
+List<AlarmPreset> get alarmPresets => alarmPresetsFor(LenUnit.metric);
+
+/// The presets with their details in the chosen length unit (R14-A12: they said "1 m" / "5 cm"
+/// beside thresholds shown in feet).
+List<AlarmPreset> alarmPresetsFor(LenUnit u) => List.unmodifiable(<AlarmPreset>[
   AlarmPreset("nav", tr("Navigation"), tr("Receiver link lost only"), {..._allOff, 'alarm_link': true}),
-  AlarmPreset("submetre", tr("Sub-metre"), tr("Link lost, no position for 10 s, accuracy worse than 1 m, PDOP above 4, fewer than 6 satellites"), {
+  AlarmPreset("submetre", tr("Sub-metre"), tr("Link lost, no position for 10 s, accuracy worse than {acc}, PDOP above 4, fewer than 6 satellites", {"acc": accLabel(100, u)}), {
     ..._allOff,
     'alarm_link': true,
     'alarm_nofix_s': 10,
@@ -105,7 +109,7 @@ List<AlarmPreset> get alarmPresets => List.unmodifiable(<AlarmPreset>[
     'alarm_pdop': 4,
     'alarm_sats_min': 6,
   }),
-  AlarmPreset("rtk", "RTK", tr("Link lost, no position for 10 s, RTK fixed lost, corrections down for 30 s or older than 10 s, accuracy worse than 5 cm"), {
+  AlarmPreset("rtk", "RTK", tr("Link lost, no position for 10 s, RTK fixed lost, corrections down for 30 s or older than 10 s, accuracy worse than {acc}", {"acc": accLabel(5, u)}), {
     ..._allOff,
     'alarm_link': true,
     'alarm_nofix_s': 10,

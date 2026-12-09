@@ -12,6 +12,7 @@ const Map<String, List<String>> jaPhrases = {
   "Turn off all experimental features": ["試験的な機能を", "すべて", "オフにする"],
   "Recorded files": ["記録した", "ファイル"],
   "Experimental features": ["試験的な", "機能"],
+  "Choose a stream:": ["ストリームを", "選択:"],
 };
 
 /// The translated text as the pieces it may break between (one piece: breaks as the text does).
@@ -65,15 +66,19 @@ class WrapTitle extends StatelessWidget {
       if (fits || !c.maxWidth.isFinite) {
         return Text(parts.join(), maxLines: 1, softWrap: false, overflow: TextOverflow.visible);
       }
-      return FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: c.maxWidth),
-          child: DefaultTextStyle.merge(
-            style: const TextStyle(height: 1.1),
-            textHeightBehavior: const TextHeightBehavior(applyHeightToFirstAscent: false, applyHeightToLastDescent: false),
-            child: PhraseText(parts),
+      // an AppBar lays its title out with no height limit and clips it: the limit is set here
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: c.maxWidth),
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(height: 1.1),
+              textHeightBehavior: const TextHeightBehavior(applyHeightToFirstAscent: false, applyHeightToLastDescent: false),
+              child: PhraseText(parts),
+            ),
           ),
         ),
       );

@@ -94,7 +94,7 @@ class _SeptentrioScreenState extends State<SeptentrioScreen> {
     final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-              title: Text("${plan.title}?"),
+              title: Text(tr("{title}?", {"title": plan.title})),
               content: SingleChildScrollView(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 Text(tr("Text sent to the receiver:")),

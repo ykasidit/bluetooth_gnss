@@ -35,7 +35,7 @@ Future<void> wp17Shots(WidgetTester tester, String outDir) async {
     await tester.runAsync(fl.load);
   }
   for (final lang in const [langEn, langJa]) {
-    for (final (w, h) in const [(360.0, 640.0), (1280.0, 720.0)]) {
+    for (final (w, h) in const [(360.0, 640.0), (640.0, 360.0), (1280.0, 720.0)]) {
       final fp = FakePlatform()..install();
       fp.btConnected = true;
       paramMap.clear();

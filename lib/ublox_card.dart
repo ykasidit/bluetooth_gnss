@@ -17,7 +17,7 @@ import 'package:bluetooth_gnss/status_logic.dart';
 import 'package:bluetooth_gnss/ublox_base_view.dart';
 import 'package:bluetooth_gnss/ublox_cfg.dart';
 import 'package:bluetooth_gnss/ublox_file.dart';
-import 'package:bluetooth_gnss/ui_logic.dart';
+import 'package:bluetooth_gnss/connect.dart' show sourceShown;
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
 import 'package:flutter/material.dart';
 import 'package:pref/pref.dart';
@@ -105,7 +105,7 @@ class _UbloxCardState extends State<UbloxCard> {
     super.dispose();
   }
 
-  UbxPort _portFor(BuildContext context) => _port ?? ubxDefaultPort(sourceOf(PrefService.of(context).get('source')));
+  UbxPort _portFor(BuildContext context) => _port ?? ubxDefaultPort(sourceShown(PrefService.of(context).get('source')));
 
   Future<void> _apply(UbxPlan? plan) async {
     // writes are an experimental feature (WP13): the buttons are not shown while it is off
@@ -115,7 +115,7 @@ class _UbloxCardState extends State<UbloxCard> {
     final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-              title: Text("${plan.title}?"),
+              title: Text(tr("{title}?", {"title": plan.title})),
               content: SingleChildScrollView(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 // the bytes first: on a small screen with large text the explanation scrolls

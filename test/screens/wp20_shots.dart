@@ -32,7 +32,7 @@ Future<void> wp20Shots(WidgetTester tester, String outDir) async {
     "settings": {"speed_unit": "kmh", "reconnect": true, "reconnect_interval_secs": 30, "ntrip_pass": "x"},
   });
   for (final lang in const [langEn, langJa]) {
-    for (final (w, h) in const [(360.0, 640.0), (1280.0, 720.0)]) {
+    for (final (w, h) in const [(360.0, 640.0), (640.0, 360.0), (1280.0, 720.0)]) {
       tester.platformDispatcher.textScaleFactorTestValue = double.parse(shotText);
       final fp = FakePlatform()..install();
       paramMap.clear();

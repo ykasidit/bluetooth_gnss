@@ -22,6 +22,7 @@ import 'ntrip_profiles.dart';
 import 'stream_map.dart';
 import 'utils_ui.dart' show toastTr;
 import 'l10n.dart';
+import 'text_fit.dart';
 
 /// Bumped when a profile is switched or imported: the Settings fields are rebuilt with it
 /// (PrefText reads its pref only once).
@@ -49,6 +50,10 @@ Future<void> _write(BasePrefService p, List<NtripProfile> l, NtripProfile active
   await p.set(activeKey, active.id);
   await p.set(profilesKey, encodeProfiles(l));
 }
+
+/// Beside the active profile's name: which of the saved ones it is (R14-A8: it said "1 of N"
+/// for every profile).
+String profileCountText(int at, int n) => n < 2 ? '' : (at > 0 ? tr("  ({i} of {n} saved)", {"i": at, "n": n}) : tr("  ({n} saved)", {"n": n}));
 
 List<NtripProfile> _saved(BasePrefService p) => parseProfiles(p.get(profilesKey) as String?);
 
@@ -195,11 +200,13 @@ class NtripProfileBar extends StatelessWidget {
       builder: (context, gen, child) {
         final p = PrefService.of(context);
         final a = activeProfile(p);
-        final n = _saved(p).length;
+        final saved = _saved(p);
+        final n = saved.length;
+        final at = saved.indexWhere((x) => x.id == a.id) + 1; // 0: not saved yet
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           ListTile(
             title: Text(tr("Profile")),
-            subtitle: Text('${profileLabel(a)}${n > 1 ? tr("  (1 of {n} saved)", {"n": n}) : ''}'),
+            subtitle: Text('${profileLabel(a)}${profileCountText(at, n)}'),
             trailing: TextButton(onPressed: () => _choose(context), child: Text(tr("Change"))),
             onTap: () => _choose(context),
           ),
@@ -335,20 +342,24 @@ class StreamChooserState extends State<StreamChooser> {
     final shown = filterStreams(rows, ctl.text);
     // no PrefService above in a bare test host: km
     final miles = isFeetUnit(lenUnitOf(context.dependOnInheritedWidgetOfExactType<PrefService>()?.service.get('len_unit')));
+    // the words go above the field: a label or hint is cut where it does not fit (R14-A15)
     final search = Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: TextField(
-        key: const ValueKey('stream_search'),
-        controller: ctl,
-        decoration: InputDecoration(prefixIcon: Icon(Icons.search), labelText: tr("Search name, place, format, systems")),
-        onChanged: (_) => setState(() {}),
-      ),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr("Search name, place, format, systems"), key: const ValueKey('stream_search_words'), style: Theme.of(context).textTheme.bodySmall),
+        TextField(
+          key: const ValueKey('stream_search'),
+          controller: ctl,
+          decoration: const InputDecoration(prefixIcon: Icon(Icons.search), isDense: true),
+          onChanged: (_) => setState(() {}),
+        ),
+      ]),
     );
     return Dialog.fullscreen(
       child: Scaffold(
         appBar: AppBar(
           leading: IconButton(icon: const Icon(Icons.close), tooltip: tr("Cancel"), onPressed: () => Navigator.pop(context)),
-          title: Text(tr("Choose a stream:")),
+          title: WrapTitle(trPhrases("Choose a stream:")), // whole at 360 px with large text (R14-A15)
           actions: [
             IconButton(
               key: const ValueKey('stream_view_toggle'),
@@ -469,6 +480,19 @@ Future<void> showExport(BuildContext context) async {
   final l = await saveActive(p);
   final a = l.firstWhere((x) => x.id == activeProfile(p).id, orElse: () => activeProfile(p));
   if (!context.mounted) {
+    return;
+  }
+  // a link the import would refuse (no host, a bad port) is not offered (R14-A9)
+  if (parseNtripUrl(ntripUrlOf(a)) == null) {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('export_nothing'),
+        scrollable: true,
+        content: Text(tr("Nothing to share yet: enter the caster host and port first.")),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr("Close")))],
+      ),
+    );
     return;
   }
   await showDialog<void>(
