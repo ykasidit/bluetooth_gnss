@@ -52,6 +52,7 @@ Map<String, Object?> recArgs(BasePrefService p) => {
       ...recTypes(p),
       "track_speed": p.get<Object>('track_speed') != false,
       "track_accuracy": p.get<Object>('track_accuracy') != false,
+      ...recGateArgs(p),
     };
 
 String intervalLabel(int s) => s == 0 ? tr("Every fix") : tr("Every {s} s", {"s": s});
@@ -70,13 +71,144 @@ const Map<String, RecKind> _suffixKind = {
   "receiver.nmea": RecKind.nmea,
 };
 
-final RegExp _recorded = RegExp(r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(_\d+)?_(rx\.txt|location\.csv|track\.gpx|track\.geojson|track\.kml|receiver\.nmea)$");
+/// The characters a name given on the Recorded files page may have (Java track_rules.LABEL_CHARS).
+const String _labelChars = r"[\p{L}\p{N} ._-]";
+const int recLabelMax = 64;
+
+// <stamp>(_roll)(_name)_<kind>: group 1 the recording's stem, 2 the given name, 3 the kind
+final RegExp _recorded = RegExp(
+    r"^(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:_\d+)?)(?:_(" + _labelChars + r"{1," "$recLabelMax" r"}))?_(rx\.txt|location\.csv|track\.gpx|track\.geojson|track\.kml|receiver\.nmea)$",
+    unicode: true);
 
 /// The recordings the service writes (`<stamp>_location.csv`, `_rx.txt`, `_track.gpx`,
-/// `_track.geojson`, `_track.kml`, `_receiver.nmea`); null for the trace and anything else.
+/// `_track.geojson`, `_track.kml`, `_receiver.nmea`), with a name the person gave between the
+/// stamp and the kind (WP18); null for the trace and anything else.
 RecKind? recordedKind(String name) {
   final m = _recorded.firstMatch(name);
-  return m == null ? null : _suffixKind[m.group(2)];
+  return m == null ? null : _suffixKind[m.group(3)];
+}
+
+/// The recording a file belongs to (stamp and roll number); null if not a recording.
+String? recStem(String name) => _recorded.firstMatch(name)?.group(1);
+
+/// The name the person gave, or "".
+String recLabel(String name) => _recorded.firstMatch(name)?.group(2) ?? "";
+
+/// Why [label] cannot be a recording's name, or null when it can (after trimming).
+String? recLabelProblem(String label) {
+  final s = label.trim();
+  if (s.isEmpty) {
+    return tr("Type a name.");
+  }
+  if (s.runes.length > recLabelMax) {
+    return tr("At most {n} characters.", {"n": recLabelMax});
+  }
+  if (!RegExp("^$_labelChars+\$", unicode: true).hasMatch(s)) {
+    return tr("Letters, digits, space, dot, dash and underscore only.");
+  }
+  if (RegExp(r"^\d+$").hasMatch(s)) {
+    return tr("A name of digits only is taken for a file number. Add a letter.");
+  }
+  if (s.startsWith(".") || s.endsWith(".")) {
+    return tr("A name cannot start or end with a dot.");
+  }
+  return null;
+}
+
+/// A rename of one recording: every file of it gets the name, or nothing moves.
+class RecRename {
+  final List<(String from, String to)> moves; // file names in the same folder
+  final String? problem;
+  const RecRename(this.moves, this.problem);
+}
+
+/// The files of [target]'s recording renamed to [label]; refused while one is being written,
+/// when a new name is taken, or when nothing changes. [existing]: every name in the folder.
+RecRename recRenamePlan(String target, String label, Iterable<String> existing, Set<String> open) {
+  final p = recLabelProblem(label);
+  if (p != null) {
+    return RecRename(const [], p);
+  }
+  final stem = recStem(target);
+  if (stem == null) {
+    return RecRename(const [], tr("This is not a recording."));
+  }
+  final l = label.trim();
+  final names = existing.toSet();
+  final group = [for (final n in names) if (recStem(n) == stem) n]..sort();
+  if (group.any(open.contains)) {
+    return RecRename(const [], tr("A recording being written cannot be renamed. Stop recording first."));
+  }
+  final moves = <(String, String)>[];
+  for (final n in group) {
+    final m = _recorded.firstMatch(n)!;
+    final to = "${stem}_${l}_${m.group(3)}";
+    if (to != n) {
+      moves.add((n, to));
+    }
+  }
+  if (moves.isEmpty) {
+    return RecRename(const [], tr("The recording already has this name."));
+  }
+  final froms = {for (final (f, _) in moves) f};
+  for (final (_, to) in moves) {
+    if (names.contains(to) && !froms.contains(to)) {
+      return RecRename(const [], tr("A file with this name is already there."));
+    }
+  }
+  return RecRename(moves, null);
+}
+
+// ---- recording gate (WP18; Java track_rules.gate_from reads these) ----
+
+const List<int> recGateAccCms = [0, 2, 5, 10, 50, 100, 200, 500, 1000]; // 0 = off
+const List<String> recGateFixes = ["any", "dgnss", "float", "fixed"];
+const List<int> recGateAgeSs = [0, 1, 2, 5, 10, 30, 60]; // 0 = off
+
+String _pickFix(Object? v) => v is String && recGateFixes.contains(v) ? v : "any";
+
+Map<String, Object?> recGateArgs(BasePrefService p) => {
+      "rec_gate_acc_cm": _pick(p.get<Object>('rec_gate_acc_cm'), recGateAccCms),
+      "rec_gate_fix": _pickFix(p.get<Object>('rec_gate_fix')),
+      "rec_gate_age_s": _pick(p.get<Object>('rec_gate_age_s'), recGateAgeSs),
+    };
+
+bool recGateOn(Map<String, Object?> a) => a["rec_gate_acc_cm"] != 0 || a["rec_gate_fix"] != "any" || a["rec_gate_age_s"] != 0;
+
+String gateAccLabel(int cm, {bool feet = false}) {
+  if (cm == 0) {
+    return tr("Off");
+  }
+  if (feet) {
+    final ft = cm / 30.48;
+    return tr("{v} or better", {"v": "${ft < 1 ? ft.toStringAsFixed(2) : ft.toStringAsFixed(1)} ft"});
+  }
+  return tr("{v} or better", {"v": cm < 100 ? "$cm cm" : "${cm ~/ 100} m"});
+}
+
+String gateFixLabel(String f) => switch (f) {
+      "dgnss" => tr("DGNSS, RTK float or RTK fixed"),
+      "float" => tr("RTK float or RTK fixed"),
+      "fixed" => tr("RTK fixed only"),
+      _ => tr("Any fix"),
+    };
+
+String gateAgeLabel(int s) => s == 0 ? tr("Off") : tr("{s} s or newer", {"s": s});
+
+/// The card's line about positions the gate held back; null when the gate is off.
+String? recGateText(Object? gated, Object? why) {
+  if (gated is! int) {
+    return null;
+  }
+  final reason = switch (why) {
+    "accuracy" => tr("accuracy not good enough"),
+    "fix" => tr("fix type not good enough"),
+    "age" => tr("corrections too old or missing"),
+    _ => "",
+  };
+  return reason.isEmpty
+      ? tr("Recording only good positions: {n} held back so far.", {"n": gated})
+      : tr("Recording only good positions: {n} held back so far, now: {reason}.", {"n": gated, "reason": reason});
 }
 
 String recKindLabel(RecKind k) => switch (k) {

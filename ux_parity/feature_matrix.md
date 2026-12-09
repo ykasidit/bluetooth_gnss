@@ -184,12 +184,12 @@ Ours: **Have** / **Partial** / **Missing** / **Building (WP12)**. "n/a" = vendor
 
 | Feature | Which apps have it | Ours |
 |---|---|---|
-| Raw receiver data (NMEA) to a file | LEF "Log NMEA position data ... to a file" (LEF-P); GC terminal "Speichern (Log)" (GC-W); SWM "Record raw data ... for post-processing" (SWM-M, RawData folder); DRG RW "Get and save u-blox RAW messages" (DRG-P); BEU Surveyor UBX, RINEX export (BEU-H) | **Have** - rx log (`log_bt_rx`), also "Save to a file" on the Receiver data page (lib/rx_data_screen.dart:416); per-format switch **Building (WP12)**. No RINEX |
+| Raw receiver data (NMEA) to a file | LEF "Log NMEA position data ... to a file" (LEF-P); GC terminal "Speichern (Log)" (GC-W); SWM "Record raw data ... for post-processing" (SWM-M, RawData folder); DRG RW "Get and save u-blox RAW messages" (DRG-P); BEU Surveyor UBX, RINEX export (BEU-H) | **Have** - rx log (`log_bt_rx`), also "Save to a file" on the Receiver data page (lib/rx_data_screen.dart:416); per-format switch **Building (WP12)**. RINEX 3.04 observation file from UBX RXM-RAWX in a raw file, made on share (WP18, `lib/rinex.dart`, `lib/rinex_export.dart`; not checked against a receiver's own RAWX output; no navigation file) |
 | Position log as CSV | DRG CSV (DRG-G); BEF "CSV logging" (BEF-I 1.0.4); RTKP PRO CSV export | **Have** - location CSV with `segment` column (track_rules.java; CLAUDE.md WP5); own switch **Building (WP12)** |
 | GPX track log | DRG GPX 1.0 / 1.1 (DRG-G); BEF GPX 1.0/1.1 export (BEF-N); BEU zipped GPX (BEU-H); GCMD GPX (GCMD-P); SWM GPX for tracks (SWM-C) | **Have** as export (GPX 1.1 / 1.0 made from the CSV on share, `readTrackPoints` lib/track_export.dart:100; lib/recording_view.dart:3); live GPX recording **Building (WP12)** |
 | KML track log | BEU KML with altitude mode (BEU-I, BEU-H); SWM KMZ | **Have** as export (path only, lib/recording_view.dart:268); live KML recording **Building (WP12)**. No KMZ |
 | Log options: interval, speed filter, include speed/direction/accuracy, max file size, space cap with auto-delete | DRG: "Frequency of logging", "Speed filter(km/h)", "Save speed and direction", "Save accuracy", "Maximum a log size(MB)", "Size of log space(MB)" (DRG-G) | **Have** - `rec_interval_s`, `rec_min_speed_kmh`, `rec_max_file_mb`, `rec_space_mb` (lib/recording_view.dart:146-161), GPX speed/course and accuracy switches (lib/recording_view.dart:168-169); oldest-first delete (`track_rules.over_cap`, track_rules.java:102) |
-| Log list in the app: view, share, delete | DRG "Log list" with trash and share (DRG-G); GC share from Terminal (GC-W); GCMD track history, rename, map preview (GCMD-P); BEU trips on map and graphs (BEU-H) | **Have** - `RecordedFilesScreen` lib/recording_view.dart:180 (size, date, share, delete, multi-select). No rename; map preview of a file **Building (WP12)** |
+| Log list in the app: view, share, delete | DRG "Log list" with trash and share (DRG-G); GC share from Terminal (GC-W); GCMD track history, rename, map preview (GCMD-P); BEU trips on map and graphs (BEU-H) | **Have** - `RecordedFilesScreen` lib/recording_view.dart:180 (size, date, share, delete, multi-select). Rename of a whole recording from the per-file menu (WP18, `recRenamePlan`); map preview of a file **Building (WP12)** |
 | Pause / resume logging, markers in the raw log on link loss | BEU (BEU-I 3.3.4) | **Have** - `rec_pause` (ACT:354; lib/recording_view.dart:55), `# Bluetooth GNSS: <event>` markers (`track_rules.markers_add`, track_rules.java:145) |
 | NTRIP data to a file | LEF "save NMEA & NTRIP data to file system" (2021 changelog via search, unverified) | **Missing** |
 | Share current position | not verified elsewhere | **Have** - share link + copy, lib/connect_screen_connected.dart:202-215 |
@@ -206,7 +206,7 @@ Ours: **Have** / **Partial** / **Missing** / **Building (WP12)**. "n/a" = vendor
 | Continuous sound vs once | EOS `alarmContinuousAlertEnabled` (EOS-M) | **Have** - repeat every 15 s or once (CLAUDE.md WP3) |
 | Notification when an alarm starts and clears | EOS `alarmLocalNotificationEnabled` (EOS-M); BEF "notifications" (BEF-I 1.0.4) | **Have** - own channel `BLUETOOTH_GNSS_ALARMS` (alarm_shell.java:33) |
 | Visual alarm in the app | EOS "audible and visual alarms" (EOS-G) | **Have** - `AlarmRow` lib/alarm_view.dart:57 on the connected, connecting and idle screens |
-| Minimum accuracy / maximum correction age gate for recording | SWM "minimum accuracy and maximum age of differential for point recording" (SWM-P what's new); GCMD accuracy and step filters | **Missing** - we record tracks now (WP5), so this applies to us; recording filters are interval and minimum speed only (lib/recording_view.dart:146-151) |
+| Minimum accuracy / maximum correction age gate for recording | SWM "minimum accuracy and maximum age of differential for point recording" (SWM-P what's new); GCMD accuracy and step filters | **Have (WP18)** - Settings > Recording "Record only good positions": accuracy, fix type, correction age (`track_rules.gate_why`; CSV / GPX / GeoJSON / KML only, raw and NMEA files keep everything; an unknown value does not pass) |
 
 ### 1.6 Terminal, commands, receiver configuration
 
@@ -248,9 +248,9 @@ Ours: **Have** / **Partial** / **Missing** / **Building (WP12)**. "n/a" = vendor
 | Providers: gps + network + fused, and Play services' mock mode | not verified for any competitor | **Have** - SVC:2964 `lm_test_provider`, SVC:2999 `fused_mock` |
 | Accuracy value: from the receiver's estimate | EOS "hrms ... passed on as Accuracy in mock provider" (EOS-X); SWM (SWM-R) | **Have** - GST, then PUBX, then DOP x CEP (`status_readouts.pick`, status_readouts.java:57) |
 | Altitude sent: ellipsoidal or orthometric, user's choice | EOS "Altitude Reference": Ellipsoidal / Orthometric (EOS-L 3.4); SWM "Record GNSS Orthometric Height" (SWM-M 19) | **Have** - `mock_alt_ref` ellipsoidal / MSL (lib/mock_options_logic.dart:7; lib/mock_options.dart:140), shown by `AltSentReadout` |
-| Geoid model files for orthometric height | EOS downloadable models, e.g. GEOID18 (EOS-L 3.4, EOS-M); SWM GTX files (SWM-M 19); BEF "optional geoid models" (BEF-I 1.0.4) | **Missing** - the receiver's own geoid separation is used |
+| Geoid model files for orthometric height | EOS downloadable models, e.g. GEOID18 (EOS-L 3.4, EOS-M); SWM GTX files (SWM-M 19); BEF "optional geoid models" (BEF-I 1.0.4) | **Have (WP18)** - import a GTX grid (EGM96 / EGM2008 from PROJ's grids, at most 1 GB), bilinear (`geoid_grid.java`), Altitude sent = "Height from an imported geoid model"; outside the model the receiver's MSL height |
 | Antenna / pole height | SWM "Instrument height" (SWM-M 16.1); EOS pole height (EOS-L 4.1), `antHeight` (EOS-X); BEF pole height sync (BEF-P what's new) | **Have** - `mock_antenna_height_m` subtracted after a confirmation, banner while set (lib/mock_options_logic.dart:8; `_AntennaDialog` lib/mock_options.dart:275). Not sent as the `antHeight` extra |
-| Position shift / datum shift | EOS "Compute and apply Position Shifts", "Set Datum Shifts", 14-parameter transformations (EOS-P, EOS-W) | **Partial** - lat/lon/alt test offsets in metres with confirmation and banner (lib/ui_logic.dart:265; lib/banners.dart); no datum transformation |
+| Position shift / datum shift | EOS "Compute and apply Position Shifts", "Set Datum Shifts", 14-parameter transformations (EOS-P, EOS-W) | **Have (WP18)** - test offsets as before, plus an opt-in datum transformation of the position sent (`datum.java`: Helmert 7-parameter and 14-parameter time-dependent presets ETRF2000 / ETRF2014 / ETRF2020 from EUREF TN1, OSGB36 (OS 7-parameter approximation), custom parameters), confirmation and banner; screen and recordings stay WGS84. No NAD83 preset (custom parameters cover it) |
 | Time: GNSS time or system time, time offset | not verified elsewhere | **Have** - phone-clock switch (`mock_timestamp_use_system_time`, lib/mock_options_logic.dart:11) and the time offset field |
 | Low-speed filters: stationary noise filter, course low-pass | DRG "Stationary noise filter", "COG low pass filter" 1-5 (DRG-G) | **Partial** - stationary hold below 1/2/3/5 km/h (`mock_opts.hold_step`, mock_opts.java:149; `HeldLine` lib/mock_options.dart:249); no course low-pass filter |
 | Bearing from the phone compass when stationary | DRG (DRG-G) | **Have** - `mock_compass_bearing` (mock_opts.java:18, 214; compass_shell.java). Unverified on a phone |
@@ -447,8 +447,8 @@ Build:
    both optional, off by default.
 6. Battery-optimisation row in the Setup checklist (state + button to Android's page), since a restricted app is
    the usual reason a session dies in the background.
-7. Geoid model files (L): only if GIS users ask; the receiver's own separation is used today. Datum
-   transformations (Eos 14-parameter): not applicable for a bridge - the GIS app owns the datum.
+7. Geoid model files and datum transformations: built in WP18 (GTX import, Helmert 7/14-parameter, opt-in
+   with a banner).
 
 Dependencies: 6 none. 2 touches `fix_from_params` (pure; tests exist).
 CLAUDE.md constraints: unknown stays unset (no altitude -> not set); any shift of the sent position must show a
@@ -525,7 +525,6 @@ already mask them); the long run counts elements with the map excluded.
 | Raw phone-GNSS RTK engine, validation session history | RTKP | different product (no external receiver) |
 | GIS data collection, stake-out, layers, exports | SWM | the GIS app's job |
 | Track recording statistics, activity detection, waypoints | GCMD | phone-GNSS tracker; the person's map app does this |
-| Datum transformations, geoid model library | EOS | the GIS app owns the datum; geoid files only on request (WP7.7) |
 | Apply Base Antenna PCO | SWM | edits the correction stream; surveying workflow |
 | Crashlytics / usage statistics | RTKP | against the app's "nothing uploaded unless you tap" rule |
 

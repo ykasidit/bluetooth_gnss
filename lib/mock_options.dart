@@ -9,6 +9,8 @@ import 'app_theme.dart';
 import 'channels.dart';
 import 'connect.dart';
 import 'connection_reach.dart' show demoSession;
+import 'datum_logic.dart';
+import 'datum_settings.dart';
 import 'instrument.dart';
 import 'main.dart';
 import 'mock_options_logic.dart';
@@ -174,6 +176,8 @@ class _MockOptionsSettingsState extends State<MockOptionsSettings> {
         value: compass,
         onChanged: (v) => _set(prefMockCompass, v),
       ),
+      const GeoidSettings(),
+      const DatumSettings(),
     ]);
   }
 }
@@ -185,6 +189,7 @@ class MockOptionsBanner extends StatelessWidget {
   Future<void> _remove() async {
     await prefService.set(prefMockAntennaH, "0.0");
     await prefService.set(prefMockHoldKmh, 0);
+    await prefService.set(prefDatum, datumOff);
     await mockOptionsChanged();
   }
 
@@ -225,9 +230,11 @@ class AltSentReadout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     paramMapSubscribe("alt_type");
-    return ValueListenableBuilder<dynamic>(
-      valueListenable: paramMap["alt_type"]!,
-      builder: (context, v, _) => Readout(tr("Altitude sent"), altSentText(v, PrefService.of(context).get(prefMockAltRef))),
+    paramMapSubscribe("mock_alt_src");
+    return ListenableBuilder(
+      listenable: Listenable.merge([paramMap["alt_type"]!, paramMap["mock_alt_src"]!]),
+      builder: (context, _) => Readout(
+          tr("Altitude sent"), altSentText(paramMap["alt_type"]!.value, PrefService.of(context).get(prefMockAltRef), paramMap["mock_alt_src"]!.value)),
     );
   }
 }

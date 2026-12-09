@@ -1,3 +1,4 @@
+import 'datum_logic.dart';
 import 'l10n.dart';
 // Mock location options (WP7): what goes to Android and how. Pure: prefs in, args / texts out.
 // The service applies them (mock_opts.java); the widgets are in mock_options.dart.
@@ -12,10 +13,12 @@ const prefMockSystemTime = "mock_timestamp_use_system_time";
 
 const altEllipsoidal = "ellipsoidal";
 const altMsl = "msl";
+const altGeoidModel = "geoid_model"; // WP18: ellipsoidal height minus the imported model
 
 Map<String, String> get altRefLabels => {
   altEllipsoidal: tr("Ellipsoidal (WGS84)"),
   altMsl: tr("Mean sea level, as the receiver reports"),
+  altGeoidModel: tr("Height from an imported geoid model"),
 };
 
 /// Offered hold speeds in km/h; 0 = off (mock_opts.HOLD_KMH).
@@ -43,7 +46,7 @@ String idleNoSendText(String kind) => switch (kind) {
       _ => "",
     };
 
-String altRefOf(Object? v) => v == altMsl ? altMsl : altEllipsoidal;
+String altRefOf(Object? v) => v == altMsl || v == altGeoidModel ? v as String : altEllipsoidal;
 
 /// The stored antenna height in metres; anything unusable is 0 (none).
 double antennaHOf(Object? v) {
@@ -83,6 +86,7 @@ Map<String, Object> mockOptArgs(Object? Function(String) get) => {
       prefMockHoldKmh: holdKmhOf(get(prefMockHoldKmh)),
       prefMockCompass: get(prefMockCompass) == true,
       prefMockSystemTime: get(prefMockSystemTime) is bool ? get(prefMockSystemTime) as bool : true,
+      ...datumArgs(get),
     };
 
 /// Banner lines for options that move or freeze the position other apps get; empty = no banner.
@@ -109,6 +113,10 @@ List<String> mockShiftNotices(Object? Function(String) get, {String demo = ""}) 
             ? tr("The position sent to other apps is held while slower than {k} km/h", {"k": k})
             : tr("The position shown and recorded here is held while slower than {k} km/h", {"k": k}));
   }
+  final d = datumNotice(get, send: send, demo: demo);
+  if (d != null) {
+    out.add(d);
+  }
   return out;
 }
 
@@ -128,18 +136,26 @@ String? mapOffsetQuestion(Object? send, String where, {String demo = ""}) => dem
         : tr("The position shown and recorded here will be {where} of the receiver, until you remove the offset. Other apps get no position: Send positions to Android is off.", {"where": where});
 
 /// Which altitude apps get, in words, from the service's alt_type and the setting.
-String altSentText(Object? altType, Object? ref) {
+/// [src]: the service's mock_alt_src with the geoid model chosen ("geoid_model" or "msl").
+String altSentText(Object? altType, Object? ref, [Object? src]) {
   if (altType == "ellipsoidal") {
     return tr("Ellipsoidal (WGS84)");
   }
   if (altType != "orthometric") {
     return "-";
   }
+  if (altRefOf(ref) == altGeoidModel) {
+    return src == "geoid_model"
+        ? tr("From the imported geoid model")
+        : tr("Mean sea level (no geoid model for this place, or no geoid separation from the receiver)");
+  }
   return altRefOf(ref) == altEllipsoidal ? tr("Mean sea level (the receiver sent no geoid separation)") : tr("Mean sea level");
 }
 
 /// The setting's subtitle: what Android apps expect and what they get.
-String altRefHelp(String ref) => ref == altMsl
+String altRefHelp(String ref) => ref == altGeoidModel
+    ? tr("The receiver's ellipsoidal height minus the geoid height from the model you imported (below). Where the model has no value, or without the receiver's geoid separation, the receiver's mean-sea-level height is sent and Sent to Android says so.")
+    : ref == altMsl
     ? tr("Apps get the receiver's mean-sea-level height. Android documents Location altitude as WGS84 ellipsoidal, so apps that convert it themselves will be off by the geoid separation.")
     : tr("Android's convention. Sent when the receiver reports its geoid separation (NMEA GGA); otherwise the mean-sea-level height is sent and Sent to Android says so.");
 

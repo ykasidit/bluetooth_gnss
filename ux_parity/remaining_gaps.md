@@ -48,10 +48,7 @@ are not listed: no competitor in the survey was verified to have them, so they a
 
 | Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
 |---|---|---|---|---|---|
-| Accuracy / correction-age gate for recording | SWM "minimum accuracy and maximum age of differential for point recording" (SWM-P what's new); GCMD accuracy and step filters (GCMD-P) | Recording filters are interval and minimum speed only | S | PC: one more rule in `track_rules` (pure) with tests; WP12's per-format writers take it too | none |
 | Corrections data to a file | LEF "save NMEA & NTRIP data to file system" (2021 changelog via search, unverified) | NTRIP bytes are not logged | S | PC: a bounded writer beside the RTCM queue, the same space rules as the rx log. Device: none | The stream is the caster's data: a file for the person's own use only |
-| RINEX export of raw data | BEU Surveyor UBX, RINEX export (BEU-H) | Raw data is logged as received; no RINEX | L | PC: UBX RXM-RAWX -> RINEX 3 conversion with reference files (e.g. compared against RTKLIB's convbin output). Device: a receiver that outputs RAWX | RTKLIB is BSD-2: usable as a test reference |
-| Rename a recorded file | GCMD track history, rename (GCMD-P) | List, share, delete only | S | PC: widget test; Java side not involved | none |
 
 ## Terminal and receiver configuration
 
@@ -73,8 +70,6 @@ are not listed: no competitor in the survey was verified to have them, so they a
 
 | Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
 |---|---|---|---|---|---|
-| Geoid model files for orthometric height | EOS downloadable models e.g. GEOID18 (EOS-L 3.4, EOS-M); SWM GTX files (SWM-M 19); BEF "optional geoid models" (BEF-I 1.0.4) | The receiver's own separation is used | L | PC: GTX / grid reader with bilinear interpolation, checked against published test points of each model. Device: none essential | Check each model's licence before bundling: NGS GEOID18 is a US government product; EGM2008 is published by NGA; regional national models vary. Prefer "open a file the person downloaded" over bundling |
-| Datum shifts / transformations (Eos "Set Datum Shifts", 14-parameter) | EOS (EOS-P, EOS-W) | Only test offsets in metres | L | PC: Helmert 7/14-parameter transformation as pure functions with published test vectors. Device: none essential | Android documents Location as WGS84: shifting into another datum changes every app's position, so it must be opt-in, confirmed and bannered like the test offset |
 | Course low-pass filter | DRG "COG low pass filter" 1-5 (DRG-G) | Bearing sent raw above 1.5 m/s | S | PC: pure filter in `mock_opts` with turn and wrap-around (359 -> 1 deg) tests; long run checks the sent bearing | none |
 
 ## Map

@@ -34,6 +34,7 @@ import 'r10a_shots.dart';
 import 'r11a_shots.dart';
 import 'r8a_shots.dart';
 import 'wp13_shots.dart';
+import 'wp18_shots.dart';
 import 'wp10_shots.dart';
 import 'wp11_shots.dart';
 import 'wp12_shots.dart';
@@ -490,6 +491,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await wp12Shots(tester, outDir);
+  });
+
+  testWidgets('WP18: recording gate, the per-file menu, rename, RINEX, datum and geoid model', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await wp18Shots(tester, outDir);
   });
 }
 

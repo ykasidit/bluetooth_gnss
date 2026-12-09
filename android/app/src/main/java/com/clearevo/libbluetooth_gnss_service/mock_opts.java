@@ -19,6 +19,8 @@ public final class mock_opts {
 
     public static final String ALT_ELLIPSOIDAL = "ellipsoidal"; // WGS84: what Android's Location.getAltitude() means
     public static final String ALT_MSL = "msl"; // mean sea level as the receiver reports it (GGA field 9)
+    // WP18: ellipsoidal height minus the imported geoid model (geoid_grid), else the receiver's MSL
+    public static final String ALT_MODEL = "geoid_model";
 
     public static final double ANTENNA_H_MAX_M = 100; // more is a typo, not a pole
     public static final int[] HOLD_KMH = {1, 2, 3, 5}; // 0 = off
@@ -85,7 +87,8 @@ public final class mock_opts {
     }
 
     public static String alt_ref(Object v) {
-        return v instanceof String && ALT_MSL.equals(((String) v).trim()) ? ALT_MSL : ALT_ELLIPSOIDAL;
+        final String s = v instanceof String ? ((String) v).trim() : "";
+        return ALT_MSL.equals(s) || ALT_MODEL.equals(s) ? s : ALT_ELLIPSOIDAL;
     }
 
     /** 0..ANTENNA_H_MAX_M; anything else (negative, NaN, a typo) is 0 = none. */
@@ -114,7 +117,7 @@ public final class mock_opts {
 
     /** True when the ellipsoidal height is sent: chosen and the receiver gave its geoid separation. */
     public static boolean alt_is_ellipsoidal(Map<String, Object> p, String ref) {
-        return ALT_ELLIPSOIDAL.equals(ref) && p.get("ellipsoidal_height") instanceof Number;
+        return (ALT_ELLIPSOIDAL.equals(ref) || ALT_MODEL.equals(ref)) && p.get("ellipsoidal_height") instanceof Number;
     }
 
     /** Altitude sent: minus the antenna height; unknown stays unknown. */

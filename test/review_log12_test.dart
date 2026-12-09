@@ -40,6 +40,8 @@ void main() {
       "mock_send", "mock_alt_ref", "mock_hold_kmh", "mock_compass_bearing",
       // experimental features (WP13): switches named by feature id
       "exp_on", "exp_ble", "exp_usb", "exp_tcp", "exp_ublox",
+      // WP18: recording gate thresholds from fixed lists; a datum preset id and custom Helmert parameters (no position)
+      "rec_gate_acc_cm", "rec_gate_fix", "rec_gate_age_s", "mock_datum", "mock_datum_custom",
     };
     final keys = <String>{...otherSettings};
     final main = File("lib/main.dart").readAsStringSync();

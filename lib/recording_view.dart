@@ -13,6 +13,8 @@ import 'package:share_plus/share_plus.dart';
 
 import 'app_log.dart';
 import 'channels.dart';
+import 'coord_format.dart' show lenUnitOf, LenUnit;
+import 'rinex_export.dart';
 import 'connect.dart';
 import 'log_share.dart';
 import 'main.dart';
@@ -28,6 +30,7 @@ import 'track_layers.dart' show layersMax;
 const _recKeys = [
   "logfile_location", "logfile_location_n_bytes", "logfile_rx", "logfile_rx_n_bytes", "logfile_paused",
   "logfile_files", "logfile_files_n_bytes", // every open file (WP12)
+  "rec_gated", "rec_gate_why", // positions the gate held back (WP18)
 ];
 
 Map<String, ValueNotifier<dynamic>> _recNotifiers() {
@@ -109,6 +112,8 @@ class RecordingCard extends StatelessWidget {
               ]),
               const SizedBox(height: 4),
               Text(recDetail(s, ns["logfile_location_n_bytes"]!.value, ns["logfile_rx_n_bytes"]!.value, open), style: t.bodyMedium),
+              if (s != RecState.off && recGateText(ns["rec_gated"]!.value, ns["rec_gate_why"]!.value) != null)
+                Text(recGateText(ns["rec_gated"]!.value, ns["rec_gate_why"]!.value)!, style: t.bodySmall),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 if (s == RecState.off)
@@ -175,9 +180,10 @@ class RecordingSettings extends StatelessWidget {
         pref: 'rec_space_mb',
         items: [for (final m in recSpaceMbs) DropdownMenuItem(value: m, child: Text(spaceLabel(m)))],
       ),
+      const RecGateSettings(),
       ListTile(
         dense: true,
-        title: Text(tr("These apply from the next connection or the next Record. The receiver data and NMEA files are not filtered by the position interval or speed.")),
+        title: Text(tr("These apply from the next connection or the next Record. The receiver data and NMEA files are not filtered by the position interval, speed or quality.")),
       ),
       PrefSwitch(title: Text(tr("GPX: include speed and course")), pref: 'track_speed'),
       PrefSwitch(title: Text(tr("GPX: include satellites, DOP and accuracy")), pref: 'track_accuracy'),
@@ -481,6 +487,150 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
     await _load();
   }
 
+  Future<void> _act(String a, RecFile f) => switch (a) {
+        "map" => _showOnMap([f]),
+        "share" => _share([f]),
+        "rinex" => _rinex(f),
+        "rename" => _rename(f),
+        _ => _delete([f]),
+      };
+
+  /// Renames every file of [f]'s recording (same folder; the stamp stays first, so the order
+  /// and the space cap's "oldest first" do not change).
+  Future<void> _rename(RecFile f) async {
+    final names = <String>{};
+    try {
+      await for (final e in Directory(log_dir).list(followLinks: false)) {
+        names.add(path.basename(e.path));
+      }
+    } catch (e) {
+      final t = errorLogText("recorded files: could not list the folder: ${shareFailText(e)}");
+      if (t != null) dlog(t);
+      if (mounted) snackbar(context, tr("Could not rename. See the Log page."));
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    final open = _open;
+    final label = await showDialog<String>(
+        context: context, builder: (_) => RecRenameDialog(initial: recLabel(f.name), check: (l) => recRenamePlan(f.name, l, names, open).problem));
+    if (label == null || !mounted) {
+      return;
+    }
+    final plan = recRenamePlan(f.name, label, names, _open);
+    if (plan.problem != null) {
+      snackbar(context, plan.problem!);
+      return;
+    }
+    var n = 0;
+    for (final (from, to) in plan.moves) {
+      try {
+        if (await File(path.join(log_dir, to)).exists()) {
+          throw const FileSystemException("taken");
+        }
+        await File(path.join(log_dir, from)).rename(path.join(log_dir, to));
+        n++;
+      } catch (e) {
+        final t = errorLogText("recorded files: could not rename a file: ${shareFailText(e)}");
+        if (t != null) dlog(t);
+        if (mounted) snackbar(context, tr("Could not rename. See the Log page."));
+        break;
+      }
+    }
+    dlog("recorded files: renamed $n of ${plan.moves.length} files of a recording");
+    _sel.clear();
+    await _load();
+  }
+
+  /// A RINEX 3.04 observation file from the raw file's UBX RXM-RAWX, then shared.
+  Future<void> _rinex(RecFile f) async {
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+              title: Text(tr("Make a RINEX file?")),
+              scrollable: true,
+              content: Text(rinexAboutText()),
+              actions: [
+                TextButton(onPressed: () => Navigator.of(c).pop(false), child: Text(tr("Cancel"))),
+                TextButton(onPressed: () => Navigator.of(c).pop(true), child: Text(tr("Make"))),
+              ],
+            ));
+    if (ok != true || !mounted) {
+      return;
+    }
+    var dialogUp = false;
+    void Function()? cancel;
+    try {
+      final free = await usableBytes(log_dir);
+      if (free >= 0 && free < 3 * f.bytes + 1000000) {
+        if (mounted) snackbar(context, tr("Not enough free space to make the file (about {total} needed).", {"total": sizeText(3 * f.bytes)}));
+        return;
+      }
+      final dir = await freshShareDir(log_dir);
+      final name = rinexName(f.name);
+      final dst = path.join(dir.path, name);
+      final progress = ValueNotifier<int>(0);
+      final job = rinexInIsolate(f.path, dst, DateTime.timestamp(), onProgress: (d) => progress.value = d);
+      cancel = job.cancel;
+      if (!mounted) {
+        job.cancel();
+      } else {
+        dialogUp = true;
+        final total = 2 * f.bytes; // two passes
+        unawaited(showDialog<void>(
+            context: context,
+            barrierDismissible: false,
+            builder: (c) => PopScope(
+                  canPop: false,
+                  onPopInvokedWithResult: (didPop, _) {
+                    if (!didPop) job.cancel();
+                  },
+                  child: AlertDialog(
+                    title: Text(tr("Making the RINEX file")),
+                    content: ValueListenableBuilder<int>(
+                        valueListenable: progress,
+                        builder: (c, d, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(tr("{d} of {total} read", {"d": sizeText(d), "total": sizeText(total)})),
+                              const SizedBox(height: 12),
+                              LinearProgressIndicator(value: total > 0 ? (d / total).clamp(0.0, 1.0) : null),
+                            ])),
+                    actions: [TextButton(onPressed: job.cancel, child: Text(tr("Cancel")))],
+                  ),
+                )).whenComplete(() => dialogUp = false));
+      }
+      final RinexStats st;
+      try {
+        st = await job.done;
+      } finally {
+        cancel = null;
+        if (dialogUp && mounted) {
+          Navigator.of(context, rootNavigator: true).pop();
+        }
+      }
+      dlog("recorded files: made a RINEX file: ${rinexResultCounts(st)}");
+      if (!mounted) {
+        return;
+      }
+      await Share.shareXFiles([XFile(dst, mimeType: "text/plain", name: name)], subject: tr("Bluetooth GNSS recording"));
+      if (mounted) {
+        snackbar(context, tr("Shared: {n} epochs", {"n": st.epochs}));
+      }
+    } on RinexNoRaw {
+      dlog("recorded files: RINEX: no RAWX in the file");
+      if (mounted) snackbar(context, tr("No raw measurements (UBX RXM-RAWX) in this file: nothing to write."));
+    } on TrackExportCancelled {
+      dlog("recorded files: making the RINEX file cancelled");
+    } catch (e) {
+      final t = errorLogText("recorded files: could not make the RINEX file: ${shareFailText(e)}");
+      if (t != null) dlog(t);
+      if (mounted) snackbar(context, tr("Could not share. See the Log page."));
+    } finally {
+      cancel?.call();
+      await clearShareDir(log_dir);
+    }
+  }
+
   /// Shows recordings on the map as layers (the raw log is not a track); at most [layersMax].
   Future<void> _showOnMap(List<RecFile> fs) async {
     final drawable = [for (final f in fs) if (recLayerFormat(f.kind) != null) f];
@@ -557,19 +707,112 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
                       subtitle: Text("${recKindLabel(f.kind)}, ${sizeText(f.bytes)}\n${localStamp(f.modified)}"
                           "${open.contains(f.name) ? tr(", recording now") : ""}"),
                       onTap: () => _toggle(f.name),
-                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                        if (recLayerFormat(f.kind) != null)
-                          IconButton(icon: const Icon(Icons.map_outlined), tooltip: tr("Show on map"), onPressed: () => _showOnMap([f])),
-                        IconButton(icon: const Icon(Icons.share), tooltip: tr("Share"), onPressed: () => _share([f])),
-                        IconButton(
-                            icon: const Icon(Icons.delete_outline),
-                            tooltip: tr("Delete"),
-                            onPressed: open.contains(f.name) ? null : () => _delete([f])),
-                      ]),
+                      // one menu, not three icons: at 360 px the icons left the name a few letters (WP18)
+                      trailing: PopupMenuButton<String>(
+                        key: ValueKey("rec_menu_${f.name}"),
+                        tooltip: tr("More"),
+                        onSelected: (a) => unawaited(_act(a, f)),
+                        itemBuilder: (c) => [
+                          if (recLayerFormat(f.kind) != null) PopupMenuItem(value: "map", child: Text(tr("Show on map"))),
+                          PopupMenuItem(value: "share", child: Text(tr("Share"))),
+                          if (f.kind == RecKind.raw) PopupMenuItem(value: "rinex", child: Text(tr("Make a RINEX file"))),
+                          PopupMenuItem(value: "rename", enabled: !open.contains(f.name), child: Text(tr("Rename"))),
+                          PopupMenuItem(value: "delete", enabled: !open.contains(f.name), child: Text(tr("Delete"))),
+                        ],
+                      ),
                     ),
                 ]);
               },
             ),
     );
   }
+}
+
+/// What the RINEX file is made from and what it is not; shown before Make.
+String rinexAboutText() => tr(
+    "A RINEX 3.04 observation file from the raw measurements (UBX RXM-RAWX) in this receiver data file. Only u-blox receivers set to send RXM-RAWX have them; NMEA receivers do not. No navigation file is made. Made from the published u-blox and RINEX formats; the developer has not checked it against a receiver's own RAWX output.");
+
+/// Settings > Recording: record a position only when it is good enough (WP18).
+class RecGateSettings extends StatelessWidget {
+  const RecGateSettings({super.key});
+  @override
+  Widget build(BuildContext context) => PrefListen(
+        keys: const ['len_unit'],
+        builder: (context, p) {
+          final feet = lenUnitOf(p.get<Object>('len_unit')) == LenUnit.feet;
+          return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            ListTile(
+              dense: true,
+              title: Text(tr("Record only good positions")),
+              subtitle: Text(tr(
+                  "A position that misses a check below is left out of the CSV, GPX, GeoJSON and KML files. An unknown value does not pass. The receiver data and NMEA files keep everything.")),
+            ),
+            PrefDropdown<int>(
+              title: Text(tr("Accuracy better than")),
+              pref: 'rec_gate_acc_cm',
+              items: [for (final c in recGateAccCms) DropdownMenuItem(value: c, child: Text(gateAccLabel(c, feet: feet)))],
+            ),
+            PrefDropdown<String>(
+              title: Text(tr("Fix type at least")),
+              pref: 'rec_gate_fix',
+              items: [for (final f in recGateFixes) DropdownMenuItem(value: f, child: Text(gateFixLabel(f)))],
+            ),
+            PrefDropdown<int>(
+              title: Text(tr("Correction age")),
+              pref: 'rec_gate_age_s',
+              items: [for (final s in recGateAgeSs) DropdownMenuItem(value: s, child: Text(gateAgeLabel(s)))],
+            ),
+          ]);
+        },
+      );
+}
+
+/// The name for a recording; [check] says why a name cannot be used (null = it can).
+class RecRenameDialog extends StatefulWidget {
+  final String initial;
+  final String? Function(String) check;
+  const RecRenameDialog({super.key, required this.initial, required this.check});
+  @override
+  State<RecRenameDialog> createState() => _RecRenameDialogState();
+}
+
+class _RecRenameDialogState extends State<RecRenameDialog> {
+  late final TextEditingController _c = TextEditingController(text: widget.initial);
+  String? _error;
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _ok() {
+    final e = widget.check(_c.text);
+    if (e != null) {
+      setState(() => _error = e);
+      return;
+    }
+    Navigator.pop(context, _c.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(tr("Rename the recording")),
+        scrollable: true,
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(tr("Every file of this recording gets the name after its start time. The files stay in the same folder.")),
+          TextField(
+            key: const ValueKey("rec_rename_field"),
+            controller: _c,
+            autofocus: true,
+            maxLength: recLabelMax,
+            decoration: InputDecoration(labelText: tr("Name"), errorText: _error),
+            onSubmitted: (_) => _ok(),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr("Cancel"))),
+          FilledButton(key: const ValueKey("rec_rename_ok"), onPressed: _ok, child: Text(tr("Rename"))),
+        ],
+      );
 }

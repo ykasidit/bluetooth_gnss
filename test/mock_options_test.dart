@@ -30,6 +30,8 @@ void main() {
         prefMockHoldKmh: 0,
         prefMockCompass: false,
         prefMockSystemTime: true,
+        "mock_datum": "off", // WP18: no transformation, as before
+        "mock_datum_custom": "",
       });
     });
 

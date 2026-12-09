@@ -78,7 +78,9 @@ Future<void> wp5Shots(WidgetTester tester, String outDir) async {
     await shot("wp5_settings");
 
     await tester.pumpWidget(wrap(const RecordedFilesScreen()));
-    await settleIo(tester);
+    for (var i = 0; i < 50 && find.byType(Checkbox).evaluate().length < 2; i++) {
+      await settleIo(tester, 2); // the folder is read with real IO
+    }
     await shot("wp5_files");
     await tester.tap(find.byType(Checkbox).at(0));
     await tester.tap(find.byType(Checkbox).at(1));
