@@ -267,7 +267,7 @@ class PermissionExplainer extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Text(
-        tr("• Nearby devices: to talk to a Bluetooth receiver.\n• Location: Android requires it for an app that provides location to other apps. This app does not read your phone's own position.\n• Notifications (optional): to show the connection status."),
+        tr("• Nearby devices: to talk to a Bluetooth receiver.\n• Location: Android requires it for an app that provides location to other apps. This app reads your phone's own position only if you choose \"The phone's position\" as the position sent to a corrections caster.\n• Notifications (optional): to show the connection status."),
         style: t.bodyMedium,
       ),
     );
