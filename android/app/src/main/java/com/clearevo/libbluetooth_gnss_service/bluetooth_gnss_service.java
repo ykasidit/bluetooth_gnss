@@ -117,6 +117,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public static final String SOURCE_USB = "usb";
     public static final String SOURCE_TCP = "tcp";
     public static final String SOURCE_DEMO = "demo"; // an NMEA file replayed, labelled DEMO everywhere
+    public static final String SOURCE_SERIAL = "serial"; // a /dev/tty* port of the device (experimental, WP16)
     public static final String BT_ARG_USB_DEVICE_NAME = "usb_device_name";
     public static final String BT_ARG_USB_VENDOR_ID = "usb_vendor_id";
     public static final String BT_ARG_USB_PRODUCT_ID = "usb_product_id";
@@ -139,6 +140,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             BT_ARG_USB_BAUD,
             BT_ARG_TCP_HOST,
             BT_ARG_TCP_PORT,
+            serial_port.ARG_PATH,
+            serial_port.ARG_BAUD,
+            usb_radio.ARG_SRC,
+            usb_radio.ARG_NAME,
+            usb_radio.ARG_VID,
+            usb_radio.ARG_PID,
+            usb_radio.ARG_BAUD,
+            usb_radio.ARG_PORT,
             connect_reach.ARG_USB_PORT,
             connect_reach.ARG_RECONNECT_SECS,
             connect_reach.ARG_RECONNECT_MAX,
@@ -527,6 +536,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (m_disable_ntrip) {
             return;
         }
+
+        if (m_radio_chosen)
+            return; // one corrections source per session: the USB radio (WP16)
 
         // called per GGA (10 a second at 10 Hz): the steady states log nothing
         if (is_trying_ntrip_connect() || is_ntrip_connected())
@@ -1161,6 +1173,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 log(TAG, "m_ble_mode:" + m_ble_mode + " dev.getType():" + dev.getType());
                 if (m_ble_mode && !exp_allows(experimental.BLE))
                     return exp_refuse(experimental.BLE);
+                if (pvt_rules.is_racebox_name(m_dev_name) && !exp_allows(experimental.RACEBOX))
+                    return exp_refuse(experimental.RACEBOX); // its position comes only as the binary message
                 g_rfcomm_mgr = new rfcomm_conn_mgr(dev, secure, this, m_ble_mode, this);
                 start_connecting_thread(g_rfcomm_mgr);
             }
@@ -1260,6 +1274,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_send_gga_to_ntrip = ntrip_cfg.forwards_receiver_gga(c);
         m_ntrip_reason = null;
         m_fixed_gga_ns = 0;
+        radio_session(args);
         log(TAG, "m_all_ntrip_params_specified: " + m_all_ntrip_params_specified + (m_all_ntrip_params_specified ? " (" + ntrip_cfg.for_log(c) + ")" : ""));
     }
 
@@ -1300,8 +1315,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public HashMap<String, Object> ntrip_status() {
         final ntrip_stats st = m_ntrip_stats;
         final HashMap<String, Object> m = st == null ? new HashMap<>() : ntrip_stats.snapshot(st, System.nanoTime());
-        final boolean up = is_ntrip_connected();
+        final boolean up = corrections_up();
         m.put("connected", up);
+        if (m_radio_chosen)
+            m.put("corr_source", usb_radio.SRC_USB_RADIO);
         m.put("count", m_ntrip_cb_count);
         final ntrip_cfg c = m_ntrip_cfg;
         if (c != null) {
@@ -1317,7 +1334,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 m.put("tls", c.tls);
             }
         }
-        String why = up ? null : m_ntrip_reason;
+        String why = up ? null : (m_radio_chosen ? m_radio_why : m_ntrip_reason);
         if (!up && why == null && c != null && m_all_ntrip_params_specified && !m_disable_ntrip && is_bt_connected()
                 && ntrip_cfg.starts_on_receiver_gga(c) && m_ntrip_conn_mgr == null && m_gga_count == 0)
             why = ntrip_reason.WAITING_GGA;
@@ -1426,6 +1443,123 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             return true;
         }
         return false;
+    }
+
+    /** Corrections flowing from the session's source: the NTRIP stream or the USB radio. */
+    public boolean corrections_up() {
+        return is_ntrip_connected() || (m_radio_chosen && m_radio_up);
+    }
+
+    // ---- corrections from a USB serial radio (WP16, experimental usb_radio) ----
+    // the session's choice, read once from its args; the feed runs while the receiver link is up
+    volatile boolean m_radio_chosen;
+    volatile usb_radio.cfg m_radio_cfg;
+    volatile corr_feed m_radio;
+    volatile boolean m_radio_up;
+    volatile String m_radio_why;
+    volatile String m_radio_told; // the last reason written to the trace (one line per change)
+
+    void radio_session(Map<String, Object> args) {
+        m_radio_chosen = usb_radio.chosen(args);
+        m_radio_up = false;
+        m_radio_why = null;
+        m_radio_told = null;
+        try {
+            m_radio_cfg = usb_radio.from_args(args);
+        } catch (IllegalArgumentException e) {
+            m_radio_cfg = null;
+            m_radio_why = usb_radio.WHY_BAD_ARGS;
+            Log.always(TAG, "corrections: USB radio settings not valid: " + Log.scrub(e.getMessage()));
+        }
+        if (m_radio_chosen)
+            log(TAG, "corrections: from a USB serial radio" + (m_disable_ntrip ? "" : " (NTRIP not started: one source per session)"));
+    }
+
+    void radio_tell(String why) {
+        m_radio_why = why;
+        final String told = why == null ? "up" : why;
+        if (told.equals(m_radio_told))
+            return;
+        m_radio_told = told;
+        Log.always(TAG, why == null ? "corrections: USB radio open, sending its data to the receiver" : "corrections: USB radio: " + why);
+    }
+
+    // link up: start the radio's loop (none running), or say why not
+    void radio_start() {
+        final usb_radio.cfg c = m_radio_cfg;
+        if (!m_radio_chosen || c == null || corr_feed.alive(m_radio))
+            return;
+        if (!exp_allows(experimental.USB_RADIO)) {
+            radio_tell(usb_radio.WHY_OFF);
+            return;
+        }
+        if (m_ntrip_stats == null)
+            m_ntrip_stats = new ntrip_stats();
+        final Context ctx = getApplicationContext();
+        final String rx_dev = receiver_usb_dev_name(ctx);
+        m_radio = corr_feed.start("usb_radio", () -> radio_open(ctx, c, rx_dev), new corr_feed.sink() {
+            public void data(byte[] b) {
+                radio_data(b);
+            }
+
+            public void state(boolean up, Exception why) {
+                m_radio_up = up;
+                if (up) {
+                    ntrip_stats st = m_ntrip_stats;
+                    if (st != null)
+                        ntrip_stats.up(st, System.nanoTime());
+                    radio_tell(null);
+                } else if (why != null) {
+                    ntrip_stats st = m_ntrip_stats;
+                    if (st != null)
+                        ntrip_stats.up(st, 0);
+                    radio_tell(usb_radio.why(why));
+                }
+            }
+        }, usb_radio.RETRY_MS);
+    }
+
+    // the JVM seam: tests give a stream
+    stream_conn.pair radio_open(Context ctx, usb_radio.cfg c, String rx_dev) throws Exception {
+        return usb_radio.open(ctx, c, rx_dev);
+    }
+
+    void radio_data(byte[] b) {
+        try {
+            m_ntrip_cb_count += 1;
+            final ntrip_stats st = m_ntrip_stats;
+            if (st != null)
+                ntrip_stats.add(st, b, System.nanoTime());
+            final gnss_link l = g_rfcomm_mgr;
+            if (l != null)
+                l.add_send_buffer(b);
+        } catch (Exception e) {
+            event_fail(TAG, "usb radio to receiver", e); // per read
+        }
+    }
+
+    void radio_stop() {
+        final corr_feed f = m_radio;
+        m_radio = null;
+        m_radio_up = false;
+        corr_feed.stop(f, 1000);
+    }
+
+    // the receiver's own USB device, so the radio is never the receiver
+    String receiver_usb_dev_name(Context ctx) {
+        if (!SOURCE_USB.equals(m_source))
+            return null;
+        try {
+            final Map<String, Object> a = m_start_connect_args;
+            final android.hardware.usb.UsbManager m = (android.hardware.usb.UsbManager) ctx.getSystemService(Context.USB_SERVICE);
+            final Object n = a.get(BT_ARG_USB_DEVICE_NAME);
+            final android.hardware.usb.UsbDevice d = usb_serial_conn.find(m, n == null ? null : n.toString(),
+                    usb_serial_conn.parse_usb_id(a.get(BT_ARG_USB_VENDOR_ID), BT_ARG_USB_VENDOR_ID),
+                    usb_serial_conn.parse_usb_id(a.get(BT_ARG_USB_PRODUCT_ID), BT_ARG_USB_PRODUCT_ID));
+            return d == null ? null : d.getDeviceName();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
 
@@ -1599,6 +1733,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             } catch (Exception e) {
             }
         }
+        radio_stop();
         m_ntrip_cb_count = 0;
         m_ntrip_cb_count_added_to_send_buffer = 0;
         final ntrip_stats nst = m_ntrip_stats;
@@ -1721,6 +1856,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         log(TAG, "on_rfcomm_connected()");
         m_reconnect_tries = 0; // the give-up count is per outage
         rec_link_back();
+        radio_start(); // a USB radio's corrections need a receiver to go to
         nmea_out.link_up(nmea_out.current()); // the output is kept over a lost link: no line joined across it
         run_record(true);
         link_wake(true);
@@ -1939,6 +2075,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             // handle nmea parsed pkt
             try {
                 //log(TAG, "rfcomm on_read_object: "+object);
+                if (object.has("pvt_state")) {
+                    on_pvt(object); // NAV-PVT / RaceBox: a position when no RMC arrives (WP16)
+                    return;
+                }
                 if (!object.has("nmea"))
                     return; // UBX and other non-NMEA objects: nothing to do here
                 String nmea_name = object.optString("name", null);
@@ -1993,6 +2133,40 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 event_fail(TAG, "on_readline parse", e); // per sentence
             }
         }
+    }
+
+    // read path only (the parser's thread); no initializers (tests build the service without its constructor)
+    long m_pvt_last_ns; // the last binary position used
+    long m_pvt_off_ns; // the last counts-only event for a binary position whose feature is off
+    String m_pvt_off_told; // the feature already named in the trace this session
+
+    // A binary position (rust/src/pvt_fix.rs): used like an RMC's state while no RMC arrives and
+    // its experimental feature is on; else once a second a counts-only event says why nothing is sent.
+    void on_pvt(JSONObject object) throws Exception {
+        final String feature = pvt_rules.feature(object.optString("type"));
+        final long now = System.nanoTime();
+        final int d = pvt_rules.decide(exp_allows(feature), m_last_rmc_ns, now);
+        if (d == pvt_rules.NMEA_PRESENT)
+            return;
+        if (d == pvt_rules.OFF) {
+            if (!feature.equals(m_pvt_off_told)) {
+                m_pvt_off_told = feature;
+                Log.always(TAG, pvt_rules.off_line(feature));
+            }
+            if (m_pvt_off_ns == 0 || now - m_pvt_off_ns >= 1_000_000_000L) {
+                m_pvt_off_ns = now;
+                final HashMap<String, Object> m = new HashMap<>();
+                m.put("gga_only", true); // counts only: nothing mocked or broadcast
+                m.put("pvt_off", feature);
+                onPositionUpdate(m);
+            }
+            return;
+        }
+        final HashMap<String, Object> state = jsonToMap(object.getJSONObject("pvt_state"));
+        if (experimental.RACEBOX.equals(feature))
+            pvt_rules.racebox_battery(state, m_dev_name);
+        m_pvt_last_ns = now;
+        onPositionUpdate(state);
     }
 
     volatile int m_link_gen = 0; // bumped at each start / connect and per connect thread, main thread only
@@ -2534,6 +2708,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 // the session's switch and the stream's state, not a manager left from an earlier session (L15-J1)
                 + ", ntrip " + (m_disable_ntrip || m_ntrip_conn_mgr == null ? "off"
                         : "on (" + (is_ntrip_connected() ? "up" : "down") + "), " + m_ntrip_cb_count + " reads")
+                + (m_radio_chosen ? ", usb radio " + (m_radio_up ? "up" : "down") + ", " + m_ntrip_cb_count + " reads" : "")
                 + ", heap " + ((rt.totalMemory() - rt.freeMemory()) >> 20) + "/" + (rt.maxMemory() >> 20) + " MB";
     }
 
@@ -2781,7 +2956,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (m.containsKey(NTRIP_ARG_PASS))
             m.put(NTRIP_ARG_PASS, "***");
         // users share the trace: no account, position, caster or home network host, mountpoint, file path or typed height (Log.scrub shortens addresses)
-        for (String k : new String[]{NTRIP_ARG_USER, NTRIP_ARG_HOST, NTRIP_ARG_MOUNTPOINT, "ref_lat_lon", ntrip_cfg.K_GGA_POS, BT_ARG_TCP_HOST, BT_ARG_LOG_BT_RX_URI, "usb_device_name", nmea_out_rules.ARG_CLIENT_HOST, mock_opts.ARG_ANTENNA_H}) {
+        for (String k : new String[]{NTRIP_ARG_USER, NTRIP_ARG_HOST, NTRIP_ARG_MOUNTPOINT, "ref_lat_lon", ntrip_cfg.K_GGA_POS, BT_ARG_TCP_HOST, BT_ARG_LOG_BT_RX_URI, "usb_device_name", serial_port.ARG_PATH, usb_radio.ARG_NAME, nmea_out_rules.ARG_CLIENT_HOST, mock_opts.ARG_ANTENNA_H}) {
             Object v = m.get(k);
             if (v != null)
                 m.put(k, v.toString().isEmpty() ? "(empty)" : "(set)");
@@ -3658,6 +3833,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             return null;
         if (SOURCE_DEMO.equals(source))
             return was_connected ? "The DEMO replay stopped." : "Could not open the DEMO file. Choose another file or the bundled one in Settings.";
+        if (SOURCE_SERIAL.equals(source)) {
+            final int errno = serial_port.errno_of(e);
+            if (!was_connected && errno != 0)
+                return serial_port.open_error_text(label, errno);
+            return was_connected ? "Lost the connection to " + label + "." : "Could not open " + label + ".";
+        }
         final boolean usb = SOURCE_USB.equals(source);
         if (usb && e instanceof SecurityException)
             return "No USB permission for " + label + ". Allow USB access for it in Bluetooth GNSS.";
@@ -3675,7 +3856,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final String s = v.toString().trim().toLowerCase(Locale.ROOT);
         if (s.isEmpty() || s.equals(SOURCE_BT))
             return SOURCE_BT;
-        if (s.equals(SOURCE_USB) || s.equals(SOURCE_TCP) || s.equals(SOURCE_DEMO))
+        if (s.equals(SOURCE_USB) || s.equals(SOURCE_TCP) || s.equals(SOURCE_DEMO) || s.equals(SOURCE_SERIAL))
             return s;
         throw new IllegalArgumentException("unknown source: " + s);
     }
@@ -3686,6 +3867,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             return tcp_conn.parse_host(args.get(BT_ARG_TCP_HOST)) + ":" + tcp_conn.parse_port(args.get(BT_ARG_TCP_PORT));
         if (SOURCE_DEMO.equals(source))
             return connect_reach.DEMO_LABEL;
+        if (SOURCE_SERIAL.equals(source)) {
+            serial_port.parse_baud(args.get(serial_port.ARG_BAUD));
+            return serial_port.parse_path(args.get(serial_port.ARG_PATH));
+        }
         usb_serial_conn.parse_port(args.get(connect_reach.ARG_USB_PORT));
         usb_serial_conn.parse_baud(args.get(BT_ARG_USB_BAUD));
         usb_serial_conn.parse_usb_id(args.get(BT_ARG_USB_VENDOR_ID), BT_ARG_USB_VENDOR_ID);
@@ -3707,6 +3892,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 log(TAG, "demo: replaying " + (uri.isEmpty() ? "the bundled file" : "a file the person chose"));
                 return demo_replay.open(uri.isEmpty() ? ctx.getAssets().open(demo_replay.BUNDLED_ASSET)
                         : ctx.getContentResolver().openInputStream(android.net.Uri.parse(uri)));
+            }, this, NativeParser::feed_bytes);
+        }
+        if (SOURCE_SERIAL.equals(source)) {
+            final String path = serial_port.parse_path(args.get(serial_port.ARG_PATH));
+            final int baud = serial_port.parse_baud(args.get(serial_port.ARG_BAUD));
+            return new stream_conn(SOURCE_SERIAL, on -> {
+                m_dev_name = path;
+                return serial_port.open(serial_port.NATIVE, path, baud, on);
             }, this, NativeParser::feed_bytes);
         }
         final int port = usb_serial_conn.parse_port(args.get(connect_reach.ARG_USB_PORT));

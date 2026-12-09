@@ -10,6 +10,8 @@ mod ubx_parser;
 mod parser;
 pub mod diag;
 mod status_fields;
+mod pvt_fix;
+pub mod serial_port;
 
 extern crate jni;
 
@@ -94,6 +96,77 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_dia
     let json = diag::diag_take(&mut ctx.diag);
     drop(ctx);
     env.new_string(json).map(|s| s.into_inner()).unwrap_or(std::ptr::null_mut())
+}
+
+// Device serial ports (serial_port.rs): fd or -errno, bytes or 0 (timeout) or -errno.
+// Every error path returns a number: nothing here may panic across JNI.
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_serial_1open(
+    env: JNIEnv,
+    _class: JClass,
+    path: jni::objects::JString,
+    baud: jint,
+) -> jint {
+    let p: String = match env.get_string(path) {
+        Ok(s) => s.into(),
+        Err(_) => return -(libc::EINVAL),
+    };
+    if baud <= 0 {
+        return -(libc::EINVAL);
+    }
+    match serial_port::open(&p, baud as u32) {
+        Ok(fd) => fd,
+        Err(e) => -e,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_serial_1read(
+    env: JNIEnv,
+    _class: JClass,
+    fd: jint,
+    buf: jbyteArray,
+    timeout_ms: jint,
+) -> jint {
+    let len = match env.get_array_length(buf) {
+        Ok(n) if n > 0 => (n as usize).min(64 * 1024),
+        _ => return -(libc::EINVAL),
+    };
+    let mut tmp = vec![0u8; len];
+    let n = serial_port::read(fd, &mut tmp, timeout_ms);
+    if n > 0 {
+        let signed: Vec<i8> = tmp[..n as usize].iter().map(|&b| b as i8).collect();
+        if env.set_byte_array_region(buf, 0, &signed).is_err() {
+            return -(libc::EIO);
+        }
+    }
+    n
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_serial_1write(
+    env: JNIEnv,
+    _class: JClass,
+    fd: jint,
+    buf: jbyteArray,
+    len: jint,
+    timeout_ms: jint,
+) -> jint {
+    let data = match env.convert_byte_array(buf) {
+        Ok(d) => d,
+        Err(_) => return -(libc::EINVAL),
+    };
+    let n = (len.max(0) as usize).min(data.len());
+    serial_port::write(fd, &data[..n], timeout_ms)
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_serial_1close(
+    _env: JNIEnv,
+    _class: JClass,
+    fd: jint,
+) -> jint {
+    serial_port::close(fd)
 }
 
 #[cfg(test)]

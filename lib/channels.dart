@@ -110,6 +110,10 @@ String? mockStatusFor(Map<String, dynamic> ev, int nowMs) {
   return "${ok ? okMark : errorMark} - $state";
 }
 
+/// The experimental feature a binary-only receiver's position needs while it is off (the
+/// service's counts-only `pvt_off` event, WP16), "" otherwise; shown with the "no RMC" state.
+final ValueNotifier<String> pvtOffFeature = ValueNotifier("");
+
 /// Phone clock of the last "GGA but no RMC" event, and how long that verdict holds without one.
 int _noRmcAtMs = 0;
 const noRmcStaleMs = 10000;
@@ -124,6 +128,7 @@ void mockStatusTick(int nowMs) {
     // "GGA arrives, no RMC" holds only while GGA still arrives (the service repeats it each second)
     if (sendStateNotifier.value.$1 == SendState.noRmc && nowMs - _noRmcAtMs > noRmcStaleMs) {
       _setSend((SendState.waiting, 0));
+      pvtOffFeature.value = "";
     }
     return;
   }
@@ -166,6 +171,7 @@ void mockStatusReset() {
   mapExternalDevPosOri.value = null;
   // also when nothing was sent: a "no RMC" verdict must not open the next session
   _setSend((SendState.waiting, 0));
+  pvtOffFeature.value = "";
   // values back to "none", notifiers kept: widgets that live across sessions (the map page)
   // still listen to them; also for sessions the service starts itself (auto-reconnect, Tasker)
   for (final n in paramMap.values) {
@@ -275,8 +281,15 @@ StreamSubscription<dynamic> initEventChannels() {
       if (hasRmc) {
         paramMap["ALL_RMC_count"]?.value = rmc;
       }
-      if (_lastMockEv.isEmpty && gga > 0 && rmc == 0) {
+      final pvtOff = channel_paramMap["pvt_off"];
+      if (_lastMockEv.isEmpty && pvtOff is String && pvtOff.isNotEmpty) {
+        // a binary position arrives, its experimental feature is off: nothing can be mocked
         _noRmcAtMs = DateTime.now().millisecondsSinceEpoch;
+        pvtOffFeature.value = pvtOff;
+        _setSend((SendState.noRmc, 0));
+      } else if (_lastMockEv.isEmpty && gga > 0 && rmc == 0) {
+        _noRmcAtMs = DateTime.now().millisecondsSinceEpoch;
+        pvtOffFeature.value = "";
         _setSend((SendState.noRmc, 0)); // data arrives, but no RMC: nothing can be mocked
       }
     }
@@ -411,6 +424,21 @@ Future<List<Map<String, dynamic>>> listUsbDevices() async {
     ];
   } catch (e) {
     logError("list_usb_devices exception: $e");
+  }
+  return [];
+}
+
+/// The device's serial ports (experimental serial_port): maps with path and open_to_apps.
+/// Empty on failure.
+Future<List<Map<String, dynamic>>> listSerialPorts() async {
+  try {
+    final ret = await methodChannel.invokeMethod<List<dynamic>>('list_serial_ports');
+    return [
+      for (final e in ret ?? <dynamic>[])
+        if (e is Map) Map<String, dynamic>.from(e)
+    ];
+  } catch (e) {
+    logError("list_serial_ports exception: $e");
   }
   return [];
 }

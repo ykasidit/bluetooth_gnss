@@ -357,9 +357,10 @@ public class test_stream_sources {
         assertEquals("bt", bluetooth_gnss_service.parse_source(""));
         assertEquals("bt", bluetooth_gnss_service.parse_source("BT"));
         assertEquals("usb", bluetooth_gnss_service.parse_source(" USB "));
+        assertEquals("serial", bluetooth_gnss_service.parse_source("serial")); // WP16
         assertEquals("tcp", bluetooth_gnss_service.parse_source("tcp"));
         try {
-            bluetooth_gnss_service.parse_source("serial");
+            bluetooth_gnss_service.parse_source("i2c");
             fail();
         } catch (IllegalArgumentException e) {
             // expected

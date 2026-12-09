@@ -12,6 +12,7 @@ import 'instrument.dart';
 import 'ntrip_logic.dart';
 import 'ntrip_profiles.dart';
 import 'l10n.dart';
+import 'usb_radio_logic.dart' show radioSession;
 
 bool correctionsOn(BasePrefService p) => p.get('use_ntrip') as bool? ?? false;
 
@@ -38,8 +39,10 @@ class CorrectionsStatusLine extends StatelessWidget {
         final sess = sessionSource(ntripStatus.value);
         // a session without corrections is "off" to the service also when they are switched on
         // but not set up: that the settings still say, and the person is told
-        final on = sess == null ? prefOn : (sess.on || (prefOn && !prefReady));
-        final ready = sess != null && sess.on ? true : prefReady;
+        // a USB serial radio is the session's source (WP16): set up when chosen, its reason as NTRIP's
+        final radio = radioSession(ntripStatus.value);
+        final on = radio || (sess == null ? prefOn : (sess.on || (prefOn && !prefReady)));
+        final ready = radio || (sess != null && sess.on ? true : prefReady);
         final line = correctionsLine(on: on, ready: ready, connected: isNtripConnected.value, status: ntripStatus.value);
         if (line == null) {
           return const SizedBox.shrink();
@@ -73,6 +76,7 @@ class CorrectionsDetails extends StatelessWidget {
           final types = rtcmTypeLines(s['types']);
           final reason = s['reason'];
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (radioSession(s)) Readout(tr("Source"), tr("USB serial radio")),
             if (!connected && reason is String && reason.isNotEmpty) Readout(tr("Why"), trFrom(reason)),
             for (final (l, v) in correctionsRows(s, connected: connected)) Readout(l, v),
             if (types.isNotEmpty) ...[

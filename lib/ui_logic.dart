@@ -292,9 +292,20 @@ bool isGarminGlo(String name) => name.toLowerCase().startsWith("garmin glo");
 // Contract with the service (bluetooth_gnss_service parse_source / stream_link): connect args
 // source "bt"|"usb"|"tcp", usb_device_name, usb_vendor_id, usb_product_id, usb_baud, tcp_host, tcp_port.
 
-const sourceIds = ["bt", "usb", "tcp"];
-Map<String, String> get sourceLabels => {"bt": "Bluetooth", "usb": "USB", "tcp": tr("Network")};
-const betaSources = {"usb", "tcp"};
+const sourceIds = ["bt", "usb", "tcp", "serial"];
+Map<String, String> get sourceLabels => {"bt": "Bluetooth", "usb": "USB", "tcp": tr("Network"), "serial": tr("Serial port")};
+const betaSources = {"usb", "tcp", "serial"};
+
+/// Speeds a device serial port is offered at (Java serial_port.BAUDS, Rust serial_port BAUDS).
+const serialBauds = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
+const defaultSerialBaud = 9600;
+const serialHint = "/dev/ttyS1"; // a path, the same in every language
+
+/// The service's rule for a serial port path (Java serial_port.path_ok, Rust path_ok):
+/// /dev/tty followed by letters, digits, _ - . only, at most 64 characters, no "..".
+bool serialPathOk(String p) =>
+    p.length <= 64 && p.length > "/dev/tty".length && p.startsWith("/dev/tty") && !p.contains("..") &&
+    RegExp(r"^[A-Za-z0-9_.\-]+$").hasMatch(p.substring(5));
 const usbBauds = [4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
 const defaultUsbBaud = 9600;
 
@@ -341,6 +352,8 @@ String streamName(String source, Map<String, Object?> p) {
       return s("usb_product_name").isNotEmpty ? s("usb_product_name") : tr("USB receiver");
     case "tcp":
       return tcpError(s("tcp_host"), s("tcp_port")) == null ? "${s("tcp_host")}:${s("tcp_port")}" : "";
+    case "serial":
+      return serialPathOk(s("serial_path")) ? s("serial_path") : "";
     case demoSourceId:
       return demoName(p["demo_uri"], p["demo_name"]);
   }
@@ -351,6 +364,7 @@ String streamName(String source, Map<String, Object?> p) {
 String connectingAdvice(String source) => switch (source) {
       "usb" => tr("Make sure the receiver is switched on and its USB cable is plugged in."),
       "tcp" => tr("Make sure the receiver is switched on and this device is on its network."),
+      "serial" => tr("Make sure the receiver is switched on and wired to this device's serial port."),
       demoSourceId => tr("DEMO: replaying a recorded file, no receiver is needed."),
       _ => tr("Make sure the receiver is switched on and near this device."),
     };
@@ -370,6 +384,8 @@ Map<String, Object?> sourceArgs(String source, Map<String, Object?> p) {
       };
     case "tcp":
       return {"source": "tcp", "tcp_host": s("tcp_host"), "tcp_port": s("tcp_port")};
+    case "serial":
+      return {"source": "serial", "serial_path": s("serial_path"), "serial_baud": s("serial_baud").isEmpty ? "$defaultSerialBaud" : s("serial_baud")};
     case demoSourceId:
       // an empty uri = the bundled track; demo_mock off unless the person turned it on (with a warning)
       return {"source": demoSourceId, "demo_uri": s("demo_uri"), "demo_mock": p["demo_mock"] == true};

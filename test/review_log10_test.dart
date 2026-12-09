@@ -28,6 +28,9 @@ void main() {
       "ntrip_profiles": '[{"id":1,"name":"Farm","host":"caster.home.lan","user":"field-account-7","pass":"s3cret-pass"}]',
       "ntrip_gga_pos": "48.1173,11.5167",
       "nmea_out_client_host": "rtk-base.myfarm.example",
+      // WP16: a head unit's port and a radio's device name
+      "serial_path": "/dev/ttyS1",
+      "usb_radio_name": "/dev/bus/usb/001/005",
     };
     for (final e in values.entries) {
       final line = settingLogText(e.key, e.value);

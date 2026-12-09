@@ -25,7 +25,7 @@ Future<String?> pickReceiver(BuildContext context) async {
     builder: (context) => const ReceiverPicker(),
   );
   if (addr != null && addr.isNotEmpty) {
-    if (addr != "usb" && addr != "tcp" && addr != demoSourceId) {
+    if (addr != "usb" && addr != "tcp" && addr != "serial" && addr != demoSourceId) {
       await prefService.set('source', "bt");
       await prefService.set('target_bdaddr', addr);
     }
@@ -90,7 +90,7 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
       ? const SizedBox.shrink()
       : Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Text(tr("USB and Network receivers are experimental. Turn them on in Settings > Experimental features."),
+          child: Text(tr("USB, Network and Serial port receivers are experimental. Turn them on in Settings > Experimental features."),
               key: const ValueKey('exp_sources_off'), style: Theme.of(context).textTheme.bodySmall),
         );
 
@@ -113,7 +113,12 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
             _sourceChoice(),
             _sourcesOffLine(),
             const BetaNote(),
-            if (_source == "usb") const UsbPicker() else const TcpPicker(),
+            if (_source == "usb")
+              const UsbPicker()
+            else if (_source == "serial")
+              const SerialPicker()
+            else
+              const TcpPicker(),
           ]),
         ),
       );
@@ -125,14 +130,21 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
         final (likely, other) = sortPaired(all, last);
         final t = Theme.of(context).textTheme;
         final bleOn = expAllowed("ble", prefService);
+        final raceBoxOn = expAllowed("racebox", prefService);
         Widget tile(PairedDevice d, bool receiver) {
           final addr = d.addr == last ? tr("Last used - {addr}", {"addr": shortAddr(d.addr)}) : shortAddr(d.addr);
           // a Bluetooth LE receiver (LE only, or a Qstarz) while that experimental feature is off
-          final off = !bleOn && usesBle(name: d.name, btType: d.type, scanned: false);
+          final bleOff = !bleOn && usesBle(name: d.name, btType: d.type, scanned: false);
+          // a RaceBox sends its position only as its binary message (experimental "racebox")
+          final raceOff = !raceBoxOn && isRaceBoxName(d.name);
+          final off = bleOff || raceOff;
+          final why = bleOff
+              ? tr("Bluetooth LE: experimental, turned off. Turn it on in Settings > Experimental features.")
+              : tr("RaceBox: experimental, turned off. Turn it on in Settings > Experimental features.");
           return ListTile(
             leading: Icon(receiver ? Icons.satellite_alt : Icons.bluetooth),
             title: Text(d.name),
-            subtitle: Text(off ? "$addr\n${tr("Bluetooth LE: experimental, turned off. Turn it on in Settings > Experimental features.")}" : addr),
+            subtitle: Text(off ? "$addr\n$why" : addr),
             enabled: !off,
             onTap: off ? null : () => Navigator.pop(context, d.addr),
           );
@@ -368,6 +380,102 @@ class _TcpPickerState extends State<TcpPicker> {
         ),
         const SizedBox(height: 12),
         FilledButton(onPressed: _use, child: Text(tr("Use this receiver"))),
+      ]),
+    );
+  }
+}
+
+/// A serial port of this device (/dev/tty*: a car head unit's GPS port, an industrial tablet's
+/// RS-232). Experimental: most phones and tablets do not let apps open one, and the list says so.
+class SerialPicker extends StatefulWidget {
+  const SerialPicker({super.key});
+  @override
+  State<SerialPicker> createState() => _SerialPickerState();
+}
+
+class _SerialPickerState extends State<SerialPicker> {
+  List<Map<String, dynamic>>? _ports;
+  late final TextEditingController _path = TextEditingController(text: (prefService.get('serial_path') ?? "").toString());
+  String _baud = (prefService.get('serial_baud') ?? "$defaultSerialBaud").toString();
+  String? _err;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  @override
+  void dispose() {
+    _path.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    final l = await listSerialPorts();
+    if (mounted) {
+      setState(() => _ports = l);
+    }
+  }
+
+  Future<void> _use() async {
+    final p = _path.text.trim();
+    if (!serialPathOk(p)) {
+      setState(() => _err = tr("Enter a port such as /dev/ttyS1 (letters, digits, _ - . only)"));
+      return;
+    }
+    await prefService.set('source', "serial");
+    await prefService.set('serial_path', p);
+    await prefService.set('serial_baud', _baud);
+    if (mounted) {
+      Navigator.pop(context, "serial");
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ports = _ports;
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        Text(tr("A receiver wired to a serial port of this device, such as a car head unit's GPS port. Most phones and tablets do not let apps open a serial port: then connecting says why.")),
+        const SizedBox(height: 8),
+        if (ports == null)
+          Text(tr("Looking for serial ports..."), style: t.bodyMedium)
+        else if (ports.isEmpty)
+          Text(tr("No serial port found on this device."), style: t.bodyMedium),
+        for (final d in ports ?? const <Map<String, dynamic>>[])
+          ListTile(
+            key: ValueKey('serial_${d["path"]}'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.settings_input_component),
+            title: Text("${d["path"] ?? ""}"),
+            subtitle: Text(d["open_to_apps"] == true ? tr("Apps may open it") : tr("Not open to apps on this device")),
+            onTap: () => setState(() {
+              _path.text = "${d["path"] ?? ""}";
+              _err = null;
+            }),
+          ),
+        TextField(
+          key: const ValueKey('serial_path'),
+          controller: _path,
+          decoration: InputDecoration(labelText: tr("Serial port"), hintText: serialHint, errorText: _err),
+          keyboardType: TextInputType.url,
+          autocorrect: false,
+        ),
+        DropdownButtonFormField<String>(
+          initialValue: serialBauds.map((b) => "$b").contains(_baud) ? _baud : "$defaultSerialBaud",
+          decoration: InputDecoration(labelText: tr("Baud rate"), helperText: tr("From the receiver's manual (often 9600 or 115200)")),
+          items: [for (final b in serialBauds) DropdownMenuItem(value: "$b", child: Text("$b"))],
+          onChanged: (v) => setState(() => _baud = v ?? "$defaultSerialBaud"),
+        ),
+        const SizedBox(height: 12),
+        // wraps rather than overflows on a 360 dp phone with large text
+        Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, runSpacing: 8, children: [
+          TextButton.icon(onPressed: _refresh, icon: const Icon(Icons.refresh), label: Text(tr("Refresh the list"))),
+          FilledButton(key: const ValueKey('serial_use'), onPressed: _use, child: Text(tr("Use this receiver"))),
+        ]),
       ]),
     );
   }

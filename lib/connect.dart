@@ -19,6 +19,7 @@ import 'mock_options_logic.dart';
 import 'session_plot.dart';
 import 'ntrip_profiles.dart';
 import 'ui_logic.dart';
+import 'usb_radio_logic.dart';
 import 'l10n.dart';
 import 'lang_settings.dart' show screenOnWanted, prefKeepScreenOn;
 
@@ -306,6 +307,20 @@ Future<void> connect() async {
     }
     await prefService.set('usb_device_name', name);
   }
+  if (radioChosen(prefService.get) && expAllowed("usb_radio", prefService)) {
+    // the radio's USB permission is also lost on a replug; a radio that is missing or refused does
+    // not stop the receiver: the service says why in the Corrections status
+    final rx = source == "usb" ? (prefService.get('usb_device_name') ?? "").toString() : "";
+    final r = findRadioDevice(await listUsbDevices(), prefService.get, rx);
+    if (r != null) {
+      final name = (r["name"] ?? "").toString();
+      if (r["has_permission"] == true || await requestUsbPermission(name)) {
+        await prefService.set(radioNameKey, name);
+      } else {
+        dlog("connect: usb radio not allowed by Android");
+      }
+    }
+  }
   // the receiver chosen now, not at the last idle tick (also sets isQstarz)
   connectSelectedDevice.value = await getSelectedBdSummary(prefService);
   sessionReceiverName.value = selectedReceiverName.value;
@@ -341,6 +356,7 @@ Future<void> connect() async {
           'log_bt_rx_log_uri': log_bt_rx_log_uri,
           'disable_ntrip': prefService.get('disable_ntrip') ?? false,
           ...ntripArgs(prefService.get), // the active profile
+          ...corrArgs(prefService.get), // a USB serial radio instead of NTRIP (WP16, experimental)
           'autostart': autostart,
 
           ...mockOptArgs(prefService.get), // send switch, altitude, antenna, time, hold, compass (WP7)
@@ -382,20 +398,21 @@ Future<void> connect() async {
 
 /// The experimental feature the chosen receiver needs that is turned off, or null.
 Future<String?> expOffFor(String source, String bdaddr) async {
-  var ble = false;
   if (source == "bt") {
     final scanned = scannedNameFor(bdaddr, prefService);
     final d = (await getPairedDevices()).where((d) => d.addr == bdaddr).firstOrNull;
-    ble = usesBle(name: d?.name ?? scanned, btType: d?.type ?? 0, scanned: d == null && scanned.isNotEmpty);
+    final name = d?.name ?? scanned;
+    final ble = usesBle(name: name, btType: d?.type ?? 0, scanned: d == null && scanned.isNotEmpty);
+    return expOffForBt(name: name, ble: ble, allowed: (id) => expAllowed(id, prefService));
   }
-  final f = expFeatureOfSource(source, ble: ble);
+  final f = expFeatureOfSource(source);
   return f != null && !expAllowed(f, prefService) ? f : null;
 }
 
 /// The source prefs as plain values for the pure source functions.
 Map<String, Object?> sourcePrefs(BasePrefService p) => {
       for (final k in ["usb_device_name", "usb_vendor_id", "usb_product_id", "usb_product_name", "usb_baud", "usb_port", "tcp_host", "tcp_port",
-        "demo_uri", "demo_name", "demo_mock"])
+        "demo_uri", "demo_name", "demo_mock", "serial_path", "serial_baud"])
         k: p.get(k),
     };
 

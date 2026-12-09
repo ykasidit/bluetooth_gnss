@@ -10,6 +10,7 @@ import 'channels.dart';
 import 'coord_format.dart';
 import 'gnss_view.dart';
 import 'corrections_view.dart';
+import 'experimental.dart' show pvtOffDetail;
 import 'ntrip_logic.dart' show sessionSource, sourceDiffers;
 import 'ntrip_profiles.dart' show profileLabel, profileReady, typeTcp;
 import 'instrument.dart';
@@ -100,7 +101,14 @@ class SendStatusBlock extends StatelessWidget {
                   const SizedBox(height: 6),
                   const FixRateLine(),
                   const SizedBox(height: 6),
-                  Text(sendStateDetail(s, age, source: sourceOf(PrefService.of(context).get('source'))), style: t.bodyLarge),
+                  ValueListenableBuilder<String>(
+                    valueListenable: pvtOffFeature,
+                    builder: (context, off, _) => Text(
+                        s == SendState.noRmc && off.isNotEmpty
+                            ? pvtOffDetail(off)
+                            : sendStateDetail(s, age, source: sourceOf(PrefService.of(context).get('source'))),
+                        style: t.bodyLarge),
+                  ),
                   const HeldLine(), // a held (frozen) position is never just "sent" (WP7)
                   const CorrectionsStatusLine(),
                   const SizedBox(height: 6),

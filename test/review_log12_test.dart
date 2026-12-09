@@ -39,6 +39,10 @@ void main() {
       "mock_send", "mock_alt_ref", "mock_hold_kmh", "mock_compass_bearing",
       // experimental features (WP13): switches named by feature id
       "exp_on", "exp_ble", "exp_usb", "exp_tcp", "exp_ublox",
+      // WP16: switches, a speed from a fixed list, a source choice, USB ids and the product name
+      // the radio reports (as usb_product_name; the device node is masked)
+      "exp_racebox", "exp_ubx_only", "exp_usb_radio", "exp_serial_port", "serial_baud", "corr_src",
+      "usb_radio_vid", "usb_radio_pid", "usb_radio_product", "usb_radio_baud", "usb_radio_port",
     };
     final keys = <String>{...otherSettings};
     final main = File("lib/main.dart").readAsStringSync();

@@ -39,6 +39,7 @@ import com.clearevo.libbluetooth_gnss_service.ntrip_conn_mgr;
 import com.clearevo.libbluetooth_gnss_service.ntrip_reason;
 import com.clearevo.libbluetooth_gnss_service.rfcomm_conn_mgr;
 import com.clearevo.libbluetooth_gnss_service.rx_tap;
+import com.clearevo.libbluetooth_gnss_service.serial_port;
 import com.clearevo.libbluetooth_gnss_service.usb_serial_conn;
 
 import java.io.File;
@@ -249,6 +250,9 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     return_success_val = Util.device_info();
                                 } else if (call.method.equals("list_usb_devices")) {
                                     return_success_val = usb_serial_conn.list_devices(getApplicationContext());
+                                } else if (call.method.equals("list_serial_ports")) {
+                                    // the device's /dev/tty* nodes (experimental serial_port); names only
+                                    return_success_val = serial_port.list(new java.io.File("/dev").listFiles());
                                 } else if (call.method.equals("request_usb_permission")) {
                                     request_usb_permission(call.argument("name"), result);
                                     return; // answered when the user has chosen (or after 60 s)
@@ -307,7 +311,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     return_success_val = rfcomm_conn_mgr.is_bluetooth_on();
                                 } else if (call.method.equals("is_ntrip_connected")) {
                                     bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
-                                    return_success_val = s != null && s.is_ntrip_connected();
+                                    return_success_val = s != null && s.corrections_up();
                                 } else if (call.method.equals("ntrip_status")) {
                                     // every 2 s: writes nothing to the trace
                                     bluetooth_gnss_service s = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);

@@ -178,8 +178,8 @@ void main() {
     await tester.pumpWidget(inLook(const ReceiverPicker()));
     await tester.pump(const Duration(milliseconds: 300));
     final one = tester.getSize(find.text("Bluetooth")).height;
-    expect(find.text("BETA"), findsNWidgets(2), reason: "USB and Network carry the beta tag");
-    for (final l in ["USB", "Network"]) {
+    expect(find.text("BETA"), findsNWidgets(3), reason: "USB, Network and Serial port (WP16) carry the beta tag");
+    for (final l in ["USB", "Network", "Serial port"]) {
       expect(tester.getSize(find.text(l)).height, lessThanOrEqualTo(one + 1),
           reason: "'$l' wraps to a second line inside the segmented button");
     }

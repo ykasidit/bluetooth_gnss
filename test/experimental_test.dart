@@ -59,15 +59,15 @@ void main() {
     });
 
     test('what exists now is listed; reserved names are not', () {
-      expect(expShown.map((f) => f.id), ["ble", "usb", "tcp", "ublox"]);
-      for (final id in ["racebox", "usb_radio", "serial_port", "out_udp_bt", "ntrip_server", "ublox_base"]) {
+      expect(expShown.map((f) => f.id), ["ble", "usb", "tcp", "ublox", "racebox", "ubx_only", "usb_radio", "serial_port"]);
+      for (final id in ["pointperfect", "out_udp_bt", "ntrip_server", "ublox_base"]) {
         expect(expFeature(id)?.built, isFalse, reason: "$id is reserved until it is built");
       }
       // features the owner can test with a Bluetooth Classic receiver and a phone are not here
       for (final id in ["alarms", "recording", "map", "ntrip", "mock", "demo", "nmea_out", "gpx"]) {
         expect(expFeature(id), isNull, reason: id);
       }
-      expect(expPrefKeys, ["exp_on", "exp_ble", "exp_usb", "exp_tcp", "exp_ublox"]);
+      expect(expPrefKeys, ["exp_on", "exp_ble", "exp_usb", "exp_tcp", "exp_ublox", "exp_racebox", "exp_ubx_only", "exp_usb_radio", "exp_serial_port"]);
     });
 
     test('every listed name, reason and refusal has Japanese', () {
@@ -99,8 +99,8 @@ void main() {
     });
 
     test('expOnIds names only features switched on, and none while the master is off', () {
-      final prefs = {"exp_usb": true, "exp_ble": false, "exp_tcp": true, "exp_racebox": true};
-      expect(expOnIds(true, (k) => prefs[k]), ["usb", "tcp"], reason: "reserved ids never go out");
+      final prefs = {"exp_usb": true, "exp_ble": false, "exp_tcp": true, "exp_racebox": true, "exp_pointperfect": true};
+      expect(expOnIds(true, (k) => prefs[k]), ["usb", "tcp", "racebox"], reason: "reserved ids never go out");
       expect(expOnIds(false, (k) => prefs[k]), isEmpty);
     });
 
@@ -164,7 +164,7 @@ void main() {
         expect(find.text(f.name), findsOneWidget, reason: "people see what exists");
         expect(find.text(f.why), findsOneWidget);
       }
-      expect(find.text("RaceBox receivers"), findsNothing, reason: "not built yet");
+      expect(find.text("u-blox PointPerfect corrections"), findsNothing, reason: "not built");
       await tester.tap(find.byKey(const ValueKey("exp_usb")));
       await tester.pump();
       expect(app.prefService.get("exp_usb"), isNull, reason: "a greyed-out row does nothing");
@@ -212,7 +212,7 @@ void main() {
       expect(find.text("All experimental features are turned off."), findsOneWidget);
       expect(fp.experimental, {"on": false, "ids": <Object?>[]});
       expect(fp.dlogTail.where((l) => l.startsWith("experimental: all turned off")).length, 1);
-      expect(fp.dlogTail.firstWhere((l) => l.startsWith("experimental:")), "experimental: all turned off (4 features were on)");
+      expect(fp.dlogTail.firstWhere((l) => l.startsWith("experimental:")), "experimental: all turned off (8 features were on)");
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -244,7 +244,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text("Garmin GLO 2"), findsOneWidget, reason: "a saved Network choice that is off opens on Bluetooth");
       final seg = tester.widget<SegmentedButton<String>>(find.byType(SegmentedButton<String>));
-      expect({for (final s in seg.segments) s.value: s.enabled}, {"bt": true, "usb": false, "tcp": false});
+      expect({for (final s in seg.segments) s.value: s.enabled}, {"bt": true, "usb": false, "tcp": false, "serial": false});
       expect(find.byKey(const ValueKey("exp_sources_off")), findsOneWidget);
       expect(find.byKey(const ValueKey("exp_ble_scan_off")), findsOneWidget);
       expect(find.text("Scan for Bluetooth LE receivers"), findsOneWidget);

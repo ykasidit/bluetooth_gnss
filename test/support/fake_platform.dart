@@ -85,6 +85,7 @@ class FakePlatform {
   int connectCalls = 0, disconnectCalls = 0;
   Map<Object?, Object?>? lastConnectArgs;
   List<Map<String, Object?>> usbDevices = []; // list_usb_devices
+  List<Map<String, Object?>> serialPorts = []; // list_serial_ports (WP16): {path, open_to_apps}
   bool usbAllow = true; // the answer to Android's USB permission dialog
   int freeBytes = 64 << 30; // usable_bytes: free space where the log share file goes
   Map<Object?, Object?>? lastLiveArgs; // the last setLiveArgs from Dart
@@ -256,6 +257,8 @@ class FakePlatform {
         return freeBytes;
       case "list_usb_devices":
         return [for (final d in usbDevices) Map<String, Object?>.from(d)];
+      case "list_serial_ports":
+        return [for (final d in serialPorts) Map<String, Object?>.from(d)];
       case "request_usb_permission":
         final name = (call.arguments as Map<Object?, Object?>)["name"];
         for (final d in usbDevices) {
@@ -396,7 +399,18 @@ class FakePlatform {
 bool _prefDone = false;
 
 /// Every experimental feature on (WP13): for tests of those features themselves.
-const Map<String, Object> expAllOn = {"exp_on": true, "exp_ble": true, "exp_usb": true, "exp_tcp": true, "exp_ublox": true};
+const Map<String, Object> expAllOn = {
+  "exp_on": true,
+  "exp_ble": true,
+  "exp_usb": true,
+  "exp_tcp": true,
+  "exp_ublox": true,
+  // WP16
+  "exp_racebox": true,
+  "exp_ubx_only": true,
+  "exp_usb_radio": true,
+  "exp_serial_port": true,
+};
 
 /// main()'s prefService, over the shared_preferences test fake.
 Future<void> initPrefs([Map<String, Object> values = const {}]) async {

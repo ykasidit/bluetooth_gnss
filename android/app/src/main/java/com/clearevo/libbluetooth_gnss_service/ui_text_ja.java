@@ -8,11 +8,23 @@ final class ui_text_ja {
     }
 
     static final String[][] PAIRS = {
+        // corrections from a USB serial radio (WP16): reasons in the Corrections section
+        {"The experimental feature \"Corrections from a USB serial radio\" is turned off.", "試験的な機能「USB シリアル無線機からの補正データ」がオフです。"},
+        {"The USB radio is not plugged in.", "USB 無線機が接続されていません。"},
+        {"Android has not allowed this app to use the USB radio. Open the app and choose the radio again.", "Android がこのアプリに USB 無線機の使用を許可していません。アプリを開いて無線機を選び直してください。"},
+        {"The USB radio chosen is the receiver itself. Choose the radio's own USB device.", "選んだ USB 無線機は受信機そのものです。無線機の USB デバイスを選んでください。"},
+        {"The USB radio could not be read.", "USB 無線機を読み取れませんでした。"},
+        {"The USB radio stopped sending.", "USB 無線機からのデータが止まりました。"},
+        {"The USB radio settings are not valid.", "USB 無線機の設定が正しくありません。"},
         // experimental features (WP13): the service's refusal
         {"Not connected: this receiver needs an experimental feature that is turned off (Bluetooth LE receivers). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (Bluetooth LE 受信機) が必要です。設定 > 試験的な機能 でオンにしてください。"},
         {"Not connected: this receiver needs an experimental feature that is turned off (USB receivers). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (USB 受信機) が必要です。設定 > 試験的な機能 でオンにしてください。"},
         {"Not connected: this receiver needs an experimental feature that is turned off (Network (TCP) receivers). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (ネットワーク (TCP) 受信機) が必要です。設定 > 試験的な機能 でオンにしてください。"},
         {"Not connected: this receiver needs an experimental feature that is turned off (u-blox receiver settings). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (u-blox 受信機の設定) が必要です。設定 > 試験的な機能 でオンにしてください。"},
+        {"Not connected: this receiver needs an experimental feature that is turned off (RaceBox receivers). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (RaceBox 受信機) が必要です。設定 > 試験的な機能 でオンにしてください。"},
+        {"Not connected: this receiver needs an experimental feature that is turned off (u-blox receivers without NMEA). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (NMEA を送らない u-blox 受信機) が必要です。設定 > 試験的な機能 でオンにしてください。"},
+        {"Not connected: this receiver needs an experimental feature that is turned off (Corrections from a USB serial radio). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (USB シリアル無線機からの補正データ) が必要です。設定 > 試験的な機能 でオンにしてください。"},
+        {"Not connected: this receiver needs an experimental feature that is turned off (Device serial ports). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (本体のシリアルポート) が必要です。設定 > 試験的な機能 でオンにしてください。"},
         {"Loading selected device...", "選択したデバイスを読み込み中..."},
         {"Connecting...", "接続中..."},
         {"No receiver chosen", "受信機が選ばれていません"},
