@@ -89,8 +89,9 @@ void main() {
     // an event without any time (older callers) stays as it was
     expect(sendState({"mock_send_off": true}, 5000000).$1, SendState.off);
     expect(sendState({"mock_demo_not_sent": true, "shown_ms": "x"}, 5000000).$1, SendState.demoLocal);
-    // no fix wins, as before
-    expect(sendState({...off, "status": "Invalid"}, 1000000 + 60000).$1, SendState.noFix);
+    // no fix wins, as before, while such epochs arrive (R28-A1: not over a receiver gone silent)
+    expect(sendState({...off, "status": "Invalid"}, 1000000 + 2900).$1, SendState.noFix);
+    expect(sendState({...off, "status": "Invalid"}, 1000000 + 60000).$1, SendState.waiting);
     expect(sendIsLive(SendState.shownStale), isFalse);
     expect(sendStateTitle(SendState.shownStale), sendStateTitle(SendState.stale));
     expect(sendStateDetail(SendState.shownStale, 21), isNot(contains("sent")), reason: "nothing was sent");

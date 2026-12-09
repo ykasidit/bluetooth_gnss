@@ -123,6 +123,12 @@ enum SendState { waiting, sending, stale, noFix, notSent, noRmc, demoLocal, off,
     return (SendState.waiting, 0);
   }
   if (lastEv["status"] == "Invalid") {
+    // the epoch said "no fix"; once epochs stop nothing says so any more (R28-A1: the headline
+    // and "give it a clear view of the sky" stood for good over a receiver that sent nothing)
+    final shown = lastEv["shown_ms"];
+    if (shown is int && nowMs - shown >= sendFreshFor(lastEv["send_gap_ms"])) {
+      return (SendState.waiting, (nowMs - shown) / 1000.0); // an age: waiting again, not a session's start
+    }
     return (SendState.noFix, 0);
   }
   final demo = lastEv["mock_demo_not_sent"] == true;

@@ -117,7 +117,7 @@ void main() {
         find.textContaining("1970-01-0").evaluate().length +
         find.textContaining("1969-12-3").evaluate().length;
     await done(tester);
-    expect(sentBefore["Sent: time"], isNot(contains("19")), reason: "premise: a sent fix shows its time");
+    expect(sentBefore["Sent: time"], isNot(startsWith("19")), reason: "premise: a sent fix shows its time (a year, not 1969 / 1970)");
     expect(sentBefore["Sent: lat (deg)"], contains("."), reason: "a sent fix keeps its values");
     expect(glance, 0, reason: "the epoch is shown as the time a fix was sent");
     for (final t in sentTitles) {
