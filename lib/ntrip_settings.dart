@@ -54,7 +54,17 @@ List<NtripProfile> _saved(BasePrefService p) => parseProfiles(p.get(profilesKey)
 Future<List<NtripProfile>> saveActive(BasePrefService p) async {
   final a = activeProfile(p);
   var l = _saved(p);
-  l = l.any((x) => x.id == a.id) ? replaceProfile(l, a) : (addProfile(l, a)?.$1 ?? l);
+  if (l.any((x) => x.id == a.id)) {
+    l = replaceProfile(l, a);
+  } else {
+    // an active id the list does not have: added once, and the id follows it (R12-B2: left as it
+    // was, every call added one more copy)
+    final added = addProfile(l, a);
+    if (added != null) {
+      l = added.$1;
+      await p.set(activeKey, added.$2.id);
+    }
+  }
   await p.set(profilesKey, encodeProfiles(l));
   return l;
 }

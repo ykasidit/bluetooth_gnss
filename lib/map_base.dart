@@ -73,6 +73,11 @@ void mapBaseReload(BasePrefService p) {
   mapCustomCredit.value = (p.get<Object>(prefMapCustomCredit) ?? "").toString();
 }
 
+/// The stored choice read again (a settings file was imported, R12-B4): same as [mapBaseReload].
+void mapBaseApply(BasePrefService p) {
+  mapBaseReload(p);
+}
+
 /// For the tests: forget what was read.
 @visibleForTesting
 void mapBaseReset() {

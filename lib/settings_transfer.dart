@@ -19,6 +19,8 @@ import 'log_share.dart' show freshShareDir, clearShareDir;
 import 'log_viewer.dart' show appVersion;
 import 'main.dart' show themeId, fontId, log_dir;
 import 'map_base.dart' show mapBaseReload;
+import 'ntrip_profiles.dart' show activeKey, parseProfiles, prefsOfProfile;
+import 'ntrip_settings.dart' show ntripFieldsGen;
 import 'settings_file.dart';
 import 'settings_link.dart' show loadSettingsFromLink;
 
@@ -43,9 +45,22 @@ Future<SettingsRead?> applyManagedConfig(BasePrefService p) async {
   return read;
 }
 
+/// Bumped after settings were stored from a file or link: an open Settings page builds its
+/// fields again (PrefText reads its pref once, R12-B4).
+final ValueNotifier<int> settingsGen = ValueNotifier(0);
+
 /// Stores checked values and applies the ones the app reads only at start.
 Future<void> storeSettings(BasePrefService p, Map<String, Object> values) async {
+  final activeBefore = p.get<Object>(activeKey);
   for (final e in values.entries) {
+    await p.set(e.key, e.value);
+  }
+  // the active corrections profile, the list and the flat values stay one thing (R12-B2)
+  final fixes = profileFixes(values, p.get, activeBefore, (list, id) {
+    final x = parseProfiles(list is String ? list : null).where((x) => x.id == id).firstOrNull;
+    return x == null ? const {} : prefsOfProfile(x);
+  });
+  for (final e in fixes.entries) {
     await p.set(e.key, e.value);
   }
   // the switch the person sees and the one the service reads stay in step (main.dart migrateNtripSwitch)
@@ -57,6 +72,9 @@ Future<void> storeSettings(BasePrefService p, Map<String, Object> values) async 
   if (values.keys.any((k) => k.startsWith("exp_"))) await tellServiceExperimental(p);
   if (values.keys.any((k) => k == prefSkyCompass || k == prefMapCompass)) compassPrefsLoad(p);
   if (values.keys.any((k) => k.startsWith("map_") && k != prefMapCompass)) mapBaseReload(p);
+  // the fields of an open Settings page (R12-B4)
+  ntripFieldsGen.value++;
+  settingsGen.value++;
 }
 
 String _two(int v) => v.toString().padLeft(2, "0");
@@ -159,6 +177,9 @@ Future<void> offerSettings(BuildContext context, BasePrefService p, SettingsRead
   }
   final changes = settingsChanges(read, p.get);
   final privateChanged = changes.where((c) => c.private).length;
+  // the changes that ask on their own in Settings come first and are never cut (R12-B3)
+  final risky = changes.where((c) => riskySettings.contains(c.key)).length;
+  final shown = risky > changesShownMax ? risky : changesShownMax;
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
@@ -170,13 +191,15 @@ Future<void> offerSettings(BuildContext context, BasePrefService p, SettingsRead
         Text(changes.isEmpty
             ? tr("Nothing would change: this phone has the same values.")
             : tr("These would change ({n}):", {"n": changes.length})),
-        for (final c in changes.take(changesShownMax))
+        if (risky > 0)
+          Text(tr(riskyImportText), key: const ValueKey("import_risky"), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        for (final c in changes.take(shown))
           Text(
             c.private ? "${c.key}: ${tr("(private value, not shown)")}" : "${c.key}: ${c.now} -> ${c.then}",
             key: ValueKey("change_${c.key}"),
             style: Theme.of(context).textTheme.bodySmall,
           ),
-        if (changes.length > changesShownMax) Text(tr("... and {n} more.", {"n": changes.length - changesShownMax})),
+        if (changes.length > shown) Text(tr("... and {n} more.", {"n": changes.length - shown})),
         if (privateChanged > 0) ...[
           const SizedBox(height: 8),
           Text(
@@ -193,10 +216,13 @@ Future<void> offerSettings(BuildContext context, BasePrefService p, SettingsRead
       ],
     ),
   );
-  if (ok != true) return;
+  if (ok != true || !context.mounted) return;
+  final messenger = ScaffoldMessenger.maybeOf(context); // the Settings page builds its fields again
   await storeSettings(p, read.values);
   dlog("settings: imported ${read.values.length} settings from a $source (${read.privateCount} private, ${changes.length} changed)");
-  if (context.mounted) sayResult(context, tr("Settings imported."));
+  messenger
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(tr("Settings imported.")), duration: const Duration(seconds: 6)));
 }
 
 void sayResult(BuildContext context, String s) =>

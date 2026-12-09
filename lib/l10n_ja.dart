@@ -1641,6 +1641,8 @@ const Map<String, String> jaText = {
   "These would change ({n}):": "変わる設定 ({n} 件):",
   "(private value, not shown)": "(非公開の値、表示しません)",
   "... and {n} more.": "... ほか {n} 件。",
+  "Listed first: settings that change the position other apps get, send a DEMO replay as real, open an output to other devices or turn on experimental features. Check them before you import.":
+      "先頭に表示: ほかのアプリに送る位置を変える設定、デモ再生を実際の位置として送る設定、ほかの機器に出力を開く設定、試験的な機能をオンにする設定です。インポートする前に確認してください。",
   "{n} private settings (caster logins and passwords, hosts, positions) would replace yours.": "{n} 件の非公開設定 (キャスターのログインとパスワード、ホスト、位置) が置き換わります。",
   "Changes a port's settings: if it changes the speed of the port the phone uses, the receiver stops answering on this link (u-center user guide, 9.4.1).": "ポートの設定を変えます。スマートフォンが使うポートの速度が変わると、受信機はこの接続で応答しなくなります (u-center ユーザーガイド 9.4.1)。",
   "The file is larger than {kb} KB.": "ファイルが {kb} KB を超えています。",

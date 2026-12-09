@@ -163,7 +163,9 @@ class SettingsScreenState extends State<SettingsScreen> {
 
     return ModalProgressHUD(
       inAsyncCall: loading,
-      child: PrefPage(children: [
+      child: ValueListenableBuilder<int>(
+        valueListenable: settingsGen, // settings stored from a file: every field reads its pref again (R12-B4)
+        builder: (context, gen, _) => PrefPage(key: ValueKey('settings_page_$gen'), children: [
         PrefTitle(title: Text(tr("Receiver"))),
         ValueListenableBuilder<String>(
           valueListenable: connectSelectedDevice,
@@ -346,7 +348,8 @@ class SettingsScreenState extends State<SettingsScreen> {
             ),
           ],
         ),
-      ]),
+        ]),
+      ),
     );
   }
 
