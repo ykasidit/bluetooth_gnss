@@ -24,6 +24,9 @@ const int tokenMax = 4096;
 /// JSON nesting deeper than this is not read (damaged).
 const int jsonDepthMax = 64;
 
+/// Numbers of one GeoJSON position (longitude, latitude, optional height and measure).
+const int jsonPosMax = 4;
+
 enum LayerFormat { csv, gpx, kml, geojson, nmea }
 
 String layerFormatLabel(LayerFormat f) => switch (f) {
@@ -312,7 +315,9 @@ void _numEnd(JsonScan s, LayerAcc a) {
   if (s.num.isEmpty) return;
   final v = s.num.length > 40 ? null : double.tryParse(s.num.toString());
   s.num.clear();
-  if (_inCoords(s) && s.nums.isNotEmpty) {
+  if (_inCoords(s) && s.nums.isNotEmpty && s.nums.last.length <= jsonPosMax) {
+    // a position is 2 to 4 numbers: one more marks the array as not a position, the rest of a
+    // flat array of any length is not kept (R13-B2)
     s.nums.last.add(v ?? double.nan); // a damaged number damages its position once
   }
   _jsonValueDone(s);
@@ -357,7 +362,7 @@ void _close(JsonScan s, LayerAcc a, int kind) {
     final ns = s.nums.removeLast();
     final arrays = s.holdsArrays.removeLast();
     if (!arrays) {
-      if (ns.length >= 2 && ns.length <= 4) {
+      if (ns.length >= 2 && ns.length <= jsonPosMax) {
         if (s.multiPoint) accBreak(a);
         accPoint(a, ns[1], ns[0]);
         if (s.multiPoint) accBreak(a);

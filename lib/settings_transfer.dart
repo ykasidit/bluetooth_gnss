@@ -10,6 +10,7 @@ import 'package:path/path.dart' as path;
 import 'package:pref/pref.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'alarm_view.dart' show pushAlarms;
 import 'channels.dart';
 import 'compass.dart' show compassPrefsLoad, prefSkyCompass, prefMapCompass;
 import 'experimental.dart' show tellServiceExperimental;
@@ -18,6 +19,7 @@ import 'lang_settings.dart' show setAppLang;
 import 'log_share.dart' show freshShareDir, clearShareDir;
 import 'log_viewer.dart' show appVersion;
 import 'main.dart' show themeId, fontId, log_dir;
+import 'mock_options.dart' show mockOptionsChanged;
 import 'map_base.dart' show mapBaseReload;
 import 'ntrip_profiles.dart' show activeKey, parseProfiles, prefsOfProfile;
 import 'ntrip_settings.dart' show ntripFieldsGen;
@@ -72,6 +74,10 @@ Future<void> storeSettings(BasePrefService p, Map<String, Object> values) async 
   if (values.keys.any((k) => k.startsWith("exp_"))) await tellServiceExperimental(p);
   if (values.keys.any((k) => k == prefSkyCompass || k == prefMapCompass)) compassPrefsLoad(p);
   if (values.keys.any((k) => k.startsWith("map_") && k != prefMapCompass)) mapBaseReload(p);
+  // what Settings sends to the service at each change goes now too: a running session must not
+  // keep an offset, a hold or the send switch the screen no longer shows (R13-B1)
+  if (values.keys.any((k) => k.startsWith("mock_"))) await mockOptionsChanged();
+  if (values.keys.any((k) => k.startsWith("alarm_") || k == 'len_unit')) await pushAlarms(p);
   // the fields of an open Settings page (R12-B4)
   ntripFieldsGen.value++;
   settingsGen.value++;
