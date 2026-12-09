@@ -224,9 +224,10 @@ public class test_longrun {
                 if (!near(hdop, r.hdop, 1e-5) || !near(vdop, r.vdop, 1e-5))
                     fail("epoch " + k + " hdop/vdop " + hdop + "/" + vdop + " truth " + r.hdop + "/" + r.vdop);
                 // accuracy: GST's sigmas while the receiver sends GST (status_readouts.pick), else DOP x CEP;
-                // the keys stay one epoch after the last GST, so the hour's first two epochs are not judged
+                // the keys stay status_fields FRESH_S 5 s (and one epoch) after the last GST: the edges are not judged
                 double t_k = (t - start_ms) / 1000.0, step = period_ms / 1000.0;
                 boolean edge = k < 2 || longrun_sim.truth_at(t_k - step).gst != r.gst || longrun_sim.truth_at(t_k - 2 * step).gst != r.gst
+                        || longrun_sim.truth_at(Math.max(0, t_k - 5.0 - 2 * step)).gst != r.gst
                         || relaxed.get((int) k - 1) || relaxed.get((int) k - 2);
                 double want_h = r.gst ? Math.hypot(r.lat_sd, r.lon_sd) : r.hdop * CEP, want_v = r.gst ? r.alt_sd : r.vdop * CEP;
                 if (r.gst)

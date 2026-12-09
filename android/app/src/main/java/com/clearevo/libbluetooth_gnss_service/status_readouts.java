@@ -54,8 +54,8 @@ public final class status_readouts {
      * Horizontal: GST sqrt(lat_sd^2 + lon_sd^2) (DRMS, about the 63-68 % radius Android's
      * getAccuracy() means), else u-blox PUBX,00 hAcc, else HDOP x the receiver's CEP setting.
      * Vertical: GST alt_sd, else PUBX vAcc, else VDOP x CEP.
-     * The parser removes gst_* when no GST came in this or the previous epoch, so a receiver
-     * that stops sending GST falls back at once. 0 is "unknown", never "perfect".
+     * The parser removes gst_* 5 s (of the receiver's time) after the last GST, so a receiver
+     * that stops sending GST falls back, as for PUBX below. 0 is "unknown", never "perfect".
      */
     public static accuracy pick(Map<String, Object> p, double cep) {
         double h = Double.NaN, v = Double.NaN;

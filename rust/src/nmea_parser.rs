@@ -285,8 +285,11 @@ pub struct Sky {
     gsv_cycle: u64,
     sent_cycle: u64,
     rmc_n: u64,
-    /// sentence talker (GN, GP, ...) -> own lat, lon and the RMC count when it was seen
-    pos: HashMap<String, (f64, f64, u64)>,
+    /// sentence talker (GN, GP, ...) -> own lat, lon, the RMC count when it was seen and its
+    /// sentence's time of day (NaN: none)
+    pos: HashMap<String, (f64, f64, u64, f64)>,
+    /// time of day of the last RMC (NaN: none)
+    rmc_time: f64,
     /// C/N0 per signal (NMEA 4.10 GSV signal IDs)
     sigs: crate::gsv_signals::Sigs,
 }
@@ -347,7 +350,7 @@ pub fn sats_json(sats: &[Satellite], used: &HashMap<&'static str, Vec<u32>>, sig
 }
 
 /// Remembers a sentence's own position (only a valid one) for its talker.
-fn sky_pos(sky: &mut Sky, talker: &str, lat: Option<f64>, lon: Option<f64>) {
+fn sky_pos(sky: &mut Sky, talker: &str, lat: Option<f64>, lon: Option<f64>, time: f64) {
     let (Some(la), Some(lo)) = (lat, lon) else { return };
     if !la.is_finite() || !lo.is_finite() || la.abs() > 90.0 || lo.abs() > 180.0 {
         return;
@@ -355,14 +358,16 @@ fn sky_pos(sky: &mut Sky, talker: &str, lat: Option<f64>, lon: Option<f64>) {
     if sky.pos.len() >= SKY_MAX_TALKERS && !sky.pos.contains_key(talker) {
         return;
     }
-    sky.pos.insert(talker.to_string(), (la, lo, sky.rmc_n));
+    sky.pos.insert(talker.to_string(), (la, lo, sky.rmc_n, time));
 }
 
-/// Positions seen in this or the previous RMC epoch, by talker: {"GN": [lat, lon], ...}.
+/// Positions that still count at the last RMC (status_fields `still_fresh`: this or the
+/// previous RMC epoch, or at most 5 s old - a 1 Hz GGA beside a 10 Hz RMC, R22-B2), by talker:
+/// {"GN": [lat, lon], ...}.
 pub fn pos_by_sys_json(sky: &Sky) -> Value {
     let mut m = Map::new();
-    for (t, (la, lo, n)) in &sky.pos {
-        if sky.rmc_n.saturating_sub(*n) <= 1 {
+    for (t, (la, lo, n, then)) in &sky.pos {
+        if crate::status_fields::still_fresh(sky.rmc_n.saturating_sub(*n), *then, sky.rmc_time) {
             m.insert(t.clone(), Value::from(vec![*la, *lo]));
         }
     }
@@ -638,7 +643,10 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
         ParseResult::GGA(gga) => {
 	    crate::status_fields::gga_diff_to_params(&mut shapes.fresh, params, nmea_str);
 	    if gga.fix_type.is_some_and(|f| f.is_valid()) {
-		sky_pos(&mut shapes.sky, talker_id, gga.latitude, gga.longitude);
+		sky_pos(&mut shapes.sky, talker_id, gga.latitude, gga.longitude, crate::status_fields::line_time(nmea_str));
+	    } else {
+		// this talker says it has no position now: not kept for the 5 s of `still_fresh`
+		shapes.sky.pos.remove(talker_id);
 	    }
 	    match gga.fix_type {
 		Some(ft) => {
@@ -703,8 +711,12 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
 	    let t = if room { talker_id } else { crate::utils::TALKER_ID_ANY };
 	    put_param(params, t.to_string(), "rmc_ts".to_string(), Value::from(rmc_ts));
 	    shapes.sky.rmc_n += 1;
+	    shapes.sky.rmc_time = crate::status_fields::line_time(nmea_str);
 	    if !matches!(format!("{:?}", rmc.status_of_fix).as_str(), "Invalid") {
-		sky_pos(&mut shapes.sky, talker_id, rmc.lat, rmc.lon);
+		let rmc_time = shapes.sky.rmc_time;
+		sky_pos(&mut shapes.sky, talker_id, rmc.lat, rmc.lon, rmc_time);
+	    } else {
+		shapes.sky.pos.remove(talker_id);
 	    }
 
 	    // nmea 0.7 satellites() panics past 58 satellites (fixed Vec + unwrap): keep the last count then
@@ -758,7 +770,7 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
             put_param(params, TALKER_NONE.to_string(), "speed_over_ground".to_string(), Value::from(parser.speed_over_ground));
             put_param(params, TALKER_NONE.to_string(), "true_course".to_string(), Value::from(parser.true_course));
 
-	    crate::status_fields::fresh_epoch(&mut shapes.fresh, params);
+	    crate::status_fields::fresh_epoch(&mut shapes.fresh, params, shapes.sky.rmc_time);
 	    let mut psd = serde_json::to_value(&params)?;
 	    if let Value::Object(st) = &mut psd {
 		if shapes.sky.gsv_cycle != shapes.sky.sent_cycle {
