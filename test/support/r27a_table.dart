@@ -793,6 +793,14 @@ Future<void> _voidThenGga(_Cell x) async {
   x.d.step = "gga_gone";
   x.d.has(x.d.t(_waiting), "${(lim + 200) / 1000} s after the last GGA note");
   x.d.hasNot(x.d.t(_noRmc), "${(lim + 200) / 1000} s after the last GGA note");
+  // R31-A1: the marker of the epochs before the notes is an old position, not this moment's
+  final gone = "${(lim + 200) / 1000} s after the last GGA note that followed RMC epochs";
+  x.d.check(!positionIsLive(), "the map's marker is drawn as a live position $gone");
+  await x.mapHint(x.hintOld, gone);
+  x.c.skewMs += 4000;
+  await x.tick();
+  x.d.has(x.d.t(_waiting), "$gone and 4 s");
+  x.d.check(!positionIsLive(), "the map's marker is drawn as a live position $gone and 4 s");
   // RMC again: epochs without a fix, then fixes
   x.c.skewMs += 40000;
   x.d.simT += 40 + until / 1000 + lim / 1000;
