@@ -223,6 +223,10 @@ String sendStateDetail(SendState s, double ageSecs, {String source = "bt"}) {
     case SendState.notSent:
       return tr("Android did not take the position yet. Check that Bluetooth GNSS is the mock location app.");
     case SendState.waiting:
+      if (source == demoSourceId && ageSecs > 0) {
+        // waiting again after epochs that reached the screen (R29-A2): not "the file has none"
+        return tr("Nothing the app can show has arrived from the DEMO replay for {ageSecs} s.", {"ageSecs": ageSecs.toStringAsFixed(0)});
+      }
       if (source == demoSourceId) {
         return tr("If this stays, the DEMO file has no NMEA positions the app can read."); // no receiver in a replay (R20-A2)
       }

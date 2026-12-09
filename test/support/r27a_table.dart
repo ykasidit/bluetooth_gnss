@@ -46,6 +46,11 @@ const r27aRows = ["steady", "one_void", "fix_islands", "refused", "sending_off",
 /// R28-A: a stop then another rate, a receiver that goes silent after an epoch without a fix
 /// or a fix Android did not take, and a receiver that sends GGA but no RMC.
 const r28aRows = ["stop_other_rate", "void_silence", "refused_silence", "gga_only"];
+
+/// R29-A: RMC slower than the other sentences (the service's GGA-only notes arrive between
+/// two RMC epochs), a receiver whose RMC time stands still or has no date while its position
+/// moves, and a DEMO replay that stops reaching the screen after epochs without a fix.
+const r29aRows = ["rmc_slow_gga", "time_stuck", "no_date", "demo_void_silence"];
 const _other = {100: 10000, 1000: 5000, 5000: 1000, 10000: 100};
 
 /// A clock only the drive moves.
@@ -523,6 +528,109 @@ Future<void> _ggaOnly(_Cell x, int everyMs) async {
   await run("gga_stop_${p0}_to_$p1", p0);
 }
 
+// R29-A (m) RMC once per period, GGA / GSA / GSV each second: 3 s after an RMC the service
+// sends its counts-only "GGA, no RMC" note each second until the next RMC (gga_only_due)
+Future<void> _rmcSlowGga(_Cell x) async {
+  var n = 0;
+  Future<void> epoch(String name, [void Function()? check]) async {
+    x.d.step = name;
+    x.d.fp.send(x.ev(x.fix));
+    await x.d.tester.pump(const Duration(milliseconds: 20));
+    var at = 0;
+    for (var s = 3000; s < x.probe; s += 1000) {
+      x.c.skewMs += s - at;
+      at = s;
+      x.d.fp.send({"GP_GGA_count": ++n, "gga_only": true});
+      await x.d.tester.pump(const Duration(milliseconds: 20));
+      await x.tick();
+      x.d.hasNot(x.d.t(_noRmc), "${s / 1000} s after an RMC of a receiver that sends one every ${x.p / 1000} s ($name)");
+      x.d.hasNot(x.d.t(_waiting), "${s / 1000} s after an RMC of a receiver that sends one every ${x.p / 1000} s ($name)");
+    }
+    x.c.skewMs += x.probe - at;
+    await x.tick();
+    check?.call();
+    x.c.skewMs += x.p - x.probe;
+  }
+
+  for (var i = 0; i < 8; i++) {
+    await epoch("rmc_slow_$i", i < 2 ? null : () => x.live("${x.probe / 1000} s after RMC ${i + 1} at one every ${x.p / 1000} s, GGA each second"));
+  }
+  final want = x.p > trackBreakMs ? 2 : 1;
+  x.d.check(x.segs == want, "the track of a receiver with a slow RMC is ${x.segs} lines, not $want");
+  x.d.check(x.dist > 20, "Trip distance is ${x.dist.toStringAsFixed(0)} m with a slow RMC");
+  await x.silent("rmc_slow_silent");
+}
+
+// R29-A (n) the RMC time stands still ([stamp] > 0) or has no date (-1, as the parser gives
+// it) while the position moves: the map's line and the Trip distance still follow the marker
+Future<void> _timeStuck(_Cell x, int stamp) async {
+  final what = stamp > 0 ? "whose time stands still" : "whose RMC has no date";
+  Map<String, Object?> ev() => x.ev(x.fix)..["ANY_rmc_ts"] = stamp;
+  final n = math.max(14, (12000 / x.p).ceil());
+  for (var i = 0; i < n; i++) {
+    x.d.step = "stuck_$i";
+    x.d.fp.send(ev());
+    await x.d.tester.pump(const Duration(milliseconds: 20));
+    x.c.skewMs += x.probe;
+    await x.tick();
+    if (i >= 2) {
+      x.live("after fix ${i + 1} of a receiver $what");
+    }
+    x.c.skewMs += x.p - x.probe;
+  }
+  final moved = n * x.p / 1000 * 11; // about 11 m/s
+  final last = trackSegments(sessionTrack.pts).last.length;
+  x.d.check(last >= 3, "the map's line has $last points (${x.segs} lines) after $n fixes over ${moved.toStringAsFixed(0)} m of a receiver $what");
+  x.d.check(x.segs <= 3, "the track of a receiver $what is ${x.segs} lines");
+  x.d.check(x.dist > moved / 4, "Trip distance is ${x.dist.toStringAsFixed(0)} m after about ${moved.toStringAsFixed(0)} m of a receiver $what");
+  // a real gap is still a gap
+  final stop = math.max(3 * x.limit, 35000);
+  x.c.skewMs += stop - x.p;
+  x.d.simT += (stop - x.p) / 1000;
+  final s0 = x.segs, d0 = x.dist;
+  x.d.fp.send(ev());
+  await x.d.tester.pump(const Duration(milliseconds: 20));
+  x.d.check(x.segs == s0 + 1, "the map draws a line over ${stop / 1000} s of silence of a receiver $what");
+  x.d.check(x.dist == d0, "Trip distance grew over ${stop / 1000} s of silence of a receiver $what");
+  x.c.skewMs += x.p;
+  await x.silent("stuck_silent");
+}
+
+// R29-A (o) a DEMO replay shown here only: positions, epochs without a fix, then nothing
+// reaches the screen. The waiting advice of a session's start ("the DEMO file has no NMEA
+// positions the app can read") is not true of a file that showed positions.
+Future<void> _demoVoidSilence(_Cell x) async {
+  const start = "If this stays, the DEMO file has no NMEA positions the app can read.";
+  Map<String, Object?> pos() {
+    final e = x.ev("off");
+    e.remove("mock_send_off");
+    e["mock_demo_not_sent"] = true;
+    return e;
+  }
+
+  for (var i = 0; i < x.warmN; i++) {
+    x.d.fp.send(pos());
+    await x.d.tester.pump(const Duration(milliseconds: 20));
+    x.c.skewMs += x.p;
+  }
+  await x.tick();
+  x.d.step = "demo_positions";
+  x.d.has(x.d.t("DEMO - shown here only, nothing is sent"), "premise: a DEMO replay shown here only");
+  for (var i = 0; i < 3; i++) {
+    x.d.step = "demo_void_$i";
+    await x.epoch("void", () => x.d.has(x.d.t(_noFix), "at a DEMO replay's epoch without a fix"));
+  }
+  final gone = "${(x.limit + 200) / 1000} s after the last epoch (one without a fix) of a DEMO replay that showed positions";
+  x.c.skewMs += x.limit + 200 - x.p;
+  await x.tick();
+  x.d.step = "demo_void_then_silent";
+  x.d.has(x.d.t(_waiting), gone);
+  x.d.hasNot(x.d.t(_noFix), gone);
+  x.d.hasNot(x.d.t(start), gone);
+  x.d.hasNot(x.d.t("If this stays, the receiver may not be sending NMEA data."), "$gone: there is no receiver in a replay");
+  x.d.check(!positionIsLive(), "the map's marker is drawn as a live position $gone");
+}
+
 /// One cell of the table through the real App. [text]: the text size; [appTick]: the clock
 /// tick is the app's own 2 s check.
 Future<void> r27aCell(WidgetTester tester, String row, int everyMs, String lang, {double text = 1.0, bool appTick = false}) async {
@@ -539,6 +647,11 @@ Future<void> r27aCell(WidgetTester tester, String row, int everyMs, String lang,
   try {
     await d.drive(() async {
       await x.connect();
+      if (row == "demo_void_silence") {
+        d.fp.demoSession = "local";
+        d.fp.sessionInfo = {...?d.fp.sessionInfo, "source": "demo"};
+        await d.wait(3);
+      }
       await switch (row) {
         "steady" => _steady(x),
         "one_void" => _oneVoid(x),
@@ -552,6 +665,10 @@ Future<void> r27aCell(WidgetTester tester, String row, int everyMs, String lang,
         "void_silence" => _voidSilence(x),
         "refused_silence" => _refusedSilence(x),
         "gga_only" => _ggaOnly(x, everyMs),
+        "rmc_slow_gga" => _rmcSlowGga(x),
+        "time_stuck" => _timeStuck(x, 1700000000000),
+        "no_date" => _timeStuck(x, -1),
+        "demo_void_silence" => _demoVoidSilence(x),
         _ => throw ArgumentError(row),
       };
       await d.mark("end"); // a layout exception at this text size is a problem of the cell

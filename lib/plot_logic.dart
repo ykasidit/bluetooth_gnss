@@ -112,6 +112,25 @@ class TrackState {
   bool noFixSince = false;
 }
 
+/// A receiver time that stood this long over arriving fixes does not move (two events of one
+/// epoch arrive together, and the slowest receiver's next epoch has a new time).
+const fixTimeStuckMs = 3000;
+
+/// The time a fix joins the track, Trip and samples with: the receiver's [tsMs], or the
+/// phone's clock [nowMs] when that time cannot order fixes - it has no date (the parser's -1)
+/// or has stood since [sinceMs] for [fixTimeStuckMs]. Such a receiver's map had no line and
+/// its Trip distance stayed 0 while the marker moved (R29-A1). Returns (the receiver time
+/// seen, the phone's clock when it was first seen, the time to use).
+(int, int, int) fixTimeStep(int rawMs, int sinceMs, int tsMs, int nowMs) {
+  if (tsMs <= 0) {
+    return (tsMs, nowMs, nowMs);
+  }
+  if (tsMs != rawMs) {
+    return (tsMs, nowMs, tsMs);
+  }
+  return (rawMs, sinceMs, nowMs - sinceMs >= fixTimeStuckMs ? nowMs : tsMs);
+}
+
 /// The receiver sent an epoch without a fix (void RMC): the step to the next fix is not its
 /// interval. Fixes 8 s apart with void epochs between them (a 1 Hz receiver whose fix comes
 /// and goes) had made 17 s the gap limit, and the map drew lines over the stretches without

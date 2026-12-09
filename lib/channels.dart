@@ -363,7 +363,7 @@ StreamSubscription<dynamic> initEventChannels() {
       if (posOri != null) {
         mapExternalDevPosOri.value = posOri;
       }
-      sessionPlotFeed(channel_paramMap); // the map's track and the precision plot's samples
+      sessionPlotFeed(channel_paramMap, nowMs: nowMs); // the map's track and the precision plot's samples
       // the parser counts per talker (GP_GGA_count, GN_GGA_count, ...): the rows show the sum
       int gga = 0, rmc = 0;
       var hasGga = false, hasRmc = false; // only counts the event carries (the GGA-only event has no RMC one)

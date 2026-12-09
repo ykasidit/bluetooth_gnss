@@ -721,6 +721,7 @@ const Map<String, String> jaText = {
   "Radius = the accuracy sent to Android": "半径 = Android に送る精度",
   "Radius = the accuracy of the position shown here": "半径 = ここに表示している位置の精度",
   "Sent by the receiver: {systems}.": "受信機が送っているもの: {systems}。",
+  "Nothing the app can show has arrived from the DEMO replay for {ageSecs} s.": "デモの再生から、アプリが表示できるデータが {ageSecs} 秒間届いていません。",
   "If this stays, the DEMO file has no NMEA positions the app can read.": "この表示が続く場合、デモのファイルにアプリが読める NMEA の位置がありません。",
   "Rate": "レート",
   "Ready to connect": "接続できます",

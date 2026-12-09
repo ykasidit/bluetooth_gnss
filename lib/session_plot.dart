@@ -38,23 +38,35 @@ final ValueNotifier<bool> showStoredPoints = ValueNotifier(true);
 
 double? _d(Object? v) => v is double ? v : (v is int ? v.toDouble() : null);
 
+/// The receiver time last fed and the phone's clock when it was first seen ([fixTimeStep]).
+int _rawTs = 0, _rawSinceMs = 0;
+
 /// One engine event. The track takes the position the map draws (with a test offset, as the
 /// marker); the samples take the receiver's own position (before any offset), so a stored
 /// point is where the antenna is. A void fix ("Invalid") adds nothing.
-void sessionPlotFeed(Map<String, dynamic> ev) {
-  final ts = ev["ANY_rmc_ts"];
+/// [nowMs]: the phone's clock at the event's arrival (the engine-event handler gives it);
+/// without it the receiver's time is used as it is.
+void sessionPlotFeed(Map<String, dynamic> ev, {int? nowMs}) {
+  final raw = ev["ANY_rmc_ts"];
   if (ev["status"] == "Invalid") {
     // an epoch without a fix: the step over it is not the receiver's interval (R25-A1)
     trackNoFix(sessionTrack);
     tripNoFix(sessionTrip);
     return;
   }
-  if (ts is! int) {
+  if (raw is! int) {
     return;
   }
   final lat = _d(ev["lat"]), lon = _d(ev["lon"]);
   if (lat == null || lon == null) {
     return;
+  }
+  var ts = raw;
+  if (nowMs != null) {
+    final (seen, since, use) = fixTimeStep(_rawTs, _rawSinceMs, raw, nowMs);
+    _rawTs = seen;
+    _rawSinceMs = since;
+    ts = use;
   }
   if (trackAdd(sessionTrack, lat, lon, ts)) {
     trackVersion.value++;
@@ -83,6 +95,8 @@ void sessionPlotFeed(Map<String, dynamic> ev) {
 
 /// A new session: no track or samples from the last one.
 void sessionPlotReset() {
+  _rawTs = 0;
+  _rawSinceMs = 0;
   trackClear(sessionTrack);
   sampleClear(sessionSamples);
   _samplesNotifiedMs = -1;
