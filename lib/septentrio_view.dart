@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import 'channels.dart' show dlog;
 import 'experimental.dart';
+import 'fix_badge.dart';
 import 'l10n.dart';
 import 'rx_data_logic.dart';
 import 'septentrio.dart';
@@ -131,7 +132,7 @@ class _SeptentrioScreenState extends State<SeptentrioScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(tr("Septentrio receiver"))),
+      appBar: AppBar(title: Text(tr("Septentrio receiver")), actions: const [FixBadge()]),
       body: ExpListen(builder: (context, p) => _body(context, expAllowed("septentrio", p))),
       // pinned: the buttons are far down a long page, the answer must be seen where they are
       bottomNavigationBar: ValueListenableBuilder<String>(
