@@ -190,8 +190,7 @@ void main() {
       tall(tester);
       await tester.pumpWidget(inApp(const ReceiverPicker()));
       await tester.pumpAndSettle();
-      final seg = tester.widget<SegmentedButton<String>>(find.byType(SegmentedButton<String>));
-      expect(seg.segments.firstWhere((s) => s.value == "serial").enabled, isFalse);
+      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey("source_serial"))).onSelected, isNull);
       expect(find.textContaining("Serial port receivers are experimental"), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });

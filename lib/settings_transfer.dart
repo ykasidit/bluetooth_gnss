@@ -24,6 +24,7 @@ import 'map_base.dart' show mapBaseReload;
 import 'ntrip_profiles.dart' show activeKey, parseProfiles, prefsOfProfile;
 import 'ntrip_settings.dart' show ntripFieldsGen;
 import 'settings_file.dart';
+import 'settings_labels.dart';
 import 'settings_link.dart' show loadSettingsFromLink;
 
 /// Settings the device manager set at this start (names only), for the Settings page.
@@ -201,7 +202,10 @@ Future<void> offerSettings(BuildContext context, BasePrefService p, SettingsRead
           Text(tr(riskyImportText), key: const ValueKey("import_risky"), style: TextStyle(color: Theme.of(context).colorScheme.error)),
         for (final c in changes.take(shown))
           Text(
-            c.private ? "${c.key}: ${tr("(private value, not shown)")}" : "${c.key}: ${c.now} -> ${c.then}",
+            // by its Settings title and shown value, not the stored key and value (R13-A7)
+            c.private
+                ? "${settingLabel(c.key)}: ${tr("(private value, not shown)")}"
+                : "${settingLabel(c.key)}: ${settingValueShown(c.key, p.get<Object>(c.key), p.get)} -> ${settingValueShown(c.key, read.values[c.key], p.get)}",
             key: ValueKey("change_${c.key}"),
             style: Theme.of(context).textTheme.bodySmall,
           ),
@@ -282,7 +286,7 @@ class SettingsTransferSection extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                 child: Text(
                   tr("Your organisation's device manager set {n} settings at this start: {keys}. A change made here lasts until the app starts again.",
-                      {"n": m.length, "keys": m.join(", ")}),
+                      {"n": m.length, "keys": m.map(settingLabel).join(", ")}),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),

@@ -401,11 +401,10 @@ Future<void> editCustomSource(BuildContext context, BasePrefService p) async {
               keyboardType: TextInputType.url,
               decoration: InputDecoration(labelText: tr("Tile address"), hintText: customUrlExample, errorText: err, errorMaxLines: 3),
             ),
-            TextField(
-              key: const ValueKey("map_custom_credit"),
-              controller: credit,
-              decoration: InputDecoration(labelText: tr("Credit shown on the map (the source's required attribution)")),
-            ),
+            // the sentence above its field: as the field's label it was one line, cut (R13-A5)
+            const SizedBox(height: 16),
+            Text(tr("Credit shown on the map (the source's required attribution)"), style: Theme.of(context).textTheme.bodySmall),
+            TextField(key: const ValueKey("map_custom_credit"), controller: credit),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr("Cancel"))),

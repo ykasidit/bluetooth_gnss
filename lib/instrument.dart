@@ -203,15 +203,17 @@ class SignalBars extends StatelessWidget {
         );
     Widget column(Sat s) {
       if (s.sigs.isEmpty) {
+        // at least the bar's width, wider for a number that needs it: in a fixed 22 px a
+        // three-digit satellite number wrapped at large text (R13-A12)
         return Container(
-          width: barW,
+          constraints: const BoxConstraints(minWidth: barW),
           margin: const EdgeInsets.only(right: gap),
           child: Column(children: [
             bar(s, s.cn0, barW),
             const SizedBox(height: 2),
-            Text("${s.prn}", style: small),
+            Text("${s.prn}", style: small, softWrap: false),
             if (banded) Text(" ", style: small),
-            Text(s.cn0 == null ? "-" : "${s.cn0!.round()}", style: strong),
+            Text(s.cn0 == null ? "-" : "${s.cn0!.round()}", style: strong, softWrap: false),
           ]),
         );
       }
@@ -223,7 +225,7 @@ class SignalBars extends StatelessWidget {
               Padding(padding: const EdgeInsets.only(right: 2), child: bar(s, cn0, subW - 2)),
           ]),
           const SizedBox(height: 2),
-          Text("${s.prn}", style: small),
+          Text("${s.prn}", style: small, softWrap: false),
           Row(mainAxisSize: MainAxisSize.min, children: [
             for (final (id, _) in s.sigs)
               Container(

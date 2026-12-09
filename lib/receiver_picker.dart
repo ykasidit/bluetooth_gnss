@@ -61,28 +61,26 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
     _refresh();
   }
 
+  // one chip per source, wrapped onto the lines they need: four labels in one row were scaled
+  // down to a few pixels at 360 dp with large text (R13-A1)
   Widget _sourceChoice() => Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-        child: SegmentedButton<String>(
-          showSelectedIcon: false,
-          segments: [
-            for (final id in sourceIds)
-              ButtonSegment(
-                value: id,
-                enabled: _sourceAllowed(id),
-                // scaled down, not cut, on a 360 dp phone with large text
-                label: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(sourceLabels[id]!, maxLines: 1),
-                  if (betaSources.contains(id)) ...[
-                    const SizedBox(width: 4),
-                    Text(tr("BETA"), maxLines: 1, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.tertiary)),
-                  ],
-                ])),
-              ),
-          ],
-          selected: {_source},
-          onSelectionChanged: (s) => setState(() => _source = s.first),
-        ),
+        child: Wrap(spacing: 8, runSpacing: 4, children: [
+          for (final id in sourceIds)
+            ChoiceChip(
+              key: ValueKey('source_$id'),
+              showCheckmark: false,
+              selected: _source == id,
+              onSelected: _sourceAllowed(id) ? (_) => setState(() => _source = id) : null,
+              label: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: Text(sourceLabels[id]!, overflow: TextOverflow.visible)),
+                if (betaSources.contains(id)) ...[
+                  const SizedBox(width: 4),
+                  Text(tr("BETA"), maxLines: 1, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.tertiary)),
+                ],
+              ]),
+            ),
+        ]),
       );
 
   /// Under the source choice while USB or Network is off.

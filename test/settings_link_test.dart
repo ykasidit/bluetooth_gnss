@@ -143,8 +143,8 @@ void main() {
     answer = SettingsFetch.ok(fileOf({'speed_unit': 'mph', 'ntrip_pass': 'NEW-PASS'}));
     await open(secretUrl);
     expect(find.textContaining("These would change (2)"), findsOneWidget);
-    expect(find.text("speed_unit: auto -> mph"), findsOneWidget);
-    expect(find.text("ntrip_pass: (private value, not shown)"), findsOneWidget);
+    expect(find.text("Speed unit: Automatic -> mph"), findsOneWidget);
+    expect(find.text("Corrections (RTK / NTRIP) > Password: (private value, not shown)"), findsOneWidget);
     expect(find.textContaining("NEW-PASS"), findsNothing);
     expect(find.textContaining("1 private settings"), findsOneWidget);
     await tester.tap(find.text("Cancel"));

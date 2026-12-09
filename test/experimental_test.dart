@@ -8,6 +8,7 @@ import 'package:bluetooth_gnss/channels.dart';
 import 'package:bluetooth_gnss/connect.dart';
 import 'package:bluetooth_gnss/connect_screen.dart';
 import 'package:bluetooth_gnss/experimental.dart';
+import 'package:bluetooth_gnss/text_fit.dart';
 import 'package:bluetooth_gnss/l10n.dart';
 import 'package:bluetooth_gnss/l10n_ja.dart';
 import 'package:bluetooth_gnss/main.dart' as app;
@@ -226,8 +227,10 @@ void main() {
       addTearDown(() => langActive.value = langEn);
       await tester.pumpWidget(inApp(const SettingsScreen()));
       await tester.pump();
-      expect(find.text("試験的な機能"), findsWidgets);
-      expect(find.text("試験的な機能をすべてオフにする"), findsOneWidget);
+      // R13-A2 / A6: these two are drawn as phrases that wrap between words
+      Finder phrase(String t) => find.byWidgetPredicate((w) => w is PhraseText && w.parts.join() == t);
+      expect(phrase("試験的な機能"), findsWidgets);
+      expect(phrase("試験的な機能をすべてオフにする"), findsOneWidget);
       expect(find.text("USB 受信機"), findsOneWidget);
       expect(find.textContaining("開発者がまだ実機でテストしていません"), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
@@ -244,8 +247,8 @@ void main() {
       await tester.pumpWidget(inApp(const ReceiverPicker()));
       await tester.pumpAndSettle();
       expect(find.text("Garmin GLO 2"), findsOneWidget, reason: "a saved Network choice that is off opens on Bluetooth");
-      final seg = tester.widget<SegmentedButton<String>>(find.byType(SegmentedButton<String>));
-      expect({for (final s in seg.segments) s.value: s.enabled}, {"bt": true, "usb": false, "tcp": false, "serial": false});
+      bool on(String id) => tester.widget<ChoiceChip>(find.byKey(ValueKey("source_$id"))).onSelected != null;
+      expect({for (final id in const ["bt", "usb", "tcp", "serial"]) id: on(id)}, {"bt": true, "usb": false, "tcp": false, "serial": false});
       expect(find.byKey(const ValueKey("exp_sources_off")), findsOneWidget);
       expect(find.byKey(const ValueKey("exp_ble_scan_off")), findsOneWidget);
       expect(find.text("Scan for Bluetooth LE receivers"), findsOneWidget);
@@ -268,8 +271,7 @@ void main() {
       fp.bdType = {"C0:FF:EE:00:00:01": 2};
       await tester.pumpWidget(inApp(const ReceiverPicker()));
       await tester.pumpAndSettle();
-      final seg = tester.widget<SegmentedButton<String>>(find.byType(SegmentedButton<String>));
-      expect(seg.segments.every((s) => s.enabled), isTrue);
+      expect(tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)).every((c) => c.onSelected != null), isTrue);
       expect(find.byKey(const ValueKey("exp_sources_off")), findsNothing);
       expect(find.byKey(const ValueKey("exp_ble_scan_off")), findsNothing);
       expect(tester.widget<ListTile>(find.widgetWithText(ListTile, "LE GNSS")).enabled, isTrue);

@@ -398,6 +398,11 @@ String exportName(List<String> srcNames, TrackFormat f) {
 }
 
 /// The result told after a share.
+/// What is said after the share sheet closed: "Shared" only when it was not closed without a
+/// choice (R13-A9). [made] is what the file holds.
+String shareOutcomeText(bool dismissed, String made) =>
+    dismissed ? tr("Not shared: {result}", {"result": made}) : tr("Shared: {result}", {"result": made});
+
 String exportResultText(int points, int segments, int skipped) {
   final p = tr("{points} point{s} in {segments} segment{s2}", {"points": points, "s": points == 1 ? "" : "s", "segments": segments, "s2": segments == 1 ? "" : "s"});
   return skipped > 0 ? tr("{p}; {skipped} damaged row{s} skipped", {"p": p, "skipped": skipped, "s": skipped == 1 ? "" : "s"}) : p;
