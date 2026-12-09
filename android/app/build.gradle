@@ -118,6 +118,8 @@ flutter {
 tasks.withType(Test).configureEach {
     systemProperty "java.library.path", "${rootDir}/../rust/target/release"
     systemProperty "longrun.days", (project.findProperty("longrunDays") ?: "0").toString()
+    // the service runs without an Android Context there: experimental_store lets every feature through
+    systemProperty "bluetooth_gnss.jvm_test", "1"
     systemProperty "longrun.hz", (project.findProperty("longrunHz") ?: "10").toString()
     // fixed, pre-touched heap: RSS growth in test_longrun is then native (Rust, JNI, JIT), not heap resizing
     minHeapSize = "512m"

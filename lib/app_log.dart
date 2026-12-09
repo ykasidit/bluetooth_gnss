@@ -163,6 +163,12 @@ const List<String> otherSettings = [
   // output to other apps (WP6): the TCP client's host
   "nmea_out_client_host",
   "ntrip_gga_every",
+  // experimental features (WP13): switches, written with their ids
+  "exp_on",
+  "exp_ble",
+  "exp_usb",
+  "exp_tcp",
+  "exp_ublox",
 ];
 
 /// Logs each change of a known setting; returns the remover.

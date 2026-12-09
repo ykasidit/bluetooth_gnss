@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:bluetooth_gnss/channels.dart';
 import 'package:bluetooth_gnss/connect_screen_connected.dart';
+import 'package:bluetooth_gnss/experimental.dart';
 import 'package:bluetooth_gnss/instrument.dart';
 import 'package:bluetooth_gnss/rx_data_logic.dart';
 import 'package:bluetooth_gnss/rx_data_screen.dart';
@@ -99,7 +100,8 @@ class _UbloxCardState extends State<UbloxCard> {
   UbxPort _portFor(BuildContext context) => _port ?? ubxDefaultPort(sourceOf(PrefService.of(context).get('source')));
 
   Future<void> _apply(UbxPlan? plan) async {
-    if (plan == null || _busy) {
+    // writes are an experimental feature (WP13): the buttons are not shown while it is off
+    if (plan == null || _busy || !expAllowed("ublox", PrefService.of(context, listen: false))) {
       return;
     }
     final ok = await showDialog<bool>(
@@ -148,6 +150,10 @@ class _UbloxCardState extends State<UbloxCard> {
 
   @override
   Widget build(BuildContext context) {
+    return ExpListen(builder: (context, p) => _card(context, expAllowed("ublox", p)));
+  }
+
+  Widget _card(BuildContext context, bool writes) {
     return liveParams(["rx_model", "rx_fw", "rx_hw", "rx_protver"], (context, v, live) {
       if (!ubxCardVisible(v)) {
         return const SizedBox.shrink();
@@ -169,7 +175,10 @@ class _UbloxCardState extends State<UbloxCard> {
               UbxGen.unknown => "-",
             }),
       ];
-      if (gen == UbxGen.unknown) {
+      if (!writes) {
+        children.add(Text(tr("Changing u-blox receiver settings is an experimental feature, turned off. Turn it on in Settings > Experimental features."),
+            key: const ValueKey('exp_ublox_off'), style: t.bodySmall));
+      } else if (gen == UbxGen.unknown) {
         children.add(Text(tr("The protocol version is not one the app knows, so it offers no settings for this receiver."), style: t.bodySmall));
       } else {
         children.addAll([

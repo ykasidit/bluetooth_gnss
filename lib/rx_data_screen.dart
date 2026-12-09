@@ -9,6 +9,7 @@ import 'package:bluetooth_gnss/channels.dart';
 import 'package:bluetooth_gnss/connect.dart';
 import 'package:bluetooth_gnss/log_share.dart';
 import 'package:bluetooth_gnss/main.dart';
+import 'package:bluetooth_gnss/recording_logic.dart' show recTypes;
 import 'package:bluetooth_gnss/rx_data_logic.dart';
 import 'package:bluetooth_gnss/utils_ui.dart';
 // ignore: deprecated_member_use -- pref and flutter_map still take package:flutter/material types; material_ui ones do not mix
@@ -254,7 +255,7 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
       return;
     }
     try {
-      final ok = await methodChannel.invokeMethod<Object?>("rx_log_set", {"on": on});
+      final ok = await methodChannel.invokeMethod<Object?>("rx_log_set", {"on": on, "types": recTypes(prefService)});
       if (on && ok != true && mounted) {
         snackbar(context, tr("Could not start saving. See the Log page."));
       }

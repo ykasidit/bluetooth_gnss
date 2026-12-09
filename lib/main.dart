@@ -11,6 +11,7 @@ import 'app_log.dart';
 import 'app_theme.dart';
 import 'channels.dart';
 import 'compass.dart' show compassPrefsLoad;
+import 'experimental.dart';
 import 'home.dart';
 import 'l10n.dart';
 import 'lang_settings.dart';
@@ -41,6 +42,13 @@ const Map<String, Object> appDefaults = {
     'rec_space_mb': 0, // no cap (logging still stops under 200 MB free)
     'track_speed': true,
     'track_accuracy': true,
+    // WP12: the files a recording writes (recording_logic recFileTypes, Java track_files.from_args)
+    'rec_csv': true,
+    'rec_raw': true,
+    'rec_gpx': false,
+    'rec_geojson': false,
+    'rec_kml': false,
+    'rec_nmea': false,
     'disable_ntrip': false,
     'auto_offer_done': false,
     'speed_unit': "auto",
@@ -124,6 +132,7 @@ Future<void> main() async {
   log_dir = await getLogDir();
   runApp(App());
   unawaited(tellServiceLang());
+  unawaited(tellServiceExperimental(prefService)); // kept by the service for starts with the app closed
   WidgetsBinding.instance.addPostFrameCallback((_) {
     final v = WidgetsBinding.instance.platformDispatcher.views.firstOrNull;
     if (v != null) {

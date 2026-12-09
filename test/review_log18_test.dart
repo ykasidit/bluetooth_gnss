@@ -24,7 +24,7 @@ void main() {
     lastEnd.value = ("", 0);
     fp = FakePlatform()..install();
     addTearDown(fp.uninstall);
-    await initPrefs(prefs);
+    await initPrefs({...expAllOn, ...prefs}); // these tests are of the experimental features themselves (WP13)
   }
 
   Widget inApp(Widget child) => PrefService(service: app.prefService, child: MaterialApp(home: Scaffold(body: child)));

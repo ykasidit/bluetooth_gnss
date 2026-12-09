@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'channels.dart';
 import 'connect.dart';
 import 'connection_reach.dart';
+import 'experimental.dart';
 import 'main.dart';
 import 'ui_logic.dart';
 import 'l10n.dart';
@@ -41,7 +42,18 @@ class ReceiverPicker extends StatefulWidget {
 }
 
 class _ReceiverPickerState extends State<ReceiverPicker> {
-  late String _source = sourceIds.contains(sourceOf(prefService.get('source'))) ? sourceOf(prefService.get('source')) : "bt";
+  late String _source = _startSource();
+
+  // a saved USB / Network choice whose experimental switch is off opens on Bluetooth
+  static String _startSource() {
+    final s = sourceOf(prefService.get('source'));
+    return sourceIds.contains(s) && _sourceAllowed(s) ? s : "bt";
+  }
+
+  static bool _sourceAllowed(String id) {
+    final f = expFeatureOfSource(id);
+    return f == null || expAllowed(f, prefService);
+  }
 
   @override
   void initState() {
@@ -57,6 +69,7 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
             for (final id in sourceIds)
               ButtonSegment(
                 value: id,
+                enabled: _sourceAllowed(id),
                 // scaled down, not cut, on a 360 dp phone with large text
                 label: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Text(sourceLabels[id]!, maxLines: 1),
@@ -71,6 +84,15 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
           onSelectionChanged: (s) => setState(() => _source = s.first),
         ),
       );
+
+  /// Under the source choice while USB or Network is off.
+  Widget _sourcesOffLine() => sourceIds.every(_sourceAllowed)
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Text(tr("USB and Network receivers are experimental. Turn them on in Settings > Experimental features."),
+              key: const ValueKey('exp_sources_off'), style: Theme.of(context).textTheme.bodySmall),
+        );
 
   Future<void> _refresh() async {
     final l = await getPairedDevices();
@@ -89,6 +111,7 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
             Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text(tr("Choose your receiver"), style: t.titleLarge)),
             _sourceChoice(),
+            _sourcesOffLine(),
             const BetaNote(),
             if (_source == "usb") const UsbPicker() else const TcpPicker(),
           ]),
@@ -101,12 +124,19 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
       builder: (context, all, _) {
         final (likely, other) = sortPaired(all, last);
         final t = Theme.of(context).textTheme;
-        Widget tile(PairedDevice d, bool receiver) => ListTile(
-              leading: Icon(receiver ? Icons.satellite_alt : Icons.bluetooth),
-              title: Text(d.name),
-              subtitle: Text(d.addr == last ? tr("Last used - {addr}", {"addr": shortAddr(d.addr)}) : shortAddr(d.addr)),
-              onTap: () => Navigator.pop(context, d.addr),
-            );
+        final bleOn = expAllowed("ble", prefService);
+        Widget tile(PairedDevice d, bool receiver) {
+          final addr = d.addr == last ? tr("Last used - {addr}", {"addr": shortAddr(d.addr)}) : shortAddr(d.addr);
+          // a Bluetooth LE receiver (LE only, or a Qstarz) while that experimental feature is off
+          final off = !bleOn && usesBle(name: d.name, btType: d.type, scanned: false);
+          return ListTile(
+            leading: Icon(receiver ? Icons.satellite_alt : Icons.bluetooth),
+            title: Text(d.name),
+            subtitle: Text(off ? "$addr\n${tr("Bluetooth LE: experimental, turned off. Turn it on in Settings > Experimental features.")}" : addr),
+            enabled: !off,
+            onTap: off ? null : () => Navigator.pop(context, d.addr),
+          );
+        }
         return SafeArea(
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.8),
@@ -118,6 +148,7 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
                   child: Text(tr("Choose your receiver"), style: t.titleLarge),
                 ),
                 _sourceChoice(),
+                _sourcesOffLine(),
                 if (all.isEmpty)
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -146,7 +177,16 @@ class _ReceiverPickerState extends State<ReceiverPicker> {
                   onTap: _refresh,
                 ),
                 const Divider(),
-                BleScanSection(paired: {for (final d in all) d.addr}),
+                if (bleOn)
+                  BleScanSection(paired: {for (final d in all) d.addr})
+                else
+                  ListTile(
+                    key: const ValueKey('exp_ble_scan_off'),
+                    enabled: false,
+                    leading: const Icon(Icons.bluetooth_searching),
+                    title: Text(tr("Scan for Bluetooth LE receivers")),
+                    subtitle: Text(expOffHint),
+                  ),
                 const Divider(),
                 const DemoPickerTile(),
               ],

@@ -23,6 +23,7 @@ import 'utils_ui.dart';
 import 'package:path/path.dart' as path;
 import 'l10n.dart';
 import 'fix_badge.dart';
+import 'map_layers.dart' show TrackImportListener;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -191,7 +192,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, c) {
       final wide = c.maxWidth >= wideLayoutWidth;
-      final body = SafeArea(top: false, bottom: false, child: const NtripImportListener(child: ConnectScreen()));
+      final body = SafeArea(top: false, bottom: false, child: const NtripImportListener(child: TrackImportListener(child: ConnectScreen())));
       return Scaffold(
         key: _scaffold,
         drawer: wide ? null : Drawer(child: _menu(false)),

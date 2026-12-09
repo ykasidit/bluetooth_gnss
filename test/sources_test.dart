@@ -73,7 +73,7 @@ void main() {
     granted_perm = false;
     fp = FakePlatform()..install();
     addTearDown(fp.uninstall);
-    await initPrefs(prefs);
+    await initPrefs({...expAllOn, ...prefs}); // these tests are of the experimental features themselves (WP13)
     for (final k in srcKeys) {
       if (!prefs.containsKey(k)) {
         await app.prefService.remove(k);

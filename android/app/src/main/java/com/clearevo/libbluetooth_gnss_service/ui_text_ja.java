@@ -8,6 +8,11 @@ final class ui_text_ja {
     }
 
     static final String[][] PAIRS = {
+        // experimental features (WP13): the service's refusal
+        {"Not connected: this receiver needs an experimental feature that is turned off (Bluetooth LE receivers). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (Bluetooth LE 受信機) が必要です。設定 > 試験的な機能 でオンにしてください。"},
+        {"Not connected: this receiver needs an experimental feature that is turned off (USB receivers). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (USB 受信機) が必要です。設定 > 試験的な機能 でオンにしてください。"},
+        {"Not connected: this receiver needs an experimental feature that is turned off (Network (TCP) receivers). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (ネットワーク (TCP) 受信機) が必要です。設定 > 試験的な機能 でオンにしてください。"},
+        {"Not connected: this receiver needs an experimental feature that is turned off (u-blox receiver settings). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (u-blox 受信機の設定) が必要です。設定 > 試験的な機能 でオンにしてください。"},
         {"Loading selected device...", "選択したデバイスを読み込み中..."},
         {"Connecting...", "接続中..."},
         {"No receiver chosen", "受信機が選ばれていません"},

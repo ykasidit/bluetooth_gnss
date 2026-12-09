@@ -44,7 +44,7 @@ void main() {
     granted_perm = false;
     fp = FakePlatform()..install();
     addTearDown(fp.uninstall);
-    await initPrefs({"target_bdaddr": glo, "source": "bt", "mock_send": true, "demo_mock": false, ...prefs});
+    await initPrefs({...expAllOn, "target_bdaddr": glo, "source": "bt", "mock_send": true, "demo_mock": false, ...prefs});
     await app.prefService.setDefaultValues(app.appDefaults);
     fp.bdMap = {glo: "Garmin GLO 2"};
     tester.view.physicalSize = size;

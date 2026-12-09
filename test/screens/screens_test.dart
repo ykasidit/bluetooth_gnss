@@ -33,8 +33,10 @@ import 'r6a_shots.dart';
 import 'r10a_shots.dart';
 import 'r11a_shots.dart';
 import 'r8a_shots.dart';
+import 'wp13_shots.dart';
 import 'wp10_shots.dart';
 import 'wp11_shots.dart';
+import 'wp12_shots.dart';
 import 'package:bluetooth_gnss/ntrip_settings.dart' show ensureProfiles;
 import 'ntrip_shots.dart';
 import 'wp2_shots.dart';
@@ -479,6 +481,26 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await r11aShots(tester, outDir);
+  });
+
+  testWidgets('experimental features (WP13): Settings off and on, the picker while off', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await wp13Shots(tester, outDir);
+  });
+
+  testWidgets('WP12: recording file types, the card, Recorded files, the map with two layers and its sheet', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await wp12Shots(tester, outDir);
   });
 }
 
