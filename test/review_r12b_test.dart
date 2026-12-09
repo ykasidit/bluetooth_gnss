@@ -132,10 +132,10 @@ void main() {
     final p = app.prefService;
     final settings = <String, Object?>{
       // 40 harmless changes that sort before the risky ones
-      for (final k in settingSpecs.keys.where((k) => k.startsWith("alarm_") || k.startsWith("ble_") || k.startsWith("nmea_out_s_") || k.startsWith("rec_")))
+      for (final k in settingSpecs.keys.where((k) => k.startsWith("alarm_") || k.startsWith("track_") || k.startsWith("nmea_out_s_") || k.startsWith("rec_")))
         if (settingSpecs[k]!.kind == SKind.boolean) k: !(p.get(k) == true),
       'alarm_nofix_s': 30, 'alarm_pdop': 4, 'alarm_sats_min': 5, 'alarm_acc_cm': 100, 'alarm_corr_age_s': 30, 'alarm_ntrip_down_s': 30,
-      'alarm_rtk_notfixed_s': 60, 'app_theme': 'light', 'autostart': true, 'coord_format': 'dms',
+      'alarm_rtk_notfixed_s': 60, 'app_theme': 'light', 'autostart': true, 'coord_format': 'dms', 'check_settings_location': false,
       'app_font': 'roboto', 'keep_screen_on': false, 'list_nearest_streams_first': false, 'log_bt_rx': true, 'map_compass': true,
       'rec_interval_s': 5, 'rec_min_speed_kmh': 5, 'rec_max_file_mb': 50, 'rec_space_mb': 500, 'reconnect': true, 'secure': false,
       'demo_mock': true, 'nmea_out_lan': true, 'caster_lan': true, 'mock_hold_kmh': 5, 'mock_datum': 'osgb36',

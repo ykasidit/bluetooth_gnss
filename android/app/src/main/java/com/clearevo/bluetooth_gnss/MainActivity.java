@@ -200,8 +200,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     toast(msg);
                                     return_success_val = 0;
                                 } else if (call.method.equals("setLiveArgs")) {
-                                    if (m_service != null) // not bound: the next connect carries the settings
-                                        m_service.setLiveArgs(call.arguments());
+                                    Util.live_args(getApplicationContext(), m_service, call.arguments());
                                     return_success_val = 0;
                                 } else if (call.method.equals("dlog")) {
                                     Log.d("btgnss_ui", call.argument("msg"));

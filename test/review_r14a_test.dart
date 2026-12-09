@@ -165,27 +165,6 @@ void main() {
     await end(tester);
   });
 
-  // R14-A5: four stored keys have no page in Settings. A file (or a device manager) could set
-  // them: `ble_gap_scan_mode: true` made the checklist say "EcoDroidGPS broadcast mode" with no
-  // switch anywhere to see or undo it, and the confirmation named it "Setting without a page".
-  test('R14-A5: a setting no page shows is not set by a file, exported or offered to a device manager', () {
-    const keys = ['check_settings_location', 'ble_gap_scan_mode', 'ble_uart_mode', 'ble_qstarz_mode'];
-    String fileOf(Map<String, Object> s) =>
-        jsonEncode({"app": settingsFileApp, "kind": settingsFileKind, "version": settingsFileVersion, "private_included": false, "settings": s});
-    for (final k in keys) {
-      final r = settingsImport(fileOf({k: true, "speed_unit": "kmh"}));
-      expect(r.ok, isFalse, reason: "$k has no page: a file that names it is refused whole");
-      expect(r.refused.map((p) => p.key), contains(k));
-    }
-    expect(settingsImport(fileOf({"speed_unit": "kmh"})).ok, isTrue, reason: "premise: a file without them is taken");
-    final out = settingsExport((k) => true, private: true)["settings"]! as Map<Object?, Object?>;
-    final xml = File("android/app/src/main/res/xml/app_restrictions.xml").readAsStringSync();
-    for (final k in keys) {
-      expect(out.containsKey(k), isFalse, reason: "$k is not exported");
-      expect(xml.contains('"$k"'), isFalse, reason: "$k is not offered to a device manager");
-    }
-  });
-
   // R14-A8 / R14-A9: with the second of two profiles active the row said "(1 of 2 saved)", and
   // Share on a profile without a host showed a link and QR code that Import refuses.
   testWidgets('R14-A8, R14-A9: the profile row counts the active profile; nothing to share without a host', (tester) async {

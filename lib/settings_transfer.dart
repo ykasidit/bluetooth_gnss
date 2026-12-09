@@ -23,6 +23,7 @@ import 'mock_options.dart' show mockOptionsChanged;
 import 'map_base.dart' show mapBaseReload;
 import 'ntrip_profiles.dart' show activeKey, parseProfiles, prefsOfProfile;
 import 'ntrip_settings.dart' show ntripFieldsGen;
+import 'session_plot.dart' show storedPointsKey, storedPointsReload;
 import 'settings_file.dart';
 import 'settings_labels.dart';
 import 'settings_link.dart' show loadSettingsFromLink;
@@ -75,6 +76,7 @@ Future<void> storeSettings(BasePrefService p, Map<String, Object> values) async 
   if (values.keys.any((k) => k.startsWith("exp_"))) await tellServiceExperimental(p);
   if (values.keys.any((k) => k == prefSkyCompass || k == prefMapCompass)) compassPrefsLoad(p);
   if (values.keys.any((k) => k.startsWith("map_") && k != prefMapCompass)) mapBaseReload(p);
+  if (values.containsKey(storedPointsKey)) storedPointsReload(p);
   // what Settings sends to the service at each change goes now too: a running session must not
   // keep an offset, a hold or the send switch the screen no longer shows (R13-B1)
   if (values.keys.any((k) => k.startsWith("mock_"))) await mockOptionsChanged();

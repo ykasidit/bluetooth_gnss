@@ -57,6 +57,10 @@ final Map<String, SettingSpec> settingSpecs = {
   'demo_mock': _b,
   'secure': _b,
   'autostart': _b,
+  'check_settings_location': _b,
+  'ble_gap_scan_mode': _b,
+  'ble_uart_mode': _b,
+  'ble_qstarz_mode': _b,
   'tcp_host': _text,
   'tcp_port': _port,
   'usb_baud': _one([for (final b in usbBauds) "$b"]),
@@ -220,10 +224,10 @@ const Set<String> deviceOnlySettings = {
   'auto_offer_done', // a one-time offer on this phone
 };
 
-/// Stored values from earlier versions that no page shows or changes: never exported and
-/// refused in a file, so a file cannot set what the person cannot see or undo in Settings
-/// (`ble_gap_scan_mode` makes the checklist say "broadcast mode" with no receiver chosen; R14-A5).
-const Set<String> noPageSettings = {'check_settings_location', 'ble_gap_scan_mode', 'ble_uart_mode', 'ble_qstarz_mode'};
+/// Settings no page shows and nothing switches back (kept from old versions; the checklist still
+/// reads ble_gap_scan_mode): never exported, not offered to device managers, and a file may only
+/// carry them as false (R14-B1: imported as true, the checklist called the receiver step done).
+const Set<String> noSwitchSettings = {'check_settings_location', 'ble_gap_scan_mode', 'ble_uart_mode', 'ble_qstarz_mode'};
 
 bool settingIsPrivate(String k) => secretSettings.contains(k);
 
@@ -239,10 +243,8 @@ class SettingProblem {
 SettingProblem? settingValueError(String key, Object? v) {
   SettingProblem problem(String why, [Map<String, Object> args = const {}]) => SettingProblem(key, why, args);
   final s = settingSpecs[key];
-  if (s == null) {
-    if (noPageSettings.contains(key)) return problem("no page in Settings shows this setting, so a file cannot set it");
-    return problem(deviceOnlySettings.contains(key) ? "only for the phone that wrote it" : "not a setting of this app");
-  }
+  if (s == null) return problem(deviceOnlySettings.contains(key) ? "only for the phone that wrote it" : "not a setting of this app");
+  if (noSwitchSettings.contains(key) && v != false) return problem("has no switch in this app: only false is taken");
   switch (s.kind) {
     case SKind.boolean:
       return v is bool ? null : problem("must be true or false");
@@ -306,6 +308,7 @@ Map<String, Object?> settingsExport(Object? Function(String) get, {required bool
   final keys = settingSpecs.keys.toList()..sort();
   for (final k in keys) {
     if (!private && settingIsPrivate(k)) continue;
+    if (noSwitchSettings.contains(k)) continue; // nothing on screen shows or changes it (R14-B1)
     if (!private && k == activeKey) continue; // an id of the private list: alone it names nothing (R12-B2)
     final v = get(k);
     if (v == null || settingValueError(k, v) != null) continue; // a value this version would refuse stays home
@@ -375,6 +378,9 @@ SettingsRead settingsCheck(Map<Object?, Object?> m) {
     }
     values[k] = settingSpecs[k]!.kind == SKind.number ? "${e.value}".trim() : e.value!; // fields store typed numbers as text
   }
+  // the switch the person sees wins over the one the service reads (R14-B2: a file with both
+  // in conflict left the screen saying on and the service reading off, or the reverse)
+  if (values['use_ntrip'] is bool && values.containsKey('disable_ntrip')) values['disable_ntrip'] = !(values['use_ntrip'] as bool);
   return SettingsRead(refused.isEmpty ? values : const {}, refused.take(settingsReasonsMax).toList(), refused.isEmpty ? (expOut..sort()) : const []);
 }
 
@@ -391,7 +397,7 @@ String restrictionType(SettingSpec s) => switch (s.kind) {
 /// and the person's own stored points.
 List<String> get managedKeys => [
       for (final k in (settingSpecs.keys.toList()..sort()))
-        if (!const {'stored_points', 'ntrip_profiles', 'ntrip_profile_active'}.contains(k)) k,
+        if (!const {'stored_points', 'ntrip_profiles', 'ntrip_profile_active'}.contains(k) && !noSwitchSettings.contains(k)) k,
     ];
 
 /// The app_restrictions.xml the build ships (a test keeps the file equal to this).

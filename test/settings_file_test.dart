@@ -31,16 +31,16 @@ void main() {
   test('every stored setting has a spec or is this phone\'s own; no spec without a stored setting', () {
     final stored = {...defaults.keys, ...otherSettings, ...secretSettings};
     for (final k in stored) {
-      final kinds = [settingSpecs.containsKey(k), deviceOnlySettings.contains(k), noPageSettings.contains(k)];
-      expect(kinds.where((x) => x).length, 1, reason: "$k: a spec, this phone's own, or without a page - exactly one");
+      expect(settingSpecs.containsKey(k) || deviceOnlySettings.contains(k), isTrue, reason: "no spec for $k");
+      expect(settingSpecs.containsKey(k) && deviceOnlySettings.contains(k), isFalse, reason: k);
     }
-    for (final k in [...settingSpecs.keys, ...deviceOnlySettings, ...noPageSettings]) {
+    for (final k in [...settingSpecs.keys, ...deviceOnlySettings]) {
       expect(stored.contains(k), isTrue, reason: "a spec for a setting the app never stores: $k");
     }
   });
 
   test('every default value passes its own spec', () {
-    for (final e in defaults.entries.where((e) => !deviceOnlySettings.contains(e.key) && !noPageSettings.contains(e.key))) {
+    for (final e in defaults.entries.where((e) => !deviceOnlySettings.contains(e.key))) {
       expect(settingValueError(e.key, e.value), isNull, reason: "${e.key} = ${e.value}");
     }
   });

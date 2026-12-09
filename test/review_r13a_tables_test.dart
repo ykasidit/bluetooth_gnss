@@ -14,6 +14,10 @@ void main() {
   test('every setting that travels has a Settings title, in English and Japanese', () {
     for (final k in settingSpecs.keys) {
       final t = settingTitleEn(k);
+      if (settingsWithoutPage.contains(k)) {
+        expect(t, isNull, reason: k);
+        continue;
+      }
       expect(t, isNotNull, reason: "$k: add its title to settingTitles (lib/settings_labels.dart)");
       for (final en in [t!.$1, t.$2]) {
         if (en.isEmpty) continue;
@@ -56,6 +60,7 @@ void main() {
     expect(settingValueShown("tcp_port", "2101", get), "2101");
     expect(settingValueShown("speed_unit", null, get), "-");
     expect(settingLabel("exp_usb"), "Experimental features > USB receivers");
+    expect(settingLabel("ble_uart_mode"), "Setting without a page (ble_uart_mode)");
     expect(settingLabel("no_such_key"), "Setting without a page (no_such_key)");
     langActive.value = langJa;
     expect(settingValueShown("mock_send", false, get), "オフ");

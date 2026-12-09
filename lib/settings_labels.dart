@@ -11,6 +11,7 @@ import 'l10n.dart';
 import 'map_base_logic.dart' show baseLabel;
 import 'mock_options_logic.dart' show altRefLabels, courseFilterLabel;
 import 'ntrip_profiles.dart' show versionLabels, ggaSourceLabels, typeTcp;
+import 'settings_file.dart' show noSwitchSettings;
 import 'recording_logic.dart' show intervalLabel, minSpeedLabel, maxFileLabel, spaceLabel, gateAccLabel, gateFixLabel, gateAgeLabel;
 import 'ui_logic.dart' show sourceLabels, demoSourceId;
 
@@ -164,6 +165,9 @@ const Map<String, (String, String)> settingTitles = {
   'map_custom_credit': ("My own tile source", "Credit shown on the map (the source's required attribution)"),
   'stored_points': ("", "Stored points"),
 };
+
+/// Settings no page shows (kept for old receivers and set by the app itself): named as such.
+const Set<String> settingsWithoutPage = noSwitchSettings;
 
 /// The English (part, title) of a setting, or null when no page shows it.
 (String, String)? settingTitleEn(String key) {
