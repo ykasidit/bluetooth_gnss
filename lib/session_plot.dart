@@ -38,8 +38,8 @@ final ValueNotifier<bool> showStoredPoints = ValueNotifier(true);
 
 double? _d(Object? v) => v is double ? v : (v is int ? v.toDouble() : null);
 
-/// The receiver time last fed and the phone's clock when it was first seen ([fixTimeStep]).
-int _rawTs = 0, _rawSinceMs = 0;
+/// The timeline the fixes join the track, Trip and samples on ([fixClockStep]).
+FixClock _fixClock = FixClock();
 
 /// One engine event. The track takes the position the map draws (with a test offset, as the
 /// marker); the samples take the receiver's own position (before any offset), so a stored
@@ -63,10 +63,7 @@ void sessionPlotFeed(Map<String, dynamic> ev, {int? nowMs}) {
   }
   var ts = raw;
   if (nowMs != null) {
-    final (seen, since, use) = fixTimeStep(_rawTs, _rawSinceMs, raw, nowMs);
-    _rawTs = seen;
-    _rawSinceMs = since;
-    ts = use;
+    ts = fixClockStep(_fixClock, raw, nowMs);
   }
   if (trackAdd(sessionTrack, lat, lon, ts)) {
     trackVersion.value++;
@@ -95,8 +92,7 @@ void sessionPlotFeed(Map<String, dynamic> ev, {int? nowMs}) {
 
 /// A new session: no track or samples from the last one.
 void sessionPlotReset() {
-  _rawTs = 0;
-  _rawSinceMs = 0;
+  _fixClock = FixClock();
   trackClear(sessionTrack);
   sampleClear(sessionSamples);
   _samplesNotifiedMs = -1;

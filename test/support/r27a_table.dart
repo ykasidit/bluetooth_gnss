@@ -51,6 +51,11 @@ const r28aRows = ["stop_other_rate", "void_silence", "refused_silence", "gga_onl
 /// two RMC epochs), a receiver whose RMC time stands still or has no date while its position
 /// moves, and a DEMO replay that stops reaching the screen after epochs without a fix.
 const r29aRows = ["rmc_slow_gga", "time_stuck", "no_date", "demo_void_silence"];
+
+/// R30-A: a receiver whose time field has whole seconds only at several fixes a second, one
+/// whose date changes by years between two fixes, and one that sends epochs without a fix
+/// and then GGA without any RMC.
+const r30aRows = ["whole_second", "date_jump", "void_then_gga"];
 const _other = {100: 10000, 1000: 5000, 5000: 1000, 10000: 100};
 
 /// A clock only the drive moves.
@@ -563,7 +568,8 @@ Future<void> _rmcSlowGga(_Cell x) async {
 
 // R29-A (n) the RMC time stands still ([stamp] > 0) or has no date (-1, as the parser gives
 // it) while the position moves: the map's line and the Trip distance still follow the marker
-Future<void> _timeStuck(_Cell x, int stamp) async {
+Future<void> _timeStuck(_Cell x, int stamp0) async {
+  var stamp = stamp0;
   final what = stamp > 0 ? "whose time stands still" : "whose RMC has no date";
   Map<String, Object?> ev() => x.ev(x.fix)..["ANY_rmc_ts"] = stamp;
   final n = math.max(14, (12000 / x.p).ceil());
@@ -583,6 +589,40 @@ Future<void> _timeStuck(_Cell x, int stamp) async {
   x.d.check(last >= 3, "the map's line has $last points (${x.segs} lines) after $n fixes over ${moved.toStringAsFixed(0)} m of a receiver $what");
   x.d.check(x.segs <= 3, "the track of a receiver $what is ${x.segs} lines");
   x.d.check(x.dist > moved / 4, "Trip distance is ${x.dist.toStringAsFixed(0)} m after about ${moved.toStringAsFixed(0)} m of a receiver $what");
+  // R30-A1: the figures that are times stay the drive's time, whatever the stamp says
+  final ranMs = n * x.p;
+  void sane(String when) {
+    final ses = tripFigures(sessionTrip).sessionMs, span = plotStats(sessionSamples)?.spanMs ?? -1;
+    x.d.check(ses >= ranMs ~/ 2 && ses <= 2 * ranMs + 20000,
+        "Trip session time is ${tripDurationText(ses)} $when, ${ranMs / 1000} s into the fixes of a receiver $what");
+    x.d.check(span <= 2 * ranMs + 20000, "the scatter samples span ${span / 1000} s $when, ${ranMs / 1000} s into the fixes of a receiver $what");
+  }
+
+  sane("while the time does not order fixes");
+  // the receiver's time moves again (a date arrives; it runs behind the phone's clock here)
+  {
+    final n0 = sessionSamples.length, s0 = x.segs, d0 = x.dist;
+    final from = stamp > 0 ? stamp + 1000 : x.c.now() - 7000;
+    for (var i = 0; i < 6; i++) {
+      x.d.step = "unstuck_$i";
+      x.d.fp.send(x.ev(x.fix)..["ANY_rmc_ts"] = from + i * x.p);
+      await x.d.tester.pump(const Duration(milliseconds: 20));
+      x.c.skewMs += x.p;
+    }
+    x.d.check(sessionSamples.length > n0, "the scatter samples were dropped (${sessionSamples.length}, $n0 before) when the time of a receiver $what moved again");
+    x.d.check(x.segs == s0, "the map's line was cut when the time of a receiver $what moved again");
+    x.d.check(x.dist > d0, "Trip distance did not grow after the time of a receiver $what moved again");
+    sane("after its time moved again");
+    stamp = from + 5 * x.p; // and it stands again at its last value, for the rest of the cell
+    for (var i = 0; i < math.max(8, (8000 / x.p).ceil()); i++) {
+      x.d.step = "stuck_again_$i";
+      x.d.fp.send(ev());
+      await x.d.tester.pump(const Duration(milliseconds: 20));
+      x.c.skewMs += x.p;
+    }
+    x.d.check(x.segs == s0, "the map's line was cut when the time of a receiver $what stood again");
+    sane("after its time stood again");
+  }
   // a real gap is still a gap
   final stop = math.max(3 * x.limit, 35000);
   x.c.skewMs += stop - x.p;
@@ -631,6 +671,142 @@ Future<void> _demoVoidSilence(_Cell x) async {
   x.d.check(!positionIsLive(), "the map's marker is drawn as a live position $gone");
 }
 
+// R30-A (p) several fixes a second, the time field in whole seconds: every fix of a second
+// carries one time (Trip counted a tenth of the way at 10 Hz: each repeated time moved its
+// anchor without counting the step)
+Future<void> _wholeSecond(_Cell x) async {
+  var moved = 0.0;
+  double? pLat, pLon;
+  final n = math.max(100, 60000 ~/ x.p ~/ 4);
+  for (var i = 0; i < n; i++) {
+    x.d.step = "whole_$i";
+    final e = x.ev(x.fix);
+    final ts = e["ANY_rmc_ts"], lat = e["lat"], lon = e["lon"];
+    if (ts is int) {
+      e["ANY_rmc_ts"] = ts ~/ 1000 * 1000;
+    }
+    if (lat is double && lon is double) {
+      if (pLat != null && pLon != null) {
+        moved += tripDistance(pLat, pLon, lat, lon);
+      }
+      pLat = lat;
+      pLon = lon;
+    }
+    x.d.fp.send(e);
+    await x.d.tester.pump(const Duration(milliseconds: 20));
+    x.c.skewMs += x.probe;
+    if (i % 10 == 9) {
+      await x.tick();
+      x.live("after fix ${i + 1} of a receiver whose time has whole seconds only");
+    }
+    x.c.skewMs += x.p - x.probe;
+  }
+  final ran = n * x.p;
+  final f = tripFigures(sessionTrip);
+  x.d.check(moved > 20, "premise: the drive moved ${moved.toStringAsFixed(0)} m");
+  x.d.check(x.dist > 0.7 * moved && x.dist < 1.2 * moved,
+      "Trip distance is ${x.dist.toStringAsFixed(0)} m after ${moved.toStringAsFixed(0)} m at one fix every ${x.p} ms with whole-second times");
+  x.d.check(f.sessionMs > ran - 2000 && f.sessionMs <= ran, "Trip session time is ${f.sessionMs} ms after $ran ms");
+  x.d.check(f.movingMs > ran ~/ 2 && f.movingMs <= ran, "Trip moving time is ${f.movingMs} ms after $ran ms at about 11 m/s");
+  final avg = f.avgMovingSpeed ?? 0, truth = moved / (ran / 1000);
+  x.d.check(avg > 0.6 * truth && avg < 1.5 * truth, "Trip average speed is ${avg.toStringAsFixed(1)} m/s, the drive's ${truth.toStringAsFixed(1)} m/s");
+  x.d.check(x.segs == 1, "the track is ${x.segs} lines");
+  final secs = ran ~/ 1000;
+  x.d.check(sessionSamples.length >= secs - 1 && sessionSamples.length <= secs + 1, "${sessionSamples.length} scatter samples after $secs seconds (one per time)");
+  await x.silent("whole_second_silent");
+}
+
+// R30-A (q) valid fixes under a date years off, then the date is right between two fixes
+// (the receiver learned the week): the fixes went on, so do the line, the samples and Trip
+Future<void> _dateJump(_Cell x) async {
+  const off = 7 * 365 * 86400000;
+  final n = x.warmN + 3;
+  for (var i = 0; i < n; i++) {
+    x.d.step = "old_date_$i";
+    final e = x.ev(x.fix);
+    final ts = e["ANY_rmc_ts"];
+    if (ts is int) {
+      e["ANY_rmc_ts"] = ts - off;
+    }
+    x.d.fp.send(e);
+    await x.d.tester.pump(const Duration(milliseconds: 20));
+    x.c.skewMs += x.p;
+  }
+  final s0 = x.segs, d0 = x.dist, n0 = sessionSamples.length;
+  for (var i = 0; i < 6; i++) {
+    x.d.step = "right_date_$i";
+    await x.epoch(x.fix, i < 2 ? null : () => x.live("after fix ${i + 1} under the right date"));
+  }
+  final ran = (n + 6) * x.p, ses = tripFigures(sessionTrip).sessionMs, span = plotStats(sessionSamples)?.spanMs ?? -1;
+  x.d.check(ses <= 2 * ran + 20000, "Trip session time is ${tripDurationText(ses)} after ${ran / 1000} s of fixes whose date changed by 7 years between two of them");
+  x.d.check(span <= 2 * ran + 20000, "the scatter samples span ${span / 1000} s after ${ran / 1000} s of fixes whose date changed");
+  x.d.check(sessionSamples.length > n0, "premise: samples kept over the date change");
+  x.d.check(x.segs == s0, "the map's line was cut where the receiver's date changed between two fixes on time");
+  x.d.check(x.dist > d0, "Trip distance did not grow after the date change");
+  // a real gap after it is still a gap
+  final stop = math.max(3 * x.limit, 35000);
+  x.c.skewMs += stop - x.p;
+  x.d.simT += (stop - x.p) / 1000;
+  final s1 = x.segs, d1 = x.dist;
+  x.d.fp.send(x.ev(x.fix));
+  await x.d.tester.pump(const Duration(milliseconds: 20));
+  x.d.check(x.segs == s1 + 1, "the map draws a line over ${stop / 1000} s of silence after a date change");
+  x.d.check(x.dist == d1, "Trip distance grew over ${stop / 1000} s of silence after a date change");
+  x.c.skewMs += x.p;
+  await x.silent("date_jump_silent");
+}
+
+// R30-A (r) epochs without a fix, then the RMC stops while GGA goes on (the service's
+// counts-only note, at most one a second): data arrives, so "Waiting for data from the
+// receiver ... may not be sending NMEA data" is not true
+Future<void> _voidThenGga(_Cell x) async {
+  await x.warm();
+  for (var i = 0; i < 3; i++) {
+    x.d.step = "void_$i";
+    await x.epoch("void", () => x.noFix("at an epoch without a fix"));
+  }
+  final q = math.max(x.p, 1000); // the notes' period
+  var n = 0, since = x.p; // ms since the last RMC epoch
+  final until = x.limit + 3 * q;
+  while (since < until) {
+    x.d.step = "gga_${n + 1}";
+    x.d.fp.send({"GP_GGA_count": ++n, "gga_only": true});
+    await x.d.tester.pump(const Duration(milliseconds: 20));
+    await x.tick();
+    final why = "${since / 1000} s after the last RMC (one without a fix), at GGA note $n of one every ${q / 1000} s";
+    x.d.hasNot(x.d.t(_sending), why);
+    if (since >= x.limit + q) {
+      x.d.has(x.d.t(_noRmc), why);
+      x.d.hasNot(x.d.t(_waiting), why);
+      x.d.hasNot(x.d.t(_noFix), why);
+      x.d.check(!positionIsLive(), "the map's marker is drawn as a live position $why");
+    } else if (since < x.limit) {
+      x.d.hasNot(x.d.t(_waiting), why);
+    }
+    x.c.skewMs += q;
+    since += q;
+  }
+  // the GGA stops too: waiting again
+  final lim = math.max(noRmcStaleMs, 2 * q + 1000);
+  x.c.skewMs += lim + 200 - q;
+  await x.tick();
+  x.d.step = "gga_gone";
+  x.d.has(x.d.t(_waiting), "${(lim + 200) / 1000} s after the last GGA note");
+  x.d.hasNot(x.d.t(_noRmc), "${(lim + 200) / 1000} s after the last GGA note");
+  // RMC again: epochs without a fix, then fixes
+  x.c.skewMs += 40000;
+  x.d.simT += 40 + until / 1000 + lim / 1000;
+  for (var i = 0; i < 3; i++) {
+    x.d.step = "void_back_$i";
+    await x.epoch("void", () => x.noFix("at epoch ${i + 1} without a fix after the RMC came back"));
+  }
+  for (var i = 0; i < 3; i++) {
+    x.d.step = "fix_back_$i";
+    await x.epoch(x.fix, () => x.live("after fix ${i + 1} that followed the RMC coming back"));
+  }
+  await x.silent("void_then_gga_end");
+}
+
 /// One cell of the table through the real App. [text]: the text size; [appTick]: the clock
 /// tick is the app's own 2 s check.
 Future<void> r27aCell(WidgetTester tester, String row, int everyMs, String lang, {double text = 1.0, bool appTick = false}) async {
@@ -669,6 +845,9 @@ Future<void> r27aCell(WidgetTester tester, String row, int everyMs, String lang,
         "time_stuck" => _timeStuck(x, 1700000000000),
         "no_date" => _timeStuck(x, -1),
         "demo_void_silence" => _demoVoidSilence(x),
+        "whole_second" => _wholeSecond(x),
+        "date_jump" => _dateJump(x),
+        "void_then_gga" => _voidThenGga(x),
         _ => throw ArgumentError(row),
       };
       await d.mark("end"); // a layout exception at this text size is a problem of the cell

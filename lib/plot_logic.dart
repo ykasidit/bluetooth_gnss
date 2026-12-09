@@ -131,6 +131,54 @@ const fixTimeStuckMs = 3000;
   return (rawMs, sinceMs, nowMs - sinceMs >= fixTimeStuckMs ? nowMs : tsMs);
 }
 
+/// A receiver time this far ahead of what the phone's clock saw pass is a changed date (the
+/// receiver learned the week between two fixes), not a gap: a link loss passes on both
+/// clocks, and a DEMO file's own gaps (replayed at one epoch a second) are shorter.
+const fixTimeJumpMs = 86400000;
+
+/// One timeline for the track, Trip and samples ([fixClockStep]).
+class FixClock {
+  /// [fixTimeStep]'s state.
+  int raw = 0, since = 0;
+
+  /// The phone's clock orders the fixes now; any fix seen yet.
+  bool phone = false, any = false;
+
+  /// Added to the clock in use, so the timeline goes on over a change of clock.
+  int off = 0;
+
+  /// The last time given and the phone's clock it belongs to (a receiver time that repeats
+  /// keeps the moment it was first seen).
+  int lastUse = 0, lastNow = 0;
+}
+
+/// The time a fix joins the track, Trip and samples with: [fixTimeStep]'s, on ONE timeline.
+/// Where the clock in use changes (the receiver's time stands or has no date, then moves
+/// again; its date changes by more than [fixTimeJumpMs]) the timeline goes on by what the
+/// phone's clock saw pass, never by the difference of the two clocks: Trip session time and
+/// the samples' span had jumped by years for an old stamp, and a date that arrived behind
+/// the phone's clock dropped every sample and cut the line (R30-A1, R30-A2). A receiver
+/// whose time orders its fixes gets exactly its own time, gaps and steps back included.
+int fixClockStep(FixClock c, int tsMs, int nowMs) {
+  final (raw, since, use) = fixTimeStep(c.raw, c.since, tsMs, nowMs);
+  final phone = tsMs <= 0 || use != tsMs;
+  final first = since == nowMs; // this receiver time was not seen before
+  c.raw = raw;
+  c.since = since;
+  final passed = nowMs > c.lastNow ? nowMs - c.lastNow : 0;
+  if (c.any && (phone != c.phone || (!phone && first && use + c.off - c.lastUse > passed + fixTimeJumpMs))) {
+    c.off = c.lastUse + passed - use;
+  }
+  c.phone = phone;
+  c.any = true;
+  final out = use + c.off;
+  if (phone || first) {
+    c.lastUse = out;
+    c.lastNow = nowMs;
+  }
+  return out;
+}
+
 /// The receiver sent an epoch without a fix (void RMC): the step to the next fix is not its
 /// interval. Fixes 8 s apart with void epochs between them (a 1 Hz receiver whose fix comes
 /// and goes) had made 17 s the gap limit, and the map drew lines over the stretches without

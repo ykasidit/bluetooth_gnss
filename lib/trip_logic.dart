@@ -75,8 +75,14 @@ void tripStep(TripState s, int tMs, double lat, double lon, {double? alt, double
   if (!lat.isFinite || !lon.isFinite || lat.abs() > 90 || lon.abs() > 180) {
     return;
   }
+  if (tMs == s.lastMs) {
+    // the same time again is the same epoch (a time field in whole seconds at several fixes
+    // a second): taken as a new start it moved the anchor without counting the step, a
+    // tenth of the way at 10 Hz (R30-A3)
+    return;
+  }
   final stepMs = s.lastMs >= 0 && tMs > s.lastMs ? tMs - s.lastMs : 0;
-  final gap = s.lastMs < 0 || tMs <= s.lastMs || stepMs > fixBreakFor(s._prevDt, s._prev2Dt);
+  final gap = s.lastMs < 0 || tMs < s.lastMs || stepMs > fixBreakFor(s._prevDt, s._prev2Dt);
   s._prev2Dt = s._prevDt;
   s._prevDt = s._noFix ? 0 : stepMs;
   s._noFix = false;

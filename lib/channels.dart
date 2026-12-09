@@ -399,12 +399,22 @@ StreamSubscription<dynamic> initEventChannels() {
         paramMap["ALL_RMC_count"]?.value = rmc;
       }
       final pvtOff = channel_paramMap["pvt_off"];
+      final ggaOnly = gga > 0 && rmc == 0;
+      if ((ggaOnly || (pvtOff is String && pvtOff.isNotEmpty)) &&
+          _lastMockEv["status"] == "Invalid" &&
+          sendState(_lastMockEv, nowMs).$1 == SendState.waiting) {
+        // the last RMC epoch (one without a fix) aged out and the service says data still
+        // arrives without RMC: "Waiting for data ... may not be sending NMEA data" was
+        // shown over a receiver that sends GGA (R30-A4)
+        _lastMockEv = {};
+        mockLocationSetStatus.value = waitingDev; // as the tick would have written it
+      }
       if (_lastMockEv.isEmpty && pvtOff is String && pvtOff.isNotEmpty) {
         // a binary position arrives, its experimental feature is off: nothing can be mocked
         _noRmcSeen(nowMs);
         pvtOffFeature.value = pvtOff;
         _setSend((SendState.noRmc, 0));
-      } else if (_lastMockEv.isEmpty && gga > 0 && rmc == 0) {
+      } else if (_lastMockEv.isEmpty && ggaOnly) {
         _noRmcSeen(nowMs);
         pvtOffFeature.value = "";
         _setSend((SendState.noRmc, 0)); // data arrives, but no RMC: nothing can be mocked
