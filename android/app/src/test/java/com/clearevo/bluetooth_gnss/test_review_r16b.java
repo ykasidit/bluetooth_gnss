@@ -70,6 +70,23 @@ public class test_review_r16b {
         drain.start();
         caller.join(10000);
         assertFalse("the caller of a settings change waited for the file write (3 s and more)", held);
+        // R17-B1: a write that failed on the pipe (no fsync) is tried again; done before the next test counts writes
+        final long was = saved_args_writer.retry_ms;
+        saved_args_writer.retry_ms = 50;
+        try {
+            final long end = System.nanoTime() + 10_000_000_000L;
+            for (;;) {
+                synchronized (saved_args_writer.LOCK) {
+                    if (saved_args_writer.kept.isEmpty() && saved_args_writer.pending.isEmpty() && saved_args_writer.inflight.isEmpty())
+                        break;
+                    saved_args_writer.LOCK.notifyAll(); // the writer may be in its 30 s wait
+                }
+                assertTrue("the kept write was never done", System.nanoTime() < end);
+                Thread.sleep(20);
+            }
+        } finally {
+            saved_args_writer.retry_ms = was;
+        }
     }
 
     @Test

@@ -227,6 +227,9 @@ public class Util {
             out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             out.flush();
             out.getFD().sync();
+        } catch (Exception e) {
+            tmp.delete(); // a cut temp file takes room on a full storage, and the writer tries again (R17-B1)
+            throw e;
         }
         if (!tmp.renameTo(file)) {
             tmp.delete();

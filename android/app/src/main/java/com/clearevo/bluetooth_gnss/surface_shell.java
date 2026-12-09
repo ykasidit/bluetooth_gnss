@@ -93,8 +93,8 @@ public final class surface_shell {
     public static surface_rules.view view_now(Context ctx) {
         HashMap<String, Object> a = null;
         try {
-            if (Util.get_connect_args_file(ctx).isFile())
-                a = Util.load_last_connect_args(ctx);
+            // no file test first: a first Connect tap is still queued for the writer (R17-B2)
+            a = Util.load_last_connect_args(ctx);
         } catch (Throwable tr) {
             a = null; // unreadable = nothing to connect to: the tap opens the app
         }

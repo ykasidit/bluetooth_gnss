@@ -60,7 +60,7 @@ public final class corr_feed {
                     final int n = in.read(buf, 0, buf.length);
                     if (n < 0)
                         throw new EOFException("the source ended");
-                    if (n > 0)
+                    if (n > 0 && !f.stopped.get()) // a read that ended after stop(): not this session's (R17-B3)
                         s.data(Arrays.copyOf(buf, n));
                 }
             } catch (Exception e) {

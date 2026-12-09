@@ -834,6 +834,8 @@ public class rfcomm_conn_mgr implements gnss_link {
     }
 
     void gatt_changed(BluetoothGattCharacteristic characteristic) {
+        if (closed)
+            return; // a notification dispatched before close() ended: no longer this session's data (R17-B4)
         UUID chrcUuid = characteristic.getUuid();
         byte[] data = characteristic.getValue();
         if (battery_note(chrcUuid, data, BluetoothGatt.GATT_SUCCESS))
