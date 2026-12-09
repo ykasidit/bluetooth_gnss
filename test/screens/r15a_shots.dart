@@ -8,6 +8,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:bluetooth_gnss/text_fit.dart';
 import 'package:bluetooth_gnss/alarm_logic.dart';
 import 'package:bluetooth_gnss/channels.dart';
 import 'package:bluetooth_gnss/connect.dart';
@@ -192,7 +193,9 @@ Future<void> r15aShots(WidgetTester tester, String outDir) async {
         await wait(0.5);
       }
       final wide = !tester.state<ScaffoldState>(sc).hasDrawer; // the permanent side menu is the first list
-      final item = wide ? find.widgetWithText(ListTile, label).first : find.descendant(of: find.byType(Drawer), matching: find.text(label));
+      // a menu row is a PhraseText (R17-A5): several Texts when its Japanese has phrases
+      final row = find.byWidgetPredicate((w) => w is PhraseText && w.parts.join() == label);
+      final item = wide ? find.ancestor(of: row, matching: find.byType(ListTile)) : find.descendant(of: find.byType(Drawer), matching: row);
       final list = find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable));
       if (item.evaluate().isEmpty && list.evaluate().isNotEmpty) {
         await scrollTo(tester, item, scrollable: list.first);

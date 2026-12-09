@@ -20,6 +20,7 @@ import 'rx_data_screen.dart';
 import 'experimental.dart' show ExpListen, expAllowed;
 import 'septentrio_view.dart';
 import 'app_theme.dart';
+import 'text_fit.dart';
 import 'connect_screen_connected.dart';
 import 'utils_ui.dart';
 import 'package:path/path.dart' as path;
@@ -157,7 +158,7 @@ class _HomeScreenState extends State<HomeScreen> {
           dense: true,
           enabled: enabled,
           leading: Icon(icon),
-          title: Text(label, style: t.bodyLarge),
+          title: PhraseText(shownPhrases(label), style: t.bodyLarge),
           onTap: () => _go(id, wide),
         );
     return ValueListenableBuilder<ConnectState>(

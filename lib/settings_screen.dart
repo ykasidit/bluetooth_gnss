@@ -203,7 +203,7 @@ class SettingsScreenState extends State<SettingsScreen> {
           title: Text(tr("Look")),
           pref: 'app_theme',
           items: [
-            for (final id in themeIds) DropdownMenuItem(value: id, child: Text(themeLabels[id]!)),
+            for (final id in themeIds) DropdownMenuItem(value: id, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(themeLabels[id]!, maxLines: 1))),
           ],
           onChange: (String? v) => themeId.value = v ?? defaultThemeId,
         ),
@@ -254,7 +254,7 @@ class SettingsScreenState extends State<SettingsScreen> {
           decoration: InputDecoration(
             labelText: tr("Receiver accuracy, CEP (m)"),
             helperText: tr("From the receiver's spec sheet. Used with HDOP when the receiver does not report its accuracy (NMEA GST or u-blox PUBX)."),
-            helperMaxLines: 3,
+            helperMaxLines: 12, // R17-A3: three lines ended the sentence in "..." at text 1.5
             hintText: tr("Example: 5"),
           ),
           hintText: tr("Example: 5"),
@@ -459,15 +459,19 @@ class SettingsScreenState extends State<SettingsScreen> {
       ],
       if (!tcp) ...[
       PrefCheckbox(
-          title: Text(tr("Nearest streams first")),
+          title: PhraseText(trPhrases("Nearest streams first")),
           subtitle: Text(tr("Uses the receiver's position from this session, or the reference below")),
           pref: 'list_nearest_streams_first'),
       ValueListenableBuilder<DateTime>(
           valueListenable: setLiveArgsTs,
           builder: (BuildContext context, DateTime setTs, Widget? child) {
-            return PrefText(
+            // R17-A6: as the field's own label it ended in "..." at text 1.5; it stands above
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Text(tr("Reference position (lat, lon)"), style: Theme.of(context).textTheme.bodySmall)),
+              PrefText(
                 key: ValueKey('ref_lat_lon_${setTs.millisecondsSinceEpoch}'),
-                label: tr("Reference position (lat, lon)"),
                 pref: 'ref_lat_lon',
                 hintText: tr("Example: 6.691289,101.674621"),
                 validator: (String? t) {
@@ -480,7 +484,8 @@ class SettingsScreenState extends State<SettingsScreen> {
                     }
                   }
                   return tr("Please enter a valid location: latitude, longitude");
-                });
+                }),
+            ]);
           }),
       ],
     ];

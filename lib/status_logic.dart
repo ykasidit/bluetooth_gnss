@@ -11,7 +11,22 @@ const absentIsUnknown = [
   "rx_rate_hz", "rx_bytes_per_s", "rx_model", "rx_fw", "rx_hw", "rx_protver", "rx_battery_pct",
   // the recording's files: sent only while one is open
   "logfile_rx", "logfile_rx_n_bytes", "logfile_location", "logfile_location_n_bytes", "logfile_paused", "logfile_files", "logfile_files_n_bytes",
+  "gnss_week_rollover", // sent only with a fix whose date the service corrected
 ];
+
+/// One GPS week-number era (1024 weeks) in ms, as Java gnss_time.ERA_MS.
+const gpsEraMs = 1024 * 7 * 86400000;
+
+/// How many eras the service added to the receiver's date (event key gnss_week_rollover, 1 or
+/// 2 as Java gnss_time.ERAS_MAX); 0 = none, also for anything else in the key.
+int rolloverEras(Object? v) => v is int && v >= 1 && v <= 2 ? v : 0;
+
+/// The receiver's time with the service's correction, as it is sent and recorded; null when
+/// there is no correction or no time.
+int? rolloverCorrectedMs(Object? receiverMs, Object? eras) {
+  final n = rolloverEras(eras);
+  return n > 0 && receiverMs is int && receiverMs > 0 ? receiverMs + n * gpsEraMs : null;
+}
 
 /// An event that describes a whole fix: the parser's RMC state (always has "lat") or a Qstarz
 /// packet ("fix_status"). Other events (GGA-only counts) say nothing about these keys.

@@ -461,7 +461,10 @@ const Map<String, String> jaText = {
   "Language": "言語",
   "Largest file": "最大のファイル",
   "Last data": "最後のデータ",
+  "Date used": "使用する日付",
   "Last known": "最後の値",
+  "The receiver gives a date {weeks} weeks back (GPS week rollover). Where this app sends or records the receiver's time, it uses the corrected date.":
+      "受信機の日付は {weeks} 週前のものです (GPS 週番号のロールオーバー)。このアプリが受信機の時刻を送信または記録するときは、補正した日付を使います。",
   "Last known position: no new fix is being sent": "最後の位置: 新しい測位は送られていません",
   "Last known receiver position": "受信機の最後の位置",
   "Last known: no satellite data for over {satsStaleSecs} s": "最後の値: {satsStaleSecs} 秒以上衛星データがありません",

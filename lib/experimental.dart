@@ -218,7 +218,7 @@ class ExperimentalSettings extends StatelessWidget {
             key: ValueKey('exp_${f.id}'),
             contentPadding: const EdgeInsets.only(left: 32, right: 16),
             enabled: master,
-            title: Text(tr(f.name)),
+            title: PhraseText(shownPhrases(tr(f.name))),
             subtitle: Text(tr(f.why)),
             value: p.get<Object>(expPref(f.id)) == true,
             onChanged: master ? (v) => unawaited(setExpSwitch(p, expPref(f.id), v == true)) : null,

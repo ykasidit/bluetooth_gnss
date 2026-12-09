@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:pref/pref.dart';
 
 import 'app_theme.dart';
+import 'text_fit.dart';
 import 'channels.dart';
 import 'connect.dart';
 import 'connection_reach.dart' show demoSession;
@@ -129,7 +130,7 @@ class _MockOptionsSettingsState extends State<MockOptionsSettings> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SwitchListTile(
         key: const ValueKey("mock_send_switch"),
-        title: Text(tr("Send positions to Android")),
+        title: PhraseText(trPhrases("Send positions to Android")),
         subtitle: Text(send
             ? tr("Apps that use Android's location get the receiver's position.")
             : tr("Off: apps that use Android's location do not get the receiver's position. It is still shown here, recorded if recording is on, and sent by the NMEA output if that is on (it has its own switch).")),

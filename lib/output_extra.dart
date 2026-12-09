@@ -11,6 +11,7 @@ import 'connection_reach.dart' show PrefListen;
 import 'experimental.dart' show ExpListen, expAllowed, expOffHint;
 import 'l10n.dart';
 import 'output_settings.dart' show nmeaOutDefaultPort, nmeaOutHostOk, nmeaOutPort, validateNmeaOutPort;
+import 'text_fit.dart';
 
 const int ntripSrvDefaultPort = 2101; // IANA "ntrip"
 const String casterDefaultMount = "BTGNSS";
@@ -380,7 +381,7 @@ class UdpBtOutputSettings extends StatelessWidget {
             PrefSwitch(
               key: const ValueKey('bt_out_on'),
               disabled: !allowed,
-              title: Text(tr("NMEA Bluetooth output")),
+              title: PhraseText(trPhrases("NMEA Bluetooth output")),
               subtitle: Text(tr("A paired device (a PC, a data logger) connects to this phone's Bluetooth serial port and reads the sentences. Up to 8 at once. Anyone paired with this phone can connect.")),
               pref: 'bt_out_on',
             ),
