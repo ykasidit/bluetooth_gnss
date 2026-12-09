@@ -114,6 +114,10 @@ public final class out_sinks {
         for (sink k : g.sinks) {
             if (k.stuck || !nmea_out_rules.stuck(k.full_since_ns, now))
                 continue;
+            if (k.q.isEmpty()) {
+                k.full_since_ns = 0; // it took all that waited; the receiver only sent nothing since the drop (R18-C3)
+                continue;
+            }
             k.stuck = true;
             Log.repeat(g.tag, g.what + ": client stuck", g.what + ": closed a client that took nothing for "
                     + nmea_out_rules.STUCK_NS / 1_000_000_000L + " s (" + k.dropped.get() + " bytes dropped)");
