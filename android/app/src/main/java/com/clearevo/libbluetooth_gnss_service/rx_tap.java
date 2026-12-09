@@ -185,9 +185,19 @@ public final class rx_tap {
 
     /** The kinds a send may name; anything else is "other" (the kind reaches the trace). */
     public static String send_kind(Object kind) {
-        if ("text".equals(kind) || "hex".equals(kind) || "file".equals(kind) || "preset".equals(kind))
+        if ("text".equals(kind) || "hex".equals(kind) || "file".equals(kind) || "preset".equals(kind)
+                || experimental.UBLOX_BASE.equals(kind) || experimental.SEPTENTRIO.equals(kind))
             return (String) kind;
         return "other";
+    }
+
+    public static final String EXP_OFF = "exp_off";
+
+    /** The experimental feature a send of this kind needs (WP17), or null. */
+    public static String send_feature(String kind) {
+        if (experimental.UBLOX_BASE.equals(kind) || experimental.SEPTENTRIO.equals(kind))
+            return kind;
+        return null;
     }
 
     /** The trace line for a send: kind and length, never the bytes (a command can carry a position). */

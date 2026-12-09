@@ -33,6 +33,11 @@ void main() {
       "map_custom_credit": "My county orthophoto",
       "map_file_uri": "content://com.android.providers.downloads.documents/document/77",
       "map_file_name": "farm-2026.mbtiles",
+      // experimental outputs (WP17): the caster this phone pushes to, its login, a LAN host
+      "ntrip_srv_host": "caster.home.lan",
+      "ntrip_srv_mount": "MYBASE01",
+      "ntrip_srv_user": "field-account-7",
+      "ntrip_srv_pass": "s3cret-pass",
     };
     for (final e in values.entries) {
       final line = settingLogText(e.key, e.value);

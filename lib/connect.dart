@@ -12,6 +12,7 @@ import 'alarm_logic.dart' show alarmArgs;
 import 'alarm_view.dart' show pollAlarms;
 import 'recording_logic.dart';
 import 'output_settings.dart' show outputArgs, nmeaOutWanted;
+import 'output_extra.dart' show rtcmOutWanted;
 import 'connection_reach.dart';
 import 'experimental.dart';
 import 'const.dart';
@@ -129,8 +130,12 @@ String _receiverKey() {
 /// settings at each check: the idle card listens, it does not read settings in build (R9-B1).
 final ValueNotifier<String> idleSend = ValueNotifier("sends");
 
-String idleSendNow() => idleSendKind(demoSessionOf(sourceOf(prefService.get('source')), prefService.get('demo_mock')), prefService.get(prefMockSend),
-    nmeaOut: nmeaOutWanted(outputArgs(prefService)));
+String idleSendNow() {
+  final a = outputArgs(prefService);
+  return idleSendKind(demoSessionOf(sourceOf(prefService.get('source')), prefService.get('demo_mock')), prefService.get(prefMockSend),
+      nmeaOut: nmeaOutWanted(a, udpBt: expAllowed("out_udp_bt", prefService)),
+      rtcmOut: rtcmOutWanted(a, allowed: expAllowed("ntrip_server", prefService)));
+}
 
 void connectRefused(String why) {
   _refusal = why;

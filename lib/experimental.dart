@@ -27,9 +27,10 @@ const List<ExpFeature> expFeatures = [
   ExpFeature("racebox", "RaceBox receivers", "Planned, not built yet.", tested: false, built: false),
   ExpFeature("usb_radio", "Corrections from a USB serial radio", "Planned, not built yet.", tested: false, built: false),
   ExpFeature("serial_port", "Device serial ports", "Planned, not built yet.", tested: false, built: false),
-  ExpFeature("out_udp_bt", "UDP and Bluetooth output", "Planned, not built yet.", tested: false, built: false),
-  ExpFeature("ntrip_server", "NTRIP server / caster", "Planned, not built yet.", tested: false, built: false),
-  ExpFeature("ublox_base", "u-blox base station setup", "Planned, not built yet.", tested: false, built: false),
+  ExpFeature("out_udp_bt", "UDP and Bluetooth output", "Sends the receiver's NMEA sentences over UDP, and to a device that connects to this phone over Bluetooth (serial port). Not yet tested by the developer with real devices.", tested: false, built: true),
+  ExpFeature("ntrip_server", "NTRIP server and local caster", "Sends the receiver's RTCM corrections to an NTRIP caster, or serves them to NTRIP clients from this phone. Not yet tested by the developer with a real base receiver or caster.", tested: false, built: true),
+  ExpFeature("ublox_base", "u-blox base station setup", "Survey-in, a fixed base position, RTCM output, raw data (RAWX / SFRBX) and reading settings back on a u-blox receiver. Not yet tested by the developer on a real u-blox receiver.", tested: false, built: true),
+  ExpFeature("septentrio", "Septentrio receiver setup", "Sends setup commands (rover, NMEA output, corrections input, RTCM output, base) to a Septentrio receiver. Not yet tested by the developer on a real Septentrio receiver.", tested: false, built: true),
 ];
 
 const prefExpOn = 'exp_on';
