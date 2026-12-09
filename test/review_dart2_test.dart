@@ -57,7 +57,7 @@ void main() {
     resetGlobals();
     fp = FakePlatform()..install();
     addTearDown(fp.uninstall);
-    await initPrefs({"target_bdaddr": devA});
+    await initPrefs({...expAllOn, "target_bdaddr": devA});
   }
 
   // D2-1 connect.dart:85 (connect() reads target_bdaddr itself) / connect.dart:266-279 (a tick in

@@ -506,7 +506,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 if (need_reopen_logs(m_log_bt_rx_log_uri, m_log_bt_rx_fos))
                     prepare_log_output_streams(); // auto-reconnect after close() dropped them
                 int start_ret = connect(connectArgs, m_bdaddr, m_secure_rfcomm, getApplicationContext());
-                if (start_ret != 0) {
+                if (start_ret != 0 && start_ret != RET_EXP_OFF) { // exp_refuse wrote its own notification
                     start_problem = "Connect failed";
                     updateNotification("Not connected", "Could not connect to " + dev_label(), "");
                     if (!is_auto_reconnecting())
@@ -974,6 +974,32 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 .build());
     }
 
+    // ---- experimental features (WP13): a link whose feature is off is not opened ----
+    static final int RET_EXP_OFF = 3;
+
+    // a seam for JVM tests; on a device the switches the app sent (experimental_store)
+    boolean exp_allows(String id) {
+        Context c = null;
+        try {
+            c = getApplicationContext();
+        } catch (Throwable tr) {
+            // JVM test without Android: experimental_store decides
+        }
+        return experimental_store.allows(c, id);
+    }
+
+    // whatever started it (the app, Tasker, boot, auto-reconnect): no retry, the reason on screen
+    int exp_refuse(String id) {
+        final String why = experimental.refusal_text(id);
+        Log.repeat(TAG, "experimental off: " + id, "experimental: " + id + " is turned off - not connecting");
+        stop_auto_reconnect_thread();
+        close_log_files();
+        nmea_out.stop_shared("experimental feature off");
+        set_last_end(why);
+        updateNotification("Not connected", why, "");
+        return RET_EXP_OFF;
+    }
+
     public void stop_auto_reconnect_thread() {
 
         log(TAG, "stop_auto_reconnect_thread start");
@@ -1089,6 +1115,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     g_rfcomm_mgr.close();
                 m_ble_mode = false;
                 m_ble_qstarz_mode = false;
+                final String exp = experimental.feature_of(m_source, false);
+                if (exp != null && !exp_allows(exp))
+                    return exp_refuse(exp);
                 g_rfcomm_mgr = stream_link(m_source, connectArgs, getApplicationContext());
                 start_connecting_thread(g_rfcomm_mgr);
             } else {
@@ -1130,6 +1159,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 // Use BLE mode for QSTARZ or any BLE-type device
                 m_ble_mode = m_bt_le || use_ble_mode(m_ble_qstarz_mode, dev.getType());
                 log(TAG, "m_ble_mode:" + m_ble_mode + " dev.getType():" + dev.getType());
+                if (m_ble_mode && !exp_allows(experimental.BLE))
+                    return exp_refuse(experimental.BLE);
                 g_rfcomm_mgr = new rfcomm_conn_mgr(dev, secure, this, m_ble_mode, this);
                 start_connecting_thread(g_rfcomm_mgr);
             }

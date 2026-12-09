@@ -37,6 +37,8 @@ void main() {
       "alarm_acc_cm", "alarm_pdop", "alarm_sats_min", "alarm_sound", "alarm_vibrate", "alarm_notify", "alarm_repeat",
       // mock location options (WP7): switches and choices from fixed lists (the antenna height is masked)
       "mock_send", "mock_alt_ref", "mock_hold_kmh", "mock_compass_bearing",
+      // experimental features (WP13): switches named by feature id
+      "exp_on", "exp_ble", "exp_usb", "exp_tcp", "exp_ublox",
     };
     final keys = <String>{...otherSettings};
     final main = File("lib/main.dart").readAsStringSync();
