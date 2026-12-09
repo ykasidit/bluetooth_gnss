@@ -32,13 +32,7 @@ course low-pass filter.
 
 ## Status readouts
 
-| Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
-|---|---|---|---|---|---|
-| Fix status always visible | EOS "Status: Fixed" next to the logo (EOS-L 3.5) | `FixRateLine` scrolls away and is absent on Map / Log / Settings | S | PC: widget test that the fix type shows in the AppBar (or a pinned strip) on every page, at 360 px and text 1.5 | none |
-| Signals per frequency band (L1/L2/L5) | DRG RW "2 frequency reception status display" (DRG-P); EOS "Channels SNR Quality" (EOS-L 4.2.3) | One C/N0 per satellite; the NMEA 4.10 GSV signal ID is not read | M | PC: Rust GSV signal-ID parse (check what nmea 0.7 exposes; else our own field read) with recorded multi-band sentences; bars per band. Device: a dual-band receiver (F9P, etc.) to confirm the IDs per maker | none |
-| Compass-oriented sky plot | RTKP "compass-oriented" (matrix 1.3, sky plot row) | North-up only | S | PC: rotation from a given azimuth. Device: the rotation-vector sensor (compass_shell exists) | none |
-| Feet and inches; US survey foot | BEF "accuracy display in decimal feet and feet/inches" (BEF-I 2.0.0); SWM / EOS elevation units (SWM-M 19, EOS-L 4.1) | Metres or decimal (international) feet only | S | PC: `coord_format.dart` pure formatting tests | none |
-| Trip dashboard: distance, session time, average / max speed, ascent | GCMD (GCMD-P); BEF speed/heading/altitude widgets (BEF-I 1.3.4) | No trip figures | S | PC: pure accumulation over the session track (plot_logic.dart already keeps it), long run checks it stays bounded | none |
+None left: fix badge, signals per band, compass-oriented sky plot, feet and inches / US survey foot and the trip figures were built in WP15 (2026-12-09).
 
 ## Logging
 
@@ -52,7 +46,6 @@ course low-pass filter.
 
 | Gap | Competitor (source) | What we lack | Size | PC build/test; device needed for | Legal / terms |
 |---|---|---|---|---|---|
-| Decoded fields of binary messages on the Receiver data page | GC PRO "Analysis of NMEA binary messages" (GC-P, GC-W) | Frames are named and checksum-checked, fields not shown | M | PC: Rust decoders return the fields as JSON (NAV-PVT exists, MON-VER exists, add NAV-SAT / NAV-STATUS / RTCM 1005 position); the page shows them. Device: none essential | none |
 | u-blox base mode (survey-in / fixed), RAWX+SFRBX switch, read-back of settings | GM (GM-D) | `UbloxCard` does rate, messages and save only; no CFG-TMODE / VALGET | M | PC: frame builders and ACK handling in `ublox_cfg.dart` with tests from the interface descriptions. Device: Gen9 / M8 receivers to confirm keys and ACKs (the card is already "unverified on hardware") | none (public u-blox interface descriptions) |
 | Septentrio rover/base and port set-up | GM (GM-D) | Nothing for Septentrio | L | PC: command builders for the documented ASCII command set, tests against the reference guide. Device: a Septentrio receiver (none in the owner's list of user groups) | Septentrio's command reference is public; no licence needed to send commands |
 
@@ -76,7 +69,6 @@ course low-pass filter.
 |---|---|---|---|---|---|
 | Satellite imagery | DRG "Picture" switch (Google) (DRG-G); EOS Google Maps (EOS-G) | OSM streets only | M | PC: a second TileLayer and a layer choice; tile URLs already masked in the trace (L19-L21) | Needs a source whose terms allow use in a free app: Google imagery only through the Google Maps SDK (API key, billing, its terms); Esri World Imagery has its own terms of use; check attribution and request limits before choosing. This is the deciding constraint |
 | Offline maps | BEU Mapbox offline (BEU-H); SWM mbtiles | Online OSM tiles only | M | PC: an MBTiles / PMTiles file reader as a tile provider (flutter_map) with fixture files. Device: storage access to a file the person picked | Bulk download from tile.openstreetmap.org is forbidden by the OSMF tile usage policy: support files the person brings (or a source that permits offline use), never a "download area" against OSM's servers |
-| Map turns with the phone's compass | DRG compass on the map (DRG-G) | North-up button and moving heading cone only | S | PC: rotation from a given azimuth (as the sky plot). Device: the sensor (compass_shell exists) | none |
 
 ## App shell
 

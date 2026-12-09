@@ -259,7 +259,7 @@ void main() {
       expect(find.textContaining("4807.038"), findsOneWidget);
       expect(find.textContaining("accepted: CFG-MSG"), findsOneWidget);
       expect(find.textContaining("GPGGA  1"), findsOneWidget, reason: "per-sentence count chip");
-      expect(find.text("Connected."), findsOneWidget);
+      expect(find.textContaining("Connected. "), findsOneWidget, reason: "with the tap hint after it (WP15)");
       expect(trace(), contains("page: open ReceiverDataPage"));
       await tester.pageBack();
       await tester.pump(const Duration(milliseconds: 500));

@@ -112,8 +112,13 @@ void main() {
     await tester.tap(find.byTooltip("Open navigation menu"));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    for (final t in ["Status", "Position", "Signal levels", "Sky view", "Map", "Corrections (NTRIP)",
+    final drawerList = find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable));
+    for (final t in ["Status", "Position", "Signal levels", "Sky view", "Trip", "Map", "Corrections (NTRIP)",
         "Full-screen map", "Log", "Settings", "Help", "About"]) {
+      // the drawer builds its items lazily: the last ones only once scrolled to
+      if (find.descendant(of: find.byType(Drawer), matching: find.text(t)).evaluate().isEmpty) {
+        await tester.scrollUntilVisible(find.text(t), 100, scrollable: drawerList.first);
+      }
       expect(find.descendant(of: find.byType(Drawer), matching: find.text(t)), findsWidgets, reason: t);
     }
     await tester.pumpWidget(const SizedBox());

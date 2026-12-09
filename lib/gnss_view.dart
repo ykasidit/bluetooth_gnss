@@ -12,7 +12,35 @@ class Sat {
   final double? az; // degrees
   final double? cn0; // dB-Hz (the GSV "SNR" field)
   final bool used;
-  const Sat(this.sys, this.prn, this.el, this.az, this.cn0, this.used);
+  /// C/N0 per NMEA 4.10 signal ID, ascending id; empty when the receiver sends no signal IDs
+  final List<(int, double)> sigs;
+  const Sat(this.sys, this.prn, this.el, this.az, this.cn0, this.used, [this.sigs = const []]);
+}
+
+/// Signals kept per satellite (a receiver tracks at most a handful of bands).
+const maxSigs = 8;
+
+/// The parser's "sigs": [[id, cn0], ...]; bad pairs skipped, at most [maxSigs], ascending id.
+List<(int, double)> parseSigs(Object? v) {
+  if (v is! List) {
+    return const [];
+  }
+  final out = <(int, double)>[];
+  for (final p in v) {
+    if (out.length >= maxSigs) {
+      break;
+    }
+    if (p is! List || p.length != 2) {
+      continue;
+    }
+    final id = p[0], cn0 = _num(p[1], 0, 99);
+    if (id is! int || id < 1 || id > 15 || cn0 == null || out.any((e) => e.$1 == id)) {
+      continue;
+    }
+    out.add((id, cn0));
+  }
+  out.sort((a, b) => a.$1.compareTo(b.$1));
+  return out;
 }
 
 /// At most this many satellites are kept (nmea 0.7 keeps 58).
@@ -48,7 +76,7 @@ List<Sat>? parseSats(Object? v) {
     if (sys is! String || !sysOrder.contains(sys) || prn is! int || prn <= 0 || prn > 999) {
       continue;
     }
-    out.add(Sat(sys, prn, _num(e["el"], -90, 90), _num(e["az"], 0, 360), _num(e["cn0"], 0, 99), e["used"] == true));
+    out.add(Sat(sys, prn, _num(e["el"], -90, 90), _num(e["az"], 0, 360), _num(e["cn0"], 0, 99), e["used"] == true, parseSigs(e["sigs"])));
   }
   out.sort((a, b) {
     final s = sysOrder.indexOf(a.sys).compareTo(sysOrder.indexOf(b.sys));

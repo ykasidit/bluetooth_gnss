@@ -9,9 +9,17 @@ import 'package:pref/pref.dart';
 
 import 'plot_logic.dart';
 import 'status_logic.dart';
+import 'trip_logic.dart';
 
 final TrackState sessionTrack = TrackState();
 final SampleRing sessionSamples = SampleRing();
+
+/// The session's trip figures (WP15); memory only, cleared with the track.
+final TripState sessionTrip = TripState();
+
+/// Bumped at most once a second of fix time while the trip changes (the dashboard listens).
+final ValueNotifier<int> tripVersion = ValueNotifier(0);
+int _tripNotifiedMs = -1;
 
 /// Bumped when the track gained a point or was cleared (at most once a second of fix time).
 final ValueNotifier<int> trackVersion = ValueNotifier(0);
@@ -51,6 +59,15 @@ void sessionPlotFeed(Map<String, dynamic> ev) {
   if (at is String && at != sessionHeightRef) {
     sessionHeightRef = at;
   }
+  tripStep(sessionTrip, ts, bLat, bLon,
+      alt: alt.isNaN ? null : alt,
+      speed: _d(ev["speed_m_s"]),
+      accH: _d(ev["accuracy_h_m"]) ?? _d(ev["mock_location_set_accuracy"]),
+      accV: _d(ev["accuracy_v_m"]));
+  if (_tripNotifiedMs < 0 || ts - _tripNotifiedMs >= 1000 || ts < _tripNotifiedMs) {
+    _tripNotifiedMs = ts;
+    tripVersion.value++;
+  }
   if (sampleAdd(sessionSamples, bLat, bLon, alt, fixIndex(fixQualityOf(ev)), ts) &&
       (_samplesNotifiedMs < 0 || ts - _samplesNotifiedMs >= 1000 || ts < _samplesNotifiedMs)) {
     _samplesNotifiedMs = ts;
@@ -64,8 +81,11 @@ void sessionPlotReset() {
   sampleClear(sessionSamples);
   _samplesNotifiedMs = -1;
   sessionHeightRef = "";
+  tripClear(sessionTrip);
+  _tripNotifiedMs = -1;
   trackVersion.value++;
   samplesVersion.value++;
+  tripVersion.value++;
 }
 
 void sessionTrackClear() {

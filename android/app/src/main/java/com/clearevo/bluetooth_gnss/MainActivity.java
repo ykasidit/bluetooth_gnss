@@ -81,6 +81,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
 
     public static Location lastInternalGNSSLocation;
     boolean internalGNSSLocationSubscribed = false;
+    compass_ui_shell m_compass = null; // main thread only
 
     @Override
     public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
@@ -118,6 +119,8 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                     }
                 }
         );
+        m_compass = new compass_ui_shell(this);
+        new EventChannel(messenger, "com.clearevo.bluetooth_gnss/compass_events").setStreamHandler(m_compass);
         new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), ENGINE_METHOD_CHANNEL)
                 .setMethodCallHandler(
                         (call, result) -> {
@@ -170,6 +173,13 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                         }
                                     }.start();
                                     return_success_val = 0;
+                                } else if (call.method.equals("compass_declination")) {
+                                    // screen only: the position is never logged
+                                    final Object la = call.argument("lat"), lo = call.argument("lon"), al = call.argument("alt");
+                                    return_success_val = compass_ui_shell.declination(
+                                            la instanceof Number ? ((Number) la).doubleValue() : Double.NaN,
+                                            lo instanceof Number ? ((Number) lo).doubleValue() : Double.NaN,
+                                            al instanceof Number ? ((Number) al).doubleValue() : Double.NaN);
                                 } else if (call.method.equals("set_app_lang")) {
                                     // the language of notifications and toasts (Settings > Look)
                                     final Object lang = call.argument("lang");
@@ -1083,6 +1093,8 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
     protected void onPause() {
         Log.d(TAG, "onPause()");
         g_in_front = false;
+        if (m_compass != null)
+            m_compass.pause();
         super.onPause();
     }
 
@@ -1091,6 +1103,8 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
         Log.d(TAG, "onResume()");
         super.onResume();
         g_in_front = true;
+        if (m_compass != null)
+            m_compass.resume();
     }
 
     // launchable apps for "Open an app after connecting": package and label, by label

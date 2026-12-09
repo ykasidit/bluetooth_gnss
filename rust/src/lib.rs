@@ -12,6 +12,7 @@ pub mod diag;
 mod status_fields;
 mod pvt_fix;
 pub mod serial_port;
+mod gsv_signals;
 
 extern crate jni;
 
@@ -285,3 +286,6 @@ mod status_fields_tests;
 
 #[cfg(test)]
 mod review_r11c_tests;
+
+#[cfg(test)]
+mod gsv_signals_tests;

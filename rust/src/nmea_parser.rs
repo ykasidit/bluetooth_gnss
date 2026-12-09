@@ -276,6 +276,8 @@ pub struct Sky {
     rmc_n: u64,
     /// sentence talker (GN, GP, ...) -> own lat, lon and the RMC count when it was seen
     pos: HashMap<String, (f64, f64, u64)>,
+    /// C/N0 per signal (NMEA 4.10 GSV signal IDs)
+    sigs: crate::gsv_signals::Sigs,
 }
 
 impl Shapes {
@@ -304,7 +306,7 @@ const SKY_MAX_TALKERS: usize = 16;
 
 /// One entry per satellite in view: system talker, PRN, elevation and azimuth (deg) and
 /// C/N0 (dB-Hz, the "SNR" field of GSV), each absent when the receiver left it empty.
-pub fn sats_json(sats: &[Satellite], used: &HashMap<&'static str, Vec<u32>>) -> Value {
+pub fn sats_json(sats: &[Satellite], used: &HashMap<&'static str, Vec<u32>>, sigs: &crate::gsv_signals::Sigs) -> Value {
     let mut out = Vec::with_capacity(sats.len());
     for s in sats {
         let Some(sys) = get_talker_id_for_gt(&s.gnss_type()) else { continue };
@@ -323,6 +325,11 @@ pub fn sats_json(sats: &[Satellite], used: &HashMap<&'static str, Vec<u32>>) -> 
         }
         let is_used = used.get(sys).is_some_and(|u| u.contains(&s.prn()));
         m.insert("used".into(), Value::from(is_used));
+        let by_sig = crate::gsv_signals::sigs_of(sigs, sys, s.prn());
+        if !by_sig.is_empty() {
+            let v: Vec<Value> = by_sig.iter().map(|(id, cn0)| Value::from(vec![Value::from(*id), Value::from(*cn0 as f64)])).collect();
+            m.insert("sigs".into(), Value::Array(v));
+        }
         out.push(Value::Object(m));
     }
     Value::Array(out)
@@ -597,6 +604,9 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
     if sentence_id == "GSV" && !gsv_pages_ok(nmea_str) {
         return Err(anyhow!("GSV page number out of range"));
     }
+    if sentence_id == "GSV" {
+        crate::gsv_signals::sigs_feed(&mut shapes.sky.sigs, nmea_str);
+    }
     let gsv_last_page = sentence_id == "GSV" && {
         let mut f = nmea_str.split(',').skip(1);
         matches!((f.next(), f.next()), (Some(t), Some(p)) if t == p)
@@ -722,7 +732,9 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
 	    if let Value::Object(st) = &mut psd {
 		if shapes.sky.gsv_cycle != shapes.sky.sent_cycle {
 		    shapes.sky.sent_cycle = shapes.sky.gsv_cycle;
-		    st.insert("sats".to_string(), sats_json(&sat_groups_all, &shapes.sky.used));
+		    st.insert("sats".to_string(), sats_json(&sat_groups_all, &shapes.sky.used, &shapes.sky.sigs));
+		    st.insert("sats_keys_v".to_string(), Value::from(crate::gsv_signals::SATS_KEYS_VERSION));
+		    crate::gsv_signals::sigs_sent(&mut shapes.sky.sigs);
 		}
 		let pos = pos_by_sys_json(&shapes.sky);
 		if pos.as_object().is_some_and(|m| !m.is_empty()) {

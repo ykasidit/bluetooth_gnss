@@ -20,6 +20,8 @@ import 'package:share_plus/share_plus.dart';
 
 import 'app_theme.dart';
 import 'l10n.dart';
+import 'fix_badge.dart';
+import 'rx_decode.dart';
 
 String get rxPurpose => tr("What the receiver sends, as it arrives. Kept in this phone's memory only while this page is open (the last {rxLinesMax} lines); Save writes the receiver's data to a file.", {"rxLinesMax": rxLinesMax});
 
@@ -361,10 +363,41 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
             : l.kind == "nmea" || l.kind == "text"
                 ? cs.onSurface
                 : cs.onSurfaceVariant;
-    return Padding(
+    final line = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-      child: Text("${rxTime(l.ts)}  ${rxLineText(l)}",
+      child: Text("${rxTime(l.ts)}  ${rxViewText(l)}",
           style: TextStyle(fontFamily: "monospace", fontSize: 12, color: color, fontFeatures: const [FontFeature.tabularFigures()])),
+    );
+    if (l.kind != "ubx" && l.kind != "rtcm") {
+      return line;
+    }
+    // a binary frame: its fields on a tap (shown only here, never logged: they hold positions)
+    return InkWell(onTap: () => _showFields(context, l), child: line);
+  }
+
+  Future<void> _showFields(BuildContext context, RxLine l) async {
+    final d = rxDecode(l.kind, l.text);
+    final it = instrumentText(context);
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(d?.title ?? l.id),
+        scrollable: true,
+        content: d == null
+            ? Text(tr("These bytes are not a whole frame that can be decoded."))
+            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+                for (final (k, v) in d.rows)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text.rich(TextSpan(children: [
+                      TextSpan(text: "$k  ", style: it.label),
+                      TextSpan(text: v, style: const TextStyle(fontFamily: "monospace", fontFeatures: [FontFeature.tabularFigures()])),
+                    ])),
+                  ),
+                for (final n in d.notes) Padding(padding: const EdgeInsets.only(top: 6), child: Text(n, style: it.unit)),
+              ]),
+        actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr("Close")))],
+      ),
     );
   }
 
@@ -374,6 +407,7 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
         final small = Theme.of(context).textTheme.bodySmall;
         final parts = <String>[
           s.connected ? tr("Connected.") : tr("Not connected: no data comes in."),
+          tr("Tap a UBX or RTCM line to see its decoded fields."),
           if (s.droppedBytes > 0 || s.droppedLines > 0)
             tr("Not shown because the page could not keep up: {droppedBytes} bytes, {droppedLines} lines.", {"droppedBytes": s.droppedBytes, "droppedLines": s.droppedLines}),
         ];
@@ -515,7 +549,7 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
     final small = Theme.of(context).textTheme.bodySmall;
     final held = _paused || _scrolledUp;
     return Scaffold(
-      appBar: AppBar(title: Text(tr("Receiver data"))),
+      appBar: AppBar(title: Text(tr("Receiver data")), actions: const [FixBadge()]),
       body: LayoutBuilder(
           builder: (context, box) => Column(children: [
                 // the controls scroll in at most half the height (a phone on its side, large text)
