@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'gnss_view.dart' show Sat;
 import 'ntrip_logic.dart' show distanceKm, durationText, kmText;
 import 'l10n.dart';
+import 'recording_logic.dart' show sizeText;
 
 /// Rtcm_summary.SYSTEMS order (the screen lists them so).
 const streamSysOrder = ["GPS", "GLONASS", "Galileo", "SBAS", "QZSS", "BeiDou", "NavIC"];
@@ -201,7 +202,7 @@ List<(String, String)> correctionsLinkRows(Map<Object?, Object?> s, {required bo
   if (away is int) {
     out.add((tr("Receiver link"), tr("lost {dur} ago; caster kept up to 10 min", {"dur": durationText(away)})));
     if (dropped is int && dropped > 0) {
-      out.add((tr("Not sent meanwhile"), "$dropped B"));
+      out.add((tr("Not sent meanwhile"), sizeText(dropped))); // "2.5 MB", not a raw byte count (R13-A10)
     }
   }
   final retry = s["retry_s"];

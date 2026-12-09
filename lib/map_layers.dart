@@ -296,7 +296,7 @@ class _LayerFilesSectionState extends State<LayerFilesSection> {
               value: layerShown(f.path),
               onChanged: (v) => _set(f.path, f.name, v == true, recorded: true),
               secondary: layerOf(f.path) == null ? null : swatch(layerOf(f.path)!.color),
-              title: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(f.name, softWrap: false)),
+              title: Text(f.name), // whole, on the lines it needs (R13-A4)
               subtitle: Text([
                 recKindLabel(f.kind),
                 localStamp(f.modified),
@@ -310,7 +310,7 @@ class _LayerFilesSectionState extends State<LayerFilesSection> {
               value: true,
               onChanged: (_) => removeLayer(l.path),
               secondary: swatch(l.color),
-              title: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(l.name, softWrap: false)),
+              title: Text(l.name), // whole, on the lines it needs (R13-A4)
               subtitle: Text(layerInfoText(l)),
             ),
           if (recs != null && recs.length > sheetRecordingsMax)
@@ -324,7 +324,7 @@ class _LayerFilesSectionState extends State<LayerFilesSection> {
               value: true,
               onChanged: (_) => removeLayer(l.path),
               secondary: swatch(l.color),
-              title: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(l.name, softWrap: false)),
+              title: Text(l.name), // whole, on the lines it needs (R13-A4)
               subtitle: Text(layerInfoText(l)),
             ),
           Padding(

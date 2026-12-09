@@ -22,6 +22,7 @@ import 'recording_logic.dart';
 import 'track_export.dart';
 import 'utils_ui.dart';
 import 'l10n.dart';
+import 'text_fit.dart';
 import 'fix_badge.dart';
 import 'connection_reach.dart' show PrefListen;
 import 'map_layers.dart';
@@ -435,9 +436,9 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
         return;
       }
       stage = "share";
-      await Share.shareXFiles(files, subject: tr("Bluetooth GNSS recording"));
+      final sent = await Share.shareXFiles(files, subject: tr("Bluetooth GNSS recording"));
       if (result != null && mounted) {
-        snackbar(context, tr("Shared: {result}", {"result": result}));
+        snackbar(context, shareOutcomeText(sent.status == ShareResultStatus.dismissed, result));
       }
     } on TrackExportCancelled {
       dlog("recorded files: making the file cancelled");
@@ -613,9 +614,9 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
       if (!mounted) {
         return;
       }
-      await Share.shareXFiles([XFile(dst, mimeType: "text/plain", name: name)], subject: tr("Bluetooth GNSS recording"));
+      final sent = await Share.shareXFiles([XFile(dst, mimeType: "text/plain", name: name)], subject: tr("Bluetooth GNSS recording"));
       if (mounted) {
-        snackbar(context, tr("Shared: {n} epochs", {"n": st.epochs}));
+        snackbar(context, shareOutcomeText(sent.status == ShareResultStatus.dismissed, tr("{n} epochs", {"n": st.epochs})));
       }
     } on RinexNoRaw {
       dlog("recorded files: RINEX: no RAWX in the file");
@@ -665,7 +666,8 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
     final small = Theme.of(context).textTheme.bodySmall;
     return Scaffold(
       appBar: AppBar(
-        title: Text(sel.isEmpty ? tr("Recorded files") : tr("{n} selected", {"n": sel.length})),
+        // wraps, never cut: "Recorded files" did not fit beside the actions at text 1.5 (R13-A3)
+        title: WrapTitle(sel.isEmpty ? trPhrases("Recorded files") : [tr("{n} selected", {"n": sel.length})]),
         actions: [
           const FixBadge(),
           if (sel.isNotEmpty) ...[
@@ -705,11 +707,10 @@ class _RecordedFilesState extends State<RecordedFilesScreen> {
                       contentPadding: const EdgeInsets.only(left: 4, right: 4),
                       horizontalTitleGap: 4,
                       leading: Checkbox(value: _sel.contains(f.name), onChanged: (_) => _toggle(f.name)),
-                      // one line: the end of the name tells the two files of a recording apart
-                      title: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(f.name, style: Theme.of(context).textTheme.bodyMedium, softWrap: false)),
+                      // whole and at its text size, on the lines it needs: the end of the name tells
+                      // the files of a recording apart, and one line shrank a long name to a few
+                      // pixels (R13-A4)
+                      title: Text(f.name, style: Theme.of(context).textTheme.bodyMedium),
                       subtitle: Text("${recKindLabel(f.kind)}, ${sizeText(f.bytes)}\n${localStamp(f.modified)}"
                           "${open.contains(f.name) ? tr(", recording now") : ""}"),
                       onTap: () => _toggle(f.name),

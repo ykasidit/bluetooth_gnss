@@ -44,7 +44,9 @@ class StreamMapState extends State<StreamMap> {
         ),
       );
     }
-    final p = picked;
+    // offered only while the search lists it (R13-A8); kept, so it is back when listed again
+    final was = picked;
+    final p = was == null ? null : widget.rows.where((r) => r.mount == was.mount).firstOrNull;
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
@@ -67,7 +69,7 @@ class StreamMapState extends State<StreamMap> {
                   child: GestureDetector(
                     key: ValueKey("stream_pin_${r.mount}"),
                     onTap: () => setState(() => picked = r),
-                    child: Icon(Icons.cell_tower, size: 24, color: identical(r, p) ? cs.error : cs.primary),
+                    child: Icon(Icons.cell_tower, size: 24, color: r.mount == p?.mount ? cs.error : cs.primary),
                   ),
                 ),
               if (ref != null)

@@ -176,7 +176,7 @@ void main() {
       expect(r, [
         ("Position to the caster", "Waiting for the phone's own position to send to the caster"),
         ("Receiver link", "lost 42 s ago; caster kept up to 10 min"),
-        ("Not sent meanwhile", "1500 B"),
+        ("Not sent meanwhile", "1.5 kB"),
         ("Next try", "20 s after the last one"),
         ("Saved to a file", "Yes, with the recording"),
       ]);

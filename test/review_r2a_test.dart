@@ -89,9 +89,10 @@ void main() {
       await settleIo(tester);
     }
 
-    // R2-A4: on a 360 px phone the name was drawn "2026-12-07_10-00-00_loc" / "ation.csv" and
-    // "..._rx.t" / "xt": which file is which is told by the end of the name
-    testWidgets('R2-A4 a recorded file name is one line on a narrow phone', (tester) async {
+    // R2-A4: on a 360 px phone the name was drawn "2026-12-07_10-00-00_loc" / "ation.csv" in a
+    // large style. R13-A4: one line by shrinking made it a few px high at text 1.5, so the name
+    // is body text that wraps: whole, at the size the person chose
+    testWidgets('R2-A4 a recorded file name is whole and at its own size on a narrow phone', (tester) async {
       await start({"log_bt_rx": true});
       const names = ["2026-12-07_10-00-00_location.csv", "2026-12-07_10-00-00_rx.txt"];
       for (final n in names) {
@@ -101,7 +102,9 @@ void main() {
         await open(tester, 360, scale);
         for (final n in names) {
           expect(find.text(n), findsOneWidget);
-          oneLine(tester, find.text(n), '"$n" at text $scale');
+          final p = tester.renderObject<RenderParagraph>(find.text(n));
+          expect(p.didExceedMaxLines, isFalse, reason: '"$n" at text $scale');
+          expect(find.ancestor(of: find.text(n), matching: find.byType(FittedBox)), findsNothing);
         }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());

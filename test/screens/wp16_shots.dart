@@ -17,6 +17,7 @@ import 'package:bluetooth_gnss/usb_radio_logic.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/shot_helpers.dart';
 import '../support/fake_platform.dart';
 import 'wp10_shots.dart' show loadCjkFont;
 
@@ -31,7 +32,7 @@ Future<void> wp16Shots(WidgetTester tester, String outDir) async {
   final rootKey = GlobalKey();
   for (final lang in const [langEn, langJa]) {
     for (final (w, h) in const [(360.0, 640.0), (1280.0, 720.0)]) {
-      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      tester.platformDispatcher.textScaleFactorTestValue = double.parse(shotText);
       final fp = FakePlatform()..install();
       paramMap.clear();
       connectState.value = ConnectState.Loading;
@@ -50,7 +51,7 @@ Future<void> wp16Shots(WidgetTester tester, String outDir) async {
       await tellServiceExperimental(app.prefService);
       tester.view.physicalSize = Size(w * 2, h * 2);
       tester.view.devicePixelRatio = 2;
-      final tag = "${lang}_${w.round()}x${h.round()}_text1.3";
+      final tag = "${lang}_${w.round()}x${h.round()}_text$shotText";
 
       Future<void> shot(String name) async {
         await tester.pump();

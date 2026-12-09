@@ -9,6 +9,9 @@ import 'package:pref/pref.dart';
 
 import 'fake_platform.dart' show expAllOn, settleIo;
 
+// the text size of the shots that are taken at 1.3; --dart-define=SHOT_TEXT=1.5 for a review at 1.5
+const shotText = String.fromEnvironment('SHOT_TEXT', defaultValue: '1.3');
+
 /// Scrolls [scrollable] (default: the first Scrollable on screen) until [target] is built, then
 /// into view. Moves the scroll position itself, most of a screen at a time, so a drag that lands
 /// on a slider, a text field or a nested list cannot stall it; starts from the top once when the

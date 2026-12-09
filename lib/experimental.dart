@@ -11,6 +11,7 @@ import 'package:pref/pref.dart';
 
 import 'channels.dart';
 import 'l10n.dart';
+import 'text_fit.dart';
 
 class ExpFeature {
   final String id, name, why;
@@ -229,7 +230,7 @@ class ExperimentalSettings extends StatelessWidget {
             child: OutlinedButton.icon(
               key: const ValueKey('exp_off_all'),
               icon: const Icon(Icons.block),
-              label: Text(tr("Turn off all experimental features")),
+              label: PhraseText(trPhrases("Turn off all experimental features")), // R13-A6
               onPressed: anyOn ? () => _offAll(context, p) : null,
             ),
           ),

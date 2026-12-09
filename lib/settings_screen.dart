@@ -28,6 +28,7 @@ import 'recording_view.dart';
 import 'output_settings.dart';
 import 'alarm_view.dart' show AlarmSettings, pushAlarms;
 import 'l10n.dart';
+import 'text_fit.dart';
 import 'lang_settings.dart';
 import 'usb_radio_settings.dart';
 
@@ -166,7 +167,7 @@ class SettingsScreenState extends State<SettingsScreen> {
       child: ValueListenableBuilder<int>(
         valueListenable: settingsGen, // settings stored from a file: every field reads its pref again (R12-B4)
         builder: (context, gen, _) => PrefPage(key: ValueKey('settings_page_$gen'), children: [
-        PrefTitle(title: Text(tr("Receiver"))),
+        PrefTitle(title: headingText("Receiver")),
         ValueListenableBuilder<String>(
           valueListenable: connectSelectedDevice,
           builder: (context, sum, _) => ListTile(
@@ -235,11 +236,11 @@ class SettingsScreenState extends State<SettingsScreen> {
             for (final e in timeRefLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
           ],
         ),
-        PrefTitle(title: Text(tr("DEMO replay"))),
+        PrefTitle(title: headingText("DEMO replay")),
         const DemoSettings(),
-        PrefTitle(title: Text(tr("Sent to Android"))),
+        PrefTitle(title: headingText("Sent to Android")),
         const MockOptionsSettings(),
-        PrefTitle(title: Text(tr("Accuracy shown to apps"))),
+        PrefTitle(title: headingText("Accuracy shown to apps")),
         PrefText(
           key: const ValueKey('device_cep'),
           pref: 'device_cep',
@@ -254,7 +255,7 @@ class SettingsScreenState extends State<SettingsScreen> {
           keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: false),
         ),
         PrefTitle(
-            title: Text(tr("Corrections (RTK / NTRIP)")),
+            title: headingText("Corrections (RTK / NTRIP)"),
             subtitle: Text(
               tr("Only for receivers that accept RTK corrections, such as u-blox F9P based ones."),
               style: Theme.of(context).textTheme.bodySmall,
@@ -279,17 +280,17 @@ class SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         const UsbRadioSettings(),
-        PrefTitle(title: Text(tr("Recording"))),
+        PrefTitle(title: headingText("Recording")),
         const RecordingSettings(),
-        PrefTitle(title: Text(tr("Output to other apps"))),
+        PrefTitle(title: headingText("Output to other apps")),
         const OutputSettings(),
-        PrefTitle(title: Text(tr("Alarms"))),
+        PrefTitle(title: headingText("Alarms")),
         const AlarmSettings(),
-        PrefTitle(title: Text(tr("Experimental features"))),
+        PrefTitle(title: headingText("Experimental features")),
         const ExperimentalSettings(),
-        PrefTitle(title: Text(tr("Settings file"))),
+        PrefTitle(title: headingText("Settings file")),
         const SettingsTransferSection(),
-        PrefTitle(title: Text(tr("Advanced"))),
+        PrefTitle(title: headingText("Advanced")),
         ExpansionTile(
           title: Text(tr("Advanced settings")),
           children: [

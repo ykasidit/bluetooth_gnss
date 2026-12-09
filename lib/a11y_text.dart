@@ -11,7 +11,11 @@ String signalSummary(List<Sat> sats) {
     return tr("Signal levels: no satellites yet.");
   }
   final used = sats.where((s) => s.used).length;
-  final cn = [for (final s in sats) if (s.cn0 != null) s.cn0!];
+  // every level that is drawn: the satellite's own and each band's (the satellite's own is the
+  // last band the receiver listed, not its strongest; R13-A11)
+  final cn = [
+    for (final s in sats) ...[if (s.cn0 != null) s.cn0!, for (final (_, c) in s.sigs) c],
+  ];
   if (cn.isEmpty) {
     return tr("Signal levels: {used} of {n} satellites used in the fix, no signal measured.", {"used": used, "n": sats.length});
   }
