@@ -148,6 +148,11 @@ public final class track_rules {
         return c != 0 ? c : a.name.compareTo(b.name);
     }
 
+    /** Whether recorded name a is of a later file set than b: start stamp, then roll number, then name. */
+    public static boolean recorded_later(String a, String b) {
+        return older_first(new file_info(a, 0, 0), new file_info(b, 0, 0)) > 0;
+    }
+
     /**
      * The recordings to delete, oldest first (by time, then recording order), until the recordings' total is
      * at most cap_mb; open files are never deleted, other files of the folder (the trace) are not

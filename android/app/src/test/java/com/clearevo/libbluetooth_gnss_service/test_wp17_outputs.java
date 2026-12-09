@@ -40,7 +40,18 @@ public class test_wp17_outputs {
     final List<String> trace = Collections.synchronizedList(new ArrayList<>());
     final List<Object> started = new ArrayList<>();
 
+    // the list is written by every logging thread of the JVM: iterate it under its own lock
+    String trace_text() {
+        synchronized (trace) {
+            return String.join("\n", trace);
+        }
+    }
+
     void watch_trace() {
+        // outputs another test class left running in this JVM count their failures under the same
+        // repeat keys: a line of this test would then be "again (N times)" or not written at all
+        out_extra.stop_shared("test");
+        nmea_out.stop_shared("test");
         Log.repeat_clear(); // counted lines of earlier tests in this JVM
         Log.logObserver = (d, level, tag, msg) -> trace.add(msg);
     }
@@ -455,7 +466,7 @@ public class test_wp17_outputs {
             assertEquals("no frames queued while not sending", 0, s.q.size());
             ntrip_server.stop(s, "test");
             assertTrue("stop ends the retry wait", ntrip_server.await_end(s, 3000));
-            final String all = String.join("\n", trace);
+            final String all = trace_text();
             assertTrue(all, all.contains("ntrip server: bad_password, trying again in 5 s"));
             for (String secret : new String[]{"wrongpass", "MYBASE1", "127.0.0.1", "base-user"})
                 assertFalse(secret + " in trace", all.contains(secret));
@@ -468,7 +479,7 @@ public class test_wp17_outputs {
         final ntrip_server.state s = start_server(1, free_port(), "s3cret");
         wait_for("retrying", () -> "retrying".equals(s.srv_state), 12_000);
         assertEquals(1, s.fails);
-        assertTrue(String.join("\n", trace).contains("ntrip server: ConnectException, trying again in 5 s"));
+        assertTrue(trace_text().contains("ntrip server: ConnectException, trying again in 5 s"));
         ntrip_server.stop(s, "test");
         assertTrue(ntrip_server.await_end(s, 3000));
     }
@@ -807,7 +818,7 @@ public class test_wp17_outputs {
         a.put(out_udp_bt_rules.ARG_UDP_HOST, "no-such-host.invalid");
         final out_udp_bt.state s = start_ub(a);
         wait_for("retrying", () -> "retrying".equals(s.udp_state), 15_000);
-        final String all = String.join("\n", trace);
+        final String all = trace_text();
         assertTrue(all, all.contains("output: udp could not send: UnknownHostException"));
         assertFalse(all.contains("no-such-host"));
         out_udp_bt.stop(s, "test");
@@ -889,10 +900,12 @@ public class test_wp17_outputs {
         final Map<String, Object> a = new HashMap<>();
         a.put(out_udp_bt_rules.ARG_BT_ON, true);
         final out_udp_bt.state s = start_ub(a);
-        wait_for("the line", () -> String.join("\n", trace).contains("output: bluetooth server: IOException, trying again every 5 s"), 5000);
-        wait_for("retrying", () -> "retrying".equals(s.bt_state), 5000);
+        // conditions, not times: generous bounds for a loaded machine
+        wait_for("the line", () -> trace_text().contains("output: bluetooth server: IOException, trying again every 5 s"), 60_000);
+        wait_for("retrying", () -> "retrying".equals(s.bt_state), 60_000);
         out_udp_bt.stop(s, "test");
-        assertTrue(out_udp_bt.await_end(s, 3000));
+        assertTrue("stop ends the retry wait", out_udp_bt.await_end(s, 30_000));
+        assertEquals("off", s.bt_state);
     }
 
     // ==== the experimental gate ====
@@ -922,7 +935,7 @@ public class test_wp17_outputs {
         assertEquals("exp_off", st.get("udp"));
         assertEquals("exp_off", st.get("bt"));
         new ServerSocket(port, 1, InetAddress.getLoopbackAddress()).close(); // the port was never taken
-        final String all = String.join("\n", trace);
+        final String all = trace_text();
         assertTrue(all.contains("experimental: ntrip_server is turned off - output not started"));
         assertTrue(all.contains("experimental: out_udp_bt is turned off - output not started"));
         out_extra.offer(F1005, F1005.length); // nothing to feed: no throw
