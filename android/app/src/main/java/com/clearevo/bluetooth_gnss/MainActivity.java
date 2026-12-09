@@ -334,6 +334,17 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                 } else if (call.method.equals("pick_track_file")) {
                                     pick_track_file(result);
                                     return; // answered in onActivityResult
+                                } else if (call.method.equals("pick_map_file")) {
+                                    pick_map_file(result);
+                                    return; // answered in onActivityResult
+                                } else if (call.method.equals("open_map_file")) {
+                                    final Object u = call.argument("uri");
+                                    result.success(open_map_file(u instanceof String ? (String) u : ""));
+                                    return;
+                                } else if (call.method.equals("close_map_file")) {
+                                    close_map_file();
+                                    result.success(null);
+                                    return;
                                 } else if (call.method.equals("take_track_import")) {
                                     // a track file opened with or shared to this app, once (WP12)
                                     final HashMap<String, Object> t = m_track_import;
@@ -641,6 +652,10 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                  Intent resultData) {
         if (requestCode == PICK_DEMO_FILE) {
             demo_file_picked(resultCode, resultData);
+            return;
+        }
+        if (requestCode == PICK_MAP_FILE) {
+            map_file_picked(resultCode, resultData);
             return;
         }
         if (requestCode == PICK_TRACK_FILE) {
@@ -1000,6 +1015,85 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
     final java.util.concurrent.atomic.AtomicBoolean m_ble_scanning = new java.util.concurrent.atomic.AtomicBoolean(false);
     static final int PICK_DEMO_FILE = 3; // 1 CHOOSE_FOLDER, 2 RX_SEND_FILE
     static final int PICK_TRACK_FILE = 4;
+    static final int PICK_MAP_FILE = 5;
+    MethodChannel.Result m_map_pick = null; // main thread only
+    android.os.ParcelFileDescriptor m_map_pfd = null; // main thread only: the offline map file, read in place by Dart
+
+    // the person picks an offline map file (MBTiles / PMTiles, WP19); answers {uri, name} or null
+    void pick_map_file(MethodChannel.Result result) {
+        if (m_map_pick != null)
+            m_map_pick.success(null); // an older pick that never came back
+        m_map_pick = result;
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+            startActivityForResult(i, PICK_MAP_FILE);
+        } catch (Throwable tr) {
+            Log.d(TAG, "pick_map_file: no file picker: " + tr.getClass().getSimpleName());
+            m_map_pick = null;
+            result.success(null);
+        }
+    }
+
+    void map_file_picked(int resultCode, Intent data) {
+        final MethodChannel.Result r = m_map_pick;
+        m_map_pick = null;
+        if (r == null)
+            return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            r.success(null);
+            return;
+        }
+        final Uri uri = data.getData();
+        try {
+            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Throwable tr) {
+            Log.d(TAG, "map file: no lasting permission (" + tr.getClass().getSimpleName() + ")");
+        }
+        String name = "";
+        try (android.database.Cursor c = getContentResolver().query(uri, new String[] {android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst())
+                name = c.getString(0);
+        } catch (Throwable tr) {
+            // no name: the screen says "a file you chose"
+        }
+        Log.d(TAG, "map file: chosen"); // never the name or the path
+        final HashMap<String, Object> m = new HashMap<>();
+        m.put("uri", uri.toString());
+        m.put("name", name == null ? "" : name);
+        r.success(m);
+    }
+
+    // keeps one descriptor open for the map file; Dart reads it through /proc/self/fd (no copy of a GB file)
+    HashMap<String, Object> open_map_file(String u) {
+        close_map_file();
+        if (u.isEmpty())
+            return null;
+        try {
+            final android.os.ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(Uri.parse(u), "r");
+            if (pfd == null)
+                return null;
+            m_map_pfd = pfd;
+            final HashMap<String, Object> m = new HashMap<>();
+            m.put("path", "/proc/self/fd/" + pfd.getFd());
+            m.put("size", pfd.getStatSize()); // -1 when the provider does not say
+            return m;
+        } catch (Throwable tr) {
+            Log.d(TAG, "map file: not opened (" + tr.getClass().getSimpleName() + ")");
+            return null;
+        }
+    }
+
+    void close_map_file() {
+        final android.os.ParcelFileDescriptor p = m_map_pfd;
+        m_map_pfd = null;
+        if (p == null)
+            return;
+        try {
+            p.close();
+        } catch (Throwable tr) {
+            // already closed
+        }
+    }
     MethodChannel.Result m_track_pick = null; // main thread only
 
     // the person picks a track file for the map (WP12); answers {path, name}, {error}, or null

@@ -28,6 +28,11 @@ void main() {
       "ntrip_profiles": '[{"id":1,"name":"Farm","host":"caster.home.lan","user":"field-account-7","pass":"s3cret-pass"}]',
       "ntrip_gga_pos": "48.1173,11.5167",
       "nmea_out_client_host": "rtk-base.myfarm.example",
+      // base map (WP19): a tile address with a key, its credit, a chosen file
+      "map_custom_url": "https://tiles.example.com/{z}/{x}/{y}.jpg?key=abc123",
+      "map_custom_credit": "My county orthophoto",
+      "map_file_uri": "content://com.android.providers.downloads.documents/document/77",
+      "map_file_name": "farm-2026.mbtiles",
     };
     for (final e in values.entries) {
       final line = settingLogText(e.key, e.value);

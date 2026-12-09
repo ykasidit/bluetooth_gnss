@@ -12,6 +12,8 @@ import gzip
 import os
 import random
 import sqlite3
+import struct
+import zlib
 
 from pmtiles.tile import Compression, TileType, zxy_to_tileid
 from pmtiles.writer import Writer
@@ -128,7 +130,33 @@ def pm(name, tile_type=TileType.PNG, gz_tiles=False, zmax=7):
             {"attribution": "PM fixture credit", "name": "fixture"})
 
 
+def png(rgb, size=4):
+    """A real size x size RGB PNG of one colour (for the widget test that decodes tiles)."""
+    def chunk(kind, data):
+        c = kind + data
+        return struct.pack(">I", len(data)) + c + struct.pack(">I", zlib.crc32(c) & 0xFFFFFFFF)
+    raw = b"".join(b"\0" + bytes(rgb) * size for _ in range(size))
+    ihdr = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+
+
+def images(name):
+    db = fresh(name)
+    meta(db)
+    db.execute("UPDATE metadata SET value='2' WHERE name='maxzoom'")
+    db.execute("UPDATE metadata SET value='<a href=\"https://example.org\">&copy; Fixture imagery</a>' WHERE name='attribution'")
+    db.execute("CREATE TABLE tiles (zoom_level integer, tile_column integer, tile_row integer, tile_data blob)")
+    db.execute("CREATE UNIQUE INDEX tile_index on tiles (zoom_level, tile_column, tile_row)")
+    for z in range(3):
+        for x in range(2**z):
+            for y in range(2**z):
+                db.execute("INSERT INTO tiles VALUES (?,?,?,?)", (z, x, tms(z, y), png((40 * x, 40 * y, 60 * z))))
+    db.commit()
+    db.close()
+
+
 os.makedirs(OUT, exist_ok=True)
+images("png.mbtiles")
 plain("plain.mbtiles")
 plain("gzip.mbtiles", gz=True)
 plain("noindex.mbtiles", index=False)

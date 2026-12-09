@@ -118,6 +118,11 @@ const Set<String> secretSettings = {
   // output to other apps (WP6): a host on the person's network
   "nmea_out_client_host",
   "mock_antenna_height_m", // a typed number (WP7): only "set" in the trace
+  // base map (WP19): an address that may hold the person's key, their credit, a file they chose
+  "map_custom_url",
+  "map_custom_credit",
+  "map_file_uri",
+  "map_file_name",
 };
 
 String settingLogText(String key, Object? value) {
@@ -169,6 +174,12 @@ const List<String> otherSettings = [
   "exp_usb",
   "exp_tcp",
   "exp_ublox",
+  // base map (WP19)
+  "map_base",
+  "map_custom_url",
+  "map_custom_credit",
+  "map_file_uri",
+  "map_file_name",
 ];
 
 /// Logs each change of a known setting; returns the remover.

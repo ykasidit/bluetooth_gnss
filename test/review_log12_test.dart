@@ -40,6 +40,8 @@ void main() {
       "mock_send", "mock_alt_ref", "mock_hold_kmh", "mock_compass_bearing",
       // experimental features (WP13): switches named by feature id
       "exp_on", "exp_ble", "exp_usb", "exp_tcp", "exp_ublox",
+      // base map (WP19): which base is shown (osm / usgs / custom / file)
+      "map_base",
     };
     final keys = <String>{...otherSettings};
     final main = File("lib/main.dart").readAsStringSync();

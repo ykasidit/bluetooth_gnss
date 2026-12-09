@@ -428,7 +428,7 @@ List<String> sqlTableColumns(String sql) => [
 /// Column names of a CREATE INDEX, in order, lower case (collation and order words dropped).
 List<String> sqlIndexColumns(String sql) => [for (final it in _parenItems(sql)) _unquote(it.split(RegExp(r"\s+")).first)];
 
-/// Columns of a table's n-th UNIQUE / PRIMARY KEY table constraint (sqlite_autoindex_<t>_<n>).
+/// Columns of a table's n-th UNIQUE / PRIMARY KEY table constraint (`sqlite_autoindex_<t>_<n>`).
 List<String> _autoIndexColumns(String tableSql, int nth) {
   var seen = 0;
   for (final it in _parenItems(tableSql)) {

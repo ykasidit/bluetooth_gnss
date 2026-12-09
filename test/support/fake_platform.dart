@@ -120,6 +120,9 @@ class FakePlatform {
   Map<String, Object?>? trackPick; // pick_track_file's answer ({path, name} or {error}), null = cancelled
   Map<String, Object?>? trackImport; // take_track_import: a file opened with or shared to the app
   Map<Object?, Object?>? rxLogTypes; // the file types the last rx_log_set sent
+  // base map (WP19)
+  Map<String, Object?>? mapPick; // pick_map_file's answer ({uri, name}), null = cancelled
+  Map<String, Object?>? mapOpen; // open_map_file's answer ({path, size}), null = not opened
 
   int get methodCalls => calls.values.fold(0, (a, b) => a + b);
 
@@ -222,6 +225,10 @@ class FakePlatform {
         return t;
       case "pick_track_file":
         return trackPick;
+      case "pick_map_file":
+        return mapPick;
+      case "open_map_file":
+        return mapOpen;
       case "is_conn_thread_alive":
         return connecting;
       case "demo_session":

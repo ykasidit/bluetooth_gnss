@@ -29,6 +29,7 @@ import 'session_plot.dart';
 import 'ui_logic.dart';
 import 'l10n.dart';
 import 'map_layers.dart';
+import 'map_base.dart';
 
 final ValueNotifier<LatLng?> mapInternalDevPos = ValueNotifier(null);
 final ValueNotifier<LatLng?> mapExternalDevPos = ValueNotifier(null);
@@ -288,11 +289,11 @@ class MapPreviewSection extends StatelessWidget {
                   onTap: (_, __) => openMap(context),
                 ),
                 children: [
-                  osmTiles(),
+                  baseTiles(),
                   trackLayer(),
                   ...puckLayers(context),
                   _FollowPreview(p),
-                  osmAttribution(),
+                  baseAttribution(),
                 ],
               ),
             ]);
@@ -354,6 +355,7 @@ class MapScreenState extends State<MapScreen> {
     mapExternalDevPos.addListener(_onPos);
     mapLayerFit.addListener(_onFit);
     storedPointsLoad(prefService);
+    mapBaseLoad(prefService);
     if (mapLayerFit.value != null) {
       follow = false; // opened to show a layer (Recorded files, a shared file)
     }
@@ -517,6 +519,8 @@ class MapScreenState extends State<MapScreen> {
                 onChanged: (v) => showStoredPoints.value = v,
               ),
               const Divider(),
+              const BaseMapSection(),
+              const Divider(),
               const LayerFilesSection(),
               const SizedBox(height: 8),
             ]));
@@ -564,14 +568,14 @@ class MapScreenState extends State<MapScreen> {
             },
           ),
           children: [
-            osmTiles(),
+            baseTiles(),
             fileLayers(),
             trackLayer(),
             storedPointsLayer(),
             systemPositionsLayer(context),
             ...puckLayers(context),
             const Scalebar(alignment: Alignment.bottomLeft, padding: EdgeInsets.fromLTRB(12, 0, 0, 40)),
-            osmAttribution(),
+            baseAttribution(),
           ],
         ),
         // banner and hint in one column at the top: never over each other, the scale bar or the credit

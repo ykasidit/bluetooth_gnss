@@ -11,6 +11,7 @@ import 'app_log.dart';
 import 'app_theme.dart';
 import 'channels.dart';
 import 'experimental.dart';
+import 'map_base.dart' show mapBaseLoad;
 import 'home.dart';
 import 'l10n.dart';
 import 'lang_settings.dart';
@@ -129,6 +130,7 @@ Future<void> main() async {
   runApp(App());
   unawaited(tellServiceLang());
   unawaited(tellServiceExperimental(prefService)); // kept by the service for starts with the app closed
+  mapBaseLoad(prefService); // an offline map file opens before the map preview asks for tiles
   WidgetsBinding.instance.addPostFrameCallback((_) {
     final v = WidgetsBinding.instance.platformDispatcher.views.firstOrNull;
     if (v != null) {
