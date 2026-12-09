@@ -27,6 +27,7 @@ import 'session_plot.dart' show storedPointsKey, storedPointsReload;
 import 'settings_file.dart';
 import 'settings_labels.dart';
 import 'settings_link.dart' show loadSettingsFromLink;
+import 'text_fit.dart';
 
 /// Settings the device manager set at this start (names only), for the Settings page.
 final ValueNotifier<List<String>> managedSet = ValueNotifier(const []);
@@ -207,7 +208,7 @@ Future<void> offerSettings(BuildContext context, BasePrefService p, SettingsRead
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(tr("Import these settings?")),
+      title: PhraseText(trPhrases("Import these settings?")),
       scrollable: true,
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(importCountText(read.values.length, read.privateCount)),

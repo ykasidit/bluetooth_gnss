@@ -193,17 +193,17 @@ class SettingsScreenState extends State<SettingsScreen> {
           title: Text(tr("Speed unit")),
           pref: 'speed_unit',
           items: [
-            DropdownMenuItem(value: "auto", child: Text(tr("Automatic"))),
-            DropdownMenuItem(value: "kmh", child: Text("km/h")),
-            DropdownMenuItem(value: "mph", child: Text("mph")),
-            DropdownMenuItem(value: "knots", child: Text(tr("knots"))),
+            DropdownMenuItem(value: "auto", child: choiceText(tr("Automatic"))),
+            DropdownMenuItem(value: "kmh", child: choiceText("km/h")),
+            DropdownMenuItem(value: "mph", child: choiceText("mph")),
+            DropdownMenuItem(value: "knots", child: choiceText(tr("knots"))),
           ],
         ),
         PrefDropdown<String>(
           title: Text(tr("Look")),
           pref: 'app_theme',
           items: [
-            for (final id in themeIds) DropdownMenuItem(value: id, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(themeLabels[id]!, maxLines: 1))),
+            for (final id in themeIds) DropdownMenuItem(value: id, child: choiceText(themeLabels[id]!)),
           ],
           onChange: (String? v) => themeId.value = v ?? defaultThemeId,
         ),
@@ -212,7 +212,7 @@ class SettingsScreenState extends State<SettingsScreen> {
           subtitle: Text(tr("B612 was made for aircraft cockpit displays")),
           pref: 'app_font',
           items: [
-            for (final id in fontIds) DropdownMenuItem(value: id, child: Text(fontLabels[id]!)),
+            for (final id in fontIds) DropdownMenuItem(value: id, child: choiceText(fontLabels[id]!)),
           ],
           onChange: (String? v) => fontId.value = v ?? defaultFontId,
         ),
@@ -224,7 +224,7 @@ class SettingsScreenState extends State<SettingsScreen> {
           items: [
             // one line on a narrow phone: the example shrinks instead of wrapping over the underline
             for (final e in coordFormatLabels.entries)
-              DropdownMenuItem(value: e.key, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(e.value, maxLines: 1))),
+              DropdownMenuItem(value: e.key, child: choiceText(e.value)),
           ],
         ),
         PrefDropdown<String>(
@@ -233,14 +233,14 @@ class SettingsScreenState extends State<SettingsScreen> {
           // the service words the accuracy alarm in this unit (R5-A4)
           onChange: (v) => unawaited(pushAlarms(PrefService.of(context, listen: false), lenUnit: v)),
           items: [
-            for (final e in lenUnitLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+            for (final e in lenUnitLabels.entries) DropdownMenuItem(value: e.key, child: choiceText(e.value)),
           ],
         ),
         PrefDropdown<String>(
           title: Text(tr("Time shown in")),
           pref: 'time_ref',
           items: [
-            for (final e in timeRefLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+            for (final e in timeRefLabels.entries) DropdownMenuItem(value: e.key, child: choiceText(e.value)),
           ],
         ),
         PrefTitle(title: headingText("DEMO replay")),

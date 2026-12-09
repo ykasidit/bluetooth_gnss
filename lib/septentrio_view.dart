@@ -172,7 +172,7 @@ class _SeptentrioScreenState extends State<SeptentrioScreen> {
         DropdownButton<String>(
           key: const ValueKey('sept_port'),
           value: _port,
-          items: [for (final p in septPorts) DropdownMenuItem(value: p, child: Text(p))],
+          items: [for (final p in septPorts) DropdownMenuItem(value: p, child: choiceText(p))],
           onChanged: !on || _busy ? null : (v) => setState(() => _port = v ?? _port),
         ),
       ]),
@@ -182,7 +182,7 @@ class _SeptentrioScreenState extends State<SeptentrioScreen> {
         DropdownButton<String>(
           key: const ValueKey('sept_interval'),
           value: _interval,
-          items: [for (final i in septIntervals) DropdownMenuItem(value: i, child: Text(septIntervalText(i)))],
+          items: [for (final i in septIntervals) DropdownMenuItem(value: i, child: choiceText(septIntervalText(i)))],
           onChanged: !on || _busy ? null : (v) => setState(() => _interval = v ?? _interval),
         ),
         btn(tr("Send NMEA output"), () => septPlanNmea(_port, _interval), const ValueKey('sept_nmea')),

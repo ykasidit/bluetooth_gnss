@@ -157,7 +157,7 @@ class RecordingSettings extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       PrefCheckbox(
-        title: Text(tr("Save a log of positions and receiver data")),
+        title: PhraseText(trPhrases("Save a log of positions and receiver data")),
         subtitle: Text(tr("Saving to {log_dir}. Also switched on and off on the main screen.", {"log_dir": display_dir(log_dir)})),
         pref: 'log_bt_rx',
       ),
@@ -165,22 +165,22 @@ class RecordingSettings extends StatelessWidget {
       PrefDropdown<int>(
         title: Text(tr("Position every")),
         pref: 'rec_interval_s',
-        items: [for (final s in recIntervals) DropdownMenuItem(value: s, child: Text(intervalLabel(s)))],
+        items: [for (final s in recIntervals) DropdownMenuItem(value: s, child: choiceText(intervalLabel(s)))],
       ),
       PrefDropdown<int>(
         title: Text(tr("Only when moving faster than")),
         pref: 'rec_min_speed_kmh',
-        items: [for (final k in recMinSpeeds) DropdownMenuItem(value: k, child: Text(minSpeedLabel(k)))],
+        items: [for (final k in recMinSpeeds) DropdownMenuItem(value: k, child: choiceText(minSpeedLabel(k)))],
       ),
       PrefDropdown<int>(
         title: Text(tr("Largest file")),
         pref: 'rec_max_file_mb',
-        items: [for (final m in recMaxFileMbs) DropdownMenuItem(value: m, child: Text(maxFileLabel(m)))],
+        items: [for (final m in recMaxFileMbs) DropdownMenuItem(value: m, child: choiceText(maxFileLabel(m)))],
       ),
       PrefDropdown<int>(
         title: Text(tr("Space for recordings")),
         pref: 'rec_space_mb',
-        items: [for (final m in recSpaceMbs) DropdownMenuItem(value: m, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(spaceLabel(m), maxLines: 1)))],
+        items: [for (final m in recSpaceMbs) DropdownMenuItem(value: m, child: choiceText(spaceLabel(m)))],
       ),
       const RecGateSettings(),
       ListTile(
@@ -765,17 +765,17 @@ class RecGateSettings extends StatelessWidget {
             PrefDropdown<int>(
               title: Text(tr("Accuracy better than")),
               pref: 'rec_gate_acc_cm',
-              items: [for (final c in recGateAccCms) DropdownMenuItem(value: c, child: Text(gateAccLabel(c, unit: unit)))],
+              items: [for (final c in recGateAccCms) DropdownMenuItem(value: c, child: choiceText(gateAccLabel(c, unit: unit)))],
             ),
             PrefDropdown<String>(
               title: Text(tr("Fix type at least")),
               pref: 'rec_gate_fix',
-              items: [for (final f in recGateFixes) DropdownMenuItem(value: f, child: Text(gateFixLabel(f)))],
+              items: [for (final f in recGateFixes) DropdownMenuItem(value: f, child: choiceText(gateFixLabel(f)))],
             ),
             PrefDropdown<int>(
               title: Text(tr("Correction age")),
               pref: 'rec_gate_age_s',
-              items: [for (final s in recGateAgeSs) DropdownMenuItem(value: s, child: Text(gateAgeLabel(s)))],
+              items: [for (final s in recGateAgeSs) DropdownMenuItem(value: s, child: choiceText(gateAgeLabel(s)))],
             ),
           ]);
         },

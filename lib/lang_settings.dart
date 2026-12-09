@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'channels.dart';
 import 'l10n.dart';
+import 'text_fit.dart';
 
 const prefAppLang = 'app_lang';
 const prefKeepScreenOn = 'keep_screen_on';
@@ -49,7 +50,7 @@ class LanguageSettings extends StatelessWidget {
         title: Text(tr("Language")),
         pref: prefAppLang,
         items: [
-          for (final id in langChoices) DropdownMenuItem(value: id, child: Text(langChoiceText(id))),
+          for (final id in langChoices) DropdownMenuItem(value: id, child: choiceText(langChoiceText(id))),
         ],
         onChange: (String? v) => unawaited(setAppLang(v ?? langAuto)),
       ),
@@ -67,7 +68,7 @@ class LanguageSettings extends StatelessWidget {
         ]),
       ),
       PrefSwitch(
-        title: Text(tr("Keep the screen on while connected")),
+        title: PhraseText(trPhrases("Keep the screen on while connected")),
         subtitle: Text(tr("For car use. Off: Android turns the screen off as usual.")),
         pref: prefKeepScreenOn,
       ),

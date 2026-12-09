@@ -463,8 +463,8 @@ const Map<String, String> jaText = {
   "Last data": "最後のデータ",
   "Date used": "使用する日付",
   "Last known": "最後の値",
-  "The receiver gives a date {weeks} weeks back (GPS week rollover). Where this app sends or records the receiver's time, it uses the corrected date.":
-      "受信機の日付は {weeks} 週前のものです (GPS 週番号のロールオーバー)。このアプリが受信機の時刻を送信または記録するときは、補正した日付を使います。",
+  "The receiver gives a date {weeks} weeks back (GPS week rollover). The corrected date is used in the receiver's time sent to Android and in the CSV, GPX, GeoJSON and KML recordings. The receiver's own sentences keep its date: NMEA output, raw and NMEA recordings.":
+      "受信機の日付は {weeks} 週前のものです (GPS 週番号のロールオーバー)。Android に送る受信機の時刻と、CSV・GPX・GeoJSON・KML の記録には、補正した日付を使います。受信機のセンテンスそのものは受信機の日付のままです: NMEA 出力、生データと NMEA の記録。",
   "Last known position: no new fix is being sent": "最後の位置: 新しい測位は送られていません",
   "Last known receiver position": "受信機の最後の位置",
   "Last known: no satellite data for over {satsStaleSecs} s": "最後の値: {satsStaleSecs} 秒以上衛星データがありません",
@@ -735,7 +735,7 @@ const Map<String, String> jaText = {
   "Receiver port the phone is connected to": "スマートフォンが接続している受信機のポート",
   "Receiver position": "受信機の位置",
   "Receiver position, course {hd} degrees": "受信機の位置、進行方向 {hd} 度",
-  "Receiver time": "受信機の時刻",
+  "Time before the offset": "オフセット前の時刻",
   "Receiver {addr} (not paired)": "受信機 {addr} (ペア設定なし)",
   "Receiver's course (moving)": "受信機の進行方向 (移動中)",
   "Receiver: EcoDroidGPS broadcast mode": "受信機: EcoDroidGPS ブロードキャストモード",

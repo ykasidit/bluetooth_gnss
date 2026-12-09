@@ -183,7 +183,7 @@ class OutputSettings extends StatelessWidget {
               keyboardType: TextInputType.number,
             ),
             PrefSwitch(
-              title: Text(tr("Allow other devices on the network")),
+              title: PhraseText(trPhrases("Allow other devices on the network")),
               subtitle: Text(tr("Anyone on the same network can then read your position at this phone's address. There is no password.")),
               pref: 'nmea_out_lan',
             ),

@@ -15,6 +15,7 @@ import 'mock_options.dart' show mockOptionsChanged;
 import 'mock_options_logic.dart';
 import 'l10n.dart';
 import 'utils_ui.dart';
+import 'text_fit.dart';
 
 Future<bool> _ask(BuildContext context, String title, String text, String yes) async {
   final ok = await showDialog<bool>(
@@ -164,8 +165,8 @@ class _DatumCustomDialogState extends State<DatumCustomDialog> {
           isExpanded: true,
           value: _cf,
           items: [
-            DropdownMenuItem(value: false, child: Text(tr("Position vector rotations"))),
-            DropdownMenuItem(value: true, child: Text(tr("Coordinate frame rotations"))),
+            DropdownMenuItem(value: false, child: choiceText(tr("Position vector rotations"))),
+            DropdownMenuItem(value: true, child: choiceText(tr("Coordinate frame rotations"))),
           ],
           onChanged: (v) => setState(() => _cf = v ?? false),
         ),
@@ -173,7 +174,7 @@ class _DatumCustomDialogState extends State<DatumCustomDialog> {
           key: const ValueKey("datum_ellipsoid"),
           isExpanded: true,
           value: _e,
-          items: [for (final e in datumEllipsoids.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+          items: [for (final e in datumEllipsoids.entries) DropdownMenuItem(value: e.key, child: choiceText(e.value))],
           onChanged: (v) => setState(() => _e = v ?? "grs80"),
         ),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),

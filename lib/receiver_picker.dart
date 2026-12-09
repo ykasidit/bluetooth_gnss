@@ -14,6 +14,7 @@ import 'experimental.dart';
 import 'main.dart';
 import 'ui_logic.dart';
 import 'l10n.dart';
+import 'text_fit.dart';
 
 /// Shows the picker; saves the choice and returns it (a Bluetooth address, or "usb" / "tcp"
 /// after those were saved by the picker), null when dismissed.
@@ -300,7 +301,7 @@ class _UsbPickerState extends State<UsbPicker> {
         child: DropdownButtonFormField<String>(
           initialValue: usbBauds.map((b) => "$b").contains(_baud) ? _baud : "$defaultUsbBaud",
           decoration: InputDecoration(labelText: tr("Baud rate"), helperText: tr("From the receiver's manual (often 9600 or 115200)")),
-          items: [for (final b in usbBauds) DropdownMenuItem(value: "$b", child: Text("$b"))],
+          items: [for (final b in usbBauds) DropdownMenuItem(value: "$b", child: choiceText("$b"))],
           onChanged: (v) => setState(() => _baud = v ?? "$defaultUsbBaud"),
         ),
       ),
@@ -465,7 +466,7 @@ class _SerialPickerState extends State<SerialPicker> {
         DropdownButtonFormField<String>(
           initialValue: serialBauds.map((b) => "$b").contains(_baud) ? _baud : "$defaultSerialBaud",
           decoration: InputDecoration(labelText: tr("Baud rate"), helperText: tr("From the receiver's manual (often 9600 or 115200)")),
-          items: [for (final b in serialBauds) DropdownMenuItem(value: "$b", child: Text("$b"))],
+          items: [for (final b in serialBauds) DropdownMenuItem(value: "$b", child: choiceText("$b"))],
           onChanged: (v) => setState(() => _baud = v ?? "$defaultSerialBaud"),
         ),
         const SizedBox(height: 12),

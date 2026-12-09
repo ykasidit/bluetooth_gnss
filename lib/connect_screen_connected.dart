@@ -103,7 +103,7 @@ class SendStatusBlock extends StatelessWidget {
                   Row(children: [
                     Icon(_sendIcon(s), color: c, size: 44),
                     const SizedBox(width: 12),
-                    Expanded(child: Text(sendStateTitle(s), style: t.headlineSmall?.copyWith(color: c))),
+                    Expanded(child: PhraseText(shownPhrases(sendStateTitle(s)), style: t.headlineSmall?.copyWith(color: c))),
                   ]),
                   const SizedBox(height: 6),
                   const FixRateLine(),
@@ -286,7 +286,7 @@ class PositionSection extends StatelessWidget {
               key: const ValueKey("week_rollover_note"),
               padding: const EdgeInsets.only(top: 2, bottom: 6),
               child: Text(
-                tr("The receiver gives a date {weeks} weeks back (GPS week rollover). Where this app sends or records the receiver's time, it uses the corrected date.",
+                tr("The receiver gives a date {weeks} weeks back (GPS week rollover). The corrected date is used in the receiver's time sent to Android and in the CSV, GPX, GeoJSON and KML recordings. The receiver's own sentences keep its date: NMEA output, raw and NMEA recordings.",
                     {"weeks": 1024 * rolloverEras(v["gnss_week_rollover"])}),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
@@ -615,7 +615,7 @@ List<Widget> getStatRows(BuildContext context) {
     [tr("System Time at Mock"), "mock_location_system_ts"],
     [tr("GNSS Time at Mock"), "mock_location_gnss_ts"],
     [tr("Mock use System Time"), "mock_location_timestamp_use_system_time"],
-    [tr("Receiver time"), "mock_location_base_ts"],
+    [tr("Time before the offset"), "mock_location_base_ts"],
     [tr("Receiver lat (deg)"), "mock_location_base_lat"],
     [tr("Receiver lon (deg)"), "mock_location_base_lon"],
     [tr("Receiver alt (m)"), "mock_location_base_alt"],

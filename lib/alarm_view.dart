@@ -12,6 +12,7 @@ import 'app_log.dart';
 import 'channels.dart';
 import 'coord_format.dart';
 import 'l10n.dart';
+import 'text_fit.dart';
 
 /// What the service shows now; set by [pollAlarms].
 final ValueNotifier<AlarmStatus> alarmStatus = ValueNotifier(AlarmStatus.none);
@@ -212,39 +213,39 @@ class _AlarmSettingsState extends State<AlarmSettings> {
       PrefDropdown<int>(
         title: Text(tr("No position sent for")),
         pref: 'alarm_nofix_s',
-        items: [for (final s in alarmNoFixSecs) DropdownMenuItem(value: s, child: Text(secsLabel(s)))],
+        items: [for (final s in alarmNoFixSecs) DropdownMenuItem(value: s, child: choiceText(secsLabel(s)))],
       ),
       PrefSwitch(
           title: Text(tr("RTK fixed lost")), subtitle: Text(tr("After RTK fixed, the fix becomes float or worse")), pref: 'alarm_rtk_lost'),
       PrefDropdown<int>(
         title: Text(tr("Not RTK fixed for")),
         pref: 'alarm_rtk_notfixed_s',
-        items: [for (final s in alarmRtkNotFixedSecs) DropdownMenuItem(value: s, child: Text(secsLabel(s)))],
+        items: [for (final s in alarmRtkNotFixedSecs) DropdownMenuItem(value: s, child: choiceText(secsLabel(s)))],
       ),
       PrefDropdown<int>(
         title: Text(tr("Corrections stream down for")),
         pref: 'alarm_ntrip_down_s',
-        items: [for (final s in alarmNtripDownSecs) DropdownMenuItem(value: s, child: Text(secsLabel(s)))],
+        items: [for (final s in alarmNtripDownSecs) DropdownMenuItem(value: s, child: choiceText(secsLabel(s)))],
       ),
       PrefDropdown<int>(
         title: Text(tr("Corrections older than")),
         pref: 'alarm_corr_age_s',
-        items: [for (final s in alarmCorrAgeSecs) DropdownMenuItem(value: s, child: Text(secsLabel(s)))],
+        items: [for (final s in alarmCorrAgeSecs) DropdownMenuItem(value: s, child: choiceText(secsLabel(s)))],
       ),
       PrefDropdown<int>(
         title: Text(tr("Accuracy worse than")),
         pref: 'alarm_acc_cm',
-        items: [for (final c in alarmAccCm) DropdownMenuItem(value: c, child: Text(accLabel(c, u)))],
+        items: [for (final c in alarmAccCm) DropdownMenuItem(value: c, child: choiceText(accLabel(c, u)))],
       ),
       PrefDropdown<int>(
         title: Text(tr("PDOP above")),
         pref: 'alarm_pdop',
-        items: [for (final d in alarmPdops) DropdownMenuItem(value: d, child: Text(countLabel(d)))],
+        items: [for (final d in alarmPdops) DropdownMenuItem(value: d, child: choiceText(countLabel(d)))],
       ),
       PrefDropdown<int>(
         title: Text(tr("Satellites used fewer than")),
         pref: 'alarm_sats_min',
-        items: [for (final s in alarmSatsMin) DropdownMenuItem(value: s, child: Text(countLabel(s)))],
+        items: [for (final s in alarmSatsMin) DropdownMenuItem(value: s, child: choiceText(countLabel(s)))],
       ),
       ListTile(
         dense: true,

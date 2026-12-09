@@ -10,6 +10,7 @@ import 'package:bluetooth_gnss/l10n.dart';
 import 'package:bluetooth_gnss/lang_settings.dart';
 import 'package:bluetooth_gnss/main.dart' as app;
 import 'package:bluetooth_gnss/settings_screen.dart';
+import 'package:bluetooth_gnss/text_fit.dart';
 // ignore: deprecated_member_use -- as lib/: pref and flutter_map still take package:flutter/material types
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -138,7 +139,7 @@ Future<void> wp10Shots(WidgetTester tester, String outDir) async {
     await menu("Settings");
     await shot("settings");
     final settingsList = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
-    await scrollTo(tester, find.text(tr("Keep the screen on while connected")), scrollable: settingsList);
+    await scrollTo(tester, find.byWidgetPredicate((w) => w is PhraseText && w.parts.join() == tr("Keep the screen on while connected")), scrollable: settingsList);
     await wait(0.5);
     await shot("settings_language");
     await menu("Log");

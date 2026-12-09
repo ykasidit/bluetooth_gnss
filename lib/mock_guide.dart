@@ -217,7 +217,7 @@ class _MockGuideScreenState extends State<MockGuideScreen> {
             Icon(done ? Icons.check_circle : Icons.circle_outlined,
                 color: done ? statusColors(context).ok : Theme.of(context).colorScheme.outline),
             const SizedBox(width: 8),
-            Expanded(child: Text("$n. $title", style: t.titleMedium)),
+            Expanded(child: PhraseText(["$n. ${shownPhrases(title).first}", ...shownPhrases(title).skip(1)], style: t.titleMedium)),
           ]),
           const SizedBox(height: 6),
           if (done)

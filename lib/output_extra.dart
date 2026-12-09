@@ -272,8 +272,8 @@ class NtripServerSettings extends StatelessWidget {
                 title: Text(tr("NTRIP version")),
                 pref: 'ntrip_srv_version',
                 items: [
-                  DropdownMenuItem(value: "2", child: Text(tr("2.0 (user and password)"))),
-                  DropdownMenuItem(value: "1", child: Text(tr("1.0 (password only)"))),
+                  DropdownMenuItem(value: "2", child: choiceText(tr("2.0 (user and password)"))),
+                  DropdownMenuItem(value: "1", child: choiceText(tr("1.0 (password only)"))),
                 ],
               ),
               if (!v1)
@@ -326,7 +326,7 @@ class NtripServerSettings extends StatelessWidget {
               ),
               PrefSwitch(
                 key: const ValueKey('caster_lan'),
-                title: Text(tr("Allow other devices on the network")),
+                title: PhraseText(trPhrases("Allow other devices on the network")),
                 subtitle: Text(tr("Anyone on the same network can then read your position at this phone's address. There is no password.")),
                 pref: 'caster_lan',
               ),

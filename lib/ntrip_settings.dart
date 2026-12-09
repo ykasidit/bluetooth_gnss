@@ -117,7 +117,7 @@ class NtripProfileBar extends StatelessWidget {
     return showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(title),
+        title: PhraseText(shownPhrases(title)),
         content: TextField(
             controller: c, autofocus: true, maxLength: nameMax, decoration: InputDecoration(labelText: tr("Name"))),
         actions: [
@@ -235,8 +235,8 @@ List<Widget> ntripSourceFields(BuildContext context, VoidCallback changed) {
       title: Text(tr("Source type")),
       pref: 'ntrip_type',
       items: [
-        DropdownMenuItem(value: typeNtrip, child: Text(tr("NTRIP caster"))),
-        DropdownMenuItem(value: typeTcp, child: Text(tr("TCP stream (no login)"))),
+        DropdownMenuItem(value: typeNtrip, child: choiceText(tr("NTRIP caster"))),
+        DropdownMenuItem(value: typeTcp, child: choiceText(tr("TCP stream (no login)"))),
       ],
       onChange: (_) => changed(),
     ),
@@ -249,7 +249,7 @@ List<Widget> ntripSourceFields(BuildContext context, VoidCallback changed) {
       PrefDropdown<String>(
         title: Text(tr("NTRIP version")),
         pref: 'ntrip_version',
-        items: [for (final v in versions) DropdownMenuItem(value: v, child: Text(versionLabels[v]!))],
+        items: [for (final v in versions) DropdownMenuItem(value: v, child: choiceText(versionLabels[v]!))],
       ),
   ];
 }
@@ -271,7 +271,7 @@ List<Widget> ntripGgaFields(BuildContext context, VoidCallback changed) {
       PrefDropdown<String>(
         title: Text(tr("Position sent")),
         pref: 'ntrip_gga_src',
-        items: [for (final s in ggaSources) DropdownMenuItem(value: s, child: Text(ggaSourceLabels[s]!))],
+        items: [for (final s in ggaSources) DropdownMenuItem(value: s, child: choiceText(ggaSourceLabels[s]!))],
         onChange: (_) => changed(),
       ),
       if (phone)
@@ -290,7 +290,7 @@ List<Widget> ntripGgaFields(BuildContext context, VoidCallback changed) {
       PrefDropdown<String>(
         title: Text(tr("Send every")),
         pref: 'ntrip_gga_every',
-        items: [for (final s in ggaIntervals) DropdownMenuItem(value: '$s', child: Text('$s s'))],
+        items: [for (final s in ggaIntervals) DropdownMenuItem(value: '$s', child: choiceText('$s s'))],
       ),
     ],
   ];

@@ -239,12 +239,12 @@ class ReachSettings extends StatelessWidget {
       PrefDropdown<int>(
         title: Text(tr("Try again every")),
         pref: 'reconnect_interval_secs',
-        items: [for (final s in reconnectIntervals) DropdownMenuItem(value: s, child: Text(tr("{n} seconds", {"n": s})))],
+        items: [for (final s in reconnectIntervals) DropdownMenuItem(value: s, child: choiceText(tr("{n} seconds", {"n": s})))],
       ),
       PrefDropdown<int>(
         title: Text(tr("Give up")),
         pref: 'reconnect_max_tries',
-        items: [for (final n in giveUpChoices) DropdownMenuItem(value: n, child: Text(giveUpLabel(n)))],
+        items: [for (final n in giveUpChoices) DropdownMenuItem(value: n, child: choiceText(giveUpLabel(n)))],
       ),
       const OpenAppTile(),
     ]);

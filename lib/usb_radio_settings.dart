@@ -12,6 +12,7 @@ import 'experimental.dart';
 import 'l10n.dart';
 import 'ui_logic.dart';
 import 'usb_radio_logic.dart';
+import 'text_fit.dart';
 
 class UsbRadioSettings extends StatelessWidget {
   const UsbRadioSettings({super.key});
@@ -105,7 +106,7 @@ class _UsbRadioBodyState extends State<_UsbRadioBody> {
             key: const ValueKey('usb_radio_baud'),
             initialValue: usbBauds.map((b) => "$b").contains(baud) ? baud : "$defaultRadioBaud",
             decoration: InputDecoration(labelText: tr("Baud rate"), helperText: tr("From the radio's manual")),
-            items: [for (final b in usbBauds) DropdownMenuItem(value: "$b", child: Text("$b"))],
+            items: [for (final b in usbBauds) DropdownMenuItem(value: "$b", child: choiceText("$b"))],
             onChanged: (v) => unawaited(_set(radioBaudKey, v ?? "$defaultRadioBaud")),
           ),
         ),

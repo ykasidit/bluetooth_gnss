@@ -38,6 +38,17 @@ const Map<String, List<String>> jaPhrases = {
   "Septentrio receiver": ["Septentrio ", "受信機"],
   "About": ["このアプリに", "ついて"],
   "Date used": ["使用する", "日付"],
+  // R18-A4: titles that broke inside a word or before one last character at 360 px, text 1.0
+  "Keep the screen on while connected": ["接続中は", "画面を", "オンのままにする"],
+  "Save a log of positions and receiver data": ["位置と受信機の", "データの", "ログを保存"],
+  "Allow other devices on the network": ["ネットワーク上の", "他の端末を", "許可"],
+  "Corrections from a USB serial radio": ["USB ", "シリアル", "無線機からの", "補正情報"],
+  "NTRIP server and local caster": ["NTRIP ", "サーバーと", "ローカル", "キャスター"],
+  "u-blox receivers without NMEA": ["NMEA を", "送らない ", "u-blox ", "受信機"],
+  "Rename profile": ["プロファイル", "名を", "変更"],
+  "Import these settings?": ["これらの", "設定を", "読み込みますか?"],
+  "Sending location to your apps": ["アプリに", "位置情報を", "送信中"],
+  "Unlock Developer options": ["開発者向けオプションを", "有効にする"],
 };
 
 final Map<String, List<String>> _shownPhrases = {for (final p in jaPhrases.values) p.join(): p};
@@ -152,3 +163,9 @@ class WrapTitle extends StatelessWidget {
     });
   }
 }
+
+/// One choice of a dropdown. A DropdownButton gives every choice one 48 px row, in the button
+/// and in its open list: a choice wider than the row shrinks on one line, it never wraps into
+/// a second line the row cuts (R17-A2; every dropdown since R18-A1).
+Widget choiceText(String s) =>
+    FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(s, maxLines: 1, softWrap: false));
