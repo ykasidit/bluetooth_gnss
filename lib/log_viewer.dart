@@ -171,6 +171,7 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
 
   File? _file;
   RandomAccessFile? _raf;
+  bool _rafBusy = false; // an operation of the poll is pending on _raf: it cannot be closed now
   Timer? _timer; // one-shot, re-armed after each poll: polls never overlap
   bool _disposed = false;
 
@@ -261,9 +262,18 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
     _pos = nextReadStart(len, _pos);
     if (len <= _pos) return;
 
+    final raf = _raf;
+    if (_disposed || raf == null) return;
     final readLen = len - _pos;
-    await _raf!.setPosition(_pos);
-    final bytes = await _raf!.read(readLen);
+    final List<int> bytes;
+    _rafBusy = true;
+    try {
+      await raf.setPosition(_pos);
+      bytes = await raf.read(readLen);
+    } finally {
+      _rafBusy = false;
+      if (_disposed) unawaited(_closeRaf()); // the page was left during the read (R15-A1)
+    }
     _pos = len;
     if (_disposed) return;
 
@@ -348,8 +358,18 @@ class _LogViewerXtermPageState extends State<LogViewerXtermPage> {
     _disposed = true;
     _cancelPack?.call();
     _timer?.cancel();
-    unawaited(_raf?.close());
+    if (!_rafBusy) unawaited(_closeRaf()); // else the read in flight closes it
     super.dispose();
+  }
+
+  Future<void> _closeRaf() async {
+    final raf = _raf;
+    _raf = null;
+    try {
+      await raf?.close();
+    } catch (e) {
+      // nothing to do for a handle that would not close
+    }
   }
 
   Future<void> _copySelection() async {

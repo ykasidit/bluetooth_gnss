@@ -13,6 +13,9 @@ const Map<String, List<String>> jaPhrases = {
   "Recorded files": ["記録した", "ファイル"],
   "Experimental features": ["試験的な", "機能"],
   "Choose a stream:": ["ストリームを", "選択:"],
+  "Let Android use your receiver": ["Android が", "受信機を", "使えるようにする"],
+  "Position scatter": ["位置の", "散布図"],
+  "Receiver data": ["受信機の", "データ"],
 };
 
 /// The translated text as the pieces it may break between (one piece: breaks as the text does).
@@ -66,6 +69,21 @@ class WrapTitle extends StatelessWidget {
       if (fits || !c.maxWidth.isFinite) {
         return Text(parts.join(), maxLines: 1, softWrap: false, overflow: TextOverflow.visible);
       }
+      // a word or phrase wider than the title's place is scaled, never broken inside (R15-A4)
+      var widest = 0.0;
+      for (final part in parts) {
+        for (final w in part.split(" ")) {
+          final wp = TextPainter(
+              text: TextSpan(text: w, style: DefaultTextStyle.of(context).style),
+              textDirection: TextDirection.ltr,
+              textScaler: MediaQuery.textScalerOf(context),
+              maxLines: 1)
+            ..layout();
+          if (wp.width > widest) widest = wp.width;
+          wp.dispose();
+        }
+      }
+      final width = widest > c.maxWidth ? widest + 1 : c.maxWidth;
       // an AppBar lays its title out with no height limit and clips it: the limit is set here
       return ConstrainedBox(
         constraints: BoxConstraints(maxHeight: AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight),
@@ -73,7 +91,7 @@ class WrapTitle extends StatelessWidget {
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: c.maxWidth),
+            constraints: BoxConstraints(maxWidth: width),
             child: DefaultTextStyle.merge(
               style: const TextStyle(height: 1.1),
               textHeightBehavior: const TextHeightBehavior(applyHeightToFirstAscent: false, applyHeightToLastDescent: false),

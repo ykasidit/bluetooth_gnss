@@ -22,6 +22,7 @@ import 'app_theme.dart';
 import 'l10n.dart';
 import 'fix_badge.dart';
 import 'rx_decode.dart';
+import 'text_fit.dart';
 
 String get rxPurpose => tr("What the receiver sends, as it arrives. Kept in this phone's memory only while this page is open (the last {rxLinesMax} lines); Save writes the receiver's data to a file.", {"rxLinesMax": rxLinesMax});
 
@@ -549,7 +550,7 @@ class _ReceiverDataScreenState extends State<ReceiverDataScreen> {
     final small = Theme.of(context).textTheme.bodySmall;
     final held = _paused || _scrolledUp;
     return Scaffold(
-      appBar: AppBar(title: Text(tr("Receiver data")), actions: const [FixBadge()]),
+      appBar: AppBar(title: WrapTitle(trPhrases("Receiver data")), actions: const [FixBadge()]),
       body: LayoutBuilder(
           builder: (context, box) => Column(children: [
                 // the controls scroll in at most half the height (a phone on its side, large text)
