@@ -3854,6 +3854,18 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (!connect_reach.demo_may_mock(m_source, m_demo_mock)) {
             out_object.put("mock_location_set_ts", 0L); // DEMO: never sent unless the person turned it on
             out_object.put("mock_demo_not_sent", true);
+            // what the screen reads (At a glance, course, map, Trip); no "set" position: nothing was sent (R18-B1)
+            out_object.put("mock_location_base_lat", latitude);
+            out_object.put("mock_location_base_lon", longitude);
+            out_object.put("mock_location_base_alt", altitude);
+            out_object.put("mock_location_set_accuracy", accuracy);
+            out_object.put("mock_location_gnss_bearing", bearing_degrees);
+            out_object.put("bearing_degrees", bearing_degrees);
+            out_object.put("speed_m_s", (double) speed_m_s);
+            out_object.put("speed_kmh", speed_m_s * 3.6);
+            out_object.put("speed_mph", speed_m_s * 2.23694);
+            out_object.put("n_sats", n_sats);
+            out_object.put("accuracy", accuracy);
             // shown here only, but recorded when recording is on: the card says "Recording" (R7-A3)
             rec_row(System.currentTimeMillis(), latitude, longitude, altitude, gnss_ts, hdop, getDoubleOrNaN(out_object, "vdop"), accuracy,
                     vaccuracy, n_sats, speed_m_s, bearing_degrees, out_object);
