@@ -1208,6 +1208,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (m_auto_reconnect_thread != loop)
             return; // the person stopped or restarted meanwhile
         m_auto_reconnect_thread = null;
+        // each try reset it: the session ends as the lost link it is, so the link alarm is not
+        // ended as "link back" (R24-B1); the next start resets it
+        m_link_lost = true;
         log(TAG, "auto-reconnect: gave up after " + tries + " tries");
         close_log_files(); // kept open over the lost link (track_rules.keep_files_on_close)
         if (m_ntrip_away_ns != 0)
