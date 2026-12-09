@@ -48,7 +48,7 @@ public class test_review_r14b {
         live.put("mock_lat_offset_meters", 0.0);
         live.put("mock_hold_kmh", 0);
         live.put("mock_datum", "off");
-        Util.live_args(c, null, live);
+        Util.live_args(c, false, null, null, live);
 
         // what a Tasker CONNECT / tile / boot start loads
         final HashMap<String, Object> got = Util.load_last_connect_args(c);
@@ -67,18 +67,20 @@ public class test_review_r14b {
         final test_review_log13.dirs_context c = ctx("r14b_none");
         final HashMap<String, Object> live = new HashMap<>();
         live.put("mock_send", false);
-        Util.live_args(c, null, live); // never connected from the app: no file is made
+        Util.live_args(c, false, null, null, live); // never connected from the app: no file is made
+        assertTrue(saved_args_writer.flush(10000)); // R16-B1: the write is queued
         assertFalse(Util.get_connect_args_file(c).exists());
-        Util.live_args(c, null, null); // never throws
+        Util.live_args(c, false, null, null, null); // never throws
         final HashMap<String, Object> saved = new HashMap<>();
         saved.put("mock_send", true);
         Util.save_connect_args(c, saved);
-        Util.live_args(c, null, null);
-        Util.live_args(c, null, new HashMap<>());
+        Util.live_args(c, false, null, null, null);
+        Util.live_args(c, false, null, null, new HashMap<>());
         assertEquals(true, Util.load_last_connect_args(c).get("mock_send"));
         // a damaged saved file is left for the next Connect to rewrite, without a throw
         java.nio.file.Files.write(Util.get_connect_args_file(c).toPath(), "{not json".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        Util.live_args(c, null, live);
+        Util.live_args(c, false, null, null, live);
+        assertTrue(saved_args_writer.flush(10000));
         assertTrue(Util.get_connect_args_file(c).isFile());
     }
 }

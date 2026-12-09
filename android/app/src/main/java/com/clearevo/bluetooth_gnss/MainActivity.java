@@ -132,7 +132,7 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     Log.d(TAG,"MethodChannel method: "+call.method+" args: "+bluetooth_gnss_service.args_for_log(call.arguments()));
                                     HashMap<String, Object> connectArgs = call.arguments();
                                     // service read from this to get args for intent/autostart cases; "open an app" is the person's own start only
-                                    Util.save_connect_args(getApplicationContext(), com.clearevo.libbluetooth_gnss_service.connect_reach.args_to_save(connectArgs));
+                                    Util.queue_connect_args(getApplicationContext(), com.clearevo.libbluetooth_gnss_service.connect_reach.args_to_save(connectArgs)); // written off this thread
                                     surface_shell.refresh(getApplicationContext()); // a first saved receiver: the tap can connect
                                     bluetooth_gnss_service.start_mark(connectArgs); // a Disconnect from here on cancels this start
                                     final Context context = getApplicationContext();
@@ -203,11 +203,13 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     toast(msg);
                                     return_success_val = 0;
                                 } else if (call.method.equals("setLiveArgs")) {
-                                    Util.live_args(getApplicationContext(), m_service, call.arguments());
+                                    Util.live_args(getApplicationContext(), mBound, m_service, bluetooth_gnss_service.curInstance, call.arguments());
                                     return_success_val = 0;
                                 } else if (call.method.equals("settings_args")) {
                                     // Settings changed: starts from outside the app use it too (R15-B1); no value is logged
-                                    return_success_val = Util.settings_args(getApplicationContext(), call.arguments());
+                                    // answered when the one writer is done (R16-B1): never a file write on this thread
+                                    Util.settings_args(getApplicationContext(), call.arguments(), changed -> m_handler.post(() -> result.success(changed)));
+                                    return;
                                 } else if (call.method.equals("dlog")) {
                                     Log.d("btgnss_ui", call.argument("msg"));
                                     return_success_val = 0;

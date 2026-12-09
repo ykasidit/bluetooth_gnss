@@ -131,7 +131,7 @@ public class test_review_r14c_surface {
     public void the_refresh_is_called_where_the_drawing_can_change() throws Exception {
         final String main = src("MainActivity.java");
         assertTrue("process start with the app", after(main, "trace_shell.start(", 300).contains("surface_shell.refresh("));
-        assertTrue("saved connect settings", after(main, "Util.save_connect_args(", 400).contains("surface_shell.refresh("));
+        assertTrue("saved connect settings", after(main, "Util.queue_connect_args(", 400).contains("surface_shell.refresh("));
         assertTrue("experimental switches", after(main, "call.method.equals(\"set_experimental\")", 1200).contains("surface_shell.refresh("));
         assertTrue("boot", after(src("Autostart.java"), "trace_shell.start(", 300).contains("surface_shell.refresh("));
         assertTrue("broadcast start", after(src("StartConnectionReceiver.java"), "trace_shell.start(", 300).contains("surface_shell.refresh("));

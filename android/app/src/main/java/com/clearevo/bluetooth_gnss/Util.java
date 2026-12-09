@@ -11,11 +11,8 @@ import android.os.Build;
 import com.clearevo.libbluetooth_gnss_service.Log;
 import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
 import com.google.gson.Gson;
-import com.google.gson.reflect.TypeToken;
 
 import java.io.File;
-import java.io.FileReader;
-import java.lang.reflect.Type;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -214,6 +211,7 @@ public class Util {
     {
         return new File(context.getFilesDir(), LAST_CONN_FILE_NAME);
     }
+    // Writes on the caller's thread: for tests. The app queues (queue_connect_args, R16-B1).
     public static void save_connect_args(Context context, HashMap<String, Object> connectArgs) throws Exception
     {
         Gson gson = new Gson();
@@ -236,26 +234,26 @@ public class Util {
         }
     }
 
+    /**
+     * The saved connect args as every reader in this process gets them (Tasker, tile, widget,
+     * boot): the file with the changes still queued for the writer applied (R16-B1).
+     */
     public static HashMap<String, Object> load_last_connect_args(Context context) throws Exception {
-        Gson gson = new Gson();
-        Type type = new TypeToken<HashMap<String, Object>>(){}.getType();
-        try (FileReader reader = new FileReader(get_connect_args_file(context))) {
-            return gson.fromJson(reader, type);
-        }
+        return saved_args_writer.load(get_connect_args_file(context));
     }
 
-    /** The given keys of `v` into the saved connect args (none saved yet: nothing to do). Never throws. */
+    /** A Connect tap's args for starts from outside the app: queued for the one writer, never written here. */
+    public static void queue_connect_args(Context context, HashMap<String, Object> connectArgs) throws Exception {
+        saved_args_writer.replace(get_connect_args_file(context), connectArgs);
+    }
+
+    /**
+     * The given keys of `v` into the saved connect args (none saved yet: nothing to do).
+     * Queued: the file write (fsync) is never on the caller's thread. Never throws.
+     */
     public static void update_saved_args(Context context, java.util.Map<String, Object> v, String[] keys) {
         try {
-            if (v == null || !get_connect_args_file(context).isFile())
-                return;
-            final HashMap<String, Object> a = load_last_connect_args(context);
-            if (a == null)
-                return;
-            for (String k : keys)
-                if (v.containsKey(k))
-                    a.put(k, v.get(k));
-            save_connect_args(context, a);
+            saved_args_writer.merge(get_connect_args_file(context), v, keys);
         } catch (Throwable tr) {
             Log.d(TAG, "update_saved_args failed: " + tr.getClass().getSimpleName());
         }
@@ -263,14 +261,18 @@ public class Util {
 
     /**
      * "Sent to Android" settings as the app sends them at each change: to the running service,
-     * and into the saved connect args, so a Tasker / tile / boot start uses what the screen shows
-     * (R14-B4: a removed test offset or "Send positions" off came back with such a start).
+     * bound or not (R16-B2: after a resume, or for a session Tasker / boot started, the activity
+     * is not bound yet and the session kept the old offset), and into the saved connect args, so
+     * a Tasker / tile / boot start uses what the screen shows (R14-B4). Returns the service told.
      */
-    public static void live_args(Context context, bluetooth_gnss_service s, HashMap<String, Object> args) {
+    public static bluetooth_gnss_service live_args(Context context, boolean bound, bluetooth_gnss_service bound_service,
+            bluetooth_gnss_service running_service, HashMap<String, Object> args) {
+        final bluetooth_gnss_service s = state_source(bound, bound_service, running_service);
         if (s != null)
             s.setLiveArgs(args);
         if (args != null && !args.isEmpty())
             update_saved_args(context, args, args.keySet().toArray(new String[0]));
+        return s;
     }
 
     // what settings_args never writes: which receiver the saved connection is (only a Connect tap
@@ -292,32 +294,17 @@ public class Util {
      * (R15-B1): a Tasker / tile / widget / boot start used the values of the last Connect tap, so
      * "Start at boot" turned off still started at boot, an NMEA output closed to the network was
      * opened to it again, a removed caster got the position and a DEMO replay was sent as real.
-     * The saved receiver stays. Writes only on a change; never throws, logs no value.
-     * Returns whether the file was written.
+     * The saved receiver stays. Queued for the one writer (R16-B1), which writes only on a change;
+     * never throws, logs no value. `done` is told once whether the file was written (on the
+     * writer's thread, or here when there was nothing to queue).
      */
-    public static boolean settings_args(Context context, java.util.Map<String, Object> args) {
+    public static void settings_args(Context context, java.util.Map<String, Object> args, java.util.function.Consumer<Boolean> done) {
         try {
-            if (args == null || args.isEmpty() || !get_connect_args_file(context).isFile())
-                return false;
-            final HashMap<String, Object> a = load_last_connect_args(context);
-            if (a == null)
-                return false;
-            final java.util.Set<String> keep = new java.util.HashSet<>(java.util.Arrays.asList(SETTINGS_ARGS_KEEP));
-            boolean changed = false;
-            for (Map.Entry<String, Object> e : args.entrySet()) {
-                if (keep.contains(e.getKey()) || e.getValue() == null)
-                    continue;
-                if (!same_arg(a.get(e.getKey()), e.getValue())) {
-                    a.put(e.getKey(), e.getValue());
-                    changed = true;
-                }
-            }
-            if (changed)
-                save_connect_args(context, a);
-            return changed;
+            saved_args_writer.settings(get_connect_args_file(context), args, SETTINGS_ARGS_KEEP, done);
         } catch (Throwable tr) {
             Log.d(TAG, "settings_args failed: " + tr.getClass().getSimpleName());
-            return false;
+            if (done != null)
+                done.accept(false);
         }
     }
 

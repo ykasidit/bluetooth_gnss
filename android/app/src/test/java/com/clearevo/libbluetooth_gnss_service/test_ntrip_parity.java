@@ -318,13 +318,14 @@ public class test_ntrip_parity {
         assertNull(ntrip_cfg.pos_of(""));
         final String l = ntrip_cfg.for_log(ntrip_cfg.from_args(args("secretbox.lan", 2101, "MYBASE01", ntrip_cfg.K_GGA_SRC, "fixed", ntrip_cfg.K_GGA_POS, "48.1173,11.5167")));
         for (String s : new String[]{"secretbox", "MYBASE01", "jane", "hunter2", "48.1173", "11.5167"})
-            assertFalse(l, l.contains(s));
+            assertFalse(l, trace_leak.holds(l, s));
     }
 
     @Test
     public void args_for_log_masks_the_typed_position() {
         final String l = bluetooth_gnss_service.args_for_log(args("secretbox.lan", 2101, "MYBASE01", ntrip_cfg.K_GGA_POS, "48.1173,11.5167"));
-        assertFalse(l, l.contains("48.1173"));
+        assertFalse(l, trace_leak.holds(l, "48.1173"));
+        assertFalse(l, trace_leak.holds(l, "11.5167"));
         assertTrue(l, l.contains(ntrip_cfg.K_GGA_POS + "=(set)"));
     }
 

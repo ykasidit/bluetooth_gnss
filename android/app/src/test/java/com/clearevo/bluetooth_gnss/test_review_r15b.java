@@ -37,6 +37,18 @@ public class test_review_r15b {
         return m;
     }
 
+    // R16-B1: settings_args is queued for the one writer; its answer comes when the file is done
+    static boolean settings_now(test_review_log13.dirs_context c, HashMap<String, Object> args) throws Exception {
+        final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        final boolean[] changed = {false};
+        Util.settings_args(c, args, v -> {
+            changed[0] = v;
+            done.countDown();
+        });
+        assertTrue("answered", done.await(10, java.util.concurrent.TimeUnit.SECONDS));
+        return changed[0];
+    }
+
     @Test
     public void settings_changed_since_the_connect_tap_reach_a_start_from_outside_the_app() throws Exception {
         final test_review_log13.dirs_context c = test_review_r14b.ctx("r15b_follow");
@@ -54,7 +66,7 @@ public class test_review_r15b {
         now.put("reconnect_interval_secs", 60);
         now.put("corr_src", "ntrip");
         now.put("rec_gpx", true); // a key the last Connect tap did not have yet
-        assertTrue(Util.settings_args(c, now));
+        assertTrue(settings_now(c, now));
 
         final HashMap<String, Object> got = Util.load_last_connect_args(c);
         assertEquals("Start at boot off: Autostart reads this", false, got.get("autostart"));
@@ -80,7 +92,7 @@ public class test_review_r15b {
         for (String k : Util.SETTINGS_ARGS_KEEP)
             now.put(k, "other");
         now.put("autostart", null); // a missing value changes nothing
-        assertFalse("nothing to write", Util.settings_args(c, now));
+        assertFalse("nothing to write", settings_now(c, now));
         final HashMap<String, Object> got = Util.load_last_connect_args(c);
         assertEquals(saved().size(), got.size());
         assertEquals("00:11:22:33:44:55", got.get("bdaddr"));
@@ -97,11 +109,11 @@ public class test_review_r15b {
         final test_review_log13.dirs_context c = test_review_r14b.ctx("r15b_same");
         final HashMap<String, Object> now = new HashMap<>();
         now.put("autostart", false);
-        assertFalse("never connected from the app: no file is made", Util.settings_args(c, now));
+        assertFalse("never connected from the app: no file is made", settings_now(c, now));
         assertFalse(Util.get_connect_args_file(c).exists());
-        assertFalse(Util.settings_args(c, null));
+        assertFalse(settings_now(c, null));
         Util.save_connect_args(c, saved());
-        assertFalse(Util.settings_args(c, new HashMap<>()));
+        assertFalse(settings_now(c, new HashMap<>()));
 
         // the same values (a number comes back from the file as a Double): no write
         final HashMap<String, Object> same = new HashMap<>();
@@ -110,12 +122,12 @@ public class test_review_r15b {
         same.put("ntrip_host", "caster.example.org");
         final java.io.File f = Util.get_connect_args_file(c);
         assertTrue(f.setLastModified(1_000_000_000_000L));
-        assertFalse(Util.settings_args(c, same));
+        assertFalse(settings_now(c, same));
         assertEquals("not written again", 1_000_000_000_000L, f.lastModified());
 
         // a damaged file is left for the next Connect to rewrite
         java.nio.file.Files.write(f.toPath(), "{not json".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        assertFalse(Util.settings_args(c, now));
+        assertFalse(settings_now(c, now));
         assertTrue(f.isFile());
     }
 }

@@ -461,7 +461,7 @@ public class test_review_r1 {
         assertTrue("setMock reached its end (the values the screen reads): " + last.keySet(), last.containsKey("alt_type") && last.containsKey("speed_kmh"));
         assertEquals("the trace says what happened, once:\n" + t, 1, count(t, "position: valid fix, but no Android location provider took it"));
         assertFalse(t, t.contains("sent to Android"));
-        assertFalse("no position in the trace:\n" + t, t.contains("48.1173") || t.contains("11.5167"));
+        assertFalse("no position in the trace:\n" + t, trace_leak.holds(t, "48.1173") || trace_leak.holds(t, "11.5167"));
     }
 
     @Test
