@@ -26,7 +26,12 @@ public final class pvt_rules {
     }
 
     public static int decide(boolean allowed, long last_rmc_ns, long now_ns) {
-        if (last_rmc_ns != 0 && now_ns - last_rmc_ns < RMC_WINS_NS)
+        return decide(allowed, last_rmc_ns, now_ns, RMC_WINS_NS);
+    }
+
+    /** wins_ns: how long after an RMC the receiver still counts as sending NMEA (its own RMC interval, R30-B2). */
+    public static int decide(boolean allowed, long last_rmc_ns, long now_ns, long wins_ns) {
+        if (last_rmc_ns != 0 && now_ns - last_rmc_ns < wins_ns)
             return NMEA_PRESENT;
         return allowed ? USE : OFF;
     }

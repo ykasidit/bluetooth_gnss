@@ -259,7 +259,7 @@ public class test_review_log2 {
     public void l2_j6_a_receiver_that_sends_no_rmc_is_named_in_the_trace() throws Exception {
         final bluetooth_gnss_service svc = (bluetooth_gnss_service) test_review_round1.alloc(bluetooth_gnss_service.class);
         svc.gga_only_reset();
-        test_review_ux3.set(svc, "m_session_ns", System.nanoTime() - 10 * S); // linked 10 s ago, no RMC since
+        test_review_ux3.set(svc, "m_session_ns", System.nanoTime() - 12 * S); // linked 12 s ago (past the first-RMC wait), no RMC since
         final long sent_before = svc.m_last_gga_only_ns;
         for (int i = 0; i < 50; i++)
             svc.on_read_object(gga());

@@ -27,7 +27,8 @@ public final class location_extras {
 
     public static final String MOCK_PROVIDER = "BluetoothGNSS";
     public static final int MODEL_MAX = 64; // chars of receiverModel
-    // a GGA / GSV value older than this against the fix's own time is not this fix's
+    // a GGA / GSV value older than this against the fix's own time is not this fix's, unless it
+    // came since the previous RMC (a slow receiver that sends RMC first, R30-B3)
     public static final long FRESH_MS = 5000;
     static final String[] IN_VIEW_TALKERS = {"GP", "GL", "GA", "GB", "GQ", "GI"}; // nmea_parser.rs get_talker_id_for_gt
     static final String[] GGA_TALKERS = {"GN", "GP", "GL", "GA", "GB", "BD", "GQ", "GI"};
@@ -57,7 +58,7 @@ public final class location_extras {
         if (!finite(ref) || snapshot(p))
             return true;
         final double ts = num(p, key + "_ts");
-        return finite(ts) && Math.abs(ref - ts) <= FRESH_MS;
+        return finite(ts) && (Math.abs(ref - ts) <= FRESH_MS || status_readouts.since_prev_rmc(p, ref, ts));
     }
 
     /** Eos diffStatus: 1 GPS, 2 DGPS, 4 RTK fixed, 5 RTK float (the GGA quality numbers); null for the rest. */

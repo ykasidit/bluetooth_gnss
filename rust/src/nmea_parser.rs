@@ -776,6 +776,10 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
 	    //dump parser state
             put_param(params, TALKER_NONE.to_string(), "fix_type".to_string(), Value::from(format!("{:?}", fix_type)));
 	    put_param(params, TALKER_NONE.to_string(), "status".to_string(), Value::from(format!("{:?}", rmc.status_of_fix)));
+            // when the previous RMC arrived: Java judges "this or the previous epoch's" by it (R30-B3)
+            if let Some(prev) = params.get("lat_ts").cloned() {
+                params.insert("rmc_prev_at_ms".to_string(), prev);
+            }
             put_param(params, TALKER_NONE.to_string(), "lat".to_string(), Value::from(parser.latitude));
             put_param(params, TALKER_NONE.to_string(), "lon".to_string(), Value::from(parser.longitude));
             put_param(params, TALKER_NONE.to_string(), "alt".to_string(), Value::from(parser.altitude)); //MSL Altitude in meters
