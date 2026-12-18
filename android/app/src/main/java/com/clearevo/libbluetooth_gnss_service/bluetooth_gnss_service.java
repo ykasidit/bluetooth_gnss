@@ -348,6 +348,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             m_link_drops = 0;
             closing = false;
             m_link_lost = false;
+            m_stop_gen_start = g_stop_gen.get(); // a Disconnect after this is this session's (R38-1)
             m_alarm_session++; // alarms from an earlier session end quietly
             gga_only_reset();
             rec_new_session();
@@ -3291,6 +3292,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     volatile boolean m_started;      // a start reached onStartCommand and was not ended since
     volatile boolean m_idle_stopped; // the notification left behind offers no Disconnect
     volatile long m_idle_since_ns;   // watch loop only; 0 = not idle
+    volatile int m_stop_gen_start;   // g_stop_gen when the session's start was taken up
 
     /** {the new idle-since, 1 when the stop is due}; pure */
     static long[] idle_step(boolean started, boolean live, boolean alarm, long since_ns, long now_ns) {
@@ -3324,7 +3326,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         log(TAG, "service: no session for " + IDLE_STOP_NS / 1_000_000_000L + " s - leaving the foreground and stopping");
         m_started = false;
         m_idle_stopped = true;
-        final boolean keep = idle_keeps_note(closing, m_link_lost);
+        // no reconnect wait is left whose end a later close() (onDestroy) would tell as
+        // "Disconnected" over the reason kept here (a refused start stops the loop without a close, R38-2)
+        m_reconnect_wait_ended = false;
+        final boolean keep = idle_keeps_note(closing, m_link_lost, g_stop_gen.get() != m_stop_gen_start);
         if (keep)
             updateNotification(m_notif_title, m_notif_text, ""); // as it was, without the Disconnect action
         stop_started(m_last_start_id, keep);
@@ -3333,7 +3338,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // Why a session ended on its own (could not connect, link lost, gave up) stays as an ordinary
     // notification; after the person's own Disconnect nothing is left behind.
     static boolean idle_keeps_note(boolean closing, boolean link_lost) {
-        return !closing || link_lost;
+        return idle_keeps_note(closing, link_lost, false);
+    }
+
+    // user_stopped: a Disconnect came since the session's start. The link-lost mark alone does
+    // not tell: it stays set while auto-reconnect waits for its next try (R38-1).
+    static boolean idle_keeps_note(boolean closing, boolean link_lost, boolean user_stopped) {
+        return !user_stopped && (!closing || link_lost);
     }
 
     // shell; a seam for JVM tests
