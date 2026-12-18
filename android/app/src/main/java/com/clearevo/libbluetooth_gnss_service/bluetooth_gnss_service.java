@@ -360,6 +360,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         // (Android 9-13 silently ignores startForeground for a battery-restricted app)
         m_start_gen++;
         m_last_start_id = startId;
+        m_started = true;
+        m_idle_stopped = false;
+        m_idle_since_ns = 0;
         m_was_foreground_at_start = m_is_foreground;
         m_is_foreground = false;
         // needed by every notification, including the "Not connected" one below
@@ -3258,6 +3261,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             try {
                 final long now = System.nanoTime();
                 connect_watch(now);
+                idle_watch(now);
                 link_steady(now);
                 ntrip_tick(now);
                 watch_trace(w, now);
@@ -3275,6 +3279,88 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             }
         }
         alarm_shell.end(this, alarms);
+    }
+
+    // ---- a started service with no session stops itself (R37-2): a failed connect with
+    // auto-reconnect off, a link lost without retries and a give-up left the service started and
+    // foreground for good (days of "link down" heartbeats, until Android killed the process).
+    // The bound app keeps the instance; only the started state and the foreground go. Not while
+    // an alarm shows (it sounds from the watch loop) and not before the state held IDLE_STOP_NS
+    // (a start that opens its link a moment later). ----
+    static final long IDLE_STOP_NS = 10_000_000_000L;
+    volatile boolean m_started;      // a start reached onStartCommand and was not ended since
+    volatile boolean m_idle_stopped; // the notification left behind offers no Disconnect
+    volatile long m_idle_since_ns;   // watch loop only; 0 = not idle
+
+    /** {the new idle-since, 1 when the stop is due}; pure */
+    static long[] idle_step(boolean started, boolean live, boolean alarm, long since_ns, long now_ns) {
+        if (!started || live || alarm)
+            return new long[] {0, 0};
+        if (since_ns == 0)
+            return new long[] {now_ns == 0 ? 1 : now_ns, 0};
+        return new long[] {since_ns, now_ns - since_ns >= IDLE_STOP_NS ? 1 : 0};
+    }
+
+    boolean alarm_shown() {
+        final List<alarm_rules.item> v = m_alarm_view;
+        return v != null && !v.isEmpty();
+    }
+
+    // watch loop, once a second
+    void idle_watch(long now) {
+        final long[] r = idle_step(m_started, session_live(), alarm_shown(), m_idle_since_ns, now);
+        m_idle_since_ns = r[0];
+        if (r[1] == 0)
+            return;
+        m_idle_since_ns = 0;
+        final int gen = m_start_gen;
+        m_handler.post(() -> idle_stop(gen));
+    }
+
+    // main thread, where starts arrive: a start since the watch loop looked keeps the service
+    void idle_stop(int start_gen) {
+        if (!m_started || start_gen != m_start_gen || session_live() || alarm_shown())
+            return;
+        log(TAG, "service: no session for " + IDLE_STOP_NS / 1_000_000_000L + " s - leaving the foreground and stopping");
+        m_started = false;
+        m_idle_stopped = true;
+        final boolean keep = idle_keeps_note(closing, m_link_lost);
+        if (keep)
+            updateNotification(m_notif_title, m_notif_text, ""); // as it was, without the Disconnect action
+        stop_started(m_last_start_id, keep);
+    }
+
+    // Why a session ended on its own (could not connect, link lost, gave up) stays as an ordinary
+    // notification; after the person's own Disconnect nothing is left behind.
+    static boolean idle_keeps_note(boolean closing, boolean link_lost) {
+        return !closing || link_lost;
+    }
+
+    // shell; a seam for JVM tests
+    void stop_started(int start_id, boolean keep_note) {
+        try {
+            stopForeground(keep_note ? STOP_FOREGROUND_DETACH : STOP_FOREGROUND_REMOVE);
+        } catch (Throwable tr) {
+            // stopSelf ends the foreground state too
+        }
+        m_is_foreground = false;
+        stopSelf(start_id); // a no-op if a newer start already reached the system
+    }
+
+    // a later socket try of a Bluetooth Classic connect (R37-1): said, never as a failure
+    @Override
+    public void on_connect_retry(int next_try, int tries) {
+        final connect_try my_try = CONNECT_TRY.get();
+        if (closing || link_stale(my_try) || (my_try != null && my_try.abandoned))
+            return;
+        if (m_link_last_fail != null)
+            return; // a retry of a failed link (auto-reconnect): the notification keeps its words
+        final int gen = my_try != null ? my_try.gen : m_link_gen;
+        m_handler.post(() -> {
+            if (closing || gen != m_link_gen || !is_trying_bt_connect())
+                return; // stopped, restarted or ended since
+            updateNotification("Connecting...", connect_retry.status_text(next_try, tries), "");
+        });
     }
 
     // the watch loop's trace step; a receiver it calls stopped is not "Sending location" (R5-A6)
@@ -3442,7 +3528,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true);
         // a session lives (also while connecting or between auto-reconnect tries)
-        if (!closing || is_bt_connected() || is_trying_bt_connect() || is_auto_reconnecting()) {
+        if (!m_idle_stopped && (!closing || is_bt_connected() || is_trying_bt_connect() || is_auto_reconnecting())) {
             Intent stop = new Intent(this.getApplicationContext(), m_target_activity_class);
             stop.setAction("bluetooth.DISCONNECT"); // the same path Tasker uses
             PendingIntent stopPi = PendingIntent.getActivity(this.getApplicationContext(), 1, stop, FLAG_IMMUTABLE);

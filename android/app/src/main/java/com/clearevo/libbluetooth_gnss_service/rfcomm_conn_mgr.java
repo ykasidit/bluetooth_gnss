@@ -44,7 +44,7 @@ import java.util.concurrent.TimeUnit;
 
 public class rfcomm_conn_mgr implements gnss_link {
 
-    BluetoothSocket m_bluetooth_socket;
+    volatile BluetoothSocket m_bluetooth_socket; // connect thread writes, close() reads (R37-1)
     InputStream m_sock_is;
     OutputStream m_sock_os;
     Socket m_tcp_server_sock;
@@ -228,39 +228,64 @@ public class rfcomm_conn_mgr implements gnss_link {
             if (m_ble_mode) {
                 connect_ble(m_target_bt_server_dev);
             } else {
-                m_bluetooth_socket = null;
-                try {
+                // up to connect_retry.TRIES socket tries, a new socket each, before this connect fails (R37-1)
+                final long tries_t0 = System.nanoTime();
+                for (int tries_done = 1; ; tries_done++) {
+                    m_bluetooth_socket = null;
+                    try {
 
-                    if (m_secure) {
-                        Log.d(TAG, "createRfcommSocketToServiceRecord SPP_WELL_KNOWN_UUNID");
-                        m_bluetooth_socket = m_target_bt_server_dev.createRfcommSocketToServiceRecord(SPP_WELL_KNOWN_UUNID);
-                    } else {
-                        Log.d(TAG, "createInsecureRfcommSocketToServiceRecord SPP_WELL_KNOWN_UUNID");
-                        m_bluetooth_socket = m_target_bt_server_dev.createInsecureRfcommSocketToServiceRecord(SPP_WELL_KNOWN_UUNID);
-                    }
+                        if (m_secure) {
+                            Log.d(TAG, "createRfcommSocketToServiceRecord SPP_WELL_KNOWN_UUNID");
+                            m_bluetooth_socket = m_target_bt_server_dev.createRfcommSocketToServiceRecord(SPP_WELL_KNOWN_UUNID);
+                        } else {
+                            Log.d(TAG, "createInsecureRfcommSocketToServiceRecord SPP_WELL_KNOWN_UUNID");
+                            m_bluetooth_socket = m_target_bt_server_dev.createInsecureRfcommSocketToServiceRecord(SPP_WELL_KNOWN_UUNID);
+                        }
 
-                    if (m_bluetooth_socket == null)
-                        throw new Exception("create rfcommsocket failed - got null ret from SPP_WELL_KNOWN_UUNID sock create to dev");
-                } catch (Exception e) {
-                    Log.d(TAG, "alternative0 - try connect using well-knwon spp uuid failed - try fetch uuids and connect with found matching spp uuid...");
-                    UUID found_spp_uuid = fetch_dev_uuid_with_prefix(SPP_UUID_PREFIX);
-                    if (found_spp_uuid == null) {
-                        throw new Exception("Failed to find SPP uuid in target bluetooth device (alternative0) - ABORT");
-                    }
-                    if (m_secure) {
-                        Log.d(TAG, "alt0 createRfcommSocketToServiceRecord fetcheduuid");
-                        m_bluetooth_socket = m_target_bt_server_dev.createRfcommSocketToServiceRecord(found_spp_uuid);
-                    } else {
-                        Log.d(TAG, "alt0 createInsecureRfcommSocketToServiceRecord fetcheduuid");
-                        m_bluetooth_socket = m_target_bt_server_dev.createInsecureRfcommSocketToServiceRecord(found_spp_uuid);
-                    }
+                        if (m_bluetooth_socket == null)
+                            throw new Exception("create rfcommsocket failed - got null ret from SPP_WELL_KNOWN_UUNID sock create to dev");
+                    } catch (Exception e) {
+                        Log.d(TAG, "alternative0 - try connect using well-knwon spp uuid failed - try fetch uuids and connect with found matching spp uuid...");
+                        UUID found_spp_uuid = fetch_dev_uuid_with_prefix(SPP_UUID_PREFIX);
+                        if (found_spp_uuid == null) {
+                            throw new Exception("Failed to find SPP uuid in target bluetooth device (alternative0) - ABORT");
+                        }
+                        if (m_secure) {
+                            Log.d(TAG, "alt0 createRfcommSocketToServiceRecord fetcheduuid");
+                            m_bluetooth_socket = m_target_bt_server_dev.createRfcommSocketToServiceRecord(found_spp_uuid);
+                        } else {
+                            Log.d(TAG, "alt0 createInsecureRfcommSocketToServiceRecord fetcheduuid");
+                            m_bluetooth_socket = m_target_bt_server_dev.createInsecureRfcommSocketToServiceRecord(found_spp_uuid);
+                        }
 
-                    if (m_bluetooth_socket == null)
-                        throw new Exception("create rfcommsocket failed - got null ret from alternative0 sock create to dev");
+                        if (m_bluetooth_socket == null)
+                            throw new Exception("create rfcommsocket failed - got null ret from alternative0 sock create to dev");
+                    }
+                    final BluetoothSocket sock = m_bluetooth_socket;
+                    // close() may have read the field before this socket was in it: never connect a
+                    // socket nobody will close (not yet connected, it holds nothing)
+                    if (closed)
+                        throw new Exception("closed while connecting");
+                    Log.d(TAG, "calling m_bluetooth_socket.connect() START m_target_bt_server_dev: name: " + m_target_bt_server_dev.getName() + " bdaddr: " + m_target_bt_server_dev.getAddress());
+                    try {
+                        sock.connect();
+                        break;
+                    } catch (java.io.IOException e) {
+                        if (!connect_retry.again(tries_done, closed, (System.nanoTime() - tries_t0) / 1_000_000L))
+                            throw e; // the last try's failure is the connect's failure
+                        try {
+                            sock.close();
+                        } catch (Exception ee) {
+                        }
+                        final long gap_ms = connect_retry.gap_ms();
+                        Log.d(TAG, connect_retry.try_line(tries_done, connect_retry.TRIES, e, gap_ms));
+                        gap_wait(gap_ms);
+                        if (closed)
+                            throw new Exception("closed while connecting");
+                        if (m_rfcomm_to_tcp_callbacks != null)
+                            m_rfcomm_to_tcp_callbacks.on_connect_retry(tries_done + 1, connect_retry.TRIES);
+                    }
                 }
-                Log.d(TAG, "calling m_bluetooth_socket.connect() START m_target_bt_server_dev: name: " + m_target_bt_server_dev.getName() + " bdaddr: " + m_target_bt_server_dev.getAddress());
-                final BluetoothSocket sock = m_bluetooth_socket;
-                sock.connect();
                 if (closed) // close() ran while connect() blocked (Disconnect, the service's connect watchdog)
                     throw new Exception("closed while connecting");
                 Log.d(TAG, "calling m_bluetooth_socket.connect() DONE m_target_bt_server_dev: name: " + m_target_bt_server_dev.getName() + " bdaddr: " + m_target_bt_server_dev.getAddress());
@@ -581,6 +606,9 @@ public class rfcomm_conn_mgr implements gnss_link {
     public void close()
     {
         closed = true;
+        synchronized (m_close_started) {
+            m_close_started.notifyAll(); // ends the wait between two connect tries
+        }
         if (m_close_started.getAndSet(true))
             return;
         log(TAG, "rfcomm_conn_mgr "+hashCode()+" close() start");
@@ -618,6 +646,22 @@ public class rfcomm_conn_mgr implements gnss_link {
 
         close_closables();
         log(TAG, "rfcomm_conn_mgr "+hashCode()+" close() done");
+    }
+
+    // The wait between two socket tries: ends at once when close() runs; an interrupt throws.
+    // On m_close_started's monitor: tests build the manager without its constructor.
+    void gap_wait(long ms) throws InterruptedException
+    {
+        final long end = System.nanoTime() + ms * 1_000_000L;
+
+        synchronized (m_close_started) {
+            while (!closed) {
+                final long left = (end - System.nanoTime() + 999_999L) / 1_000_000L; // never short of the gap
+                if (left <= 0)
+                    break;
+                m_close_started.wait(left);
+            }
+        }
     }
 
     void closable(Closeable c)

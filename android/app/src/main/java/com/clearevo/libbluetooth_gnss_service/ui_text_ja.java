@@ -32,6 +32,7 @@ final class ui_text_ja {
         {"Not connected: this receiver needs an experimental feature that is turned off (Septentrio receiver setup). Turn it on in Settings > Experimental features.", "未接続: この受信機には、オフになっている試験的な機能 (Septentrio 受信機の設定) が必要です。設定 > 試験的な機能 でオンにしてください。"},
         {"Loading selected device...", "選択したデバイスを読み込み中..."},
         {"Connecting...", "接続中..."},
+        {"Try {n} of {m}", "試行 {n} / {m}"},
         {"No receiver chosen", "受信機が選ばれていません"},
         {"Receiver {addr} (not paired)", "受信機 {addr} (ペア設定なし)"},
         {"NOT SENT - receiver has no fix", "未送信 - 受信機が測位していません"},
