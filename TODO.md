@@ -19,6 +19,9 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
 - [ ] Release: version name for Play (2026.12.031 planned; test build is 2026.12.110), store text and README
       reviewed by you before upload.
 
+- [ ] Idle screen text `lib/connect_screen_idle.dart:124` (and its Japanese) says "When disconnected, the internal GPS won't work for most apps" - untrue: Disconnect removes the test providers and Play services mock mode, and Google Maps kept working on your phone (2026-12-18). Your wording?
+- [ ] With the link alarm on and auto-reconnect off, a lost link keeps the service alive while the alarm shows (R37-2). OK?
+
 ## Road-trip checks (owner, on a phone, Bluetooth Classic receiver)
 
 - [ ] Power-cycle the receiver with the screen off: reconnects within about 15 s.
