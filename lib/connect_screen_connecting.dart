@@ -51,6 +51,16 @@ class ConnectScreenConnecting extends StatelessWidget {
                         child: Text(line, style: t.bodyLarge, textAlign: TextAlign.center));
               },
             ),
+            // extra connect tries while Bluetooth audio is connected (R39)
+            ValueListenableBuilder<bool>(
+              valueListenable: sessionAudioRetry,
+              builder: (context, on, _) => on
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(tr("Bluetooth audio is connected - trying longer, it can make connecting slow"),
+                          key: const ValueKey("connecting_bt_audio"), style: t.bodyLarge, textAlign: TextAlign.center))
+                  : const SizedBox.shrink(),
+            ),
             // the caster kept over a lost receiver link (WP14): its rows are on the Connected screen only
             ValueListenableBuilder<Map<Object?, Object?>>(
               valueListenable: ntripStatus,

@@ -51,7 +51,10 @@ void _logSend((SendState, double) v) {
   }
   if (_staleLogged) {
     _staleLogged = false;
-    dlog("send state: locations reach the screen again (${v.$1.name})");
+    // waiting = the session ended or was reset: nothing reached the screen (R39-3)
+    dlog(v.$1 == SendState.waiting
+        ? "send state: back to waiting, no location reached the screen again"
+        : "send state: locations reach the screen again (${v.$1.name})");
   }
 }
 

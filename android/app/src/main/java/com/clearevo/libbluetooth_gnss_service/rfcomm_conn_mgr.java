@@ -228,8 +228,9 @@ public class rfcomm_conn_mgr implements gnss_link {
             if (m_ble_mode) {
                 connect_ble(m_target_bt_server_dev);
             } else {
-                // up to connect_retry.TRIES socket tries, a new socket each, before this connect fails (R37-1)
+                // socket tries, a new socket each, until one connects or connect_retry says no more (R37-1, R39-1)
                 final long tries_t0 = System.nanoTime();
+                m_audio_retry = connect_evidence.audio_connected(connect_evidence.now()); // the Connecting screen says so from the start
                 for (int tries_done = 1; ; tries_done++) {
                     m_bluetooth_socket = null;
                     try {
@@ -269,21 +270,35 @@ public class rfcomm_conn_mgr implements gnss_link {
                     Log.d(TAG, "calling m_bluetooth_socket.connect() START m_target_bt_server_dev: name: " + m_target_bt_server_dev.getName() + " bdaddr: " + m_target_bt_server_dev.getAddress());
                     try {
                         sock.connect();
+                        final connect_evidence.bt up_bt = connect_evidence.now();
+                        m_audio_retry = false;
+                        Log.d(TAG, connect_evidence.up_line(tries_done, (System.nanoTime() - tries_t0) / 1_000_000L, up_bt));
                         break;
                     } catch (java.io.IOException e) {
-                        if (!connect_retry.again(tries_done, closed, (System.nanoTime() - tries_t0) / 1_000_000L))
+                        // asked before each further try: the mode can change mid-connect; unknown = no audio
+                        final connect_evidence.bt bt = connect_evidence.now();
+                        final boolean audio = connect_evidence.audio_connected(bt);
+                        final long gap_ms = connect_retry.gap_ms(audio);
+                        final long elapsed_ms = (System.nanoTime() - tries_t0) / 1_000_000L;
+                        if (!connect_retry.again(tries_done, closed, elapsed_ms, gap_ms, audio)) {
+                            m_audio_retry = false;
+                            if (!closed) { // all tries spent: what the next trace needs (R39-2)
+                                m_bt_audio = audio;
+                                Log.d(TAG, connect_evidence.fail_line(tries_done, elapsed_ms, connect_evidence.prev(dev_key(), System.nanoTime()), bt));
+                            }
                             throw e; // the last try's failure is the connect's failure
+                        }
                         try {
                             sock.close();
                         } catch (Exception ee) {
                         }
-                        final long gap_ms = connect_retry.gap_ms();
-                        Log.d(TAG, connect_retry.try_line(tries_done, connect_retry.TRIES, e, gap_ms));
+                        m_audio_retry = audio;
+                        Log.d(TAG, connect_retry.try_line(tries_done, e, gap_ms, audio));
                         gap_wait(gap_ms);
                         if (closed)
                             throw new Exception("closed while connecting");
                         if (m_rfcomm_to_tcp_callbacks != null)
-                            m_rfcomm_to_tcp_callbacks.on_connect_retry(tries_done + 1, connect_retry.TRIES);
+                            m_rfcomm_to_tcp_callbacks.on_connect_retry(tries_done + 1, audio);
                     }
                 }
                 if (closed) // close() ran while connect() blocked (Disconnect, the service's connect watchdog)
@@ -331,6 +346,7 @@ public class rfcomm_conn_mgr implements gnss_link {
                 // threw had reported connected with nobody left to report its end)
                 if (closed) // close() ends the writer last, after the socket's close: it can still be alive (R26-B1)
                     throw new Exception("closed while connecting");
+                m_classic_up_ns = System.nanoTime() | 1; // never 0: 0 = this manager's link was never up
                 if (m_rfcomm_to_tcp_callbacks != null)
                     m_rfcomm_to_tcp_callbacks.on_rfcomm_connected();
 
@@ -612,6 +628,11 @@ public class rfcomm_conn_mgr implements gnss_link {
         if (m_close_started.getAndSet(true))
             return;
         log(TAG, "rfcomm_conn_mgr "+hashCode()+" close() start");
+        final long up_ns = m_classic_up_ns;
+        if (up_ns != 0) { // for the next connect's evidence line (R39-2)
+            final long now = System.nanoTime();
+            connect_evidence.link_ended(dev_key(), (now - up_ns) / 1_000_000L, now);
+        }
         try {
             if (m_context != null && mReceiver != null) {
                 m_context.unregisterReceiver(mReceiver);
@@ -646,6 +667,21 @@ public class rfcomm_conn_mgr implements gnss_link {
 
         close_closables();
         log(TAG, "rfcomm_conn_mgr "+hashCode()+" close() done");
+    }
+
+    volatile long m_classic_up_ns; // when this manager's Classic link came up, 0 = never
+    volatile boolean m_bt_audio; // Bluetooth audio was connected when this connect's tries were spent (R39)
+    volatile boolean m_audio_retry; // this connect is trying longer because Bluetooth audio is connected (R39-1)
+
+    // the receiver for connect_evidence: compared only, never logged
+    String dev_key()
+    {
+        try {
+            final String a = m_target_bt_server_dev.getAddress();
+            return a == null ? "" : a;
+        } catch (Throwable tr) {
+            return "";
+        }
     }
 
     // The wait between two socket tries: ends at once when close() runs; an interrupt throws.

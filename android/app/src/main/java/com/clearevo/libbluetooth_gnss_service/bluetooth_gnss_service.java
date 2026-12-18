@@ -1165,6 +1165,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             files.addAll(rec_file_names());
         m.put("rec_files", files);
         m.put("mock", session_mock());
+        final gnss_link l = g_rfcomm_mgr;
+        // the Connecting screen's warning (R39-1)
+        m.put("bt_audio_retry", l instanceof rfcomm_conn_mgr && ((rfcomm_conn_mgr) l).m_audio_retry && !((rfcomm_conn_mgr) l).isClosed());
         if (m_source != null)
             m.put("source", m_source); // the hints are about this link, not the one Settings holds now (R15-B3)
         return m;
@@ -2803,11 +2806,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     if (!by_user)
                         reconnect_wake(true); // a failed try or a drop: the retries need the CPU
                     link_wake(false); // also when connect() failed after reporting connected
+                    final boolean bt_audio = !connected.get() && mgr instanceof rfcomm_conn_mgr && ((rfcomm_conn_mgr) mgr).m_bt_audio; // a Classic connect whose tries were spent (R39)
                     m_handler.post(
                             new Runnable() {
                                 @Override
                                 public void run() {
-                                    String reason = end_reason_for(source, by_user, connected.get(), rfcomm_conn_mgr.is_bluetooth_on(), dev_label(), e);
+                                    String reason = connect_retry.fail_reason(end_reason_for(source, by_user, connected.get(), rfcomm_conn_mgr.is_bluetooth_on(), dev_label(), e), bt_audio);
                                     if (reason == null) {
                                         updateNotification("Disconnected", dev_label(), "");
                                     } else {
@@ -3360,7 +3364,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     // a later socket try of a Bluetooth Classic connect (R37-1): said, never as a failure
     @Override
-    public void on_connect_retry(int next_try, int tries) {
+    public void on_connect_retry(int next_try, boolean audio) {
         final connect_try my_try = CONNECT_TRY.get();
         if (closing || link_stale(my_try) || (my_try != null && my_try.abandoned))
             return;
@@ -3370,7 +3374,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_handler.post(() -> {
             if (closing || gen != m_link_gen || !is_trying_bt_connect())
                 return; // stopped, restarted or ended since
-            updateNotification("Connecting...", connect_retry.status_text(next_try, tries), "");
+            updateNotification("Connecting...", connect_retry.status_text(next_try, audio), "");
         });
     }
 

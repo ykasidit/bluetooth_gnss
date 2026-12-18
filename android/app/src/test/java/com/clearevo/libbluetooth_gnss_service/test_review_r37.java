@@ -68,6 +68,7 @@ public class test_review_r37 {
             test_review_ux6.sock_closed.set(false);
         };
         connect_retry.gap_ms_test = 30;
+        connect_evidence.probe_test = null; // no Bluetooth audio known: the three-try rule (R39-1 keeps it)
         bluetooth_gnss_service.g_last_end_reason = "";
     }
 
@@ -112,34 +113,34 @@ public class test_review_r37 {
 
     @Test
     public void r37_1_rules_three_tries_then_no_more() {
-        assertTrue("a first failure is tried again", connect_retry.again(1, false, 5000));
-        assertTrue("a second failure is tried again", connect_retry.again(2, false, 12_000));
-        assertFalse("the third failure is the connect's failure", connect_retry.again(3, false, 18_000));
-        assertFalse(connect_retry.again(4, false, 0));
-        assertFalse("nothing was tried", connect_retry.again(0, false, 0));
-        assertFalse(connect_retry.again(-1, false, 0));
+        assertTrue("a first failure is tried again", connect_retry.again(1, false, 5000, 1500, false));
+        assertTrue("a second failure is tried again", connect_retry.again(2, false, 12_000, 1500, false));
+        assertFalse("the third failure is the connect's failure", connect_retry.again(3, false, 18_000, 1500, false));
+        assertFalse(connect_retry.again(4, false, 0, 0, false));
+        assertFalse("nothing was tried", connect_retry.again(0, false, 0, 0, false));
+        assertFalse(connect_retry.again(-1, false, 0, 0, false));
     }
 
     @Test
     public void r37_1_rules_a_closed_link_or_a_spent_budget_ends_the_tries() {
-        assertFalse("closed: Disconnect, the watchdog, onDestroy", connect_retry.again(1, true, 0));
-        assertFalse("past the budget no new try starts", connect_retry.again(1, false, connect_retry.BUDGET_MS));
-        assertTrue(connect_retry.again(1, false, connect_retry.BUDGET_MS - 1));
-        assertFalse("a clock that went back starts nothing", connect_retry.again(1, false, -1));
+        assertFalse("closed: Disconnect, the watchdog, onDestroy", connect_retry.again(1, true, 0, 0, false));
+        assertFalse("past the budget no new try starts", connect_retry.again(1, false, connect_retry.BUDGET_MS, 1500, false));
+        assertTrue(connect_retry.again(1, false, connect_retry.BUDGET_MS - 1, 1500, false));
+        assertFalse("a clock that went back starts nothing", connect_retry.again(1, false, -1, 1500, false));
         // the budget, one more try and its gap stay under the service's connect watchdog
         assertTrue(connect_retry.BUDGET_MS + connect_retry.GAP_MS + 20_000 < bluetooth_gnss_service.CONNECT_GIVE_UP_NS / 1_000_000L);
     }
 
     @Test
     public void r37_1_rules_gap_and_texts() {
-        assertEquals(1500, connect_retry.gap_ms(0, false));
-        assertEquals(connect_retry.JVM_TEST_GAP_MS, connect_retry.gap_ms(0, true));
-        assertEquals(700, connect_retry.gap_ms(700, false));
-        assertEquals(1500, connect_retry.gap_ms(-5, false));
-        final String line = connect_retry.try_line(1, 3, new IOException("secret 12.345678"), 1500);
+        assertEquals(1500, connect_retry.gap_ms(0, false, false));
+        assertEquals(connect_retry.JVM_TEST_GAP_MS, connect_retry.gap_ms(0, true, false));
+        assertEquals(700, connect_retry.gap_ms(700, false, false));
+        assertEquals(1500, connect_retry.gap_ms(-5, false, false));
+        final String line = connect_retry.try_line(1, new IOException("secret 12.345678"), 1500, false);
         assertEquals("connect: socket try 1 of 3 failed (IOException), trying again in 1500 ms", line);
-        assertEquals("connect: socket try 2 of 3 failed (unknown), trying again in 20 ms", connect_retry.try_line(2, 3, null, 20));
-        assertEquals("Try 2 of 3", connect_retry.status_text(2, 3));
+        assertEquals("connect: socket try 2 of 3 failed (unknown), trying again in 20 ms", connect_retry.try_line(2, null, 20, false));
+        assertEquals("Try 2 of 3", connect_retry.status_text(2, false));
         assertEquals("the notification's words are in the Japanese table", "試行 2 / 3", ui_text.t_in(ui_text.JA, "Try 2 of 3"));
     }
 
@@ -149,8 +150,8 @@ public class test_review_r37 {
         final List<String> retries = Collections.synchronizedList(new ArrayList<>());
 
         @Override
-        public void on_connect_retry(int next_try, int tries) {
-            retries.add(next_try + "/" + tries);
+        public void on_connect_retry(int next_try, boolean audio) {
+            retries.add(next_try + "/" + (audio ? "audio" : "3"));
         }
     }
 

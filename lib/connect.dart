@@ -570,6 +570,9 @@ Future<void> _checkConnectStateOnce() async {
   if (state != ConnectState.Connecting && sessionRecording.value != RecState.off) {
     sessionRecording.value = RecState.off; // Connected: the RecordingCard says it; idle: no session
   }
+  if (state != ConnectState.Connecting && sessionAudioRetry.value) {
+    sessionAudioRetry.value = false;
+  }
   if (state != ConnectState.Connected && linkedRecording.value != RecState.off) {
     linkedRecording.value = RecState.off;
   }
@@ -675,6 +678,10 @@ Future<void> _pollNtrip() async {
 /// lost link (the RecordingCard and its event keys belong to the Connected screen).
 final ValueNotifier<RecState> sessionRecording = ValueNotifier(RecState.off);
 
+/// The running connect makes extra tries because Bluetooth audio is connected (the service's
+/// session_info "bt_audio_retry", R39): the Connecting screen says so. Screen only.
+final ValueNotifier<bool> sessionAudioRetry = ValueNotifier(false);
+
 /// The running session's recording while Connected, from session_info: the RecordingCard's event
 /// keys come only with a position, and a link that is back has none yet (R5-A5).
 final ValueNotifier<RecState> linkedRecording = ValueNotifier(RecState.off);
@@ -742,6 +749,10 @@ Future<Object?> _connectingInfo() async {
   final r = sessionRecOf(info);
   if (sessionRecording.value != r) {
     sessionRecording.value = r;
+  }
+  final audio = info is Map && info["bt_audio_retry"] == true;
+  if (sessionAudioRetry.value != audio) {
+    sessionAudioRetry.value = audio;
   }
   return info;
 }
