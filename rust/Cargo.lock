@@ -223,7 +223,7 @@ dependencies = [
 [[package]]
 name = "clearevo_engine"
 version = "0.1.0"
-source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=1b66a6bbe5f7d98501db43b55d6c1303bec15e7e#1b66a6bbe5f7d98501db43b55d6c1303bec15e7e"
+source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=4958901e00b372408685a3bd78f5d10deabdd01e#4958901e00b372408685a3bd78f5d10deabdd01e"
 dependencies = [
  "anyhow",
  "binrw",

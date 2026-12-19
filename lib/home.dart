@@ -19,6 +19,7 @@ import 'ntrip_settings.dart' show NtripImportListener;
 import 'rx_data_screen.dart';
 import 'experimental.dart' show ExpListen, expAllowed;
 import 'septentrio_view.dart';
+import 'app_log.dart' show logError;
 import 'app_theme.dart';
 import 'text_fit.dart';
 import 'connect_screen_connected.dart';
@@ -117,6 +118,13 @@ class _HomeScreenState extends State<HomeScreen> {
     switch (id) {
       case "fullmap":
         await openMap(context);
+      case "webui":
+        // the new screen (batray_merge phase 4, beta): a web page over the same service
+        try {
+          await methodChannel.invokeMethod("open_web_ui");
+        } catch (e) {
+          logError("open_web_ui failed: ${e.runtimeType}");
+        }
       case "console":
         await _push(Scaffold(
             appBar: AppBar(title: Text(tr("Log")), actions: const [FixBadge()]),
@@ -178,6 +186,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const Divider(indent: 16, endIndent: 16),
           head(tr("Tools")),
           item("fullmap", tr("Full-screen map"), Icons.map),
+          item("webui", tr("New screen (beta)"), Icons.web),
           item("scatter", tr("Position scatter"), Icons.scatter_plot_outlined),
           item("rxdata", tr("Receiver data"), Icons.data_object),
           // WP17: shown while its experimental feature is on

@@ -28,6 +28,12 @@ keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 
 android {
     namespace = "com.clearevo.bluetooth_gnss"
+    // the web screen's page (batray_merge phase 4): ../../panels -> assets/web, served by WebViewAssetLoader
+    sourceSets {
+        main {
+            assets.srcDirs += [layout.buildDirectory.dir("web_assets").get().asFile]
+        }
+    }
     compileSdk = 37
     compileSdkMinor = 2
     // r28+ links native libraries for 16 KB pages (Play requirement for targetSdk 35+)
@@ -128,8 +134,16 @@ tasks.withType(Test).configureEach {
     testLogging { showStandardStreams = project.hasProperty("longrunDays") }
 }
 
+// ../../panels -> assets/web; tests and tooling left out
+def copyWeb = tasks.register("copyWeb", Sync) {
+    from("../../panels") { exclude "test/**", "node_modules/**", "package.json", "package-lock.json", "tsconfig.json", "eslint.config.*" }
+    into(layout.buildDirectory.dir("web_assets/web"))
+}
+tasks.named("preBuild") { dependsOn copyWeb }
+
 dependencies {
     implementation 'com.google.code.gson:gson:2.11.0'
+    implementation 'androidx.webkit:webkit:1.18.0' // the web screen (phase 4): asset loader, message listener
     testImplementation 'junit:junit:4.12'
     testImplementation 'org.json:json:20240303' // android.jar has only org.json stubs
     androidTestImplementation 'com.android.support.test:runner:1.0.2'

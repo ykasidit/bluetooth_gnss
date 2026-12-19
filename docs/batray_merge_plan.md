@@ -64,7 +64,7 @@ Where the work stands is handed over in the Claude Code session, not kept in the
    pass unchanged.
 3. **View state in Rust:** the pure Dart `*_logic.dart` behaviour moves into Rust view-state builders; Dart pure tests
    ported as vectors.
-4. **Java shell + web panels:** a second activity on the same service, panel by panel, settings included; beta track
+4. **Java shell + web panels** (started 2026-12-19: `web_activity` + `panels/` over the Rust view state, status / glance / position / sky / bars / map, Connect / Disconnect; settings and the other pages next): a second activity on the same service, panel by panel, settings included; beta track
    on Play. Flutter stays the release until parity.
 5. **NTRIP plumbing:** streams / pipes instead of the queue reader; Phase 0 NTRIP tests pass unchanged.
 6. **Sharing:** Rust share module, consent, viewer on clearevo.com with multi-device and messages.

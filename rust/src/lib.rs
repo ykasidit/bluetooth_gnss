@@ -140,6 +140,85 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_ser
     serial_port::close(fd)
 }
 
+// The view state (clearevo_engine::view, batray_merge phase 3/4): one per process, fed by the
+// service with every event, its 1 s tick and the session resets; the web screen reads view_json
+// when view_version moved. Nothing here may panic across JNI: a panic resets the view.
+static VIEW: LazyLock<Mutex<clearevo_engine::view::View>> = LazyLock::new(|| Mutex::new(clearevo_engine::view::view_new()));
+static VIEW_VERSION: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+fn view_guarded(f: impl FnOnce(&mut clearevo_engine::view::View)) {
+    let mut v = VIEW.lock().unwrap_or_else(|e| e.into_inner());
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut v))).is_err() {
+        *v = clearevo_engine::view::view_new();
+    }
+    VIEW_VERSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// One engine event as JSON (view_feed.json_of keeps Java's int / double apart); 0 = taken,
+/// -1 = not a JSON object (nothing changed).
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_view_1event(
+    env: JNIEnv,
+    _class: JClass,
+    json: jni::objects::JString,
+    now_ms: jni::sys::jlong,
+) -> jint {
+    let Ok(s) = env.get_string(json) else { return -1 };
+    let s: String = s.into();
+    match serde_json::from_str::<serde_json::Value>(&s) {
+        Ok(serde_json::Value::Object(ev)) => {
+            view_guarded(|v| clearevo_engine::view::view_event(v, &ev, now_ms));
+            0
+        }
+        _ => -1,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_view_1tick(
+    _env: JNIEnv,
+    _class: JClass,
+    now_ms: jni::sys::jlong,
+) {
+    view_guarded(|v| clearevo_engine::view::view_tick(v, now_ms));
+}
+
+/// what: 1 = status (connect, link lost), 2 = plot (a new session), 3 = both.
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_view_1reset(
+    _env: JNIEnv,
+    _class: JClass,
+    what: jint,
+) {
+    view_guarded(|v| {
+        if what & 1 != 0 {
+            clearevo_engine::view::view_reset_status(v);
+        }
+        if what & 2 != 0 {
+            clearevo_engine::view::view_reset_plot(v);
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_view_1json(
+    env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let v = VIEW.lock().unwrap_or_else(|e| e.into_inner());
+    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| clearevo_engine::view::view_json(&v).to_string())).unwrap_or_else(|_| "{}".to_string());
+    drop(v);
+    env.new_string(out).map(|s| s.into_inner()).unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_view_1version(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jni::sys::jlong {
+    VIEW_VERSION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 #[cfg(test)]
 mod golden_tests;
 

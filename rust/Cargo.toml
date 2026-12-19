@@ -9,12 +9,12 @@ crate-type = ["cdylib", "staticlib"]
 [dependencies]
 # every parser: clearevo_online_tools rust/engine. Side by side work: rust/.cargo/config.toml
 # (gitignored, see CLAUDE.md "Rust glue") patches it to the local checkout; Cargo.toml keeps the revision.
-clearevo_engine = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "1b66a6bbe5f7d98501db43b55d6c1303bec15e7e" }
+clearevo_engine = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "4958901e00b372408685a3bd78f5d10deabdd01e" }
 flutter_rust_bridge = "=2.13.0"
 jni = "0.8.1"
 libc = "0.2"
+serde_json = { version = "1.0.109", features = ["float_roundtrip"] } # view events from Java
 
 [dev-dependencies]
-serde_json = "1.0.109"
 # the phase 3 view vectors (test/vectors/view) replayed against the pinned engine
-clearevo_engine = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "1b66a6bbe5f7d98501db43b55d6c1303bec15e7e", features = ["vectors"] }
+clearevo_engine = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "4958901e00b372408685a3bd78f5d10deabdd01e", features = ["vectors"] }

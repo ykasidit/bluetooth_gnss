@@ -581,6 +581,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             closing = false;
             m_link_lost = false;
             gga_only_reset();
+            view_feed.reset(3); // a new session, as the app's connect(): no line or track from the last one
         }
         {
             m_start_connect_args = connectArgs;
@@ -2504,6 +2505,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 }
         );
         m_link_lost = true;
+        view_feed.reset(1); // link lost: no "sent" line or marker from it (the track stays: the session goes on)
         close(); // deactivates the mock providers too
     }
 
@@ -2659,6 +2661,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 m_alarm_vals = alarm_rules.vals_from(qstarz_param_map, object.optInt("satellite_count_used", -1), System.nanoTime());
                 put_log_files(qstarz_param_map);
 
+                view_feed.event(qstarz_param_map); // the view state the web screen shows (phase 4)
                 try {
                     if (mainActivity != null) {
                         mainActivity.onPositionUpdate(qstarz_param_map);
@@ -3436,6 +3439,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     // the watch loop's trace step; a receiver it calls stopped is not "Sending location" (R5-A6)
     void watch_trace(app_trace.watch w, long now) {
+        view_feed.tick(); // the view state's clock, once a second
         for (String line : app_trace.watch_step(w, now, m_link_up_ns, m_last_rx_ns, bluetooth_gnss_service::parser_diag, this::hb_facts))
             log(TAG, line);
         final boolean silent = app_trace.stalled(w);
@@ -5027,6 +5031,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
         if (Boolean.TRUE.equals(params_map.get("gga_only"))) {
             // counts only: no position broadcast, nothing to mock
+            view_feed.event(params_map);
             try {
                 if (mainActivity != null)
                     mainActivity.onPositionUpdate(params_map);
@@ -5071,6 +5076,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         //log(TAG, "service: on_updated_nmea_params() act");
 
         //report params to activity
+        view_feed.event(params_map); // the view state the web screen shows (phase 4)
         try {
             if (mainActivity != null) {
                 mainActivity.onPositionUpdate(params_map);

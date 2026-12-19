@@ -400,6 +400,7 @@ const Map<String, String> jaText = {
   "From the receiver's spec sheet. Used with HDOP when the receiver does not report its accuracy (NMEA GST or u-blox PUBX).": "受信機の仕様書に記載の値。受信機が精度を報告しない場合 (NMEA GST または u-blox PUBX がない場合) に HDOP とともに使います。",
   "From {dev}": "{dev} から",
   "Full-screen map": "全画面の地図",
+  "New screen (beta)": "新しい画面 (ベータ)",
   "G-sensor X": "G センサー X",
   "G-sensor Y": "G センサー Y",
   "G-sensor Z": "G センサー Z",

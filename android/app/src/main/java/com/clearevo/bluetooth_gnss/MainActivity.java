@@ -149,6 +149,10 @@ public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
                                     int ret = 0;
                                     Log.d(TAG, "connect() ret: " + ret);
                                     return_success_val = true;
+                                } else if (call.method.equals("open_web_ui")) {
+                                    // the new screen (phase 4, beta)
+                                    startActivity(new Intent(MainActivity.this, web_activity.class));
+                                    return_success_val = true;
                                 } else if (call.method.equals("get_mountpoint_list")) {
                                     // host, port, user, password, TLS and request version of the profile shown
                                     final ntrip_cfg cfg = ntrip_cfg.from_args(call.arguments());

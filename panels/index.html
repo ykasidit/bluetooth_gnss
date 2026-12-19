@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!--
+Bluetooth GNSS - the new screen (batray_merge phase 4, beta). A web page over the service's view state.
+Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bluetooth GNSS</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<style>
+:root { --bg: #0b1626; --card: #13233a; --fg: #e6edf5; --dim: #8aa0b8; --used: #4ec4e0; --free: #3b5470; --ok: #4ec98a; --warn: #e0a84e; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.35 system-ui, sans-serif; }
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+header { padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+header h1 { font-size: 17px; margin: 0; flex: 1 1 auto; }
+.beta { background: var(--free); color: var(--fg); font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 4px; }
+#link { color: var(--dim); width: 100%; }
+button { min-height: 48px; min-width: 48px; background: var(--card); color: var(--fg); border: 1px solid var(--free);
+	border-radius: 6px; padding: 0 14px; font: inherit; }
+button.main { border-color: var(--used); }
+section { background: var(--card); margin: 8px; border-radius: 8px; padding: 8px 10px; }
+section h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 600; }
+#status { border-left: 4px solid var(--warn); }
+#status.ok { border-left-color: var(--ok); }
+#headline { font-size: 18px; font-weight: 600; }
+#mockline { color: var(--dim); font-variant-numeric: tabular-nums; }
+#note { color: var(--warn); }
+#glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.tile .tl { color: var(--dim); font-size: 12px; }
+.tile .tv { font-size: 20px; font-variant-numeric: tabular-nums; }
+.old { opacity: 0.5; }
+#position div { font-variant-numeric: tabular-nums; font-size: 17px; }
+#sky { width: 100%; max-width: 360px; display: block; margin: 0 auto; }
+#sky .ring { fill: none; stroke: var(--free); stroke-width: 1; }
+#sky circle.sat { stroke: none; }
+#sky circle.sat.used { fill: var(--used); }
+#sky circle.sat.free { fill: var(--free); }
+#bars { font-size: 12px; font-variant-numeric: tabular-nums; }
+#bars .bar { display: grid; grid-template-columns: 7.5em 1fr 2.5em; gap: 8px; align-items: center; min-height: 16px; }
+#bars .m { height: 10px; display: block; }
+#bars .f { height: 10px; display: block; border: 1px solid var(--used); box-sizing: border-box; }
+#bars .bar.used .f { background: var(--used); }
+#bars .v { text-align: right; }
+#map { height: 320px; border-radius: 6px; }
+#mapmsg { color: var(--dim); }
+</style>
+</head>
+<body>
+<header>
+	<h1>Bluetooth GNSS <span class="beta">BETA</span></h1>
+	<button id="connect" class="main" type="button">Connect</button>
+	<button id="disconnect" type="button" hidden>Disconnect</button>
+	<button id="style" type="button">Map: Streets</button>
+	<button id="classic" type="button">Classic screen</button>
+	<div id="link">Not connected</div>
+</header>
+<section id="status" aria-labelledby="headline">
+	<div id="headline">Waiting for data from the receiver</div>
+	<div id="mockline">No data</div>
+	<div id="note" hidden></div>
+</section>
+<section aria-label="At a glance"><div id="glance"></div></section>
+<section id="position" aria-labelledby="hpos"><h2 id="hpos">Position</h2>
+	<div id="lat">-</div><div id="lon">-</div><div id="trip"></div>
+</section>
+<section id="sats" aria-labelledby="hsky"><h2 id="hsky">Sky view</h2>
+	<svg id="sky" viewBox="-110 -110 220 220" role="img" aria-label="No satellites.">
+		<circle class="ring" r="100"></circle><circle class="ring" r="66.7"></circle><circle class="ring" r="33.3"></circle>
+		<g id="satg"></g>
+	</svg>
+	<h2>Signal levels (dB-Hz)</h2>
+	<div id="bars" role="list" aria-label="Signal level per satellite and signal"></div>
+</section>
+<section aria-labelledby="hmap"><h2 id="hmap">Map</h2><div id="map"></div><div id="mapmsg" hidden></div></section>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

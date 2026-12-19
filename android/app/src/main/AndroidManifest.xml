@@ -60,6 +60,14 @@
             android:foregroundServiceType="location"
             />
 
+        <!-- the new screen (batray_merge phase 4, beta): one WebView over the service's view state -->
+        <activity
+                android:name=".web_activity"
+                android:exported="false"
+                android:launchMode="singleTask"
+                android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+                android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+                android:hardwareAccelerated="true" />
         <activity
                 android:name=".MainActivity"
                 android:exported="true"

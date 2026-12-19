@@ -22,4 +22,16 @@ public class NativeParser {
     public static native int serial_write(int fd, byte[] buf, int len, int timeout_ms);
 
     public static native int serial_close(int fd);
+
+    // The view state (clearevo_engine view.rs, one per process; view_feed.java feeds it):
+    // view_event = 0 taken, -1 not a JSON object; reset what = 1 status, 2 plot, 3 both.
+    public static native int view_event(String json, long now_ms);
+
+    public static native void view_tick(long now_ms);
+
+    public static native void view_reset(int what);
+
+    public static native String view_json();
+
+    public static native long view_version();
 }
