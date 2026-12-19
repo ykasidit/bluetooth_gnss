@@ -1,0 +1,28 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <long name="flutter.pref_alarm_acc_cm" value="50" />
+    <boolean name="flutter.pref_alarm_link" value="true" />
+    <string name="flutter.pref_app_lang">ja</string>
+    <boolean name="flutter.pref_autostart" value="true" />
+    <string name="flutter.pref_device_cep">2.5</string>
+    <boolean name="flutter.pref_disable_ntrip" value="false" />
+    <string name="flutter.pref_len_unit">feet</string>
+    <boolean name="flutter.pref_log_bt_rx" value="true" />
+    <string name="flutter.pref_mock_alt_offset_meters">-2.25</string>
+    <boolean name="flutter.pref_mock_send" value="true" />
+    <string name="flutter.pref_nmea_out_port">10110</string>
+    <boolean name="flutter.pref_nmea_out_server" value="true" />
+    <string name="flutter.pref_ntrip_host">caster.example.org</string>
+    <string name="flutter.pref_ntrip_mountpoint">NEAR</string>
+    <string name="flutter.pref_ntrip_pass">pass</string>
+    <string name="flutter.pref_ntrip_port">443</string>
+    <string name="flutter.pref_ntrip_user">user</string>
+    <boolean name="flutter.pref_rec_gpx" value="true" />
+    <long name="flutter.pref_rec_interval_s" value="5" />
+    <boolean name="flutter.pref_reconnect" value="true" />
+    <long name="flutter.pref_reconnect_interval_secs" value="30" />
+    <long name="flutter.pref_reconnect_max_tries" value="10" />
+    <string name="flutter.pref_source">bt</string>
+    <string name="flutter.pref_target_bdaddr">00:11:22:33:44:55</string>
+    <boolean name="flutter.pref_use_ntrip" value="true" />
+</map>

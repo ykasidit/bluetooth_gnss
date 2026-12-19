@@ -789,8 +789,11 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
 		type_to_sat_map.entry(sg.gnss_type()).or_default().push(sg.clone());
 	    }
 	    
-	    for (gt, sats) in &type_to_sat_map {
-		let talker = get_talker_id_for_gt(&gt);
+	    // sorted: put_param also writes ANY_n_sats_in_view, which HashMap order made random (golden_tests)
+	    let mut by_type: Vec<(&GnssType, &Vec<Satellite>)> = type_to_sat_map.iter().collect();
+	    by_type.sort_by_key(|(gt, _)| get_talker_id_for_gt(gt).map(|t| t.to_string()).unwrap_or_default());
+	    for (gt, sats) in by_type {
+		let talker = get_talker_id_for_gt(gt);
 		match talker {
 		    Some(t) => {
 			put_param(params, format!("{}", t), "n_sats_in_view".to_string(), Value::from(sats.len()));

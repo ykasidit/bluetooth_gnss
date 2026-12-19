@@ -1,0 +1,26 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <boolean name="flutter.pref_autostart" value="true" />
+    <boolean name="flutter.pref_ble_gap_scan_mode" value="false" />
+    <boolean name="flutter.pref_ble_qstarz_mode" value="false" />
+    <boolean name="flutter.pref_ble_uart_mode" value="false" />
+    <boolean name="flutter.pref_check_settings_location" value="false" />
+    <boolean name="flutter.pref_disable_ntrip" value="false" />
+    <boolean name="flutter.pref_list_nearest_streams_first" value="true" />
+    <boolean name="flutter.pref_log_bt_rx" value="true" />
+    <string name="flutter.pref_log_bt_rx_log_uri">content://com.android.externalstorage.documents/tree/primary%3Agnss</string>
+    <string name="flutter.pref_mock_alt_offset_meters">0.0</string>
+    <string name="flutter.pref_mock_lat_offset_meters">1.5</string>
+    <string name="flutter.pref_mock_lon_offset_meters">0.0</string>
+    <string name="flutter.pref_mock_timestamp_offset_secs">-18</string>
+    <boolean name="flutter.pref_mock_timestamp_use_system_time" value="true" />
+    <string name="flutter.pref_ntrip_host">caster.example.org</string>
+    <string name="flutter.pref_ntrip_mountpoint">NEAR &amp; FAR</string>
+    <string name="flutter.pref_ntrip_pass">p&lt;a&gt;s&quot;s</string>
+    <string name="flutter.pref_ntrip_port">2101</string>
+    <string name="flutter.pref_ntrip_user">user@example.org</string>
+    <boolean name="flutter.pref_reconnect" value="true" />
+    <string name="flutter.pref_ref_lat_lon">13.7563,100.5018</string>
+    <boolean name="flutter.pref_secure" value="false" />
+    <string name="flutter.pref_target_bdaddr">00:11:22:33:44:55</string>
+</map>

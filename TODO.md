@@ -25,8 +25,8 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
 ## Recheck at each work session (remind the owner)
 
 - [x] OpenFreeMap beta map on the GPU: dropped 2026-12-19 - `vector_map_tiles` was archived on GitHub (2026-12-15),
-      the beta is reverted. Vector maps come with the `battery_merge` branch plan instead (MapLibre GL JS 5.x in the
-      WebView, see docs/battery_merge_plan.md there).
+      the beta is reverted. Vector maps come with the `batray_merge` branch plan instead (MapLibre GL JS 5.x in the
+      WebView, see docs/batray_merge_plan.md there).
 
 ## Real-device test tools and checks (owner, 2026-12-19)
 

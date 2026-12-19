@@ -279,6 +279,9 @@ pub fn feed_guarded(ctx: &mut State, data: &[u8], hint: ProtocolHint, parse: imp
 }
 
 #[cfg(test)]
+mod golden_tests;
+
+#[cfg(test)]
 mod sky_tests;
 
 #[cfg(test)]

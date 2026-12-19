@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="flutter.pref_a_double">VGhpcyBpcyB0aGUgcHJlZml4IGZvciBEb3VibGUu2.5</string>
+    <string name="flutter.pref_a_negative_double">VGhpcyBpcyB0aGUgcHJlZml4IGZvciBEb3VibGUu-1.0E-7</string>
+    <string name="flutter.pref_a_list_json">VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIGxpc3Qu![&quot;GGA&quot;,&quot;RMC &amp; VTG&quot;,&quot;日本語&quot;]</string>
+    <string name="flutter.pref_a_list_legacy">VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIGxpc3QurO0ABXNyABNqYXZhLnV0aWwuQXJyYXlMaXN0eIHSHZnHYZ0DAAFJAARzaXpleHAAAAADdwQAAAAD&#10;dAADR0dBdAAJUk1DICYgVlRHdAAJ5pel5pys6KqeeA==&#10;</string>
+    <string name="flutter.pref_a_name">Garmin GLO 2 #日本語</string>
+    <string name="flutter.pref_empty"></string>
+    <long name="flutter.pref_big" value="1765000000000" />
+    <boolean name="flutter.pref_off" value="false" />
+    <string name="flutter.other_plugin_key">not ours</string>
+    <string name="not_flutter">not ours</string>
+</map>

@@ -1,0 +1,171 @@
+# key | default | default type | spec | private | device only
+alarm_acc_cm | 0 | int | intChoice [0,2,5,10,30,50,100,200,500,1000] | false | false
+alarm_corr_age_s | 0 | int | intChoice [0,5,10,30,60] | false | false
+alarm_link | false | bool | boolean | false | false
+alarm_nofix_s | 0 | int | intChoice [0,5,10,30,60,120] | false | false
+alarm_notify | true | bool | boolean | false | false
+alarm_ntrip_down_s | 0 | int | intChoice [0,10,30,60,120,300] | false | false
+alarm_pdop | 0 | int | intChoice [0,2,3,4,6,10] | false | false
+alarm_repeat | false | bool | boolean | false | false
+alarm_rtk_lost | false | bool | boolean | false | false
+alarm_rtk_notfixed_s | 0 | int | intChoice [0,30,60,120,300,600] | false | false
+alarm_sats_min | 0 | int | intChoice [0,4,5,6,8,10,12] | false | false
+alarm_sound | true | bool | boolean | false | false
+alarm_vibrate | true | bool | boolean | false | false
+app_font | "b612" | String | choice ["b612","plex","roboto"] | false | false
+app_lang | "auto" | String | choice ["auto","en","ja"] | false | false
+app_theme | "navy" | String | choice ["navy","light"] | false | false
+ask_gsv | true | bool | boolean | false | false
+ask_gsv_airoha | true | bool | boolean | false | false
+ask_gsv_casic | true | bool | boolean | false | false
+ask_gsv_garmin | true | bool | boolean | false | false
+ask_gsv_hemisphere | true | bool | boolean | false | false
+ask_gsv_mtk | true | bool | boolean | false | false
+ask_gsv_quectel | true | bool | boolean | false | false
+ask_gsv_sirf | true | bool | boolean | false | false
+ask_gsv_skytraq | true | bool | boolean | false | false
+ask_gsv_st | true | bool | boolean | false | false
+ask_gsv_ublox | true | bool | boolean | false | false
+ask_gsv_unicore | true | bool | boolean | false | false
+auto_offer_done | false | bool | - | false | true
+autostart | false | bool | boolean | false | false
+ble_gap_scan_mode | false | bool | boolean | false | false
+ble_qstarz_mode | false | bool | boolean | false | false
+ble_scan_addr | - | - | - | true | true
+ble_scan_name | - | - | - | false | true
+ble_uart_mode | false | bool | boolean | false | false
+bt_out_on | false | bool | boolean | false | false
+caster_lan | false | bool | boolean | false | false
+caster_mount | "BTGNSS" | String | text | true | false
+caster_on | false | bool | boolean | false | false
+caster_port | "2101" | String | port | false | false
+check_settings_location | false | bool | boolean | false | false
+coord_format | "dd" | String | choice ["dd","dm","dms"] | false | false
+corr_src | - | - | choice ["ntrip","usb_radio"] | false | false
+demo_mock | false | bool | boolean | false | false
+demo_name | - | - | - | true | true
+demo_uri | - | - | - | true | true
+device_cep | "5.0" | String | number 0.001..10000.0 | false | false
+disable_ntrip | false | bool | boolean | false | false
+exp_ble | - | - | boolean | false | false
+exp_ntrip_server | - | - | boolean | false | false
+exp_on | - | - | boolean | false | false
+exp_out_udp_bt | - | - | boolean | false | false
+exp_racebox | - | - | boolean | false | false
+exp_septentrio | - | - | boolean | false | false
+exp_serial_port | - | - | boolean | false | false
+exp_tcp | - | - | boolean | false | false
+exp_ublox | - | - | boolean | false | false
+exp_ublox_base | - | - | boolean | false | false
+exp_ubx_only | - | - | boolean | false | false
+exp_usb | - | - | boolean | false | false
+exp_usb_radio | - | - | boolean | false | false
+keep_screen_on | true | bool | boolean | false | false
+len_unit | "metric" | String | choice ["metric","feet","ft_in","us_ft"] | false | false
+list_nearest_streams_first | true | bool | boolean | false | false
+log_bt_rx | false | bool | boolean | false | false
+log_bt_rx_log_uri | - | - | - | true | true
+map_base | - | - | choice ["osm","topo","sat_recent","usgs","custom","file"] | false | false
+map_compass | false | bool | boolean | false | false
+map_custom_credit | - | - | text | true | false
+map_custom_url | - | - | text | true | false
+map_file_name | - | - | - | true | true
+map_file_uri | - | - | - | true | true
+map_last_view | - | - | - | true | true
+mock_alt_offset_meters | "0.0" | String | number -100000.0..100000.0 | false | false
+mock_alt_ref | "ellipsoidal" | String | choice ["ellipsoidal","msl","geoid_model"] | false | false
+mock_antenna_height_m | "0.0" | String | number 0.0..100.0 | true | false
+mock_compass_bearing | false | bool | boolean | false | false
+mock_course_filter | 0 | int | intChoice [0,1,2,3,4,5] | false | false
+mock_datum | "off" | String | choice ["off","etrf2020","etrf2014","etrf2000","osgb36","custom"] | false | false
+mock_datum_custom | "" | String | text | false | false
+mock_hold_kmh | 0 | int | intChoice [0,1,2,3,5] | false | false
+mock_lat_offset_meters | "0.0" | String | number -1000000.0..1000000.0 | false | false
+mock_lon_offset_meters | "0.0" | String | number -1000000.0..1000000.0 | false | false
+mock_send | true | bool | boolean | false | false
+mock_timestamp_offset_secs | "0.0" | String | number -86400.0..86400.0 | false | false
+mock_timestamp_use_system_time | true | bool | boolean | false | false
+nmea_out_client | false | bool | boolean | false | false
+nmea_out_client_host | - | - | text | true | false
+nmea_out_client_port | "10110" | String | port | false | false
+nmea_out_lan | false | bool | boolean | false | false
+nmea_out_port | "10110" | String | port | false | false
+nmea_out_s_gga | true | bool | boolean | false | false
+nmea_out_s_gll | true | bool | boolean | false | false
+nmea_out_s_gsa | true | bool | boolean | false | false
+nmea_out_s_gsv | true | bool | boolean | false | false
+nmea_out_s_other | true | bool | boolean | false | false
+nmea_out_s_rmc | true | bool | boolean | false | false
+nmea_out_s_vtg | true | bool | boolean | false | false
+nmea_out_server | false | bool | boolean | false | false
+ntrip_gga | - | - | boolean | false | false
+ntrip_gga_every | - | - | choice ["1","5","10","29"] | false | false
+ntrip_gga_pos | - | - | position | true | false
+ntrip_gga_src | - | - | choice ["receiver","fixed","phone"] | false | false
+ntrip_host | "igs-ip.net" | String | text | true | false
+ntrip_mountpoint | - | - | text | true | false
+ntrip_pass | - | - | text | true | false
+ntrip_port | "2101" | String | port | false | false
+ntrip_profile_active | - | - | intRange | false | false
+ntrip_profiles | - | - | profiles | true | false
+ntrip_rec | false | bool | boolean | false | false
+ntrip_srv_host | - | - | text | true | false
+ntrip_srv_mount | - | - | text | true | false
+ntrip_srv_on | false | bool | boolean | false | false
+ntrip_srv_pass | - | - | text | true | false
+ntrip_srv_port | "2101" | String | port | false | false
+ntrip_srv_tls | false | bool | boolean | false | false
+ntrip_srv_user | - | - | text | true | false
+ntrip_srv_version | "2" | String | choice ["1","2"] | false | false
+ntrip_tls | - | - | boolean | false | false
+ntrip_type | - | - | choice ["ntrip","tcp"] | false | false
+ntrip_user | - | - | text | true | false
+ntrip_version | - | - | choice ["auto","1","2"] | false | false
+open_app | - | - | text | false | false
+open_app_label | - | - | text | false | false
+rec_csv | true | bool | boolean | false | false
+rec_gate_acc_cm | 0 | int | intChoice [0,2,5,10,50,100,200,500,1000] | false | false
+rec_gate_age_s | 0 | int | intChoice [0,1,2,5,10,30,60] | false | false
+rec_gate_fix | "any" | String | choice ["any","dgnss","float","fixed"] | false | false
+rec_geojson | false | bool | boolean | false | false
+rec_gpx | false | bool | boolean | false | false
+rec_interval_s | 0 | int | intChoice [0,1,2,5,10,30,60] | false | false
+rec_kml | false | bool | boolean | false | false
+rec_max_file_mb | 0 | int | intChoice [0,10,50,100,500,1000] | false | false
+rec_min_speed_kmh | 0 | int | intChoice [0,2,5,10,20,50] | false | false
+rec_nmea | false | bool | boolean | false | false
+rec_raw | true | bool | boolean | false | false
+rec_space_mb | 0 | int | intChoice [0,200,500,1000,2000,5000,10000] | false | false
+reconnect | false | bool | boolean | false | false
+reconnect_interval_secs | 15 | int | intChoice [5,15,30,60] | false | false
+reconnect_max_tries | 0 | int | intChoice [0,3,10,30,100] | false | false
+ref_lat_lon | - | - | position | true | false
+secure | true | bool | boolean | false | false
+serial_baud | - | - | choice ["1200","2400","4800","9600","19200","38400","57600","115200","230400","460800","921600"] | false | false
+serial_path | - | - | text | true | false
+sky_compass | false | bool | boolean | false | false
+source | - | - | choice ["bt","usb","tcp","serial","demo"] | false | false
+speed_unit | "auto" | String | choice ["auto","kmh","mph","knots"] | false | false
+stored_points | - | - | points | true | false
+target_bdaddr | - | - | text | true | false
+tcp_host | - | - | text | true | false
+tcp_port | - | - | port | false | false
+time_ref | "utc" | String | choice ["utc","local"] | false | false
+track_accuracy | true | bool | boolean | false | false
+track_speed | true | bool | boolean | false | false
+udp_out_host | "127.0.0.1" | String | text | true | false
+udp_out_on | false | bool | boolean | false | false
+udp_out_port | "10110" | String | port | false | false
+usb_baud | - | - | choice ["4800","9600","19200","38400","57600","115200","230400","460800","921600"] | false | false
+usb_device_name | - | - | - | true | true
+usb_port | - | - | choice ["0","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15"] | false | false
+usb_product_id | - | - | text | false | false
+usb_product_name | - | - | text | false | false
+usb_radio_baud | - | - | choice ["4800","9600","19200","38400","57600","115200","230400","460800","921600"] | false | false
+usb_radio_name | - | - | - | true | true
+usb_radio_pid | - | - | text | false | false
+usb_radio_port | - | - | choice ["0","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15"] | false | false
+usb_radio_product | - | - | text | false | false
+usb_radio_vid | - | - | text | false | false
+usb_vendor_id | - | - | text | false | false
+use_ntrip | - | - | boolean | false | false

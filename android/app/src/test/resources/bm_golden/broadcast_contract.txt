@@ -1,0 +1,92 @@
+# POSITION_UPDATE
+accuracy: number
+altitude: number (not in every broadcast)
+bearing: number
+gnss_ts: number
+java_ts: number
+latitude: number
+longitude: number
+n_sats: number
+speed_m_s: number
+system_ts: number
+# PARSED_NMEA_UPDATE
+ANY_alt: number (not in every broadcast)
+ANY_ellipsoidal_height: number (not in every broadcast)
+ANY_fix_quality: String (not in every broadcast)
+ANY_fix_type: String
+ANY_geoidal_height: number (not in every broadcast)
+ANY_hdop: number (not in every broadcast)
+ANY_lat: number
+ANY_lon: number
+ANY_n_sats_in_view: number (not in every broadcast)
+ANY_n_sats_used: number (not in every broadcast)
+ANY_pdop: number (not in every broadcast)
+ANY_rmc_ts: number
+ANY_speed_over_ground: number
+ANY_status: String
+ANY_true_course: number
+ANY_vdop: number (not in every broadcast)
+GP_GGA_count: number (not in every broadcast)
+GP_GSA_count: number (not in every broadcast)
+GP_GSV_count: number (not in every broadcast)
+GP_RMC_count: number
+GP_fix_quality: String (not in every broadcast)
+GP_fix_quality_count: number (not in every broadcast)
+GP_fix_quality_ts: number (not in every broadcast)
+GP_n_sats_in_view: number (not in every broadcast)
+GP_n_sats_in_view_count: number (not in every broadcast)
+GP_n_sats_in_view_ts: number (not in every broadcast)
+GP_n_sats_used: number (not in every broadcast)
+GP_n_sats_used_count: number (not in every broadcast)
+GP_n_sats_used_ts: number (not in every broadcast)
+GP_rmc_ts: number
+GP_rmc_ts_count: number
+GP_rmc_ts_ts: number
+alt: number (not in every broadcast)
+alt_count: number
+alt_ts: number
+ellipsoidal_height: number (not in every broadcast)
+ellipsoidal_height_count: number
+ellipsoidal_height_ts: number
+fix_type: String
+fix_type_count: number
+fix_type_ts: number
+geoidal_height: number (not in every broadcast)
+geoidal_height_count: number
+geoidal_height_ts: number
+hdop: number (not in every broadcast)
+hdop_count: number
+hdop_ts: number
+lat: number
+lat_count: number
+lat_ts: number
+lon: number
+lon_count: number
+lon_ts: number
+n_sats_used: number (not in every broadcast)
+n_sats_used_count: number
+n_sats_used_ts: number
+pdop: number (not in every broadcast)
+pdop_count: number
+pdop_ts: number
+pos_by_sys: JSONObject
+rmc_prev_at_ms: number (not in every broadcast)
+rx_bad: number
+rx_pkts: number
+sats: JSONArray (not in every broadcast)
+sats_keys_v: number (not in every broadcast)
+speed_over_ground: number
+speed_over_ground_count: number
+speed_over_ground_ts: number
+status: String
+status_count: number
+status_keys_v: number
+status_ts: number
+true_course: number
+true_course_count: number
+true_course_ts: number
+used_prns: JSONObject (not in every broadcast)
+used_prns_v: number (not in every broadcast)
+vdop: number (not in every broadcast)
+vdop_count: number
+vdop_ts: number

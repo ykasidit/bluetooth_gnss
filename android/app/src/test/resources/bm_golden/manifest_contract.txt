@@ -1,0 +1,31 @@
+permission android.permission.ACCESS_COARSE_LOCATION
+permission android.permission.ACCESS_FINE_LOCATION
+permission android.permission.ACCESS_MOCK_LOCATION
+permission android.permission.BLUETOOTH maxSdk=30
+permission android.permission.BLUETOOTH_ADMIN maxSdk=30
+permission android.permission.BLUETOOTH_CONNECT
+permission android.permission.BLUETOOTH_SCAN
+permission android.permission.FOREGROUND_SERVICE
+permission android.permission.FOREGROUND_SERVICE_LOCATION
+permission android.permission.INTERNET
+permission android.permission.NEARBY_WIFI_DEVICES
+permission android.permission.POST_NOTIFICATIONS
+permission android.permission.RECEIVE_BOOT_COMPLETED
+permission android.permission.VIBRATE
+permission android.permission.WAKE_LOCK
+permission android.permission.WRITE_EXTERNAL_STORAGE
+activity .MainActivity exported=true launchMode=singleTop
+  filter action(name=android.intent.action.MAIN) category(name=android.intent.category.LAUNCHER)
+  filter action(name=bluetooth.CONNECT) action(name=bluetooth.DISCONNECT) action(name=tasker.MOCK) category(name=android.intent.category.DEFAULT)
+  filter action(name=android.intent.action.VIEW) category(name=android.intent.category.DEFAULT) category(name=android.intent.category.BROWSABLE) data(scheme=ntrip)
+  filter action(name=android.intent.action.VIEW) category(name=android.intent.category.DEFAULT) data(scheme=content) data(scheme=file) data(mimeType=application/gpx+xml) data(mimeType=application/gpx) data(mimeType=application/vnd.google-earth.kml+xml) data(mimeType=application/geo+json) data(mimeType=application/vnd.geo+json)
+  filter action(name=android.intent.action.SEND) category(name=android.intent.category.DEFAULT) data(mimeType=application/gpx+xml) data(mimeType=application/gpx) data(mimeType=application/vnd.google-earth.kml+xml) data(mimeType=application/geo+json) data(mimeType=application/vnd.geo+json)
+service com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service exported=false foregroundServiceType=location
+service .quick_tile exported=true permission=android.permission.BIND_QUICK_SETTINGS_TILE
+  filter action(name=android.service.quicksettings.action.QS_TILE)
+receiver .status_widget exported=false
+  filter action(name=android.appwidget.action.APPWIDGET_UPDATE)
+receiver .StartConnectionReceiver exported=true
+  filter action(name=bluetooth.CONNECT) category(name=android.intent.category.DEFAULT)
+receiver .Autostart exported=true enabled=true
+  filter action(name=tasker.MOCK) action(name=android.intent.action.BOOT_COMPLETED) category(name=android.intent.category.DEFAULT)
