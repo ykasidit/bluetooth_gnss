@@ -200,11 +200,11 @@ public class test_view_logic {
     public void the_fix_fields_are_renamed_and_nothing_else_leaks() throws Exception {
         String feed = "[" + rmc_event("{" + FIX + ",\"lat_ts\":1766000000000,\"GP_RMC_count\":7,\"alt\":3.5}") + "]";
         JSONObject o = new JSONObject(view_logic.state(feed, 1234, new view_logic.memo()));
-        assertEquals(Set.of("v", "demo", "t", "seq", "fix"), o.keySet());
+        assertEquals(Set.of("v", "demo", "t", "seq", "fix"), nmea_t.keys(o));
         assertEquals(1234, o.getLong("t"));
         assertEquals(1, o.getInt("seq"));
         JSONObject fix = o.getJSONObject("fix");
-        assertEquals(Set.of("lat", "lon", "status", "used", "hdop"), fix.keySet());
+        assertEquals(Set.of("lat", "lon", "status", "used", "hdop"), nmea_t.keys(fix));
         assertEquals(13.75, fix.getDouble("lat"), 0);
         assertEquals(100.5, fix.getDouble("lon"), 0);
         assertEquals("Autonomous", fix.getString("status"));
@@ -218,13 +218,13 @@ public class test_view_logic {
         String s = view_logic.state(feed, 0, new view_logic.memo());
         no_unknowns(s);
         JSONObject fix = new JSONObject(s).getJSONObject("fix");
-        assertEquals(Set.of("lat", "lon", "status"), fix.keySet());
+        assertEquals(Set.of("lat", "lon", "status"), nmea_t.keys(fix));
 
         feed = "[" + rmc_event("{\"lat\":null,\"lon\":null,\"status\":\"Invalid\"}") + "]";
         s = view_logic.state(feed, 0, new view_logic.memo());
         assertNotNull("an RMC state without a position is still a state", s);
         no_unknowns(s);
-        assertEquals(Set.of("status"), new JSONObject(s).getJSONObject("fix").keySet());
+        assertEquals(Set.of("status"), nmea_t.keys(new JSONObject(s).getJSONObject("fix")));
 
         feed = "[" + rmc_event("{\"lat\":\"13.75\",\"lon\":true,\"status\":5,\"n_sats_used\":\"9\",\"hdop\":[1]}") + "]";
         s = view_logic.state(feed, 0, new view_logic.memo());
@@ -318,11 +318,11 @@ public class test_view_logic {
         JSONArray out = new JSONObject(s).getJSONArray("sats");
         assertEquals("entries without sys or prn, and things that are no entry, are skipped", 3, out.length());
         JSONObject a = out.getJSONObject(0);
-        assertEquals(Set.of("sys", "prn", "el", "az", "cn0", "used", "sigs"), a.keySet());
+        assertEquals(Set.of("sys", "prn", "el", "az", "cn0", "used", "sigs"), nmea_t.keys(a));
         assertEquals("[[1,42],[8,38.5]]", a.getJSONArray("sigs").toString().replace(".0", ""));
-        assertEquals("no position, no level: only what is known", Set.of("sys", "prn", "used"), out.getJSONObject(1).keySet());
+        assertEquals("no position, no level: only what is known", Set.of("sys", "prn", "used"), nmea_t.keys(out.getJSONObject(1)));
         assertEquals("a null or wrong-typed field is absent, unknown keys are not copied",
-                Set.of("sys", "prn", "cn0", "used"), out.getJSONObject(2).keySet());
+                Set.of("sys", "prn", "cn0", "used"), nmea_t.keys(out.getJSONObject(2)));
     }
 
     @Test

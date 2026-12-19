@@ -85,4 +85,12 @@ final class nmea_t {
         fail("pilot/web/test not found above " + System.getProperty("user.dir"));
         return null;
     }
+
+    /** JSONObject.keySet() is hidden in android.jar's stubs, which come first on the unit-test compile path. */
+    static java.util.Set<String> keys(org.json.JSONObject o) {
+        final java.util.Set<String> k = new java.util.HashSet<>();
+        for (java.util.Iterator<String> it = o.keys(); it.hasNext();)
+            k.add(it.next());
+        return k;
+    }
 }

@@ -1,0 +1,1 @@
+../../../../../../../android/app/src/main/java/com/clearevo/libbluetooth_gnss_service/NativeParser.java

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!--
+BTGNSS pilot (batray_merge phase 1): throwaway measurement page, see docs/pilot_spec.md.
+Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BTGNSS pilot</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<style>
+:root { --bg: #0b1626; --card: #13233a; --fg: #e6edf5; --dim: #8aa0b8; --used: #4ec4e0; --free: #3b5470; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.35 system-ui, sans-serif; }
+header { padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+header h1 { font-size: 17px; margin: 0; flex: 1 1 auto; }
+.demo { background: #c77d10; color: #000; font-weight: 700; padding: 1px 6px; border-radius: 4px; }
+button { min-height: 44px; min-width: 44px; background: var(--card); color: var(--fg); border: 1px solid var(--free);
+	border-radius: 6px; padding: 0 12px; font: inherit; }
+section { background: var(--card); margin: 8px; border-radius: 8px; padding: 8px 10px; }
+section h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 600; }
+#fix { font-variant-numeric: tabular-nums; }
+#sky { width: 100%; max-width: 360px; display: block; margin: 0 auto; }
+#sky .ring { fill: none; stroke: var(--free); stroke-width: 1; }
+#sky circle.sat { stroke: none; }
+#sky circle.sat.used { fill: var(--used); }
+#sky circle.sat.free { fill: var(--free); }
+#bars { font-size: 12px; font-variant-numeric: tabular-nums; }
+#bars .bar { display: grid; grid-template-columns: 7.5em 1fr 2.5em; gap: 8px; align-items: center; min-height: 16px; }
+#bars .m { height: 10px; display: block; }
+#bars .f { height: 10px; display: block; border: 1px solid var(--used); box-sizing: border-box; }
+#bars .bar.used .f { background: var(--used); }
+#bars .v { text-align: right; }
+#map { height: 320px; border-radius: 6px; }
+#mapmsg { color: var(--dim); }
+#info { color: var(--dim); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+	<h1>BTGNSS pilot <span class="demo">DEMO</span></h1>
+	<button id="pan" type="button">Pan test</button>
+	<button id="style" type="button">Map: Streets</button>
+	<button id="share" type="button">Share report</button>
+</header>
+<section aria-labelledby="hfix"><h2 id="hfix">Position (DEMO)</h2><div id="fix">Waiting for data</div></section>
+<section aria-labelledby="hsky"><h2 id="hsky">Sky view</h2>
+	<svg id="sky" viewBox="-110 -110 220 220" role="img" aria-label="No satellites in view yet.">
+		<circle class="ring" r="100"></circle><circle class="ring" r="66.7"></circle><circle class="ring" r="33.3"></circle>
+		<g id="satg"></g>
+	</svg>
+</section>
+<section aria-labelledby="hbars"><h2 id="hbars">Signal levels (dB-Hz)</h2><div id="bars" role="list" aria-label="Signal level per satellite and signal"></div></section>
+<section aria-labelledby="hmap"><h2 id="hmap">Map</h2><div id="map"></div><div id="mapmsg" hidden></div></section>
+<section><div id="info">-</div></section>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

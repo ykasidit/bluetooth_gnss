@@ -196,7 +196,8 @@ unmodified `maplibre-gl` 5.24.2 npm package.
   blanks, uptime_ms}`; a part that is missing or not a finite number is left out (never 0, null or NaN).
   The `measure` message is `{"k":"measure", ...the report's fields}`. Java's file
   is `{"v":1,"java":{webview_pkg, webview_version, cold_start_ms, dropped, renderer_gone, blanks_java, bg_fg_cycles,
-  starts, uptime_ms, pss_app_mb, talkback},"web":<the last measure>}`.
+  starts, uptime_ms, pss_app_mb, talkback},"web":<the last measure>}` (implementation adds `device` and
+  `android`, so a shared report names its phone; `pss_app_mb` is the list of one-minute samples, at most 1440).
 - A16. `coalesce`: `new coalesce.slot()` is one mutable struct shared by the reader thread and the UI thread;
   `offer(s, state)` stores and returns `s` (a null state is ignored); `take(s)` returns the state or null and
   empties; `dropped(s)` reads the count. Safe from two threads (a private lock around the few lines, no call-out
