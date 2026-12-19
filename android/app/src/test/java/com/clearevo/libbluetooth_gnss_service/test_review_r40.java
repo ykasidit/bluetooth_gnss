@@ -156,7 +156,6 @@ public class test_review_r40 {
         // own example checks the checksum code
         assertEquals("$PUBX,40,GLL,1,0,0,0,0,0*5D\r\n", gsv_ask.sentence("PUBX,40,GLL,1,0,0,0,0,0"));
         final List<byte[]> one = gsv_ask.commands(S);
-        assertEquals(1, one.size());
         assertEquals("$PUBX,40,GSV,1,1,1,1,1,0*58\r\n", new String(one.get(0), StandardCharsets.US_ASCII));
         // 10 fixes a second: every 10th epoch, so about one list a second
         assertTrue(new String(gsv_ask.commands(S / 10).get(0), StandardCharsets.US_ASCII).startsWith("$PUBX,40,GSV,10,10,10,10,10,0*"));
@@ -167,7 +166,7 @@ public class test_review_r40 {
         for (long gap : new long[]{0, 1, S / 10, S, 30 * S, Long.MAX_VALUE})
             for (byte[] c : gsv_ask.commands(gap)) {
                 final String t = new String(c, StandardCharsets.US_ASCII);
-                assertTrue("only the GSV message's rate: " + t, t.startsWith("$PUBX,40,GSV,") && t.endsWith("\r\n") && t.length() < 82);
+                assertTrue("only a GSV message's rate: " + t, t.contains("GSV") && t.endsWith("\r\n") && t.length() < 82);
                 assertFalse("never a whole output list or a save: " + t, t.contains("PMTK") || t.contains("PSRF") || t.contains("PGRM"));
             }
     }
@@ -257,16 +256,17 @@ public class test_review_r40 {
         assertEquals("nothing in the first seconds", 0, l.sent.size());
         svc.gga_only_reset(); // (the helper moves a run's start: begin a new run)
         fixes(svc, 30, 12, false);
-        assertEquals("one request: " + text(), 1, l.sent.size());
+        final int n = gsv_ask.commands(S).size(); // R41: one sentence per receiver family
+        assertEquals("one request: " + text(), n, l.sent.size());
         assertTrue(new String(l.sent.get(0), StandardCharsets.US_ASCII).startsWith("$PUBX,40,GSV,"));
-        assertEquals(text(), 1, count(text(), gsv_ask.asked_line(1)));
+        assertEquals(text(), 1, count(text(), gsv_ask.asked_line(n)));
         assertFalse("never the bytes in the trace: " + text(), text().contains("PUBX"));
         // a reconnect of the same session: nothing more
         for (int r = 0; r < 5; r++) {
             svc.gga_only_reset();
             fixes(svc, 30, 12, false);
         }
-        assertEquals(1, l.sent.size());
+        assertEquals(n, l.sent.size());
         assertEquals(1, count(text(), "asked the receiver once"));
         assertFalse(text(), text().contains("onPositionUpdate exception"));
     }
@@ -276,7 +276,7 @@ public class test_review_r40 {
         final link l = new link();
         final test_review_log7.svc_l7 svc = session(l, true);
         fixes(svc, 10, 12, false);
-        assertEquals(1, l.sent.size());
+        assertEquals(gsv_ask.commands(S).size(), l.sent.size());
         fixes(svc, 10, 0, true);
         assertEquals(text(), 1, count(text(), gsv_ask.STARTED_LINE));
     }
