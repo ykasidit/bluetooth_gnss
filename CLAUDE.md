@@ -145,6 +145,7 @@ External apps (Tasker, Automate, etc.) can trigger connect/disconnect via intent
 
 ## Git Workflow
 
+- **Develop on `master` (owner, 2026-12-19):** commit and push straight to `master` unless the owner says otherwise; no feature branches.
 - Use `git pull` and `git push` — **never rebase**. Exact commit history and line-by-line authorship must be preserved.
 
 ## Key Build Notes
