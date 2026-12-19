@@ -84,8 +84,11 @@ if [ "$1" = soak ]; then
 	esac
 else
 	adb install -r app/build/outputs/apk/debug/app-debug.apk >/dev/null
+	# each app's cold starts with the other one stopped (R9-M1)
+	adb shell am force-stop "$FLUTTER" || true
 	echo "pilot cold start ms: $(cold $PILOT .pilot_activity)" | tee "$OUT/cold.txt"
 	if adb shell pm path "$FLUTTER" >/dev/null 2>&1; then
+		adb shell am force-stop "$PILOT"
 		echo "flutter cold start ms: $(cold $FLUTTER .MainActivity)" | tee -a "$OUT/cold.txt"
 	fi
 	adb shell am force-stop "$PILOT"

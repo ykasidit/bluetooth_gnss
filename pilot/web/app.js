@@ -291,7 +291,10 @@ function makeMap() {
 	$('map').hidden = false;
 	// read: the style asked for arrived and was valid (styledata, after validation; askStyle sets it at once for the
 	// inline OSM style). picked: a setStyle was asked; byData: this request's read comes by styledata.
-	const f = { lost: new Flag(), restored: new Flag(), read: new Flag(), picked: false, byData: false, since: performance.now() };
+	// an inline style (OSM tiles) has nothing to fetch: read at once and never timed (MapLibre loads it on a frame,
+	// which a hidden page does not draw: R9-W1)
+	const f = { lost: new Flag(), restored: new Flag(), read: new Flag(typeof mapStyle(styleId) !== 'string'), picked: false,
+		byData: false, since: performance.now(), gaveUp: false };
 	let m;
 	try {
 		const tb = performance.now();
@@ -342,6 +345,7 @@ function askStyle(cur) {
 	const inline = typeof st !== 'string';
 	cur.f.byData = !inline;
 	cur.f.since = performance.now();
+	cur.f.gaveUp = false;
 	cur.f.read.set(inline);
 	cur.m.setStyle(st, { diff: false });
 }
@@ -419,7 +423,7 @@ async function mapRun(signal) {
 		}
 		for (;;) {
 			const arms = { lost: (s) => cur.f.lost.wait(true, { signal: s }), c: (s) => mapCmd.ready({ signal: s }) };
-			if (!cur.f.read.v) // a style is on its way: it has until STYLE_WAIT_MS after it was asked for (R8-W1)
+			if (!cur.f.read.v && !cur.f.gaveUp) // a style is on its way: it has until STYLE_WAIT_MS after it was asked for (R8-W1)
 				arms.slow = (s) => sleep(Math.max(0, STYLE_WAIT_MS - (performance.now() - cur.f.since)), s);
 			const r = await select(signal, arms);
 			if (r.key === 'lost')
@@ -428,7 +432,7 @@ async function mapRun(signal) {
 				if (!cur.f.read.v) // never answered: the same as its own fetch failing
 					mapCommand({ k: 'err', m: cur.m, url: typeof mapStyle(styleId) === 'string' ? mapStyle(styleId) : null }, cur);
 				if (!cur.f.read.v)
-					cur.f.since = performance.now() + 1e12; // OSM tiles failed too: nothing left to try, stop timing
+					cur.f.gaveUp = true; // nothing left to try: stop timing (never a sleep past 2^31 - 1 ms: R9-W1)
 				continue;
 			}
 			mapCommand(mapCmd.take(), cur);
