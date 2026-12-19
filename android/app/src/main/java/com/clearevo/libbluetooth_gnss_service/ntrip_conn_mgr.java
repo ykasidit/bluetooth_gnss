@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.TimeUnit;
 
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
@@ -41,7 +40,8 @@ public class ntrip_conn_mgr {
     Thread m_conn_state_watcher;
     ArrayList<String> m_http_response_header_lines;
     String m_http_response_header_str;
-    LinkedBlockingQueue<byte[]> m_incoming_buffers;
+    /** One read of the stream at most (as the old queue reader buffer). */
+    public static final int READ_BUF_SIZE = 2048;
     static final String TAG = "btgnss_ntrip";
     volatile boolean closed = false;
 
@@ -82,7 +82,6 @@ public class ntrip_conn_mgr {
         m_mount_point = mount_point;
 
         m_cleanup_closables = new ArrayList<Closeable>();
-        m_incoming_buffers = new LinkedBlockingQueue<byte[]>();
     }
 
     public ArrayList<String> get_mount_point_list() throws Exception
@@ -275,7 +274,7 @@ public class ntrip_conn_mgr {
                 // casters answer an unknown/offline mountpoint with "SOURCETABLE 200 OK": that is not RTCM
                 if (resp_header_first_line.contains("SOURCETABLE"))
                     throw new Exception("mountpoint not available on this caster (it replied with its sourcetable)");
-                //follow through to start inputstream_to_queue_reader_thread which will return data buffers read via callbacks...
+                //follow through to start the reader loop, which hands each read to the callbacks
                 if (!resp_header_first_line.contains(HTTP_200_OK_STR))
                     throw new Exception("connect to mount_point failed as server resp_header_first_line does not contain: ["+HTTP_200_OK_STR+"] - resp_header_first_line: " + resp_header_first_line);
 
@@ -306,52 +305,43 @@ public class ntrip_conn_mgr {
 
             start_writer();
 
-            //start thread to read from socket to incoming_buffer
-            inputstream_to_queue_reader_thread incoming_thread = new inputstream_to_queue_reader_thread(body, m_incoming_buffers);
-            m_cleanup_closables.add(incoming_thread);
-            incoming_thread.start();
-
-            if (incoming_thread.isAlive() == false)
-                throw new Exception("incoming_thread died - not opening client socket...");
-
-            final inputstream_to_queue_reader_thread sock_is_reader_thread = incoming_thread;
-
-            //watch ntrip socket state and both threads above
+            // ONE loop reads the stream and hands each read on (batray_merge phase 5): no queue between a
+            // reader thread and a watcher, which dropped the last reads when the caster closed right
+            // after sending them (the watcher saw the reader dead before it drained the queue)
+            final InputStream in = body;
             m_conn_state_watcher = new Thread() {
                 public void run() {
                     Log.d(TAG, "ntrip m_conn_state_watcher "+hashCode()+" start");
-                    while (m_conn_state_watcher == this) {
-                        try {
-                            if (closed)
-                                break; //if close() was called then dont notify on_bt_disconnected or on_target_tcp_disconnected
-                            if (!sock_is_reader_thread.isAlive()) {
-                                throw new Exception("sock_is_reader_thread died");
-                            }
-                            // block until data (no busy wait); the timeout re-checks closed and the reader thread
-                            byte[] ntrip_buf = m_incoming_buffers.poll(500, TimeUnit.MILLISECONDS);
-                            if (ntrip_buf != null)
-                                m_cb.on_read(ntrip_buf);
-                        } catch (Exception e) {
-                            if (e instanceof InterruptedException) {
-                                Log.d(TAG, "m_conn_state_watcher ending with signal from close()");
-                            } else {
-                                Log.d(TAG, "m_conn_state_watcher ending with exception: " + Log.getStackTraceString(e));
-                                m_read_timed_out = sock_is_reader_thread.m_end instanceof java.net.SocketTimeoutException;
-                                // written before the callback: it lifts a quiet retry's switch on this
-                                // thread, and the "done" line then came once per retry (L23-J2)
-                                Log.d(TAG, "ntrip m_conn_state_watcher "+hashCode()+" done");
-                                try {
-                                    if (m_cb != null) {
-                                        m_cb.on_target_tcp_disconnected();
-                                    }
-                                } catch (Exception ee) {}
-                                return;
-                            }
-                            break;
+                    final byte[] buf = new byte[READ_BUF_SIZE];
+                    Exception end = null;
+                    int loop = 0;
+                    try {
+                        while (m_conn_state_watcher == this && !closed) {
+                            final int n = in.read(buf); // bounded by the socket's read timeout; close() ends it
+                            if (n <= 0)
+                                throw new java.io.EOFException("invalid n_read reading from input stream: " + n);
+                            m_cb.on_read(java.util.Arrays.copyOf(buf, n));
+                            loop++;
                         }
+                    } catch (Exception e) {
+                        end = e;
                     }
+                    if (closed || m_conn_state_watcher != this) {
+                        Log.d(TAG, "m_conn_state_watcher ending with signal from close()");
+                        Log.d(TAG, "ntrip m_conn_state_watcher "+hashCode()+" done");
+                        return; // our own close(): not a lost stream
+                    }
+                    Log.d(TAG, "ntrip reader loop " + loop + " ending with exception: " + Log.getStackTraceString(end));
+                    Log.d(TAG, "m_conn_state_watcher ending with exception: " + end); // the stack is in the line above
+                    m_read_timed_out = end instanceof java.net.SocketTimeoutException;
+                    // written before the callback: it lifts a quiet retry's switch on this
+                    // thread, and the "done" line then came once per retry (L23-J2)
                     Log.d(TAG, "ntrip m_conn_state_watcher "+hashCode()+" done");
-
+                    try {
+                        if (m_cb != null) {
+                            m_cb.on_target_tcp_disconnected();
+                        }
+                    } catch (Exception ee) {}
                 }
             };
             m_conn_state_watcher.start();
@@ -374,7 +364,7 @@ public class ntrip_conn_mgr {
 
     /** Reads an HTTP answer's header through its blank line: HDR_TABLE for a sourcetable body, HDR_CHUNKED for chunked data. */
     static int read_http_header(InputStream is) throws Exception {
-        final byte[] buf = new byte[inputstream_to_queue_reader_thread.MAX_READ_BUF_SIZE];
+        final byte[] buf = new byte[READ_BUF_SIZE];
         int flags = 0;
         for (int i = 0; i <= MAX_HTTP_HEADER_LINES; i++) {
             final byte[] line = bytes_readline(is, buf);
@@ -491,7 +481,7 @@ public class ntrip_conn_mgr {
     public static ArrayList<String> read_is_get_lines_until(InputStream is, String end_flag, int max_lines_throw_thereafter, int timeout_millis) throws Exception
     {
         //already set so impossible at runtime - so no need - inputstream_to_queue_reader_thread.debug_break_on_avail_0 = false;
-        byte[] tmp_read_buf = new byte[inputstream_to_queue_reader_thread.MAX_READ_BUF_SIZE];
+        byte[] tmp_read_buf = new byte[READ_BUF_SIZE];
         ArrayList<String> lines = new ArrayList<String>();
         byte[] resp_line_bytes = null;
         while ((resp_line_bytes = bytes_readline(is, tmp_read_buf)) != null) {

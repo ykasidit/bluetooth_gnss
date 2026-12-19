@@ -1,7 +1,7 @@
 // Phase 3 review (Fable, docs/phase3_spec.md): inputs the recorded drives never carry, fed through
-// the Dart code (viewReplay). The files in test/vectors/view_review_p3/ hold what Dart gives; the
+// the Dart code (viewReplay). The files in test/vectors/view/ hold what Dart gives; the
 // engine replays copies of them (clearevo_online_tools rust/engine/src/review_p3_tests.rs, its
-// vectors/view_review_p3/), and each one fails there today. Dart is the truth while it lives, so
+// vectors/view/), and each one fails there today. Dart is the truth while it lives, so
 // the vector tests here pass; P3-9 and P3-10 are about the recorder itself and fail here.
 // Write the files again: flutter test test/review_p3_view_test.dart --dart-define=P3_WRITE=true
 import 'dart:convert';
@@ -14,7 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/view_recorder.dart';
 
 const _write = bool.fromEnvironment('P3_WRITE');
-const _dir = "test/vectors/view_review_p3";
+const _dir = "test/vectors/view";
 const _t0 = viewBase;
 
 /// A fix the service sent, [i] seconds into the drive.

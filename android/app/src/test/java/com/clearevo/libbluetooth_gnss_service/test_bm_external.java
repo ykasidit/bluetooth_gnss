@@ -110,7 +110,7 @@ public class test_bm_external {
         final Matcher r = Pattern.compile("fn\\s+(Java_\\w+)\\s*\\(").matcher(rust);
         while (r.find())
             got.add(r.group(1));
-        assertEquals("the natives the service calls (NativeParser.java): " + want.size(), 7, want.size());
+        assertEquals("the natives the service calls (NativeParser.java): " + want.size(), 12, want.size()); // 7 + the view state's 5 (phase 4)
         assertEquals("rust/src/lib.rs exports exactly those", want, got);
         assertTrue("the library name System.loadLibrary asks for", java.contains("\"rust_lib_bluetooth_gnss\""));
     }

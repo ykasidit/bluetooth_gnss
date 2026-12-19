@@ -1,8 +1,8 @@
-// Phase 3 review (Fable): the review's vectors (test/vectors/view_review_p3, written by
+// Phase 3 review (Fable): the review's vectors (test/vectors/view, written by
 // test/review_p3_view_test.dart from the Dart code) against the pinned engine's view module.
 // P3-1..P3-7 fail today (the port and Dart disagree), the track ring at its cap passes.
 fn replay(name: &str) {
-	let p = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../test/vectors/view_review_p3")).join(format!("{name}.ndjson.gz"));
+	let p = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../test/vectors/view")).join(format!("{name}.ndjson.gz"));
 	if let Err(e) = clearevo_engine::view_replay::replay_file(&p) {
 		panic!("{name}: Dart gave another view state:\n{e}");
 	}

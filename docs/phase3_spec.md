@@ -82,3 +82,20 @@ run still passes. Nothing calls the Rust view state in the shipped app until pha
   (`ev["lat"] is double`). The vectors record the JSON with a type tag where Dart's type decides
   (`1` vs `1.0`), and the Rust side must apply the same `is int` / `is double` tests.
 - `mockHeldFrom` (mock_options.dart) reads the event; its output belongs in the view state.
+
+## After the review (2026-12-19, Fable round P3)
+
+- Inputs are JSON. Java's `view_feed` writes a NaN or infinite double as null, the Dart replay feeds
+  Dart the same (`viewJsonSafe`), and the Rust replay refuses a vector that holds one (P3-6).
+- Two more inputs: the map's Clear track and the plot's Clear (`clear_track`, `clear_samples`;
+  `view_clear_track` / `view_clear_samples`; P3-9, P3-10).
+- `view_json` carries the samples' count and last point; the window statistics are asked for while the
+  plot is open (`view_stats_json`: "all" and "min1"), not summed for every view state (P3-11). The
+  replay's snapshot is built from `view_json` and `view_stats_json`, so the vectors prove the contract.
+- Dart semantics ported where inputs the drives never carried showed a difference: wrapping int
+  arithmetic, `int.tryParse` blanks, `num.tryParse` hex, UTF-16 key length, a `ValueNotifier` keeping an
+  equal value; a repeated satellite is now left out in both (P3-1..P3-5, P3-7).
+- `vectors/view` holds the drives, the review's cases and eight seeded fuzz drives
+  (`test/review_p3_fuzz_test.dart --dart-define=P3_FUZZ_OUT=<abs>/test/vectors/view`); the samples ring
+  at its cap is `p3_8_samples_wrap.json` (Dart's last snapshot of 36100 fixes).
+- Not ported (shell work, phase 4): Dart's `_logSend` trace lines, the repaint throttles, `sessionHeightRef`.

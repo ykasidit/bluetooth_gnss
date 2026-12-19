@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.After;
@@ -585,17 +586,9 @@ public class test_review_log17 {
         d.close();
         // no reader thread of this test is left reading
         Thread.sleep(300);
-        for (Thread th : Thread.getAllStackTraces().keySet())
-            if (th instanceof inputstream_to_queue_reader_thread && th.isAlive()) {
-                final inputstream_to_queue_reader_thread r = (inputstream_to_queue_reader_thread) th;
-                assertTrue("a reader thread is still alive after close()", r.m_is == null || r.m_end != null || !owned(r, ma, mb, md));
-            }
-    }
-
-    static boolean owned(inputstream_to_queue_reader_thread r, ntrip_conn_mgr... ms) {
-        for (ntrip_conn_mgr m : ms)
-            if (r.m_queue == m.m_incoming_buffers)
-                return true;
-        return false;
+        // phase 5: each stream's one reader loop (m_conn_state_watcher) ends with close()
+        assertNull("closed while connecting: no reader loop was ever started", ma.m_conn_state_watcher);
+        for (Thread th : new Thread[] {wb, wd}) // taken before their close()
+            assertFalse("a reader loop is still alive after close()", th.isAlive());
     }
 }

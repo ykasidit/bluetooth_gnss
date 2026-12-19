@@ -13,7 +13,6 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.After;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 
 import java.io.ByteArrayOutputStream;
@@ -158,9 +157,9 @@ public class test_bm_ntrip {
 
     // The watcher thread checks the reader thread is alive before taking the queue: bytes read just
     // before the caster closed must still reach the receiver (a pipe replacement must keep this).
-    // FAILS today (2048 of 2841 bytes in one round of five): known since review L17. Phase 5 (plain streams
-    // instead of the reader -> queue -> watcher) must make it pass; remove @Ignore there.
-    @Ignore("known data loss at caster close (L17); phase 5 target")
+    // Failed until phase 5 (2048 of 2841 bytes in one round of five, review L17): plain streams
+    // instead of the reader -> queue -> watcher.
+    // phase 5 (2026-12-19): passes since the one reader loop hands each read on (no queue to drain)
     @Test
     public void bm_n3_bytes_sent_right_before_the_caster_closes_are_all_delivered() throws Exception {
         final byte[] f = corrections(40);

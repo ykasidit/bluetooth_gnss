@@ -30,7 +30,7 @@ class ViewInput {
   final Map<String, dynamic>? ev;
   final int now;
   const ViewInput(this.kind, this.ev, this.now);
-  Map<String, dynamic> toJson() => {"kind": kind, if (ev != null) "ev": ev, "now": now};
+  Map<String, dynamic> toJson() => {"kind": kind, if (ev != null) "ev": viewJsonSafe(ev!), "now": now};
 }
 
 /// JSON with Dart's int / double kept apart: a double that is whole gets a type tag, because
@@ -114,6 +114,19 @@ class ViewRecorder {
   }
 }
 
+/// What the Rust view state is given for an event: JSON, so a NaN or infinite double arrives as
+/// null (Java view_feed writes them so); the replay feeds Dart the same (review P3-6).
+Map<String, dynamic> viewJsonSafe(Map<String, dynamic> ev) {
+  Object? safe(Object? v) => v is double && !v.isFinite
+      ? null
+      : v is Map
+          ? <String, dynamic>{for (final e in v.entries) e.key.toString(): safe(e.value)}
+          : v is List
+              ? [for (final x in v) safe(x)]
+              : v;
+  return safe(ev) as Map<String, dynamic>;
+}
+
 /// Clears everything the event-stream half holds, as a fresh process would have it.
 void viewFreshState() {
   viewTap = null;
@@ -141,13 +154,17 @@ List<Map<String, dynamic>> viewReplay(List<ViewInput> inputs) {
             }
           }
           clockMs = () => i.now;
-          handleEngineEvent(Map<String, dynamic>.of(i.ev!));
+          handleEngineEvent(viewJsonSafe(i.ev!));
         case "tick":
           mockStatusTick(i.now);
         case "reset_status":
           mockStatusReset();
         case "reset_plot":
           sessionPlotReset();
+        case "clear_track":
+          sessionTrackClear();
+        case "clear_samples":
+          sessionSamplesClear();
         default:
           throw ArgumentError("unknown input ${i.kind}");
       }

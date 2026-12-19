@@ -184,7 +184,7 @@ public class test_review_log4 {
         }
     }
 
-    static final String READER_END = "inputstream_to_queue_reader_thread loop";
+    static final String READER_END = "ntrip reader loop"; // phase 5: the one reader loop writes why the stream ended
 
     // L4-J1  Log.java:245-251 (m_quiet is inherited when a thread is CREATED) with
     // ntrip_conn_mgr.java:189-191 (the stream's reader thread is created on the connecting

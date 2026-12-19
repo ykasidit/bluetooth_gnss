@@ -109,12 +109,14 @@ void sessionPlotReset() {
 void sessionTrackClear() {
   trackClear(sessionTrack);
   trackVersion.value++;
+  viewTap?.call("clear_track", null, 0);
 }
 
 void sessionSamplesClear() {
   sampleClear(sessionSamples);
   _samplesNotifiedMs = -1;
   samplesVersion.value++;
+  viewTap?.call("clear_samples", null, 0);
 }
 
 // ---------------------------------------------------------------- stored points

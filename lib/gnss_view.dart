@@ -73,8 +73,8 @@ List<Sat>? parseSats(Object? v) {
     }
     final sys = e["sys"];
     final prn = e["prn"];
-    if (sys is! String || !sysOrder.contains(sys) || prn is! int || prn <= 0 || prn > 999) {
-      continue;
+    if (sys is! String || !sysOrder.contains(sys) || prn is! int || prn <= 0 || prn > 999 || out.any((s) => s.sys == sys && s.prn == prn)) {
+      continue; // a repeated satellite: the first is kept (the order then does not hang on the sort)
     }
     out.add(Sat(sys, prn, _num(e["el"], -90, 90), _num(e["az"], 0, 360), _num(e["cn0"], 0, 99), e["used"] == true, parseSigs(e["sigs"])));
   }

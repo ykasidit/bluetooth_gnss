@@ -14,6 +14,7 @@ permission android.permission.RECEIVE_BOOT_COMPLETED
 permission android.permission.VIBRATE
 permission android.permission.WAKE_LOCK
 permission android.permission.WRITE_EXTERNAL_STORAGE
+activity .web_activity exported=false launchMode=singleTask
 activity .MainActivity exported=true launchMode=singleTop
   filter action(name=android.intent.action.MAIN) category(name=android.intent.category.LAUNCHER)
   filter action(name=bluetooth.CONNECT) action(name=bluetooth.DISCONNECT) action(name=tasker.MOCK) category(name=android.intent.category.DEFAULT)
