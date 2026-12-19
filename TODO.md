@@ -22,6 +22,16 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
 - [ ] Idle screen text `lib/connect_screen_idle.dart:124` (and its Japanese) says "When disconnected, the internal GPS won't work for most apps" - untrue: Disconnect removes the test providers and Play services mock mode, and Google Maps kept working on your phone (2026-12-18). Your wording?
 - [ ] With the link alarm on and auto-reconnect off, a lost link keeps the service alive while the alarm shows (R37-2). OK?
 
+## Recheck at each work session (remind the owner)
+
+- [ ] OpenFreeMap beta map on the GPU (added 2026-12-19, `a8dc475`): it is drawn by `vector_map_tiles`
+      9.0.0-beta.9, CPU renderer. The GPU renderer is only in `vector_map_tiles` 10.x / `vector_tile_renderer`
+      7.x, which need `flutter_gpu` (Flutter dev channel today) enabled app-wide in the manifest, plus Impeller.
+      Check: is `flutter_gpu` in a stable Flutter release, and is `vector_map_tiles` 10.x stable (not beta) and
+      compatible with our flutter_map / latlong2? If yes, try 10.x, still as the opt-in beta, never the default.
+      Also: a stable `vector_map_tiles` 9.x would replace the pinned beta.
+      Last checked 2026-12-19: no (10.0.0-beta.2 from Oct 2025 is the newest; 9.x newest is 9.0.0-beta.13).
+
 ## Road-trip checks (owner, on a phone, Bluetooth Classic receiver)
 
 - [ ] Power-cycle the receiver with the screen off: reconnects within about 15 s.
