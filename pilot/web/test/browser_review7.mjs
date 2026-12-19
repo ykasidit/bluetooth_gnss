@@ -1,0 +1,277 @@
+#!/usr/bin/env node
+// Bluetooth GNSS pilot (phase 1 of batray_merge). Copyright (C) 2026 Kasidit Yusuf. GPL v2.
+//
+// Review round 7: page-side findings, each a check that fails on the code as reviewed (52a8665).
+//   node pilot/web/test/browser_review7.mjs        exit 0 = every check passed, 1 = a check failed
+//   R7_ONLY=a                                       one scenario
+// Same sandbox as browser_review6.mjs (headless Chromium, software WebGL, a fake bridge).
+//
+// a. R7-W1 a Map tap on a LOADED map whose picked style's address answers 200 with JSON that is no style (a rate-limit
+//    or error object, a captive portal that speaks JSON). askStyle()'s third path marks the request read inside
+//    transformStyle - MapLibre 5.24.2 calls it in Style.setState BEFORE it validates what came
+//    (`e = i.transformStyle ? i.transformStyle(a, e) : e; if (validate && emitValidationErrors(...)) return false`),
+//    so the validation errors that follow (no address) meet `cur.f.read.v === true` in mapCommand and are dropped:
+//    no fallback, the button names a style the map never shows. The same answer for the first style, or for a pick
+//    made while the current style has not loaded (styledata fires only after validation), falls back to OSM tiles.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const WEB = path.resolve(process.env.PILOT_WEB_DIR || path.join(HERE, '..'));
+const FIXTURE = path.resolve(process.env.PILOT_FIXTURE || path.join(HERE, 'fixtures', 'states.ndjson'));
+const GL_FLAGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+	'.css': 'text/css; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8' };
+// one line appended to app.js as served: the length of panStart, a module variable (-1 = null)
+const PROBE = '\nwindow.__pilot.panLen = () => (panStart === null ? -1 : panStart.length);\n';
+const ONLY = process.env.R7_ONLY || '';
+
+const results = [];
+function check(name, ok, why = '') {
+	results.push({ name, ok: !!ok });
+	console.log(`${ok ? 'ok  ' : 'FAIL'} - ${name}${ok || !why ? '' : ': ' + why}`);
+	return !!ok;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, ms, step = 50) {
+	const end = Date.now() + ms;
+	for (;;) {
+		const v = await fn();
+		if (v)
+			return v;
+		if (Date.now() >= end)
+			return null;
+		await sleep(step);
+	}
+}
+
+function serve(dir) {
+	const server = http.createServer((req, res) => {
+		const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+		const file = path.join(dir, rel.endsWith('/') ? rel + 'index.html' : rel);
+		if (!file.startsWith(dir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+			res.writeHead(404).end('not found');
+			return;
+		}
+		res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream',
+			'cache-control': 'no-store' });
+		if (rel === '/app.js') { // the page's own code, plus one line that lets the check read a module variable
+			res.end(fs.readFileSync(file, 'utf8') + PROBE);
+			return;
+		}
+		fs.createReadStream(file).pipe(res);
+	});
+	return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+function fakeBridge() {
+	// A hidden WebView makes no frames: __pause(true) holds requestAnimationFrame callbacks and says hidden.
+	const raf = window.requestAnimationFrame.bind(window);
+	let paused = false, held = [];
+	window.__frames = 0;
+	window.requestAnimationFrame = (cb) => {
+		if (paused) {
+			held.push(cb);
+			return 0;
+		}
+		return raf((t) => {
+			window.__frames++;
+			cb(t);
+		});
+	};
+	Object.defineProperty(document, 'hidden', { configurable: true, get: () => paused });
+	Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => paused ? 'hidden' : 'visible' });
+	window.__pause = (on) => {
+		paused = on;
+		document.dispatchEvent(new Event('visibilitychange'));
+		if (!on) {
+			const h = held;
+			held = [];
+			for (const cb of h)
+				window.requestAnimationFrame(cb);
+		}
+	};
+	window.__out = [];
+	window.btgnss = {
+		postMessage(s) {
+			window.__out.push(String(s));
+		},
+		onmessage: null,
+	};
+}
+
+// outside(url, route) -> true when it answered the request itself; everything else outside the server is blocked.
+async function open(browser, origin, outside) {
+	const ctx = await browser.newContext({ viewport: { width: 412, height: 915 } });
+	const page = await ctx.newPage();
+	const st = { page, ctx, errors: [], asked: [] };
+	page.on('pageerror', (e) => st.errors.push(String(e && e.stack || e)));
+	await page.route('**/*', async (route) => {
+		const url = route.request().url();
+		if (url.startsWith(origin + '/'))
+			return route.continue();
+		st.asked.push(url);
+		if (outside && await outside(url, route))
+			return undefined;
+		return route.abort();
+	});
+	await page.addInitScript(fakeBridge);
+	await page.goto(origin + '/index.html', { waitUntil: 'load' });
+	return st;
+}
+
+const msgs = (page) => page.evaluate(() => window.__out.map((s) => {
+	try {
+		return JSON.parse(s);
+	} catch {
+		return {};
+	}
+}));
+const kind = (list, k) => list.filter((m) => m.k === k);
+const send = (page, text) => page.evaluate((s) => window.btgnss.onmessage({ data: s }), text);
+
+async function measure(page) {
+	const n = kind(await msgs(page), 'measure').length;
+	await send(page, '{"k":"measure?"}');
+	return until(async () => {
+		const m = kind(await msgs(page), 'measure');
+		return m.length > n ? m[m.length - 1] : null;
+	}, 3000);
+}
+
+
+
+const label = (page) => page.evaluate(() => document.getElementById('style').textContent);
+const frames = (page) => page.evaluate(() => window.__frames);
+
+async function ready(page, tag) {
+	if (!check(tag + ': the page posts ready', await until(async () => kind(await msgs(page), 'ready')[0], 8000)))
+		return false;
+	return check(tag + ': premise - a map with a canvas', await until(() => page.evaluate(() => !!window.__pilot.map && !!document.querySelector('#map canvas.maplibregl-canvas')), 8000));
+}
+
+// noGl: no new WebGL context can be made until window.__glBack()
+const lose = (page, noGl) => page.evaluate((off) => {
+	const c = document.querySelector('#map canvas.maplibregl-canvas');
+	const gl = c.getContext('webgl2') || c.getContext('webgl');
+	const ext = gl && gl.getExtension('WEBGL_lose_context');
+	if (!ext)
+		return 'no WEBGL_lose_context';
+	if (off) {
+		const real = HTMLCanvasElement.prototype.getContext;
+		window.__glBack = () => {
+			HTMLCanvasElement.prototype.getContext = real;
+		};
+		HTMLCanvasElement.prototype.getContext = function (k, ...rest) {
+			if (/webgl/i.test(String(k)))
+				return null;
+			return real.call(this, k, ...rest);
+		};
+	}
+	ext.loseContext();
+	return null;
+}, noGl);
+
+const sources = (page) => page.evaluate(() => {
+	const m = window.__pilot.map;
+	const s = m && m.getStyle();
+	return s ? Object.keys(s.sources || {}) : [];
+});
+
+const CORS = { 'access-control-allow-origin': '*' };
+const FIRST = JSON.stringify({ version: 8, sources: {}, layers: [{ id: 'first', type: 'background', paint: { 'background-color': '#602040' } }] });
+// valid JSON, no style: what an API answers when it refuses
+const NO_STYLE = JSON.stringify({ message: 'Too many requests', status: 429 });
+const shown = (page) => page.evaluate(() => {
+	const m = window.__pilot.map;
+	let s = null;
+	try {
+		s = m && m.getStyle();
+	} catch {
+		s = null;
+	}
+	if (!s)
+		return 'nothing';
+	if ((s.layers || []).some((l) => l.id === 'first'))
+		return 'Map: Streets';
+	return Object.keys(s.sources || {}).includes('osm') ? 'Map: OSM tiles' : 'another style';
+});
+
+// Streets answers `first` after firstMs; Light answers JSON that is no style. tapAt: 'loaded' = tap once Streets is
+// on the map, 'early' = tap while Streets is still being fetched, 'never' = no tap.
+async function notAStyle(browser, origin, first, firstMs, tapAt, tag) {
+	const st = await open(browser, origin, async (url, route) => {
+		if (url.endsWith('/styles/liberty')) {
+			await sleep(firstMs);
+			await route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: first });
+			return true;
+		}
+		if (url.endsWith('/styles/positron')) {
+			await route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: NO_STYLE });
+			return true;
+		}
+		return false;
+	});
+	const { page } = st;
+	if (!check(tag + ': the page posts ready', await until(async () => kind(await msgs(page), 'ready')[0], 8000)))
+		return { st };
+	if (!check(tag + ': premise - a map', await until(() => page.evaluate(() => !!window.__pilot.map), 8000)))
+		return { st };
+	if (tapAt === 'loaded' && !check(tag + ': premise - the first style is on the map and loaded',
+		await until(() => page.evaluate(() => window.__pilot.map.isStyleLoaded() === true), 8000)))
+		return { st };
+	if (tapAt !== 'never')
+		await page.click('#style'); // Streets -> Light
+	await sleep(firstMs + 5000);
+	return { st, l: await label(page), s: await shown(page) };
+}
+
+async function pickedAddressAnswersNoStyle(browser, origin) {
+	const p1 = await notAStyle(browser, origin, NO_STYLE, 0, 'never', 'a premise 1');
+	if (p1.l)
+		check('a: premise - the FIRST style answering JSON that is no style falls back to OSM tiles', p1.l === 'Map: OSM tiles' && p1.s === 'Map: OSM tiles', `button "${p1.l}", the map shows ${p1.s}`);
+	await p1.st.ctx.close();
+	const p2 = await notAStyle(browser, origin, FIRST, 1500, 'early', 'a premise 2');
+	if (p2.l)
+		check('a: premise - a style picked while the first is still being fetched, answering JSON that is no style, falls back to OSM tiles', p2.l === 'Map: OSM tiles' && p2.s === 'Map: OSM tiles', `button "${p2.l}", the map shows ${p2.s}`);
+	await p2.st.ctx.close();
+	const r = await notAStyle(browser, origin, FIRST, 0, 'loaded', 'a');
+	if (!r.l)
+		return r.st;
+	check('a: premise - the picked style was asked for', r.st.asked.some((u) => u.endsWith('/styles/positron')), r.st.asked.join(' '));
+	check('a: R7-W1 a style picked on a loaded map whose address answers JSON that is no style: the button names the style the map shows (falls back, as the other two paths do)',
+		r.l === r.s, `button says "${r.l}", the map shows ${r.s}: transformStyle marked the request read before MapLibre validated it, so its validation errors were dropped and nothing fell back`);
+	check('a: no page error', r.st.errors.length === 0, r.st.errors.join(' | '));
+	return r.st;
+}
+
+async function main() {
+	const { chromium } = createRequire(import.meta.url)('playwright');
+	const server = await serve(WEB);
+	const origin = `http://127.0.0.1:${server.address().port}`;
+	const browser = await chromium.launch({ args: GL_FLAGS });
+	try {
+		console.log(`# Chromium ${browser.version()}, bundle ${WEB}`);
+		const runs = { a: () => pickedAddressAnswersNoStyle(browser, origin) };
+		for (const k of Object.keys(runs)) {
+			if (ONLY && ONLY !== k)
+				continue;
+			const st = await runs[k]();
+			await st.ctx.close();
+		}
+	} finally {
+		await browser.close();
+		server.close();
+	}
+	const failed = results.filter((r) => !r.ok);
+	console.log(`# ${results.length} checks, ${failed.length} failed`);
+	process.exit(failed.length ? 1 : 0);
+}
+
+main().catch((e) => {
+	console.log(`FAIL - ${e && e.stack || e}`);
+	process.exit(1);
+});
