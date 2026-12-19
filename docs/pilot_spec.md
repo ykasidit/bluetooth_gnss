@@ -63,8 +63,12 @@ absorbed in phase 4. It must not change the Flutter app's build or any phase-0 t
   `skySummary(state)` -> one sentence for TalkBack ("DEMO. 18 of 24 satellites used: GPS 6, ..."), `sysName(sys)`.
   The SVG keeps one `<circle>` per satellite and updates attributes in place (no DOM rebuild per state).
 - Signal bars: one `<div>` row per bar, width from cn0 (0-55 dB-Hz), filled when used. Updated in place.
-- Map: MapLibre 5.24.2, style from `mapStyle(id)` in `sky-logic.js`: `osm` = raster OpenStreetMap tiles with the
-  attribution "(c) OpenStreetMap contributors" (default), `ofm` = `https://tiles.openfreemap.org/styles/liberty`.
+- Map: MapLibre 5.24.2, style from `mapStyle(id)` in `sky-logic.js`. Owner (2026-12-19): the default is NOT the
+  OpenStreetMap raster look ("arcane, hard to read") but a crisp vector street map like the common map apps:
+  `MAP_STYLES` = `liberty` "Streets" (default, `https://tiles.openfreemap.org/styles/liberty`), `positron` "Light"
+  (`.../styles/positron`), `osm` "OSM tiles" (raster, attribution "(c) OpenStreetMap contributors"); `ofm` is an alias
+  of `liberty`; an unknown id gives the default; `nextMapStyle(id)` cycles, `mapStyleName(id)` names. A vector style
+  that cannot be read (offline, blocked) falls back to `osm` once.
   A marker at the DEMO position, moved at most once per animation frame. `webglcontextlost` on the canvas: count it,
   post `ctxlost`, and when restored (or after 2 s without restore) remove the map and build it again at the last
   view (`ctxrestored`). If `maplibregl.supported()` is false or the map throws at creation: a plain message
@@ -107,3 +111,18 @@ seq increments, absent unknowns, cap); `coalesce` (newest wins, dropped count, e
 ## Not in the pilot
 
 Settings, NTRIP, the service, mock location, real receivers, sharing, offline maps, i18n, the Leaflet fallback.
+
+## Fire tablets (theory, no device; Amazon spec pages read 2026-12-19)
+
+- ABIs (Amazon device specifications, Fire and Fire HD models pages): every 2019-2020 model (Fire 7 9th gen, Fire HD
+  10 9th gen, Fire HD 8 / 8 Plus 10th gen) is 32-bit only, so an arm64-only APK - the current release AND this
+  pilot - cannot run there. 2021-2024 models list "32bit/64bit". 2026 models: field blank. Amazon's submission page
+  says "Do not remove support for 32-bit (armeabi-v7a)". This is a question for the release app, not the pilot
+  (TODO.md).
+- WebView: Amazon WebView (a Chromium build, "transparent replacement" of Android's). Package, update path, Chromium
+  version and WebGL 1/2 are not documented; a forum post says it updates only with the OS. The shell already checks
+  `WEB_MESSAGE_LISTENER` at run time and falls back to `addJavascriptInterface`; the page already says "Map needs
+  WebGL" when there is none. Verdict in theory: the panels run on any Fire OS WebView; the MapLibre map is the risk
+  (old Chromium, WebGL unknown), which the Leaflet raster fallback planned for phase 4 covers.
+- Mock location: Amazon documents Developer options (tap the serial number 7 times) but not "Select mock location
+  app"; unconfirmed.

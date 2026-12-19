@@ -22,6 +22,13 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
 - [ ] Idle screen text `lib/connect_screen_idle.dart:124` (and its Japanese) says "When disconnected, the internal GPS won't work for most apps" - untrue: Disconnect removes the test providers and Play services mock mode, and Google Maps kept working on your phone (2026-12-18). Your wording?
 - [ ] With the link alarm on and auto-reconnect off, a lost link keeps the service alive while the alarm shows (R37-2). OK?
 
+- **32-bit Fire tablets cannot install the app (found 2026-12-19).** Amazon's spec pages list every 2019-2020 Fire
+  (Fire 7 9th gen, Fire HD 10 9th gen, Fire HD 8 / 8 Plus 10th gen) as 32-bit only; the APK is arm64-v8a only, and
+  Amazon's submission page says "Do not remove support for 32-bit (armeabi-v7a)". Not a regression of
+  this release: 2.1.5 was already arm64-only (commit 2c0b71b, 2025-07-29, "reduce apk size abi only arm64"), so those
+  tablets have been held on the release before it since then. Adding armeabi-v7a means building the
+  Rust .so for it too (and a 32-bit Play upload). Owner's call; details in docs/pilot_spec.md "Fire tablets".
+
 ## Recheck at each work session (remind the owner)
 
 - [x] OpenFreeMap beta map on the GPU: dropped 2026-12-19 - `vector_map_tiles` was archived on GitHub (2026-12-15),
