@@ -94,3 +94,6 @@ android/app/.cxx/
 /app-release.apk
 /app-release.aab
 android/.kotlin/
+
+# a local [patch] of clearevo_engine for side by side work (CLAUDE.md, "Rust engine")
+rust/.cargo/config.toml

@@ -221,6 +221,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "clearevo_engine"
+version = "0.1.0"
+source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=bf260d4e6b4c2bab06dc293871be4574f87733c7#bf260d4e6b4c2bab06dc293871be4574f87733c7"
+dependencies = [
+ "anyhow",
+ "binrw",
+ "nmea",
+ "serde_json",
+]
+
+[[package]]
 name = "combine"
 version = "2.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -941,12 +952,10 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 name = "rust_lib_bluetooth_gnss"
 version = "0.1.0"
 dependencies = [
- "anyhow",
- "binrw",
+ "clearevo_engine",
  "flutter_rust_bridge",
  "jni",
  "libc",
- "nmea",
  "serde_json",
 ]
 

@@ -98,12 +98,11 @@ Test coverage is minimal — `test/widget_test.dart` and `test/some_test.dart` e
 - `com.clearevo.bluetooth_gnss` — `MainActivity.java` (platform channel setup, method/event handling), `Autostart.java`, `StartConnectionReceiver.java`
 - `com.clearevo.libbluetooth_gnss_service` — `bluetooth_gnss_service.java` (core foreground service), `rfcomm_conn_mgr.java` (Bluetooth RFCOMM), `ntrip_conn_mgr.java` (NTRIP RTK corrections), I/O threads, logging
 
-**Rust** (`rust/src/`): Performance-critical GNSS parsing called from Java via JNI (not through flutter_rust_bridge for the main parsing path):
-- `lib.rs` — JNI entry points (`NativeParser.parse()`, `NativeParser.reset()`, `NativeParser.parse_qstarz_pkt()`)
-- `nmea_parser.rs` — NMEA 0183 sentences (GGA, GSA, RMC, VTG, GLL, $PUBX), multi-constellation
-- `qstarz_parser.rs` — Qstarz proprietary binary protocol
-- `gnss_parser.rs` — Parser orchestration
-- `api/simple.rs` — flutter_rust_bridge FFI interface (basic functions)
+**Rust engine** (`clearevo_online_tools` repo, `rust/engine`, crate `clearevo_engine`, since batray_merge phase 2, 2026-12-19): every parser (NMEA 0183, UBX, Qstarz, RaceBox; `parser::feed_and_parse` over a `State` the caller owns), its tests and goldens; `#![forbid(unsafe_code)]`, no JNI, no wasm-bindgen; the JK BMS decoder is its `jkbms` feature. Parser changes and the `review_*` / `*_tests.rs` files named in the rounds below live there now.
+
+**Rust glue** (`rust/src/`, this repo): `lib.rs` = the JNI entry points of `NativeParser` (`feed_bytes`, `reset`, `diag`, `serial_open` / `serial_read` / `serial_write` / `serial_close`) over one `State`; `serial_port.rs` = the serial syscalls (the only `unsafe`); `api/` + `frb_generated.rs` = flutter_rust_bridge until phase 8; `golden_tests.rs` runs the phase 0 goldens (`rust/golden/`) against the pinned engine; `glue_tests.rs` keeps it glue. Called from Java via JNI, not through flutter_rust_bridge.
+- The engine is pinned in `rust/Cargo.toml` by git `rev` (a full commit id on GitHub); `cargo test` checks Cargo.lock holds the same revision. To change the engine: commit and push it in clearevo_online_tools, then bump `rev` here and `cargo update -p clearevo_engine`.
+- Side by side work: `rust/.cargo/config.toml` (gitignored) with `[patch."https://github.com/ykasidit/clearevo_online_tools"]` `clearevo_engine = { path = "../../clearevo_online_tools/rust/engine" }`. A lock written under the patch has no git source for the engine: never commit it (the lock test fails).
 
 ### Platform Communication
 
@@ -168,7 +167,7 @@ Same spirit as `ykasidit/tools` CLAUDE.md "Engineering rules, all languages" and
 - **No emoji in program output** (log lines, toasts that go to logs, notifications text is UI and fine). Plain ASCII in logs.
 - **Comments concise:** one line on *why*; keep load-bearing facts (why an `unsafe` is sound, a corrected magic number) tersely.
 - **Functional core, imperative shell:** decode, rules and computation are pure functions (input in, result out, no IO, clock or device). The Rust parser is the model (`State` handle passed explicitly, no globals). IO, threads and Android APIs stay in a thin shell so the logic runs in PC tests from files.
-- **Every logic change gets PC tests** (`cargo test` in `rust/`, JUnit under `android/app/src/test`), positive AND negative cases (truncated / garbage / edge input is rejected or handled, never a crash or a silent wrong value). No device needed where avoidable.
+- **Every logic change gets PC tests** (`cargo test` in clearevo_online_tools `rust/engine` for parsers and in `rust/` for the glue, JUnit under `android/app/src/test`), positive AND negative cases (truncated / garbage / edge input is rejected or handled, never a crash or a silent wrong value). No device needed where avoidable.
 - **No OOP:** no class hierarchies, no single-impl interfaces (a real impl + a test fake is fine). Logic = static methods / free functions taking the struct explicitly (`f(&mut s)` in Rust, static methods in Java). Subclass only where Android forces it (Activity, Service, BroadcastReceiver) and keep that subclass a thin shell.
 - **Immutable by default:** Java fields `final`, Dart `final`/`const`; mutable only where it really changes.
 - **State lives in control flow, not state variables:** a multi-step flow (connect, NTRIP handshake, retry, read) is ONE sequential function on its own worker thread that blocks on each step; the line it is on and its logs are the state. Callbacks only post to a latch/queue (`CountDownLatch` one-shot, `BlockingQueue` streams) and return. Every wait is bounded and cancellable (timeout + wake on stop: interrupt or poison message), so disconnect never hangs. Retries are loops. Never block the main/UI thread. Exception: incremental byte parsers.
@@ -421,7 +420,7 @@ The app runs for days to months (car tablets, field GIS, 10 Hz receivers). Same 
 - Screenshots for review: `flutter test test/screens/screens_test.dart --dart-define=SCREENS_OUT=/abs/dir` (real screens over the fake Java side; Roboto and Material Icons from the SDK cache). Fonts: one FontLoader per file, each `load` in its own `runAsync`, bytes as `Future.value(...)` (several fonts in one load never finished). Detail rows are folded in ExpansionTiles: tests call `expandAll(tester)` (test/support) before reading them.
 
 ### Release discipline
-- Before every release: `cargo test` (rust/), Java unit tests (`./gradlew :app:testBtgnssDebugUnitTest` in `android/`; AGP 9 has no release unit-test task; the NTRIP test needs internet or `~/test_ntrip_conn_mgr.properties`), `python3 -m unittest test_next_version` in `tool/`, `flutter test`, `flutter analyze --fatal-warnings`, then the release build via `./build.sh`. A release build nobody has run on a phone is not released.
+- Before every release: `cargo test --release` in clearevo_online_tools `rust/engine` at the pinned revision and in `rust/`, Java unit tests (`./gradlew :app:testBtgnssDebugUnitTest` in `android/`; AGP 9 has no release unit-test task; the NTRIP test needs internet or `~/test_ntrip_conn_mgr.properties`), `python3 -m unittest test_next_version` in `tool/`, `flutter test`, `flutter analyze --fatal-warnings`, then the release build via `./build.sh`. A release build nobody has run on a phone is not released.
 - Signing: `../key.properties` only; never print, commit or move keys or passwords.
 - Never build or publish `batray`. No staged rollouts or beta tracks unless the owner asks.
 - Store text and README change in the same release as the code they describe.

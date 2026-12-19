@@ -68,7 +68,7 @@ The app is built for arm64-v8a only.
    ```
 5. Run the tests:
    ```
-   (cd rust && cargo test)                                   # Rust parser
+   (cd rust && cargo test)                                   # Rust glue + the parser goldens (parsers: clearevo_online_tools rust/engine)
    (cd android && ./gradlew :app:testBtgnssDebugUnitTest)    # Java (the NTRIP test needs internet, or a ~/test_ntrip_conn_mgr.properties caster)
    (cd tool && python3 -m unittest test_next_version)        # version tool
    flutter test                                              # Dart (status line, log viewer)

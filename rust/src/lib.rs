@@ -1,60 +1,20 @@
 #![allow(warnings)]
+// Bluetooth GNSS's native glue: the JNI entry points of NativeParser and the serial-port
+// syscalls. Every parser lives in clearevo_engine (clearevo_online_tools, rust/engine), pinned
+// by git revision in Cargo.toml; this crate holds no parsing.
 pub mod api;
 mod frb_generated;
-mod qstarz_parser;
-mod gnss_parser;
-mod nmea_parser;
-mod utils;
-mod protocol;
-mod ubx_parser;
-mod parser;
-pub mod diag;
-mod status_fields;
-mod pvt_fix;
 pub mod serial_port;
-mod gsv_signals;
 
 extern crate jni;
 
-use std::collections::{HashMap, VecDeque};
-use serde_json::{json, Value};
 use std::sync::{LazyLock, Mutex};
-use nmea::Nmea;
-use crate::protocol::ProtocolHint;
-use crate::parser::feed_and_parse;
+use clearevo_engine::protocol::ProtocolHint;
+use clearevo_engine::parser::feed_and_parse;
+use clearevo_engine::{diag, feed_guarded, State};
 use jni::JNIEnv;
 use jni::objects::{JClass};
 use jni::sys::{jbyteArray, jint, jstring};
-
-pub struct State {
-    pub buffer: VecDeque<u8>,
-    pub params: HashMap<String, Value>,
-    pub nmea: Nmea,
-    pub qstarz_buf: Vec<Vec<u8>>,
-    pub shapes: nmea_parser::Shapes,
-    /// what went wrong since Java last asked; survives reset (a reset is itself news)
-    pub diag: diag::Diag,
-}
-
-impl State {
-    pub fn new() -> Self {
-        Self {
-            buffer: VecDeque::with_capacity(1024),
-            params: HashMap::new(),
-            nmea: Nmea::default(),
-            qstarz_buf: Vec::new(),
-            shapes: nmea_parser::Shapes::new(),
-            diag: diag::Diag::default(),
-        }
-    }
-
-    pub fn reset(&mut self) {
-        self.nmea = Nmea::default();
-        self.params.clear();
-        self.qstarz_buf.clear();
-        self.shapes.clear();
-    }
-}
 
 static CONTEXT: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State::new()));
 
@@ -171,150 +131,10 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_ser
 }
 
 #[cfg(test)]
-mod robustness_tests;
-
-#[cfg(test)]
-mod review_tests;
-
-#[cfg(test)]
-mod longrun_tests;
-
-#[cfg(test)]
-mod review_jr1_tests;
-
-#[cfg(test)]
-mod review_jr2_tests;
-
-#[cfg(test)]
-mod review_jr3_tests;
-
-#[cfg(test)]
-mod review_jr4_tests;
-
-#[cfg(test)]
-mod diag_tests;
-
-#[cfg(test)]
-mod review_log1_tests;
-
-#[cfg(test)]
-mod review_log2_tests;
-
-#[cfg(test)]
-mod review_log3_tests;
-
-#[cfg(test)]
-mod review_log4_tests;
-
-#[cfg(test)]
-mod review_log5_tests;
-
-#[cfg(test)]
-mod review_log6_tests;
-
-#[cfg(test)]
-mod review_log7_tests;
-
-#[cfg(test)]
-mod review_log8_tests;
-
-#[cfg(test)]
-mod review_log9_tests;
-
-#[cfg(test)]
-mod review_log10_tests;
-
-#[cfg(test)]
-mod review_log11_tests;
-
-#[cfg(test)]
-mod review_log12_tests;
-
-#[cfg(test)]
-mod review_log13_tests;
-
-#[cfg(test)]
-mod review_log14_tests;
-
-#[cfg(test)]
-mod review_log15_tests;
-
-#[cfg(test)]
-mod review_log16_tests;
-
-#[cfg(test)]
-mod review_log17_tests;
-
-#[cfg(test)]
-mod review_log18_tests;
-
-#[cfg(test)]
-mod review_log19_tests;
-
-#[cfg(test)]
-mod review_log20_tests;
-
-#[cfg(test)]
-mod review_log21_tests;
-
-#[cfg(test)]
-mod review_log22_tests;
-
-/// Runs one parse; a panic (ours or a dependency's) resets the state instead of
-/// unwinding into JNI, where it would abort the app.
-pub fn feed_guarded(ctx: &mut State, data: &[u8], hint: ProtocolHint, parse: impl FnOnce(&mut State, &[u8], ProtocolHint) -> String) -> String {
-	match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| parse(ctx, data, hint))) {
-		Ok(out) => out,
-		Err(p) => {
-			let why = diag::panic_text(p.as_ref());
-			// one line per panic text per link; the count says how often
-			// numbers in a panic text change per read ("index 61"): not part of its key
-			let key: String = diag::digits_masked(&why).chars().take(60).collect();
-			diag::diag_once(&mut ctx.diag, "panic", &key, &format!("parser panic: {why} - parser reset"));
-			ctx.reset();
-			ctx.buffer.clear();
-			"[]".to_string()
-		}
-	}
-}
-
-#[cfg(test)]
 mod golden_tests;
 
 #[cfg(test)]
-mod sky_tests;
+mod serial_port_path_tests;
 
 #[cfg(test)]
-mod status_fields_tests;
-
-#[cfg(test)]
-mod review_r11c_tests;
-
-#[cfg(test)]
-mod gsv_signals_tests;
-
-#[cfg(test)]
-mod review_r12c_tests;
-
-#[cfg(test)]
-mod review_r13c_tests;
-
-#[cfg(test)]
-mod review_r17c_tests;
-
-#[cfg(test)]
-mod review_r20b_tests;
-#[cfg(test)]
-mod review_r21b_tests;
-
-#[cfg(test)]
-mod review_r22b_tests;
-
-#[cfg(test)]
-mod review_r23b_tests;
-
-#[cfg(test)]
-mod review_r30b_tests;
-
-#[cfg(test)]
-mod review_r40_tests;
+mod glue_tests;

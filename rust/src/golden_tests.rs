@@ -2,9 +2,9 @@
 // phase 2) must leave every scenario's output unchanged, byte for byte after canonicalisation.
 // Canonical form: one line per output object, keys sorted, wall-clock milliseconds masked.
 // Regenerate only on purpose: GOLDEN_WRITE=1 cargo test golden -- then review the diff in rust/golden/.
-use crate::parser::feed_and_parse;
-use crate::protocol::ProtocolHint;
-use crate::State;
+use clearevo_engine::parser::feed_and_parse;
+use clearevo_engine::protocol::ProtocolHint;
+use clearevo_engine::State;
 use serde_json::Value;
 use std::fmt::Write as _;
 
@@ -181,7 +181,7 @@ fn run(chunks: &[Vec<u8>], hint: ProtocolHint) -> String {
 			other => panic!("output is an array: {other}"),
 		}
 	}
-	writeln!(out, "diag {}", canon(&mask(&serde_json::from_str::<Value>(&crate::diag::diag_take(&mut s.diag)).unwrap()))).unwrap();
+	writeln!(out, "diag {}", canon(&mask(&serde_json::from_str::<Value>(&clearevo_engine::diag::diag_take(&mut s.diag)).unwrap()))).unwrap();
 	out
 }
 
@@ -253,7 +253,7 @@ fn golden_version_keys() {
 fn jni_reset(s: &mut State) {
 	s.reset();
 	s.buffer.clear();
-	crate::diag::diag_session(&mut s.diag);
+	clearevo_engine::diag::diag_session(&mut s.diag);
 }
 
 /// The JNI reset empties the byte buffer: half a sentence before it never joins bytes after it.
