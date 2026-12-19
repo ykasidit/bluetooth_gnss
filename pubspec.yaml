@@ -55,7 +55,6 @@ dependencies:
   xterm: ^4.0.0
   path: ^1.9.1
   qr: ^3.0.2
-  vector_map_tiles: 9.0.0-beta.9
 dev_dependencies:
   flutter_launcher_icons: 0.14.4
   flutter_test:

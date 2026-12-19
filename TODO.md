@@ -24,13 +24,9 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
 
 ## Recheck at each work session (remind the owner)
 
-- [ ] OpenFreeMap beta map on the GPU (added 2026-12-19, `a8dc475`): it is drawn by `vector_map_tiles`
-      9.0.0-beta.9, CPU renderer. The GPU renderer is only in `vector_map_tiles` 10.x / `vector_tile_renderer`
-      7.x, which need `flutter_gpu` (Flutter dev channel today) enabled app-wide in the manifest, plus Impeller.
-      Check: is `flutter_gpu` in a stable Flutter release, and is `vector_map_tiles` 10.x stable (not beta) and
-      compatible with our flutter_map / latlong2? If yes, try 10.x, still as the opt-in beta, never the default.
-      Also: a stable `vector_map_tiles` 9.x would replace the pinned beta.
-      Last checked 2026-12-19: no (10.0.0-beta.2 from Oct 2025 is the newest; 9.x newest is 9.0.0-beta.13).
+- [x] OpenFreeMap beta map on the GPU: dropped 2026-12-19 - `vector_map_tiles` was archived on GitHub (2026-12-15),
+      the beta is reverted. Vector maps come with the `battery_merge` branch plan instead (MapLibre GL JS 5.x in the
+      WebView, see docs/battery_merge_plan.md there).
 
 ## Road-trip checks (owner, on a phone, Bluetooth Classic receiver)
 

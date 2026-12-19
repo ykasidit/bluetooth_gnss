@@ -14,7 +14,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:pref/pref.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:vector_map_tiles/vector_map_tiles.dart' as vmt;
 
 import 'app_log.dart';
 import 'channels.dart';
@@ -87,7 +86,6 @@ void mapBaseApply(BasePrefService p) {
 @visibleForTesting
 void mapBaseReset() {
   _loaded = false;
-  _ofmStyle = null;
   mapBase.value = baseOsm;
   mapCustomUrl.value = "";
   mapCustomCredit.value = "";
@@ -98,9 +96,6 @@ void mapBaseReset() {
 Future<void> setMapBase(BasePrefService p, String id) async {
   if (mapBase.value == id) {
     return;
-  }
-  if (id == baseOfm) {
-    _ofmStyle = null; // chosen again: try the style again
   }
   mapBase.value = id;
   await p.set(prefMapBase, id); // the trace gets "setting: map_base = <id>" (logSettingChanges)
@@ -268,39 +263,11 @@ class FileTileImage extends ImageProvider<FileTileImage> {
   int get hashCode => Object.hash(gen, z, x, y);
 }
 
-// OpenFreeMap's style, read once per choice; a failure shows the street map until it is chosen again
-Future<vmt.Style>? _ofmStyle;
-
-Future<vmt.Style> _readOfmStyle() => vmt.StyleReader(uri: ofmStyleUrl, httpHeaders: {"User-Agent": "com.clearevo.bluetooth_gnss"}).read().catchError((Object e) {
-      dlog("map: OpenFreeMap style not read (${e.runtimeType})"); // never the address
-      throw e;
-    });
-
-/// The beta vector map, with the street map under it while the style loads or if it cannot.
-Widget ofmTiles() => FutureBuilder<vmt.Style>(
-      future: _ofmStyle ??= _readOfmStyle(),
-      builder: (context, snap) {
-        final st = snap.data;
-        if (st == null) {
-          return osmTiles();
-        }
-        return vmt.VectorTileLayer(
-          key: const ValueKey("ofm"),
-          theme: st.theme,
-          sprites: st.sprites,
-          tileProviders: st.providers,
-          layerMode: vmt.VectorTileLayerMode.raster, // tiles drawn once off the UI thread: smooth panning on weak tablets
-        );
-      },
-    );
-
 /// The base tile layer for the chosen source.
 Widget baseTiles() => ListenableBuilder(
       listenable: Listenable.merge([mapBase, mapCustomUrl, mapFileState, mapSatDate]),
       builder: (context, _) {
         switch (mapBase.value) {
-          case baseOfm:
-            return ofmTiles();
           case baseTopo:
             return TileLayer(urlTemplate: topoUrl, maxNativeZoom: topoMaxZoom, userAgentPackageName: 'com.clearevo.bluetooth_gnss');
           case baseSat:
@@ -353,7 +320,6 @@ Widget baseAttribution() => ListenableBuilder(
           onTap: switch (id) {
             baseUsgs => () => launchUrl(Uri.parse(usgsTermsUrl), mode: LaunchMode.externalApplication),
             baseTopo => () => launchUrl(Uri.parse("https://opentopomap.org/about"), mode: LaunchMode.externalApplication),
-            baseOfm => () => launchUrl(Uri.parse("https://openfreemap.org/"), mode: LaunchMode.externalApplication),
             baseSat => () => launchUrl(Uri.parse(gibsDocsUrl), mode: LaunchMode.externalApplication),
             _ => null,
           },

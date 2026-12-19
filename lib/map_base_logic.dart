@@ -25,10 +25,6 @@
 //   promotes full and open sharing of data", acknowledgement requested (GIBS docs "Data Use Guidance
 //   and Acknowledgements"); Sentinel-2 needs "Contains modified Copernicus Sentinel data". 30 m,
 //   no key, usually 2 days behind. OFFERED as the freshest free imagery.
-// - OpenFreeMap (tiles.openfreemap.org, style "liberty"): "Is commercial usage allowed? Yes", no keys,
-//   no limits on views (openfreemap.org); OSM data, OpenMapTiles schema. Vector only: drawn by
-//   vector_map_tiles 9.0.0-beta.9 (CPU renderer; 10.x needs the Flutter dev channel and flutter_gpu
-//   app-wide). OFFERED as a beta choice, never the default.
 // - Own-key presets (address checked to exist, key refused, 2026-12-19): MapTiler, Mapbox, Esri
 //   (ibasemaps-api, "Token Invalid"), Copernicus Data Space Sentinel Hub WMTS ("Invalid instance id").
 import 'l10n.dart';
@@ -36,11 +32,10 @@ import 'l10n.dart';
 const String baseOsm = "osm";
 const String baseTopo = "topo";
 const String baseSat = "sat_recent";
-const String baseOfm = "ofm";
 const String baseUsgs = "usgs";
 const String baseCustom = "custom";
 const String baseFile = "file";
-const List<String> baseIds = [baseOsm, baseOfm, baseTopo, baseSat, baseUsgs, baseCustom, baseFile];
+const List<String> baseIds = [baseOsm, baseTopo, baseSat, baseUsgs, baseCustom, baseFile];
 
 /// Preference keys. The custom address can carry the person's own key and the file is theirs:
 /// both are masked in the trace (app_log.dart secretSettings).
@@ -58,8 +53,6 @@ const String usgsCredit = "USDA, USGS The National Map: Orthoimagery"; // the se
 const String topoUrl = "https://tile.opentopomap.org/{z}/{x}/{y}.png";
 const int topoMaxZoom = 17;
 const String topoCredit = "Map data: \u00A9 OpenStreetMap contributors, SRTM | Map style: \u00A9 OpenTopoMap (CC-BY-SA)";
-const String ofmStyleUrl = "https://tiles.openfreemap.org/styles/liberty";
-const String ofmCredit = "OpenFreeMap \u00A9 OpenMapTiles Data from OpenStreetMap"; // the credit openfreemap.org asks for
 const int satMaxZoom = 12; // GoogleMapsCompatible_Level12
 const int satLagDays = 2; // GIBS's newest HLS day is about two days back
 const String satCredit = "NASA GIBS, HLS: USGS/NASA Landsat, contains modified Copernicus Sentinel data";
@@ -114,7 +107,6 @@ String lastViewText(double lat, double lon, double zoom) => "${lat.toStringAsFix
 String baseOf(Object? v) => v is String && baseIds.contains(v) ? v : baseOsm;
 
 String baseLabel(String id) => switch (id) {
-      baseOfm => tr("Clearer street map (OpenFreeMap, beta)"),
       baseTopo => tr("Topographic map (OpenTopoMap)"),
       baseSat => tr("Recent satellite images (NASA, 30 m)"),
       baseUsgs => tr("Aerial imagery (USGS, United States only)"),
@@ -124,7 +116,6 @@ String baseLabel(String id) => switch (id) {
     };
 
 String baseNote(String id) => switch (id) {
-      baseOfm => tr("BETA: drawn on this phone from map data, in a style like the big map apps. It may be slow or incomplete on older tablets; if it stays blank, choose OpenStreetMap."),
       baseTopo => tr("Contour lines, terrain and paths from OpenStreetMap and SRTM, up to zoom {z} (needs a network connection).", {"z": topoMaxZoom}),
       baseSat => tr("Landsat and Sentinel-2 images of one day, about {d} days old at the newest, worldwide. A pass every few days; clouds and gaps show the street map underneath. Coarse: one pixel is 30 m.", {"d": satLagDays}),
       baseUsgs => tr("Public domain aerial photos from the U.S. Geological Survey, up to zoom {z}. Outside the United States it shows only low-resolution images.", {"z": usgsMaxZoom}),
@@ -163,7 +154,6 @@ String? customUrlError(String raw) {
 
 /// The credit line on the map for a base layer: the source's own words.
 String baseCredit(String id, {String customCredit = "", String fileCredit = ""}) => switch (id) {
-      baseOfm => ofmCredit,
       baseTopo => topoCredit,
       baseSat => satCredit,
       baseUsgs => usgsCredit,
