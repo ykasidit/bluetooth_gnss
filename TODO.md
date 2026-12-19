@@ -28,6 +28,36 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
       the beta is reverted. Vector maps come with the `battery_merge` branch plan instead (MapLibre GL JS 5.x in the
       WebView, see docs/battery_merge_plan.md there).
 
+## Real-device test tools and checks (owner, 2026-12-19)
+
+The owner has Bluetooth Classic (RFCOMM SPP) receivers, a Bad Elf Flex Mini and a u-blox F9P on USB; no BLE-only
+receiver and no HM-10 module. Simulators make the other links testable for real, from a PC or a server.
+
+- [ ] **BLE GNSS receiver simulator (Python, PC):** a BLE peripheral (Linux BlueZ GATT server, e.g. the `bless`
+      library; the adapter must support peripheral mode) that streams NMEA from a file (replay at the recorded rate)
+      or live from the USB F9P. Modes, one per kind of receiver the app reads:
+      - Nordic UART service (6E400001-B5A3-F393-E0A9-E50E24DCCA9E, notify on 6E400003): most BLE GNSS receivers;
+      - HM-10 / CC2541 style (service FFE0, characteristic FFE1, notify): the app has no code for it today
+        (no FFE0/FFE1 in the Java source), so this mode shows whether such receivers work and what to add;
+      - Qstarz BLE packets (the 4-notification binary packets of qstarz_parser.rs);
+      - options: notification size (20 bytes default MTU vs larger), rate (1 / 5 / 10 Hz), drop / reconnect,
+        a Battery Service (0x180F) level.
+- [ ] **TCP NMEA server simulator (Python, PC or the owner's server):** replays a recorded NMEA / UBX file (or the
+      live F9P) to every client that connects, for the app's TCP client source (tcp_conn.java). Modes like the
+      sources users have: a raw TCP stream (ser2net, ESP32 / Wi-Fi serial bridges, receivers' own TCP server
+      ports such as Emlid Reach); a gpsd-style port 2947 raw NMEA stream (check what gpsd sends before relying on
+      it); options for rate, a dropped connection, a stall (no data, socket open), and partial lines across writes.
+      Plus an NTRIP caster mode (v1 ICY and v2 chunked, a sourcetable) serving a recorded RTCM file, so a real phone
+      can be tested against it as the JVM tests do against the in-process caster (test_ntrip_parity).
+- [ ] **UDP:** the app sends UDP (output, experimental out_udp_bt) but reads no UDP source today. If UDP input is
+      wanted (some Wi-Fi bridges broadcast NMEA over UDP), first check which receivers and apps actually use it;
+      the simulator gets a UDP sender mode then.
+- [ ] **Owner, USB:** the u-blox F9P over USB on a phone (USB source, CDC-ACM): connect, fix, RTK with NTRIP,
+      unplug / replug.
+- [ ] **Owner, Bad Elf Flex Mini in BLE mode** (its Classic mode is the usual test): paired and by the in-app scan.
+- [ ] **Owner, BLE with the simulator** (each mode above), **TCP with the simulator** (on the PC over Wi-Fi and on
+      the server over mobile data).
+
 ## Road-trip checks (owner, on a phone, Bluetooth Classic receiver)
 
 - [ ] Power-cycle the receiver with the screen off: reconnects within about 15 s.
