@@ -2746,7 +2746,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     long m_pvt_off_ns; // the last counts-only event for a binary position whose feature is off
     String m_pvt_off_told; // the feature already named in the trace this session
 
-    // A binary position (rust/src/pvt_fix.rs): used like an RMC's state while no RMC arrives and
+    // A binary position (clearevo_engine pvt_fix.rs): used like an RMC's state while no RMC arrives and
     // its experimental feature is on; else once a second a counts-only event says why nothing is sent.
     void on_pvt(JSONObject object) throws Exception {
         final String feature = pvt_rules.feature(object.optString("type"));

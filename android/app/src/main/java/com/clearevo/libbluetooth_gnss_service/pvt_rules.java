@@ -4,7 +4,7 @@ import java.util.Locale;
 import java.util.Map;
 
 // Positions from binary frames (WP16, experimental), pure: the Rust parser gives a NAV-PVT, an
-// HNR-PVT (WP20) or a RaceBox data message as `pvt_state` with the keys of an RMC's state (rust/src/pvt_fix.rs);
+// HNR-PVT (WP20) or a RaceBox data message as `pvt_state` with the keys of an RMC's state (clearevo_engine pvt_fix.rs);
 // this decides whether it is used. NMEA RMC wins while it arrives (a receiver that sends both
 // keeps its NMEA position, as before); otherwise only with the experimental feature on.
 public final class pvt_rules {

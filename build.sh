@@ -1,5 +1,6 @@
 #!/bin/bash
 set -e
+"$(dirname "$0")/tool/engine_pinned.sh" # the APK and the tests must run the pinned engine
 set -o pipefail
 set -u
 flutter analyze --fatal-warnings

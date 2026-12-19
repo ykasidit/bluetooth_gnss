@@ -26,14 +26,24 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_fee
     nread: jint,
     protocol_hint: jint,
 ) -> jstring {
-    let byte_vec: Vec<u8> = env.convert_byte_array(byte_array).unwrap();
-    let data = &byte_vec[0..nread as usize];
+    // nothing here may panic: outside feed_guarded a panic aborts the app (a null array, a
+    // length the array does not have: "[]", as a parse that found nothing)
+    let byte_vec: Vec<u8> = match env.convert_byte_array(byte_array) {
+        Ok(v) => v,
+        Err(_) => return empty_or_null(&env),
+    };
+    let Some(data) = usize::try_from(nread).ok().and_then(|n| byte_vec.get(..n)) else {
+        return empty_or_null(&env);
+    };
     let hint = ProtocolHint::from_i32(protocol_hint).unwrap_or(ProtocolHint::AutoDetectStream);
     // a poisoned lock only means an earlier parse panicked; feed_guarded reset the state
     let mut ctx = CONTEXT.lock().unwrap_or_else(|e| e.into_inner());
     let json_str = feed_guarded(&mut ctx, data, hint, feed_and_parse);
-    let output = env.new_string(json_str).unwrap();
-    output.into_inner()
+    env.new_string(json_str).map(|s| s.into_inner()).unwrap_or(std::ptr::null_mut())
+}
+
+fn empty_or_null(env: &JNIEnv) -> jstring {
+    env.new_string("[]").map(|s| s.into_inner()).unwrap_or(std::ptr::null_mut())
 }
 
 #[no_mangle]

@@ -50,12 +50,12 @@ fn p2_1_jni_entry_points_hold_nothing_that_can_panic() {
 // unsafe blocks too.
 #[test]
 fn p2_2_claude_md_only_unsafe_is_serial_port() {
-	assert!(read("CLAUDE.md").contains("`serial_port.rs` = the serial syscalls (the only `unsafe`)"), "premise: the claim is in CLAUDE.md");
+	assert!(read("CLAUDE.md").contains("`serial_port.rs` = the serial syscalls (the only hand-written `unsafe`; flutter_rust_bridge's generated `frb_generated.rs`"), "the claim in CLAUDE.md names the generated code");
 	let mut files = Vec::new();
 	walk(Path::new(&format!("{ROOT}/rust/src")), &mut files);
 	let with_unsafe: Vec<String> = files
 		.iter()
-		.filter(|p| !p.ends_with("serial_port.rs") && !p.to_string_lossy().ends_with("_tests.rs"))
+		.filter(|p| !p.ends_with("serial_port.rs") && !p.ends_with("frb_generated.rs") && !p.to_string_lossy().ends_with("_tests.rs"))
 		.filter(|p| shipped(&std::fs::read_to_string(p).unwrap()).contains("unsafe"))
 		.map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
 		.collect();
@@ -66,8 +66,10 @@ fn p2_2_claude_md_only_unsafe_is_serial_port() {
 // not mention it (only CLAUDE.md does).
 #[test]
 fn p2_3_cargo_toml_pointer_to_readme_leads_somewhere() {
-	assert!(read("rust/Cargo.toml").contains("(gitignored, see README)"), "premise: Cargo.toml points to the README");
-	assert!(read("README.md").contains(".cargo/config.toml"), "README.md does not describe rust/.cargo/config.toml");
+	assert!(read("rust/Cargo.toml").contains("(gitignored, see CLAUDE.md \"Rust glue\")"), "Cargo.toml points to CLAUDE.md");
+	let md = read("CLAUDE.md");
+	let glue = &md[md.find("**Rust glue**").expect("CLAUDE.md has the Rust glue part")..];
+	assert!(glue[..glue.find("### ").unwrap_or(glue.len())].contains("rust/.cargo/config.toml"), "CLAUDE.md's Rust glue part describes rust/.cargo/config.toml");
 }
 
 // P2-4. README (public text): "The Rust GNSS parser in this repo (`rust/` crate ...". On this

@@ -2,6 +2,7 @@
 # Builds ../rust for arm64 Android with the NDK and copies the .so into the pilot's jniLibs (gitignored).
 set -e
 cd "$(dirname "$0")"
+../tool/engine_pinned.sh
 NDK=${ANDROID_NDK_HOME:-/opt/sdk/android/ndk/28.2.13676358}
 CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
 [ -x "$CC" ] || { echo "no NDK clang at $CC" >&2; exit 1; }

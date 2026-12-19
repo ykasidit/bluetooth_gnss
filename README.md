@@ -3,7 +3,7 @@ Bluetooth GNSS / BatRay
 
 > **Resumed, December 2026.** This project was archived in April 2026. With the help of Claude Code (CLI), the pressure of development has lessened a lot, so I decided to resume it. The first release since then (2026.12.031) brings to Google Play the fixes that were in this repository but never reached Play (Play had 2.1.5 from August 2025), plus reliability fixes from the review for that release. Issues are read, though not on a fixed schedule. Source is GPL v2; forks are welcome. Build history and notes: [`ARCHIVED_NOTES.md`](ARCHIVED_NOTES.md).
 >
-> The Rust GNSS parser in this repo (`rust/` crate, branch [`wasm`](https://github.com/ykasidit/bluetooth_gnss/tree/wasm)) also runs, compiled to WebAssembly, in [GNSS Monitor online](https://www.clearevo.com/gnss/), a browser-based GPS/NMEA/UBX viewer.
+> The receiver parsers live in a shared Rust crate, `clearevo_engine` ([clearevo_online_tools](https://github.com/ykasidit/clearevo_online_tools), `rust/engine`), since December 2026; this repo's `rust/` crate is the app's JNI glue to it. An earlier copy of the parsers (branch [`wasm`](https://github.com/ykasidit/bluetooth_gnss/tree/wasm)) runs, compiled to WebAssembly, in [GNSS Monitor online](https://www.clearevo.com/gnss/), a browser-based GPS/NMEA/UBX viewer.
 
 This repo builds two Android apps from one codebase using Flutter flavors:
 

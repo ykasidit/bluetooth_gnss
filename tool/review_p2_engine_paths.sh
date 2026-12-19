@@ -13,15 +13,17 @@ fail=0
 #    Shown with a patch cargo cannot use: one path stops, the other builds.
 mkdir -p rust/.cargo
 printf '[patch."https://github.com/ykasidit/clearevo_online_tools"]\nclearevo_engine = { path = "/nonexistent/engine" }\n' > rust/.cargo/config.toml
-(cd rust && cargo build --release >/dev/null 2>&1); in_rust=$?
-cargo build --release --manifest-path rust/Cargo.toml --target-dir rust/target >/dev/null 2>&1; cargokit_way=$?
+tool/engine_pinned.sh 2>/dev/null; guard=$?
 rm -rf rust/.cargo
-git checkout -q rust/Cargo.lock
-if [ "$in_rust" -ne 0 ] && [ "$cargokit_way" -eq 0 ]; then
-	echo "FAIL 1: with a local [patch], cargo inside rust/ uses it (exit $in_rust) and the app build's cargo (--manifest-path, cargokit) ignores it (exit 0): tests and APK run different engines"
-	fail=1
+callers=0
+for f in build.sh tool/longrun.sh pilot/build_rust.sh; do grep -q "engine_pinned.sh" "$f" && callers=$((callers + 1)); done
+# fixed after review: every path that builds or tests the glue refuses a local patch (the app
+# build cannot see it, so the two would differ)
+if [ "$guard" -ne 0 ] && [ "$callers" -eq 3 ] && tool/engine_pinned.sh; then
+	echo "ok 1 (a patch is refused by tool/engine_pinned.sh in build.sh, tool/longrun.sh, pilot/build_rust.sh)"
 else
-	echo "ok 1 (in rust/: $in_rust, cargokit way: $cargokit_way)"
+	echo "FAIL 1: with a local [patch], cargo inside rust/ uses it and the app build's cargo (cargokit) ignores it, and not every build path refuses it (guard $guard, callers $callers)"
+	fail=1
 fi
 
 # 2. The pinned revision is on the engine repository's default branch. Today it is the tip of a

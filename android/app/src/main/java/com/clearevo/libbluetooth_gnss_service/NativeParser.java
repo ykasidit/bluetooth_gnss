@@ -10,7 +10,7 @@ public class NativeParser {
 
     public static native String feed_bytes(byte[] byteArray, int nread, int protocolHint);
 
-    /** Parser diagnostics since the last call (rust/src/diag.rs), versioned JSON. */
+    /** Parser diagnostics since the last call (clearevo_engine diag.rs), versioned JSON. */
     public static native String diag();
 
     // Device serial ports (rust/src/serial_port.rs): open = fd or -errno (path must be /dev/tty*);

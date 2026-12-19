@@ -15,7 +15,7 @@
 //   CFG-RATE-MEAS 0x30210001 (U2 ms), CFG-RATE-NAV 0x30210002 (U2), CFG-MSGOUT-NMEA_ID_GSA /
 //   GSV / GST and CFG-MSGOUT-PUBX_ID_POLYP per port (U1 rate per epoch), and UBX-CFG-CFG
 //   (still in these descriptions) to copy RAM into battery-backed memory and flash.
-// The MON-VER extension "PROTVER=" gives the protocol version (rust/src/status_fields.rs);
+// The MON-VER extension "PROTVER=" gives the protocol version (clearevo_engine status_fields.rs);
 // u-blox 6 and 7 send none (or "PROTVER 14.00" with a blank), so no version = legacy.
 import 'dart:typed_data';
 
