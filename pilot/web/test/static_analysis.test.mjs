@@ -26,6 +26,37 @@ const LOGIC = ['sky-logic.js', 'measure-logic.js'];
 const PAINTS = ['noMap', 'setStyleLabel', 'renderSky', 'renderBars', 'render', 'blankCheck', 'sendMeasure'];
 const read = (f) => fs.readFileSync(path.join(WEB, f), 'utf8');
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\'"`])\/\/.*$/gm, '$1');
+/** Code with comments gone and every string / template literal emptied (a sentence naming a word is no use of it: R6-G5). */
+const codeOnly = (src) => strip(src).replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g, "''");
+
+/** [start, end, name] of every function body (brace-matched): a declaration has its name, anything else is anonymous. */
+function bodies(src) {
+	const out = [];
+	const re = /(?:^|[^\w$.])(?:async\s+)?function\s*(\w*)\s*\([^)]*\)\s*\{|=>\s*\{/g;
+	for (const m of src.matchAll(re)) {
+		const open = m.index + m[0].length - 1;
+		let depth = 0, i = open;
+		for (; i < src.length; i++) {
+			if (src[i] === '{')
+				depth++;
+			else if (src[i] === '}' && --depth === 0)
+				break;
+		}
+		const named = /function\s*(\w+)/.exec(m[0]);
+		const decl = named && /^(?:^|[\n;{}])\s*(?:export\s+)?(?:async\s+)?function/.test(src.slice(Math.max(0, m.index - 1), m.index + m[0].length).replace(/^[^\n;{}]*/, '\n'));
+		out.push([open, i, decl ? named[1] : '(callback)']);
+	}
+	return out;
+}
+
+/** The innermost function a position is in: its name, '(callback)' for an arrow / function expression, or '(top level)'. */
+function owner(src, at) {
+	let best = null;
+	for (const b of bodies(src))
+		if (b[0] < at && at < b[1] && (!best || b[0] > best[0]))
+			best = b;
+	return best ? best[2] : '(top level)';
+}
 
 test('eslint: zero findings, every rule an error, type-aware promise rules on', async () => {
 	for (const k of Object.keys(OFF))
@@ -39,7 +70,13 @@ test('eslint: zero findings, every rule an error, type-aware promise rules on', 
 			{ files: FILES, languageOptions: { parser: tseslint.parser, parserOptions: { project: './tsconfig.json', tsconfigRootDir: WEB } },
 				plugins: { '@typescript-eslint': tseslint.plugin, house: { rules: { 'ui-after-await': uiAfterAwait } } },
 				rules: { ...TYPED_RULES, 'house/ui-after-await': ['error', { extra: PAINTS }] } },
-			{ files: FILES, languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.browser, maplibregl: 'readonly' } }, rules: RULES },
+			{ files: FILES, ignores: LOGIC, languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.browser, maplibregl: 'readonly' } }, rules: RULES },
+			// the logic modules see NO browser global (globals merge across blocks, so they are left out above):
+			// no-undef refuses any DOM, timer, storage or network API by name, whatever it is called (R6-G3); the
+			// clock reads that are plain JavaScript are refused below
+			// typescript-eslint also declares the names of tsconfig's libs (dom): the logic files get ES only
+			{ files: LOGIC, languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.es2021 }, parserOptions: { lib: ['es2022'] } },
+				rules: { ...RULES, 'no-undef': 'error' } },
 		],
 	});
 	const results = await eslint.lintFiles(FILES);
@@ -97,18 +134,24 @@ test('house rules: the map has one loop, and its platform callbacks only set a F
 	// started once, supervised (R4-G3)
 	assert.equal((src.match(/(?<!function )\bmapRun\(\w/g) || []).length, 1, 'mapRun is called in one place (its supervisor)');
 	assert.equal((src.match(/void mapSupervise\(/g) || []).length, 1, 'one supervised start');
-	// the loop's state is written by the loop (R4-G2): map only in mapRun / its supervisor, marker also in the frame tick
+	// the loop's state is written by the loop (R4-G2, R6-G1): the innermost function around each write must be one of
+	// its named functions - never a callback of any kind (listener, rAF, observer, onclick) and never the top level
+	const code = codeOnly(read('app.js'));
 	for (const [name, re, owners] of [['map', /(?<![\w.])map = /g, ['mapRun', 'mapSupervise']],
-		['marker', /(?<![\w.])marker = /g, ['mapRun', 'mapSupervise', 'frame']]])
-		for (const m of src.matchAll(re)) {
-			if (/^let /.test(src.slice(src.lastIndexOf('\n', m.index) + 1)))
+		['marker', /(?<![\w.])marker = /g, ['mapRun', 'mapSupervise', 'frame']],
+		['styleId', /(?<![\w.])styleId = /g, ['mapCommand']]])
+		for (const m of code.matchAll(re)) {
+			if (/^let /.test(code.slice(code.lastIndexOf('\n', m.index) + 1)))
 				continue; // the declaration
-			const f = enclosing(src, m.index);
+			const f = owner(code, m.index);
 			assert.ok(owners.includes(f), `${name} written in ${f}: only ${owners.join(' / ')} (callbacks set a Flag or push mapCmd)`);
 		}
-	// R5-G2: no callback anywhere (map listener, DOM listener) writes the loop's state
-	for (const c of calls(src, /\.(?:on|once|addEventListener)\(/g))
-		assert.doesNotMatch(c, /(?<![\w.])(map|marker|styleId)\s*=[^=]/, `a callback writes the loop's state: ${c.slice(0, 100)}`);
+	// R6-G2: what changes or ends a map happens in the loop's own functions, never in a callback
+	for (const m of code.matchAll(/\.setStyle\(|\b(?:m|cur\.m|old|map)\.remove\(|(?<!function )\baskStyle\(|(?<!function )\bnoMap\(/g)) {
+		const f = owner(code, m.index);
+		assert.ok(['mapRun', 'mapSupervise', 'mapCommand', 'askStyle', 'makeMap'].includes(f) && f !== '(callback)',
+			`${m[0]} in ${f}: only the map loop's own functions change or end a map`);
+	}
 	// every map listener, wherever it is registered, is one Flag set, one push, or a listed measuring line
 	for (const m of src.matchAll(/\b(?:m|cur\.m|map|old)\.(?:on|once)\('(\w+)'/g))
 		assert.ok(['webglcontextlost', 'webglcontextrestored', 'styledata', 'error', 'idle', 'moveend', 'movestart'].includes(m[1]),
@@ -152,19 +195,24 @@ test('house rules: every wait in a shell takes the stop signal, and a Flag wait 
 		for (const c of calls(src, /\.ready\(/g))
 			assert.match(c, /signal/, `${f}: a channel wait without the stop signal: ${c}`);
 		// R5-G1: select() is given the stop signal, every() loop too, and a Channel.next() anywhere
-		for (const c of calls(src, /\bselect\(/g))
+		// sync.js's select / every are called bare; a method of the same name (Array.every, input.select) is not a
+		// wait (R6-G4); next() only counts on a Channel this file made
+		for (const c of calls(src, /(?<![\w.$])select\(/g))
 			assert.match(c, /^select\(\s*[\w.]*signal\b/, `${f}: a select without the stop signal: ${c.slice(0, 60)}`);
-		for (const c of calls(src, /\bevery\(/g))
+		for (const c of calls(src, /(?<![\w.$])every\(/g))
 			assert.match(c, /signal/, `${f}: an every() loop without the stop signal: ${c}`);
-		for (const c of calls(src, /\.next\(/g))
-			assert.match(c, /signal/, `${f}: a Channel.next() without the stop signal: ${c}`);
+		for (const ch of src.matchAll(/\b(\w+) = new Channel\(/g))
+			for (const c of calls(src, new RegExp(`\\b${ch[1]}\\.next\\(`, 'g')))
+				assert.match(c, /signal/, `${f}: ${ch[1]}.next() without the stop signal: ${c}`);
 	}
 });
 
-test('house rules: logic modules are pure (no DOM, timers, storage, network, clock)', () => {
-	const bad = /\b(document|window|navigator|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|EventSource|importScripts|Worker)\b|\bfetch\(|\bset(Timeout|Interval)\(|\brequestAnimationFrame\(|\bDate\b|performance\./;
+test('house rules: logic modules are pure (no browser API: no-undef above; no clock read here)', () => {
+	// a clock read: Date.now(), new Date() / Date() with no time given, performance.*, an Intl format of "now";
+	// new Date(ms) and Date.UTC(...) on a given time are pure arithmetic (R6-G5)
+	const clock = /\bDate\.now\(|\bnew Date\(\s*\)|(?<![\w.])Date\(\s*\)|\bperformance\b|\.format\(\s*\)|\bprocess\.hrtime/;
 	for (const f of LOGIC) {
-		const m = strip(read(f)).match(bad);
-		assert.equal(m, null, `${f} touches ${m && m[0]}`);
+		const m = codeOnly(read(f)).match(clock);
+		assert.equal(m, null, `${f} reads the clock: ${m && m[0]}`);
 	}
 });

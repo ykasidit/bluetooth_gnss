@@ -37,7 +37,9 @@ public class test_house_rules {
 
     static String code(File f) throws Exception {
         final String s = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-        return s.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\\n]*", "");
+        // comments gone and string / char literals emptied: a text naming a word is no use of it (R6-J2)
+        return s.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\\n]*", "")
+                .replaceAll("\"(?:[^\"\\\\\\n]|\\\\.)*\"", "\"\"").replaceAll("'(?:[^'\\\\\\n]|\\\\.)*'", "' '");
     }
 
     static List<File> sources() {
@@ -74,7 +76,9 @@ public class test_house_rules {
         // Android, threads (Thread, executors, timers), the clock (any), files, logs (R4-G1, R4-G2)
         // R5-G1: any clock read (now(), Clock, Calendar, Date; java.time date arithmetic like LocalDate.of is pure), any other thread (futures, pools, parallel streams),
         // any file or console IO
-        final Pattern bad = Pattern.compile("import android\\.|\\bnew Thread\\b|\\bThread\\.|Executor|\\bTimer\\b|"
+        // network and file IO by package, not by class name (R6-J1): java.io / java.net / java.nio, by import or full
+        // name; java.nio.charset is text encoding, pure
+        final Pattern bad = Pattern.compile("\\bjava\\.(io|net)\\.|\\bjava\\.nio\\.(?!charset\\.)|import android\\.|\\bnew Thread\\b|\\bThread\\.|Executor|\\bTimer\\b|"
                 + "CompletableFuture|ForkJoin|parallelStream|\\.parallel\\(|"
                 + "System\\.(currentTimeMillis|nanoTime|out|err|in)\\b|SystemClock|\\bClock\\b|"
                 + "\\b(ZonedDateTime|LocalDateTime|LocalDate|LocalTime|OffsetDateTime)\\.now|\\.now\\(|Calendar|\\bDate\\b|"
@@ -105,10 +109,17 @@ public class test_house_rules {
             assertTrue(n + ": Thread.join takes a timeout (R4-G3)", !Pattern.compile("\\.join\\(\\)").matcher(s).find());
             // R5-G2: the other blocking primitives without a timeout
             assertTrue(n + ": Semaphore.acquire() has no timeout: tryAcquire(n, unit)", !Pattern.compile("\\.acquire(Uninterruptibly)?\\(\\)").matcher(s).find());
-            assertTrue(n + ": Future.get() has no timeout: get(n, unit)", !Pattern.compile("(Future|Task)\\b[^;]*\\.get\\(\\)").matcher(s).find());
+            // Future.get() without a timeout: on a future made in place, or a variable declared as one (R6-J3: an
+            // AtomicLong.get() near a word "Task" is no wait)
+            assertTrue(n + ": Future.get() has no timeout: get(n, unit)",
+                    !Pattern.compile("new\\s+[\\w.]*(Future|FutureTask)\\w*\\s*<[^;]*?>\\s*\\((?:[^;()]|\\([^;()]*\\))*\\)\\s*\\.get\\(\\)").matcher(s).find());
+            final Matcher fut = Pattern.compile("\\b\\w*Future\\w*\\s*<(?:[^<>]|<[^<>]*>)*>\\s+(\\w+)\\s*[=;]").matcher(s);
+            while (fut.find())
+                assertTrue(n + ": " + fut.group(1) + ".get() has no timeout", !Pattern.compile("\\b" + fut.group(1) + "\\.get\\(\\)").matcher(s).find());
             assertTrue(n + ": LockSupport.park without a deadline", !Pattern.compile("LockSupport\\.park\\(").matcher(s).find());
             assertTrue(n + ": Lock.lock() waits without a timeout: tryLock(n, unit)", !Pattern.compile("\\.lock(Interruptibly)?\\(\\)").matcher(s).find());
-            assertTrue(n + ": no wait()/notify() on monitors", !Pattern.compile("\\.(wait|notify|notifyAll)\\(").matcher(s).find());
+            // monitor wait / notify take no arguments; NotificationManager.notify(id, n) is no monitor (R6-J3)
+            assertTrue(n + ": no wait()/notify() on monitors", !Pattern.compile("\\.(wait|notify|notifyAll)\\(\\s*\\)|\\.wait\\(\\s*\\d").matcher(s).find());
         }
     }
 

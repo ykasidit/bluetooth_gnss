@@ -288,7 +288,7 @@ function makeMap() {
 	// read: the style asked for arrived. The first one by styledata; each later one by its own setStyle's
 	// transformStyle (runs when THAT style's JSON came), so a late styledata of the style being replaced cannot mark
 	// a picked one read (R5-W1). picked: a setStyle was asked.
-	const f = { lost: new Flag(), restored: new Flag(), read: new Flag(), picked: false, req: 0 };
+	const f = { lost: new Flag(), restored: new Flag(), read: new Flag(), picked: false, byData: false, req: 0 };
 	let m;
 	try {
 		const tb = performance.now();
@@ -303,7 +303,7 @@ function makeMap() {
 		return null;
 	}
 	m.on('styledata', (e) => {
-		if (!f.picked && e && e.dataType === 'style')
+		if ((!f.picked || f.byData) && e && e.dataType === 'style')
 			f.read.set(true);
 	});
 	m.on('error', (e) => {
@@ -328,25 +328,51 @@ function makeMap() {
 	return { m, f };
 }
 
-/** Ask the map for the current styleId. A style fetched by address marks read only through its own request's
- *  transformStyle (runs when THAT style's JSON came: R5-W1); an inline style (OSM tiles) has nothing to fetch, is read
- *  as it is set, and goes in whole (MapLibre left the map empty when an inline style came with transformStyle after a
- *  failed fetch). */
+/** Ask the map for the current styleId; its read Flag then means "THIS request's style arrived":
+ *  - an inline style (OSM tiles) has nothing to fetch: set whole, read at once (MapLibre left the map empty when an
+ *    inline style came with transformStyle after a failed fetch);
+ *  - while the current style has not loaded, the new one goes in whole (diff: false) and is marked read by
+ *    styledata: MapLibre holds a transformStyle request until the replaced style loads, which a failed one never does
+ *    (R6-W1), and a whole rebuild detaches the replaced style's events, so its late styledata cannot mark this one;
+ *  - else its own request's transformStyle marks it (a late styledata of the replaced style must not: R5-W1). */
 function askStyle(cur) {
 	cur.f.picked = true;
 	const req = ++cur.f.req;
 	const st = mapStyle(styleId);
 	if (typeof st !== 'string') {
+		cur.f.byData = false;
 		cur.f.read.set(true);
 		cur.m.setStyle(st, { diff: false });
 		return;
 	}
 	cur.f.read.set(false);
+	if (!cur.m.isStyleLoaded()) {
+		cur.f.byData = true;
+		cur.m.setStyle(st, { diff: false });
+		return;
+	}
+	cur.f.byData = false;
 	cur.m.setStyle(st, { transformStyle: (_prev, next) => {
 		if (req === cur.f.req)
 			cur.f.read.set(true);
 		return next;
 	} });
+}
+
+/** A map whose remove() threw: release its context and give #map a fresh element, so the old map's resize observer
+ *  and frames have nothing left to draw into (R5-W3, R6-W2). */
+function dropDead(m) {
+	try {
+		const c = m.getCanvas();
+		const g = c && (c.getContext('webgl2') || c.getContext('webgl'));
+		const lose = g && g.getExtension('WEBGL_lose_context');
+		if (lose)
+			lose.loseContext();
+	} catch {
+		// nothing more can be released
+	}
+	const box = $('map');
+	box.replaceWith(box.cloneNode(false));
 }
 
 /** A command from mapCmd, decided in the loop (the one writer of styleId and of the map's style). */
@@ -420,7 +446,7 @@ async function mapRun(signal) {
 		try {
 			cur.m.remove(); // its own loss event lands on its own Flag, read by nobody now (A2)
 		} catch {
-			$('map').replaceChildren(); // a lost context can throw on remove: its canvas must not stay (R5-W3)
+			dropDead(cur.m); // a lost context can throw on remove
 		}
 	}
 }
@@ -447,7 +473,8 @@ async function mapSupervise(signal) {
 				if (old)
 					old.remove();
 			} catch {
-				$('map').replaceChildren(); // a map that threw may throw again on remove: no canvas left (R5-W3)
+				if (old)
+					dropDead(old); // a map that threw may throw again on remove
 			}
 			backoff = performance.now() - started > 60000 ? 250 : Math.min(backoff * 2, 30000);
 			await sleep(backoff / 2, signal); // 125 ms after the first throw, at most 15 s
