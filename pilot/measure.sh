@@ -6,6 +6,8 @@
 # Run it twice, TalkBack off and on (A10): the report's talkback field tells the runs apart.
 set -e
 cd "$(dirname "$0")"
+# started as the launcher starts it, so a tap on the icon brings this one back instead of a second (R11-M1)
+LAUNCH="-a android.intent.action.MAIN -c android.intent.category.LAUNCHER"
 PILOT=com.clearevo.btgnss_pilot
 FLUTTER=com.clearevo.bluetooth_gnss
 OUT=measure_out
@@ -16,7 +18,7 @@ cold() { # package activity -> ms of 5 cold starts
 	for i in 1 2 3 4 5; do
 		adb shell am force-stop "$1"
 		sleep 2
-		adb shell am start -W -n "$1/$2" | awk '/TotalTime/ {print $2}'
+		adb shell am start -W $LAUNCH -n "$1/$2" | awk '/TotalTime/ {print $2}'
 	done | tr '\n' ' '
 }
 
@@ -58,7 +60,7 @@ if [ "$1" = soak ]; then
 	adb shell am force-stop "$PILOT"
 	adb shell am force-stop "$FLUTTER" || true
 	before=$(renderers)
-	adb shell am start -n "$PILOT/.pilot_activity" >/dev/null
+	adb shell am start $LAUNCH -n "$PILOT/.pilot_activity" >/dev/null
 	sleep 5
 	first_starts=
 	i=0
@@ -74,7 +76,7 @@ if [ "$1" = soak ]; then
 		i=$((i + 1))
 		[ "$i" -lt "$n" ] || break # not reopened after the last cycle: its report is the soak's (R3-M2)
 		sleep 5
-		adb shell am start -n "$PILOT/.pilot_activity" >/dev/null || echo "adb failed at cycle $i"
+		adb shell am start $LAUNCH -n "$PILOT/.pilot_activity" >/dev/null || echo "adb failed at cycle $i"
 	done
 	final="$f"
 	# starts counts every process start since install; only a rise during the soak is Android's doing (R2-M1)
@@ -94,7 +96,7 @@ else
 	adb shell am force-stop "$PILOT"
 	adb shell am force-stop "$FLUTTER" || true # not alive during the pilot's sample (R2 S5)
 	before=$(renderers)
-	adb shell am start -n "$PILOT/.pilot_activity" >/dev/null
+	adb shell am start $LAUNCH -n "$PILOT/.pilot_activity" >/dev/null
 	sleep 60
 	adb shell dumpsys gfxinfo "$PILOT" > "$OUT/gfxinfo.txt"
 	echo "pilot PSS after 60 s: app $(pss $PILOT) MB + WebView renderer $(renderer_pss "$before") MB" | tee "$OUT/mem.txt"
@@ -103,7 +105,7 @@ else
 	pull "$final"
 	if adb shell pm path "$FLUTTER" >/dev/null 2>&1; then
 		adb shell am force-stop "$PILOT" # its 10 Hz reader must not run beside Flutter's sample (R2 S5)
-		adb shell am start -n "$FLUTTER/.MainActivity" >/dev/null
+		adb shell am start $LAUNCH -n "$FLUTTER/.MainActivity" >/dev/null
 		# an idle Flutter screen is no comparison (A7): the same 10 Hz stream must be running
 		printf "In the Bluetooth GNSS app, connect the DEMO source on pilot/build/demo_10hz_600s.nmea, then press Enter: "
 		read -r _ || true # no terminal: go on (R2-M3)

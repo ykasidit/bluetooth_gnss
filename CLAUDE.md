@@ -190,9 +190,10 @@ Not to the letter where it makes no sense, but these are the bar reviews hold co
   `AtomicReference` swap). Where a lock is really needed: a `private final Object x_lock` around a few lines that
   call nothing and take no other lock; state the order in a comment if two locks ever meet.
 - **Java static analysis (Google's Error Prone + Uber's NullAway):** run on every compile with `-Werror`; a value
-  that can be null is `@Nullable` (JSpecify) and is checked before use (Rust's `Option`). A check is turned off only
-  in build.gradle with the reason beside it (today: `ReferenceEquality`, because comparing a WebView or thread by
-  identity is the ownership re-check). On AGP 9 Error Prone must also be on `annotationProcessor`, or it silently
+  that can be null is `@Nullable` (JSpecify) and is checked before use (Rust's `Option`). Every check stays on for
+  the build; a suppression sits on the smallest member with the reason beside it (today one: `ReferenceEquality` on
+  the pilot's `same(WebView, WebView)`, the ownership re-check by identity; a class-wide one had let `==` on strings
+  through). On AGP 9 Error Prone must also be on `annotationProcessor`, or it silently
   never runs (a probe with a known bug proved it). Android lint aborts on errors.
 - **JS static analysis (BatRay's bar):** ESLint with every rule an error, type-aware typescript-eslint
   (`no-floating-promises`: an async call is awaited or marked `void f()`; `no-misused-promises`, `await-thenable`),

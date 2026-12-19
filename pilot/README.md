@@ -16,7 +16,8 @@ APK: `pilot/app/build/outputs/apk/debug/app-debug.apk`. `android/gradlew` is mad
 in the repo) and is not in git; with `ANDROID_HOME` set any Gradle 9.5 works too. The build stops when the Rust
 library is missing.
 
-Also: `node pilot/web/test/browser_review1.mjs` (review round 1 checks).
+Also the review rounds' browser checks: `for t in pilot/web/test/browser_review*.mjs; do node $t; done` (headless
+Chromium; rounds 8 and 9 hold the page hidden or wait on a silent style, a few minutes each).
 
 ## On the phone (owner)
 

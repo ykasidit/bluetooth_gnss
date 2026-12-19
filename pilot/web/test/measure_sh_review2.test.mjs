@@ -99,7 +99,7 @@ test('R2-M2 the table shows dropped_visible (states the page did not keep up wit
 // IDE task, ssh -n, Ctrl-D) read fails and the script dies there: no Flutter line, no report pulled.
 test('R2-M3 with the Flutter app installed and no terminal input the run still pulls and prints the report', () => {
 	const r = run([], report({}), { flutter: true, input: '' });
-	assert.match(r.adb, /shell am start -n com\.clearevo\.bluetooth_gnss/, 'premise: the Flutter step was reached');
+	assert.match(r.adb, /shell am start (?:-[ac] \S+ )*-n com\.clearevo\.bluetooth_gnss/, 'premise: the Flutter step was reached'); // launcher flags since R11-M1
 	assert.match(r.adb, /exec-out run-as/, 'the pilot report was never pulled: the script stopped at `read`:\n' + r.out);
 	assert.equal(r.status, 0, r.out);
 	assert.match(r.out, /1234/, 'the report line (cold_start_ms 1234) is missing:\n' + r.out);
