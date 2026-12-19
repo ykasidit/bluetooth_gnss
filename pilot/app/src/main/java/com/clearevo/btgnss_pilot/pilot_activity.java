@@ -59,7 +59,7 @@ public class pilot_activity extends Activity {
     static final String PAGE = ORIGIN + "/assets/web/index.html";
     static final long PUMP_NS = 50_000_000L; // at most 20 states a second to the page
     static final long REPORT_MS = 60_000;
-    static final long BLANK_FIRST_MS = 2_000, BLANK_EVERY_MS = 600_000;
+    static final long BLANK_FIRST_MS = 2_000, BLANK_RETRY_MS = 1_000, BLANK_EVERY_MS = 240_000; // not the soak's 10 min
     static final long BEAT_GAP_MS = 700; // three captures of the beat block this far apart
     static final int BLANK_PX = 32, BLANK_TOL = 8, BEAT_DP = 12, BEAT_PX = 4;
     static final String MEASURE_ASK = "{\"k\":\"measure?\"}";
@@ -76,7 +76,8 @@ public class pilot_activity extends Activity {
     FrameLayout root;
     WebView web; // main thread only, like the fields below
     JavaScriptReplyProxy reply; // set by the page's ready
-    boolean fallback_bridge, page_ready, rendered_once, visible, started_once;
+    boolean fallback_bridge, page_ready, rendered_once, started_once;
+    volatile boolean visible; // read by the reporter thread
     long last_pump_ns, slot_dropped_seen;
     volatile String last_measure;
     Thread reader, reporter;
@@ -87,7 +88,7 @@ public class pilot_activity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (!process_started) {
             process_started = true;
-            new File(getFilesDir(), REPORT).renameTo(new File(getFilesDir(), "pilot_report.prev.json")); // S6
+            keep_prev(); // S6
             final SharedPreferences sp = getSharedPreferences("pilot", MODE_PRIVATE);
             final long starts = sp.getLong("starts", 0) + 1;
             sp.edit().putLong("starts", starts).apply();
@@ -103,16 +104,32 @@ public class pilot_activity extends Activity {
             }
         }
         root = new FrameLayout(this);
-        // targetSdk 36 is edge-to-edge on Android 15+: keep the page out of the bars
-        root.setOnApplyWindowInsetsListener((v, ins) -> {
-            final Insets i = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            v.setPadding(i.left, i.top, i.right, i.bottom);
-            return WindowInsets.CONSUMED;
-        });
+        // targetSdk 36 is edge-to-edge on Android 15+: keep the page out of the bars. The calls are API 30;
+        // below 35 the window already fits the bars (review R2 S1: minSdk 26 crashed here).
+        if (Build.VERSION.SDK_INT >= 30)
+            root.setOnApplyWindowInsetsListener((v, ins) -> {
+                final Insets i = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                v.setPadding(i.left, i.top, i.right, i.bottom);
+                return WindowInsets.CONSUMED;
+            });
         setContentView(root);
         make_web();
         start_reader();
         start_reporter();
+    }
+
+    /** The run before is kept only when it lasted a minute: measure.sh's own force-stops would leave 2 s reports. */
+    void keep_prev() {
+        final File f = new File(getFilesDir(), REPORT);
+        long up = 0;
+        try {
+            final String t = new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            up = new JSONObject(t).getJSONObject("java").optLong("uptime_ms", 0);
+        } catch (IOException | JSONException | RuntimeException e) {
+            return;
+        }
+        if (up >= 60_000 && !f.renameTo(new File(getFilesDir(), "pilot_report.prev.json")))
+            Log.w(TAG, "previous report not kept");
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -147,11 +164,13 @@ public class pilot_activity extends Activity {
                 }
                 Log.w(TAG, "renderer gone (crash=" + d.didCrash() + "), rebuilding the WebView");
                 if (v == web) {
-                    report_logic.earlier_add(REP, last_measure); // S7: the dead page's numbers stay
+                    report_logic.earlier_add(REP, last_measure); // the dead page's numbers stay
                     last_measure = null;
                     web = null;
+                    page_ready = false;
                     drop_web(v);
-                    make_web();
+                    if (visible) // a renderer reclaimed in the background is rebuilt at onStart (R2 S7)
+                        make_web();
                 }
                 return true;
             }
@@ -240,12 +259,12 @@ public class pilot_activity extends Activity {
 
     /** Slot drops since the last look go to the cause of the moment (S3): hidden, or the page not keeping up. */
     void account_drops(boolean while_visible) {
-        final long d = coalesce.dropped(slot);
-        final long delta = d - slot_dropped_seen;
-        slot_dropped_seen = d;
-        if (delta <= 0)
-            return;
-        synchronized (REP) {
+        synchronized (REP) { // also from the reporter thread (R2 S4); takes the slot's lock inside, never the reverse
+            final long d = coalesce.dropped(slot);
+            final long delta = d - slot_dropped_seen;
+            slot_dropped_seen = d;
+            if (delta <= 0)
+                return;
             if (while_visible)
                 REP.dropped_visible += delta;
             else
@@ -324,6 +343,8 @@ public class pilot_activity extends Activity {
             break;
         case "measure":
             last_measure = raw;
+            if (!visible) // the answer to onPause's ask lands after onStop's write (R2 S2)
+                new Thread(this::write_report, "pilot report write").start();
             break;
         case "share":
             share_report();
@@ -370,10 +391,17 @@ public class pilot_activity extends Activity {
     final Runnable blank_check = new Runnable() {
         @Override
         public void run() {
-            ui.postDelayed(this, BLANK_EVERY_MS);
             final WebView w = web;
-            if (!visible || w == null || !page_ready || !rendered_once || w.getWidth() == 0 || w.getHeight() == 0)
+            if (!visible)
                 return;
+            if (w == null || !page_ready || !rendered_once || w.getWidth() == 0 || w.getHeight() == 0) {
+                ui.postDelayed(this, BLANK_RETRY_MS); // not checked yet: soon, not in 4 min (R2 S3)
+                return;
+            }
+            ui.postDelayed(this, BLANK_EVERY_MS);
+            synchronized (REP) {
+                REP.blank_checks++;
+            }
             final int[] at = new int[2];
             w.getLocationInWindow(at);
             capture(new Rect(at[0], at[1], at[0] + w.getWidth(), at[1] + w.getHeight()), BLANK_PX, BLANK_PX, px -> {
@@ -418,6 +446,8 @@ public class pilot_activity extends Activity {
     };
 
     String report_text() {
+        if (!visible)
+            account_drops(false); // a report written while hidden adds up (R2 S4)
         final AccessibilityManager am = getSystemService(AccessibilityManager.class);
         synchronized (REP) {
             REP.talkback = am != null && am.isTouchExplorationEnabled(); // S8: as it is now
@@ -428,8 +458,8 @@ public class pilot_activity extends Activity {
 
     /** S10: one writer at a time. */
     void write_report() {
-        final String text = report_text();
-        synchronized (REPORT_LOCK) {
+        synchronized (REPORT_LOCK) { // the text too: an older text never lands after a newer one
+            final String text = report_text();
             final File f = new File(getFilesDir(), REPORT);
             final File tmp = new File(getFilesDir(), REPORT + ".tmp");
             try (FileOutputStream o = new FileOutputStream(tmp)) {
@@ -463,6 +493,8 @@ public class pilot_activity extends Activity {
         started_once = true;
         account_drops(false); // what was replaced while hidden
         visible = true;
+        if (web == null)
+            make_web();
         Choreographer.getInstance().removeFrameCallback(pump);
         Choreographer.getInstance().postFrameCallback(pump);
         ui.removeCallbacks(blank_check);

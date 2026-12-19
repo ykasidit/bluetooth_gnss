@@ -38,7 +38,7 @@ android {
     }
 
     lint {
-        abortOnError = false
+        abortOnError = true // review R2 S1: NewApi errors were hidden
     }
 }
 

@@ -30,6 +30,7 @@ let lastState = null, lastLabel = null;
 let map = null, mapGen = 0, marker = null, lastPos = null, posDirty = false, lastView = null;
 let styleId = DEFAULT_MAP;
 let styleRead = false; // the style JSON of the current style arrived (R1-W1)
+let measureAsked = false;
 let retryTimer = null; // a map lost and not made again yet (R1-W2)
 const styleFailed = [];
 
@@ -55,6 +56,7 @@ function onData(data) {
 	if (!o || typeof o !== 'object' || Array.isArray(o))
 		return;
 	if (o.k === 'measure?') {
+		measureAsked = true;
 		sendMeasure();
 		return;
 	}
@@ -252,7 +254,10 @@ function frame(t) {
 }
 requestAnimationFrame(frame);
 // a hidden page draws no frames: its pause is no frame gap (R1-W3)
+// cleared when the page comes back, so a measure taken while hidden keeps the frames last drawn (R2-W1)
 document.addEventListener('visibilitychange', () => {
+	if (document.hidden)
+		return;
 	frameTimes.length = 0;
 	panStart = null;
 });
@@ -293,15 +298,19 @@ function buildMap() {
 	marker = null;
 	posDirty = true;
 	$('mapmsg').hidden = true;
-	m.on('styledata', () => {
-		styleRead = true;
+	m.on('styledata', (e) => {
+		if (e && e.dataType === 'style')
+			styleRead = true;
 	});
 	m.on('error', (e) => {
-		// only a style that never arrived falls back; a failed sprite, glyph or tile of a read style does not
-		if (gen !== mapGen || styleRead || m.isStyleLoaded())
+		// Only the style asked for, never read, falls back: its own fetch failed, or what came was no style (a
+		// Wi-Fi sign-in page: an error without an address, R2-W3). A sprite, glyph or tile error carries its own
+		// address, also one of the old style while a picked one loads (R1-W1, R2-W2).
+		if (gen !== mapGen || styleRead)
 			return;
-		const msg = String(e && e.error && e.error.message || '');
-		if (!/style|fetch|load|network/i.test(msg))
+		const want = mapStyle(styleId);
+		const url = e && e.error && typeof e.error.url === 'string' ? e.error.url : null;
+		if (url !== null && url !== want)
 			return;
 		if (!styleFailed.includes(styleId))
 			styleFailed.push(styleId);
@@ -411,6 +420,9 @@ $('share').addEventListener('click', () => {
 });
 
 function sendMeasure() {
+	if (document.hidden && !measureAsked)
+		return; // the page's own timer behind another app: keep the measure Java asked for in onPause (R2-W1)
+	measureAsked = false;
 	const r = report({ gl, renderMs, frameTimes, panFrameTimes: panFrameTimes || undefined, budgetMs: BUDGET_MS,
 		counts, mapIdleMs: mapIdleMs === null ? undefined : mapIdleMs, uptimeMs: performance.now() - t0 });
 	post(Object.assign({ k: 'measure' }, r));

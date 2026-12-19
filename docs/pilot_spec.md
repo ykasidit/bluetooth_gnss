@@ -248,6 +248,21 @@ Known, not changed: the renderer PID in `measure.sh` is the newest sandboxed pro
 (close other WebView apps first). The pilot keeps a rAF loop and a Choreographer callback running every frame
 (A11) where Flutter idles when nothing changes, so its CPU / battery numbers are an upper bound.
 
+## Review round 2 (2026-12-19)
+
+Fixed (failing tests first: `browser_review2.mjs`, `measure_sh_review2.test.mjs`): `measure.sh` says "killed and
+restarted" only when `starts` rose during a soak (it counts every start since install), prints fps, jank, render p95,
+dropped while shown, frozen_java and the number of blank checks done, pulls the report after HOME (so the page's
+answer to onPause is in it), keeps the other app stopped during each memory sample, and goes on without a terminal
+at the Flutter step; a measure taken while hidden keeps the frames last drawn (frames are cleared only on coming
+back, the page's own timer stays quiet while hidden); only the style asked for falls back to OSM tiles, on its own
+fetch error or on an answer that is no style (a sign-in page), never on a sprite / tile error of the style it
+replaces. Shell: the edge-to-edge insets are API 30+ only (minSdk 26 crashed; lint now fails the build on errors), a
+measure that arrives while hidden is written at once, blank checks retry every second until the first render and
+then run every 4 min (`blank_checks` counts them), drops are accounted when a hidden report is written, a renderer
+lost in the background is rebuilt at onStart, the previous report is kept only when its run lasted a minute, and
+the report text is built under the file lock.
+
 ## Not in the pilot
 
 Settings, NTRIP, the service, mock location, real receivers, sharing, offline maps, i18n, the Leaflet fallback.

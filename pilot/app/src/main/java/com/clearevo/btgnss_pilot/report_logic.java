@@ -25,6 +25,7 @@ public final class report_logic {
         long dropped_hidden, dropped_visible, dropped_not_ready; // S3: three causes, only "visible" is lag
         long renderer_gone; // onRenderProcessGone
         long blanks_java; // PixelCopy judged blank (A6)
+        long blank_checks; // blank + frozen checks done: 0 = never checked, not "fine" (R2 S3)
         long frozen_java; // three PixelCopies of the beat block alike while states were sent (S5)
         long bg_fg_cycles; // onStart after the first
         long starts; // process starts, kept across kills (A9)
@@ -105,6 +106,7 @@ public final class report_logic {
                 a.put("renderer_gone", j.renderer_gone);
                 a.put("blanks_java", j.blanks_java);
                 a.put("frozen_java", j.frozen_java);
+                a.put("blank_checks", j.blank_checks);
                 a.put("bg_fg_cycles", j.bg_fg_cycles);
                 a.put("starts", j.starts);
                 a.put("unknown_msgs", j.unknown_msgs);

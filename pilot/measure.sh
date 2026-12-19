@@ -40,34 +40,46 @@ num() { # key file -> the first number after "key": in the report, or "?"
 	echo "${v:-?}"
 }
 
-# What the report says that the am start / dumpsys numbers cannot (R1-M1..M3).
+# What the report says that the am start / dumpsys numbers cannot (R1-M1..M3, R2-M2).
 summary() { # report file
 	[ -s "$1" ] || { echo "report: not pulled"; return; }
-	st=$(num starts "$1")
-	echo "report: first state $(num cold_start_ms "$1") ms after process start (cold_start_ms) | blanks_java $(num blanks_java "$1") | renderer gone $(num renderer_gone "$1") | page blanks $(num blanks "$1") | ctx lost $(num ctx_lost "$1") rebuilt $(num ctx_rebuilt "$1") | starts $st"
-	case "$st" in
-	''|'?'|0|1) ;;
-	*) echo "NOTE: starts $st - Android killed and restarted the pilot $((st - 1)) times: those cycles measured cold restarts, not resumes" ;;
-	esac
+	echo "report: first state $(num cold_start_ms "$1") ms after process start (cold_start_ms) | fps $(num fps "$1") jank $(num jank "$1") render p95 $(num p95 "$1") ms | dropped while shown $(num dropped_visible "$1") | blanks_java $(num blanks_java "$1") frozen_java $(num frozen_java "$1") (checks $(num blank_checks "$1")) | renderer gone $(num renderer_gone "$1") | page blanks $(num blanks "$1") | ctx lost $(num ctx_lost "$1") rebuilt $(num ctx_rebuilt "$1")"
+}
+
+# The report while the pilot is in front is still being written: HOME makes it ask the page and save (R2 S2).
+pull() { # destination
+	adb shell input keyevent KEYCODE_HOME || true
+	sleep 2
+	adb exec-out run-as "$PILOT" cat files/pilot_report.json > "$1" || true
 }
 
 if [ "$1" = soak ]; then
 	n=${SOAK_CYCLES:-144}
 	adb shell am force-stop "$PILOT"
+	adb shell am force-stop "$FLUTTER" || true
 	before=$(renderers)
 	adb shell am start -n "$PILOT/.pilot_activity" >/dev/null
 	sleep 5
+	first_starts=
 	i=0
 	while [ "$i" -lt "$n" ]; do
 		sleep 600
-		# the report first: Android may kill the pilot while it is in the background (A9)
-		adb exec-out run-as "$PILOT" cat files/pilot_report.json > "$OUT/pilot_report_$i.json" || true
-		echo "cycle $i/$n app $(pss $PILOT) MB renderer $(renderer_pss "$before") MB | blanks_java $(num blanks_java "$OUT/pilot_report_$i.json") renderer gone $(num renderer_gone "$OUT/pilot_report_$i.json") starts $(num starts "$OUT/pilot_report_$i.json")"
-		adb shell input keyevent KEYCODE_HOME
+		mem="app $(pss $PILOT) MB renderer $(renderer_pss "$before") MB"
+		# the report before anything else: Android may kill the pilot while it is in the background (A9)
+		f="$OUT/pilot_report_$i.json"
+		pull "$f"
+		st=$(num starts "$f")
+		[ -n "$first_starts" ] || first_starts=$st
+		echo "cycle $i/$n $mem | fps $(num fps "$f") | dropped while shown $(num dropped_visible "$f") | blanks_java $(num blanks_java "$f") frozen_java $(num frozen_java "$f") | renderer gone $(num renderer_gone "$f") | starts $st"
 		sleep 5
-		adb shell am start -n "$PILOT/.pilot_activity" >/dev/null
+		adb shell am start -n "$PILOT/.pilot_activity" >/dev/null || echo "adb failed at cycle $i"
 		i=$((i + 1))
 	done
+	# starts counts every process start since install; only a rise during the soak is Android's doing (R2-M1)
+	case "$first_starts$st" in
+	*'?'*) ;;
+	*) [ "$st" -gt "$first_starts" ] && echo "NOTE: Android killed and restarted the pilot $((st - first_starts)) times during the soak: those cycles measured cold restarts, not resumes" ;;
+	esac
 else
 	adb install -r app/build/outputs/apk/debug/app-debug.apk >/dev/null
 	echo "pilot cold start ms: $(cold $PILOT .pilot_activity)" | tee "$OUT/cold.txt"
@@ -75,20 +87,24 @@ else
 		echo "flutter cold start ms: $(cold $FLUTTER .MainActivity)" | tee -a "$OUT/cold.txt"
 	fi
 	adb shell am force-stop "$PILOT"
+	adb shell am force-stop "$FLUTTER" || true # not alive during the pilot's sample (R2 S5)
 	before=$(renderers)
 	adb shell am start -n "$PILOT/.pilot_activity" >/dev/null
 	sleep 60
 	adb shell dumpsys gfxinfo "$PILOT" > "$OUT/gfxinfo.txt"
 	echo "pilot PSS after 60 s: app $(pss $PILOT) MB + WebView renderer $(renderer_pss "$before") MB" | tee "$OUT/mem.txt"
 	if adb shell pm path "$FLUTTER" >/dev/null 2>&1; then
+		adb shell am force-stop "$PILOT" # its 10 Hz reader must not run beside Flutter's sample (R2 S5)
 		adb shell am start -n "$FLUTTER/.MainActivity" >/dev/null
 		# an idle Flutter screen is no comparison (A7): the same 10 Hz stream must be running
 		printf "In the Bluetooth GNSS app, connect the DEMO source on pilot/build/demo_10hz_600s.nmea, then press Enter: "
-		read -r _
+		read -r _ || true # no terminal: go on (R2-M3)
 		sleep 60
 		echo "flutter PSS after 60 s: $(pss $FLUTTER) MB (one process; compare only with its DEMO on pilot/build/demo_10hz_600s.nmea: A7)" | tee -a "$OUT/mem.txt"
 	fi
 	grep -E "Total frames rendered|Janky frames|50th|90th|95th|99th" "$OUT/gfxinfo.txt" || true
 fi
-adb exec-out run-as "$PILOT" cat files/pilot_report.json > "$OUT/pilot_report.json" && echo "report: $OUT/pilot_report.json"
+pull "$OUT/pilot_report.json"
+adb exec-out run-as "$PILOT" cat files/pilot_report.prev.json > "$OUT/pilot_report.prev.json" 2>/dev/null || true
+echo "report: $OUT/pilot_report.json (the run before: pilot_report.prev.json)"
 summary "$OUT/pilot_report.json"
