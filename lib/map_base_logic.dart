@@ -15,13 +15,27 @@
 //   include field and survey work.
 // - Google imagery: only through the Google Maps SDK with a key and billing. NOT offered.
 // Anything else the person can enter as their own source; its terms are theirs to follow.
+//
+// Added 2026-12-19 (pages and tiles fetched that day):
+// - OpenTopoMap (tile.opentopomap.org): "OpenTopoMap steht unter der Lizenz CC-BY-SA ... kostenlos
+//   und frei verwendet werden" with the credit below (opentopomap.org/about, "Verwendung"); tiles to
+//   zoom 17. OFFERED. (OSM's Humanitarian style is discontinued; OpenFreeMap is vector-only.)
+// - NASA GIBS, Harmonized Landsat Sentinel-2 (HLS_L30 / HLS_S30 Nadir BRDF Adjusted Reflectance,
+//   GoogleMapsCompatible_Level12 PNG, one layer per day, transparent where no pass that day): "NASA
+//   promotes full and open sharing of data", acknowledgement requested (GIBS docs "Data Use Guidance
+//   and Acknowledgements"); Sentinel-2 needs "Contains modified Copernicus Sentinel data". 30 m,
+//   no key, usually 2 days behind. OFFERED as the freshest free imagery.
+// - Own-key presets (address checked to exist, key refused, 2026-12-19): MapTiler, Mapbox, Esri
+//   (ibasemaps-api, "Token Invalid"), Copernicus Data Space Sentinel Hub WMTS ("Invalid instance id").
 import 'l10n.dart';
 
 const String baseOsm = "osm";
+const String baseTopo = "topo";
+const String baseSat = "sat_recent";
 const String baseUsgs = "usgs";
 const String baseCustom = "custom";
 const String baseFile = "file";
-const List<String> baseIds = [baseOsm, baseUsgs, baseCustom, baseFile];
+const List<String> baseIds = [baseOsm, baseTopo, baseSat, baseUsgs, baseCustom, baseFile];
 
 /// Preference keys. The custom address can carry the person's own key and the file is theirs:
 /// both are masked in the trace (app_log.dart secretSettings).
@@ -36,11 +50,65 @@ const int usgsMaxZoom = 16; // the service's tile cache ends at 1:9,028 (zoom 16
 const String usgsTermsUrl = "https://www.usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map";
 const String osmCredit = "\u00A9 OpenStreetMap contributors"; // OpenStreetMap's required credit, as map_screen.dart
 const String usgsCredit = "USDA, USGS The National Map: Orthoimagery"; // the service's own copyrightText
+const String topoUrl = "https://tile.opentopomap.org/{z}/{x}/{y}.png";
+const int topoMaxZoom = 17;
+const String topoCredit = "Map data: \u00A9 OpenStreetMap contributors, SRTM | Map style: \u00A9 OpenTopoMap (CC-BY-SA)";
+const int satMaxZoom = 12; // GoogleMapsCompatible_Level12
+const int satLagDays = 2; // GIBS's newest HLS day is about two days back
+const String satCredit = "NASA GIBS, HLS: USGS/NASA Landsat, contains modified Copernicus Sentinel data";
+const String gibsDocsUrl = "https://nasa-gibs.github.io/gibs-api-docs/";
+
+/// One HLS layer's tiles for one UTC day: "L30" (Landsat) or "S30" (Sentinel-2).
+String satUrl(String sensor, DateTime day) {
+  final d = "${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}";
+  return "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/HLS_${sensor}_Nadir_BRDF_Adjusted_Reflectance/default/$d/GoogleMapsCompatible_Level12/{z}/{y}/{x}.png";
+}
+
+/// The newest day the imagery is likely to have, as a UTC date.
+DateTime satLatest(DateTime nowUtc) => DateTime.utc(nowUtc.year, nowUtc.month, nowUtc.day - satLagDays);
+
+/// [day] moved by [step] days, never after [latest].
+DateTime satStep(DateTime day, int step, DateTime latest) {
+  final d = DateTime.utc(day.year, day.month, day.day + step);
+  return d.isAfter(latest) ? latest : d;
+}
+
+/// A source the person has a key for: the address with a placeholder to replace, and its credit.
+typedef KeyPreset = (String name, String url, String credit);
+const List<KeyPreset> keyPresets = [
+  ("MapTiler Streets", "https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key=YOUR_KEY", "\u00A9 MapTiler \u00A9 OpenStreetMap contributors"),
+  ("MapTiler Satellite", "https://api.maptiler.com/maps/satellite/256/{z}/{x}/{y}.jpg?key=YOUR_KEY", "\u00A9 MapTiler \u00A9 OpenStreetMap contributors"),
+  ("Mapbox Satellite Streets", "https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/tiles/256/{z}/{x}/{y}?access_token=YOUR_TOKEN", "\u00A9 Mapbox \u00A9 OpenStreetMap \u00A9 Maxar"),
+  ("Esri World Imagery", "https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=YOUR_KEY", "Powered by Esri | Esri, Maxar, Earthstar Geographics, and the GIS User Community"),
+  ("Copernicus Sentinel-2 (10 m)", "https://sh.dataspace.copernicus.eu/ogc/wmts/YOUR_INSTANCE_ID?REQUEST=GetTile&SERVICE=WMTS&VERSION=1.0.0&TILEMATRIXSET=PopularWebMercator256&LAYER=TRUE-COLOR&MAXCC=20&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg", "Contains modified Copernicus Sentinel data"),
+];
+
+/// A preset's placeholder still in the address: the person has not put their key in yet.
+bool hasKeyPlaceholder(String url) => url.contains(RegExp(r"YOUR_(KEY|TOKEN|INSTANCE_ID)"));
+
+/// The map's last view, stored as "lat,lon,zoom" (map_last_view; a position: secret, device-only).
+const String prefMapLastView = "map_last_view";
+
+String lastViewText(double lat, double lon, double zoom) => "${lat.toStringAsFixed(6)},${lon.toStringAsFixed(6)},${zoom.toStringAsFixed(1)}";
+
+/// (lat, lon, zoom) or null for anything that is not a usable view.
+(double, double, double)? lastViewOf(Object? v) {
+  if (v is! String) return null;
+  final p = v.split(",");
+  if (p.length != 3) return null;
+  final n = p.map((e) => double.tryParse(e.trim())).toList();
+  if (n.any((e) => e == null || !e.isFinite)) return null;
+  final (lat, lon, z) = (n[0]!, n[1]!, n[2]!);
+  if (lat.abs() > 90 || lon.abs() > 180 || z < 0 || z > 22) return null;
+  return (lat, lon, z);
+}
 
 /// A stored choice, or OpenStreetMap for anything else.
 String baseOf(Object? v) => v is String && baseIds.contains(v) ? v : baseOsm;
 
 String baseLabel(String id) => switch (id) {
+      baseTopo => tr("Topographic map (OpenTopoMap)"),
+      baseSat => tr("Recent satellite images (NASA, 30 m)"),
       baseUsgs => tr("Aerial imagery (USGS, United States only)"),
       baseCustom => tr("My own tile source"),
       baseFile => tr("Offline map file"),
@@ -48,8 +116,10 @@ String baseLabel(String id) => switch (id) {
     };
 
 String baseNote(String id) => switch (id) {
+      baseTopo => tr("Contour lines, terrain and paths from OpenStreetMap and SRTM, up to zoom {z} (needs a network connection).", {"z": topoMaxZoom}),
+      baseSat => tr("Landsat and Sentinel-2 images of one day, about {d} days old at the newest, worldwide. A pass every few days; clouds and gaps show the street map underneath. Coarse: one pixel is 30 m.", {"d": satLagDays}),
       baseUsgs => tr("Public domain aerial photos from the U.S. Geological Survey, up to zoom {z}. Outside the United States it shows only low-resolution images.", {"z": usgsMaxZoom}),
-      baseCustom => tr("A tile address you enter, for a source you have the right to use. Its terms and its credit are yours to follow; the address is kept on this phone and never written to the log."),
+      baseCustom => tr("A tile address you enter, for a source you have the right to use, for example sharper satellite images with your own MapTiler, Mapbox, Esri or Copernicus key. Its terms and its credit are yours to follow; the address is kept on this phone and never written to the log."),
       baseFile => tr("An MBTiles or PMTiles file with raster tiles that you made or downloaded. Read on this phone, nothing is downloaded."),
       _ => tr("Street map from the OpenStreetMap servers (needs a network connection)."),
     };
@@ -84,6 +154,8 @@ String? customUrlError(String raw) {
 
 /// The credit line on the map for a base layer: the source's own words.
 String baseCredit(String id, {String customCredit = "", String fileCredit = ""}) => switch (id) {
+      baseTopo => topoCredit,
+      baseSat => satCredit,
       baseUsgs => usgsCredit,
       baseCustom => customCredit.trim().isEmpty ? tr("Tiles: your own source") : customCredit.trim(),
       baseFile => fileCreditText(fileCredit).isEmpty ? tr("Tiles: your map file") : fileCreditText(fileCredit),

@@ -32,6 +32,7 @@ import 'compass_map.dart';
 import 'fix_badge.dart';
 import 'map_layers.dart';
 import 'map_base.dart';
+import 'map_base_logic.dart' show prefMapLastView, lastViewText, lastViewOf;
 import 'text_fit.dart';
 
 final ValueNotifier<LatLng?> mapInternalDevPos = ValueNotifier(null);
@@ -371,6 +372,13 @@ class MapScreenState extends State<MapScreen> {
 
   @override
   void dispose() {
+    try {
+      // where the map was left: the next open without a receiver position starts there
+      final c = mapController.camera;
+      unawaited(Future.value(prefService.set(prefMapLastView, lastViewText(c.center.latitude, c.center.longitude, c.zoom))));
+    } catch (_) {
+      // never laid out
+    }
     mapExternalDevPos.removeListener(_onPos);
     mapLayerFit.removeListener(_onFit);
     mapController.dispose();
@@ -555,13 +563,14 @@ class MapScreenState extends State<MapScreen> {
             child: Icon(icon),
           ),
         );
+    final lastView = lastViewOf(prefService.get<Object>(prefMapLastView));
     return Stack(
       children: [
         FlutterMap(
           mapController: mapController,
           options: MapOptions(
-            initialCenter: mapExternalDevPos.value ?? const LatLng(0, 0),
-            initialZoom: mapExternalDevPos.value == null ? 2 : 18,
+            initialCenter: mapExternalDevPos.value ?? (lastView == null ? const LatLng(0, 0) : LatLng(lastView.$1, lastView.$2)),
+            initialZoom: mapExternalDevPos.value != null ? 18 : (lastView?.$3 ?? 2),
             onLongPress: (_, latlng) => _longPress(latlng),
             onMapReady: () {
               _onPos();

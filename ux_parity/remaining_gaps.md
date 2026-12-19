@@ -26,7 +26,7 @@ configurations; their rows are removed here.
   API key; not offered.
 - EOX Sentinel-2 cloudless: CC BY-NC-SA (commercial use needs a paid licence); not offered.
 - Google imagery: only through the Google Maps SDK with an API key and billing; not offered.
-- NASA GIBS: low resolution for this use; not offered.
+- NASA GIBS: low resolution for street detail; offered 2026-12-19 as "Recent satellite images (NASA, 30 m)" (HLS Landsat + Sentinel-2, one day at a time, about 2 days behind) for change over time, e.g. a coastline. OpenTopoMap offered the same day (CC BY-SA).
 - For anything else the person enters a tile address of a source they have the right to use (`{z}/{x}/{y}`,
   `{-y}` for TMS) with its credit line, or opens an MBTiles / PMTiles raster file they bring.
 

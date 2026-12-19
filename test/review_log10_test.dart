@@ -41,6 +41,7 @@ void main() {
       "ntrip_srv_mount": "MYBASE01",
       "ntrip_srv_user": "field-account-7",
       "ntrip_srv_pass": "s3cret-pass",
+      "map_last_view": "6.700000,101.620000,14.0",
     };
     for (final e in values.entries) {
       final line = settingLogText(e.key, e.value);

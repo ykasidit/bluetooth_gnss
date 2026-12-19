@@ -208,6 +208,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey("map_base_custom")));
     await tester.pumpAndSettle();
     expect(find.text("Not set up: the street map is shown."), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey("map_custom_edit")));
     await tester.tap(find.byKey(const ValueKey("map_custom_edit")));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey("map_custom_url")), "https://example.com/{z}/{x}.png");
@@ -225,13 +226,79 @@ void main() {
     expect(fp.dlogTail.join("\n"), isNot(contains("K123")));
 
     // the file choice: a pick the person cancels changes nothing
+    await tester.ensureVisible(find.byKey(const ValueKey("map_base_file")));
     await tester.tap(find.byKey(const ValueKey("map_base_file")));
     await tester.pumpAndSettle();
     fp.mapPick = null;
+    await tester.ensureVisible(find.byKey(const ValueKey("map_file_pick")));
     await tester.tap(find.byKey(const ValueKey("map_file_pick")));
     await tester.pumpAndSettle();
     expect(fp.calls["pick_map_file"], 1);
     expect(app.prefService.get<Object>(prefMapFileUri), isNull);
+    mapBaseReset();
+  });
+
+  test('recent satellite days, own-key presets, the last map view', () {
+    final now = DateTime.utc(2026, 12, 19, 3);
+    final latest = satLatest(now);
+    expect(latest, DateTime.utc(2026, 12, 17));
+    expect(satLatest(DateTime.utc(2027, 1, 1)), DateTime.utc(2026, 12, 30), reason: "across a year end");
+    expect(satStep(latest, -1, latest), DateTime.utc(2026, 12, 16));
+    expect(satStep(latest, 1, latest), latest, reason: "never after the newest day");
+    expect(satStep(DateTime.utc(2026, 3, 1), -1, latest), DateTime.utc(2026, 2, 28));
+    expect(satUrl("S30", DateTime.utc(2026, 12, 3)),
+        "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/HLS_S30_Nadir_BRDF_Adjusted_Reflectance/default/2026-12-03/GoogleMapsCompatible_Level12/{z}/{y}/{x}.png");
+    for (final (name, url, credit) in keyPresets) {
+      expect(hasKeyPlaceholder(url), isTrue, reason: name);
+      expect(customUrlError(url), isNull, reason: "$name: the address form is accepted once the key is in");
+      expect(credit, isNotEmpty, reason: name);
+    }
+    expect(hasKeyPlaceholder("https://a.b/{z}/{x}/{y}.png?key=abc"), isFalse);
+    for (final id in [baseTopo, baseSat]) {
+      expect(baseCredit(id), isNotEmpty);
+      expect(baseOf(id), id);
+    }
+    expect(lastViewOf(lastViewText(6.7, 101.62, 14)), (6.7, 101.62, 14.0));
+    for (final bad in [null, 3, "", "1,2", "a,b,c", "91,0,3", "0,181,3", "0,0,-1", "0,0,40", "NaN,0,3", "1,2,3,4"]) {
+      expect(lastViewOf(bad), isNull, reason: "$bad");
+    }
+  });
+
+  testWidgets('recent satellite day stepper and a key preset refused until the key is in', (tester) async {
+    FakePlatform().install();
+    await initPrefs();
+    for (final k in [prefMapBase, prefMapCustomUrl, prefMapCustomCredit]) {
+      await app.prefService.remove(k);
+    }
+    mapBaseReset();
+    await tester.pumpWidget(PrefService(
+        service: app.prefService,
+        child: const MaterialApp(home: Scaffold(body: SingleChildScrollView(child: BaseMapSection())))));
+    await tester.tap(find.byKey(const ValueKey("map_base_sat_recent")));
+    await tester.pumpAndSettle();
+    expect(app.prefService.get<Object>(prefMapBase), baseSat);
+    final latest = mapSatDate.value;
+    expect(find.byKey(const ValueKey("map_sat_latest")), findsNothing);
+    await tester.tap(find.byKey(const ValueKey("map_sat_prev")));
+    await tester.pumpAndSettle();
+    expect(mapSatDate.value, satStep(latest, -1, latest));
+    await tester.tap(find.byKey(const ValueKey("map_sat_latest")));
+    await tester.pumpAndSettle();
+    expect(mapSatDate.value, latest);
+
+    await tester.ensureVisible(find.byKey(const ValueKey("map_base_custom")));
+    await tester.tap(find.byKey(const ValueKey("map_base_custom")));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey("map_custom_edit")));
+    await tester.tap(find.byKey(const ValueKey("map_custom_edit")));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey("map_preset_Esri World Imagery")));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Use it"));
+    await tester.pumpAndSettle();
+    expect(find.text("Replace YOUR_KEY (or YOUR_TOKEN, YOUR_INSTANCE_ID) with your own key."), findsOneWidget);
+    expect(app.prefService.get<Object>(prefMapCustomUrl), isNull);
+    mapSatDate.value = latest;
     mapBaseReset();
   });
 }

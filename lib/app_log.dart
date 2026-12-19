@@ -123,6 +123,7 @@ const Set<String> secretSettings = {
   "map_custom_credit",
   "map_file_uri",
   "map_file_name",
+  "map_last_view", // where the map was left: a position
   // WP16: a device node the person chose, as usb_device_name
   "serial_path",
   "usb_radio_name",
@@ -190,6 +191,7 @@ const List<String> otherSettings = [
   "map_custom_credit",
   "map_file_uri",
   "map_file_name",
+  "map_last_view",
   // WP16: experimental switches, a device serial port, a USB serial radio for corrections
   "exp_racebox",
   "exp_ubx_only",

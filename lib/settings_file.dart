@@ -16,6 +16,7 @@ import 'app_theme.dart' show themeIds, fontIds;
 import 'connection_reach.dart' show reconnectIntervals, giveUpChoices;
 import 'coord_format.dart' show lenUnitPref;
 import 'l10n.dart' show langChoices;
+import 'map_base_logic.dart' show baseIds;
 import 'mock_options_logic.dart' show holdKmhChoices, antennaHMax, altEllipsoidal, altMsl, altGeoidModel;
 import 'ntrip_profiles.dart' show ggaIntervals, ggaSources, versions, typeNtrip, typeTcp, ntripPortOf, parseProfiles, profilesMax, activeKey, profilesKey;
 import 'plot_logic.dart' show storedPointsMax;
@@ -204,7 +205,7 @@ final Map<String, SettingSpec> settingSpecs = {
   'udp_out_port': _port,
   'bt_out_on': _b,
   // map
-  'map_base': _one(["osm", "usgs", "custom", "file"]),
+  'map_base': _one(baseIds),
   'map_custom_url': _text,
   'map_custom_credit': _text,
   'stored_points': const SettingSpec(SKind.points),
@@ -219,6 +220,7 @@ const Set<String> deviceOnlySettings = {
   'demo_name',
   'map_file_uri',
   'map_file_name',
+  'map_last_view', // where the map was left on this phone
   'ble_scan_addr', // the last scan's result
   'ble_scan_name',
   'auto_offer_done', // a one-time offer on this phone

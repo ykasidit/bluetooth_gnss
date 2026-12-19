@@ -29,6 +29,9 @@ final ValueNotifier<String> mapBase = ValueNotifier(baseOsm);
 final ValueNotifier<String> mapCustomUrl = ValueNotifier("");
 final ValueNotifier<String> mapCustomCredit = ValueNotifier("");
 
+/// The day of the recent satellite images (UTC), for this run only: the newest likely day at start.
+final ValueNotifier<DateTime> mapSatDate = ValueNotifier(satLatest(DateTime.now().toUtc()));
+
 /// The open offline file, or why it is not open.
 class MapFileState {
   final MapFile? file;
@@ -262,9 +265,19 @@ class FileTileImage extends ImageProvider<FileTileImage> {
 
 /// The base tile layer for the chosen source.
 Widget baseTiles() => ListenableBuilder(
-      listenable: Listenable.merge([mapBase, mapCustomUrl, mapFileState]),
+      listenable: Listenable.merge([mapBase, mapCustomUrl, mapFileState, mapSatDate]),
       builder: (context, _) {
         switch (mapBase.value) {
+          case baseTopo:
+            return TileLayer(urlTemplate: topoUrl, maxNativeZoom: topoMaxZoom, userAgentPackageName: 'com.clearevo.bluetooth_gnss');
+          case baseSat:
+            // one day of both sensors over the street map: no pass or cloud-free gap shows the streets
+            final d = mapSatDate.value;
+            return Stack(key: ValueKey("sat $d"), children: [
+              osmTiles(),
+              for (final sensor in const ["L30", "S30"])
+                TileLayer(urlTemplate: satUrl(sensor, d), maxNativeZoom: satMaxZoom, userAgentPackageName: 'com.clearevo.bluetooth_gnss'),
+            ]);
           case baseUsgs:
             return TileLayer(
               urlTemplate: usgsImageryUrl,
@@ -304,7 +317,12 @@ Widget baseAttribution() => ListenableBuilder(
         }
         return SimpleAttributionLayer.singleLink(
           text: baseCredit(id, customCredit: mapCustomCredit.value, fileCredit: mapFileState.value.file?.info.attribution ?? ""),
-          onTap: id == baseUsgs ? () => launchUrl(Uri.parse(usgsTermsUrl), mode: LaunchMode.externalApplication) : null,
+          onTap: switch (id) {
+            baseUsgs => () => launchUrl(Uri.parse(usgsTermsUrl), mode: LaunchMode.externalApplication),
+            baseTopo => () => launchUrl(Uri.parse("https://opentopomap.org/about"), mode: LaunchMode.externalApplication),
+            baseSat => () => launchUrl(Uri.parse(gibsDocsUrl), mode: LaunchMode.externalApplication),
+            _ => null,
+          },
         );
       },
     );
@@ -318,11 +336,33 @@ class BaseMapSection extends StatelessWidget {
     final p = PrefService.of(context, listen: false);
     final t = Theme.of(context).textTheme;
     return ListenableBuilder(
-      listenable: Listenable.merge([mapBase, mapCustomUrl, mapFileState]),
+      listenable: Listenable.merge([mapBase, mapCustomUrl, mapFileState, mapSatDate]),
       builder: (context, _) {
         final cur = mapBase.value;
         final fs = mapFileState.value;
         Widget? extra(String id) {
+          if (id == baseSat) {
+            final latest = satLatest(DateTime.now().toUtc());
+            final d = mapSatDate.value;
+            final shown = "${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}";
+            return Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+              IconButton(
+                key: const ValueKey("map_sat_prev"),
+                tooltip: tr("Day before"),
+                icon: const Icon(Icons.chevron_left),
+                onPressed: () => mapSatDate.value = satStep(d, -1, latest),
+              ),
+              Text(tr("Images of {date} (UTC)", {"date": shown}), style: t.bodyMedium),
+              IconButton(
+                key: const ValueKey("map_sat_next"),
+                tooltip: tr("Day after"),
+                icon: const Icon(Icons.chevron_right),
+                onPressed: d.isBefore(latest) ? () => mapSatDate.value = satStep(d, 1, latest) : null,
+              ),
+              if (d.isBefore(latest))
+                TextButton(key: const ValueKey("map_sat_latest"), onPressed: () => mapSatDate.value = latest, child: Text(tr("Newest"))),
+            ]);
+          }
           if (id == baseCustom) {
             final set = customTemplate(mapCustomUrl.value) != null;
             return Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -396,6 +436,20 @@ Future<void> editCustomSource(BuildContext context, BasePrefService p) async {
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(tr("Use only a source whose terms allow you to use it in this way. The address may hold your own key: it stays on this phone and is never written to the log or put in an exported settings file unless you include private settings.")),
             const SizedBox(height: 8),
+            Text(tr("Have a key? Fill in an address, then replace YOUR_KEY (or YOUR_TOKEN, YOUR_INSTANCE_ID) with yours:"), style: Theme.of(context).textTheme.bodySmall),
+            Wrap(spacing: 6, children: [
+              for (final (name, u, c) in keyPresets)
+                ActionChip(
+                  key: ValueKey("map_preset_$name"),
+                  label: Text(name),
+                  onPressed: () => set(() {
+                    url.text = u;
+                    credit.text = c;
+                    err = null;
+                  }),
+                ),
+            ]),
+            const SizedBox(height: 8),
             TextField(
               key: const ValueKey("map_custom_url"),
               controller: url,
@@ -411,7 +465,7 @@ Future<void> editCustomSource(BuildContext context, BasePrefService p) async {
             TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr("Cancel"))),
             TextButton(
               onPressed: () {
-                final e = customUrlError(url.text);
+                final e = hasKeyPlaceholder(url.text) ? tr("Replace YOUR_KEY (or YOUR_TOKEN, YOUR_INSTANCE_ID) with your own key.") : customUrlError(url.text);
                 if (e != null) {
                   set(() => err = e);
                   return;
