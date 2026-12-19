@@ -16,6 +16,9 @@ const RESTORE_WAIT_MS = 2000;
 const NO_WEBGL = 'Map needs WebGL - not available in this WebView';
 const MAP_LOST = 'Map paused: its graphics context was lost, trying again';
 const RETRY_MS = 3000;
+// a style address that takes the connection and never answers (captive network, stalled link) gives no error:
+// past this the style counts as failed and falls back (R8-W1)
+const STYLE_WAIT_MS = 10000;
 
 const $ = (id) => document.getElementById(id);
 const t0 = performance.now();
@@ -29,7 +32,8 @@ const satEls = new Map(); // sys+prn -> circle
 const barEls = new Map(); // bar label -> row
 let lastState = null, lastLabel = null;
 let map = null, marker = null, lastPos = null, posDirty = false, lastView = null;
-let styleId = DEFAULT_MAP; // written by mapRun only
+let styleId = DEFAULT_MAP; // the style asked for; written by mapCommand only
+let pickedId = DEFAULT_MAP; // the style the person last picked: the Map button cycles from here, not from a fallback (R8-W2)
 let measureAsked = false;
 const styleFailed = [];
 const mapCmd = new Channel(); // map callbacks and the Map button push here; mapRun is the one reader
@@ -287,7 +291,7 @@ function makeMap() {
 	$('map').hidden = false;
 	// read: the style asked for arrived and was valid (styledata, after validation; askStyle sets it at once for the
 	// inline OSM style). picked: a setStyle was asked; byData: this request's read comes by styledata.
-	const f = { lost: new Flag(), restored: new Flag(), read: new Flag(), picked: false, byData: false };
+	const f = { lost: new Flag(), restored: new Flag(), read: new Flag(), picked: false, byData: false, since: performance.now() };
 	let m;
 	try {
 		const tb = performance.now();
@@ -337,6 +341,7 @@ function askStyle(cur) {
 	const st = mapStyle(styleId);
 	const inline = typeof st !== 'string';
 	cur.f.byData = !inline;
+	cur.f.since = performance.now();
 	cur.f.read.set(inline);
 	cur.m.setStyle(st, { diff: false });
 }
@@ -360,7 +365,8 @@ function dropDead(m) {
 /** A command from mapCmd, decided in the loop (the one writer of styleId and of the map's style). */
 function mapCommand(c, cur) {
 	if (c.k === 'pick') {
-		styleId = nextMapStyle(styleId);
+		pickedId = nextMapStyle(pickedId);
+		styleId = pickedId;
 		setStyleLabel();
 		if (cur)
 			askStyle(cur);
@@ -413,9 +419,18 @@ async function mapRun(signal) {
 		}
 		for (;;) {
 			const arms = { lost: (s) => cur.f.lost.wait(true, { signal: s }), c: (s) => mapCmd.ready({ signal: s }) };
+			if (!cur.f.read.v) // a style is on its way: it has until STYLE_WAIT_MS after it was asked for (R8-W1)
+				arms.slow = (s) => sleep(Math.max(0, STYLE_WAIT_MS - (performance.now() - cur.f.since)), s);
 			const r = await select(signal, arms);
 			if (r.key === 'lost')
 				break;
+			if (r.key === 'slow') {
+				if (!cur.f.read.v) // never answered: the same as its own fetch failing
+					mapCommand({ k: 'err', m: cur.m, url: typeof mapStyle(styleId) === 'string' ? mapStyle(styleId) : null }, cur);
+				if (!cur.f.read.v)
+					cur.f.since = performance.now() + 1e12; // OSM tiles failed too: nothing left to try, stop timing
+				continue;
+			}
 			mapCommand(mapCmd.take(), cur);
 		}
 		counts.ctxLost++;

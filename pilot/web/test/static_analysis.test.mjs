@@ -107,12 +107,15 @@ test('house rules: the map has one loop, its state is written by the loop, and i
 		['styleId', ['mapCommand']]])
 		for (const w of A.writes(sf, name))
 			assert.ok(owners.includes(w.owner), `app.js:${w.line} ${name} written in ${w.owner}: only ${owners.join(' / ')}`);
-	// what changes or ends a map happens in the loop's own functions (R6-G2)
-	const changers = A.callsWhere(sf, (c) => /(^|\.)setStyle$/.test(c) || /^(m|cur\.m|old|map)\.remove$/.test(c) || c === 'askStyle'
-		|| c === 'noMap' || c === 'dropDead');
+	// what changes, makes or ends a map, and the loop's own helpers, are called only from the loop's own functions
+	// (R6-G2, R8-G1: a listener calling mapCommand / makeMap is a callback writing the loop's state); a remove()
+	// with no argument counts whatever the receiver is called (R8-G2: an alias of map)
+	const LOOP = ['mapRun', 'mapSupervise', 'mapCommand', 'askStyle', 'makeMap'];
+	const changers = A.callsWhere(sf, (c, call) => /(^|\.)setStyle$/.test(c) || /\.remove$/.test(c) && call.arguments.length === 0
+		&& !['renderSky', 'renderBars'].includes(A.owner(call)) || ['askStyle', 'noMap', 'dropDead', 'mapCommand', 'makeMap'].includes(c));
 	for (const x of changers)
-		assert.ok(['mapRun', 'mapSupervise', 'mapCommand', 'askStyle', 'makeMap'].includes(x.owner),
-			`app.js:${x.line} ${x.text} in ${x.owner}: only the map loop's own functions change or end a map`);
+		assert.ok(LOOP.includes(x.owner),
+			`app.js:${x.line} ${x.text} in ${x.owner}: only the map loop's own functions change, make or end a map`);
 	// every map / DOM listener: one Flag set, one push, or a listed measuring line
 	const listeners = A.callsWhere(sf, (c) => /\.(on|once)$/.test(c) && !/^document\./.test(c));
 	const allowed = ['webglcontextlost', 'webglcontextrestored', 'styledata', 'error', 'idle', 'moveend', 'movestart'];
@@ -153,7 +156,9 @@ test('house rules: logic modules are pure (no browser API: lint above with no br
 	for (const f of LOGIC) {
 		const sf = ast(f);
 		// a browser API reached through the global object (R7-G3)
-		assert.deepEqual(A.valueNames(sf, ['globalThis', 'window', 'self', 'global', 'frames', 'parent', 'top']), [], `${f}: the global object`);
+		// the global object by its ES name; window / self / top / parent are unresolved there and no-undef refuses them,
+		// while a local or key of that name is fine (R8-G5)
+		assert.deepEqual(A.valueNames(sf, ['globalThis']), [], `${f}: the global object`);
 		// only other logic modules may be imported: not sync.js (timers), not the shell (R7-G3)
 		for (const i of A.imports(sf))
 			assert.ok(LOGIC.map((x) => './' + x).includes(i), `${f} imports ${i}: a logic module imports only logic modules`);

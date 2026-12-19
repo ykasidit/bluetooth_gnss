@@ -9,14 +9,14 @@ function num(v) {
 	return typeof v === 'number' && Number.isFinite(v);
 }
 
-function own(o, k) {
+function hasOwn(o, k) {
 	return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
 }
 
 export function sysName(sys) {
 	if (typeof sys !== 'string')
 		return '?';
-	return own(SYS, sys) ? SYS[sys] : sys;
+	return hasOwn(SYS, sys) ? SYS[sys] : sys;
 }
 
 // Relative to the centre: north up, east right, zenith at 0, horizon at r; out of range or bad input -> null.

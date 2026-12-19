@@ -120,7 +120,22 @@ public class test_house_rules {
         "java.time.", "java.math.", "java.text.", "java.nio.charset.", "java.nio.ByteBuffer", "java.nio.ByteOrder",
         "java.io.ByteArrayInputStream", "java.io.ByteArrayOutputStream", "java.io.UncheckedIOException", "java.io.IOException",
         "java.net.URI", "java.net.URLDecoder", "java.net.URLEncoder", "org.json.", "org.jspecify.",
+        // plain in-memory classes (R8-J3)
+        "java.util.Collection", "java.util.Base64", "java.util.StringJoiner", "java.util.zip.CRC32", "java.util.zip.Adler32",
+        "java.util.zip.Checksum", "java.util.Random", "java.util.NoSuchElementException",
     };
+
+    /** The shell classes of this package: a logic class needs no import to reach them, so they are refused by name (R8-J2). */
+    static List<String> shell_classes() {
+        final List<String> out = new ArrayList<>();
+        final List<String> pure = logic();
+        for (final File f : sources()) {
+            final String n = f.getName().replace(".java", "");
+            if (!pure.contains(f.getName()))
+                out.add(n);
+        }
+        return out;
+    }
 
     @Test
     public void logic_classes_are_pure() throws Exception {
@@ -130,8 +145,22 @@ public class test_house_rules {
                 + "\\bSystem\\.(?!arraycopy\\b|identityHashCode\\b|lineSeparator\\b)\\w+|\\.now\\(|\\bClock\\b|parallelStream|\\.parallel\\(");
         final List<String> names = logic();
         assertTrue("view_logic, blank_logic and report_logic are found", names.size() >= 5);
+        final List<String> shells = shell_classes();
+        assertTrue("the shell is found", shells.contains("pilot_activity"));
+        final Pattern imp = Pattern.compile("(?m)^\\s*import\\s+(static\\s+)?([\\w.]+(\\.\\*)?)\\s*;");
         for (final String name : names) {
             final String c = code(new File(src_dir(), name));
+            // every import, read as an import: on-demand (.*) ones too, and any root (R8-J1)
+            final Matcher im = imp.matcher(c);
+            while (im.find()) {
+                final String what = im.group(2).endsWith(".*") ? im.group(2).substring(0, im.group(2).length() - 1) : im.group(2);
+                boolean ok = false;
+                for (final String a : LOGIC_MAY_NAME)
+                    ok |= im.group(3) != null ? what.equals(a) : what.startsWith(a);
+                assertTrue(name + " imports " + im.group(2) + ": not on the allow-list of a logic class (an on-demand import only of an allowed package)", ok);
+            }
+            for (final String sh : shells)
+                assertTrue(name + " uses the shell class " + sh + " of its own package", !Pattern.compile("\\b" + sh + "\\b").matcher(c).find());
             final Matcher q = qualified.matcher(c);
             while (q.find()) {
                 boolean ok = false;
@@ -153,9 +182,16 @@ public class test_house_rules {
             assertTrue(n + ": a queue take / poll takes a timeout", !Pattern.compile("\\.take\\(\\)|\\.poll\\(\\)").matcher(s).find());
             // put() on a BlockingQueue blocks with no timeout when it is full: offer, with or without one (R4-G3);
             // the element type may itself be generic (R5-G2)
-            final Matcher q = Pattern.compile("BlockingQueue<(?:[^<>]|<[^<>]*>)*>\\s+(\\w+)").matcher(s);
-            while (q.find())
-                assertTrue(n + ": " + q.group(1) + ".put(...) has no timeout: use offer", !Pattern.compile("\\b" + q.group(1) + "\\.put\\(").matcher(s).find());
+            // declared by type, or by var from a new BlockingQueue / BlockingDeque (R8-J4)
+            final Matcher q = Pattern.compile("Blocking(?:Queue|Deque)<(?:[^<>]|<[^<>]*>)*>\\s+(\\w+)|\\bvar\\s+(\\w+)\\s*=\\s*new\\s+[\\w.]*Blocking\\w*").matcher(s);
+            while (q.find()) {
+                final String v = q.group(1) != null ? q.group(1) : q.group(2);
+                assertTrue(n + ": " + v + ".put / putFirst / putLast / takeFirst / takeLast has no timeout: offer / poll(n, unit)",
+                        !Pattern.compile("\\b" + v + "\\.(put|putFirst|putLast|takeFirst|takeLast)\\(").matcher(s).find());
+            }
+            assertTrue(n + ": Process.waitFor() has no timeout (R8-J4)", !Pattern.compile("\\.waitFor\\(\\s*\\)").matcher(s).find());
+            assertTrue(n + ": get() on the result of a call (a submitted future) has no timeout (R8-J4)",
+                    !Pattern.compile("\\)\\s*\\.get\\(\\s*\\)").matcher(s).find());
             assertTrue(n + ": Thread.join takes a timeout (R4-G3)", !Pattern.compile("\\.join\\(\\)").matcher(s).find());
             // R5-G2: the other blocking primitives without a timeout
             assertTrue(n + ": Semaphore.acquire() has no timeout: tryAcquire(n, unit)", !Pattern.compile("\\.acquire(Uninterruptibly)?\\(\\)").matcher(s).find());

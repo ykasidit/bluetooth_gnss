@@ -214,7 +214,10 @@ async function portalPickDuringRestoreWait(browser, origin) {
 		return st;
 	check('a: premise - ctxlost is posted', await until(async () => kind(await msgs(page), 'ctxlost').length === 1, 2000));
 	const asked0 = st.asked.filter((u) => u.includes('/styles/')).length;
-	await page.click('#style'); // OSM tiles -> Streets, which the portal answers
+	// since R8-W2 a tap continues from the style last PICKED: Streets (default, failed) -> Light (failed above) ->
+	// OSM tiles -> Streets. Two taps in the restore wait end on Streets, which the portal answers.
+	await page.click('#style');
+	await page.click('#style');
 	const back = await until(() => page.evaluate(() => window.__pilot.counts.ctxRebuilt === 1 && !!window.__pilot.map), 8000, 100);
 	check('a: premise - the map is rebuilt once', back, JSON.stringify(await page.evaluate(() => window.__pilot.counts)));
 	check('a: premise - the pick was served after the rebuild (the picked style was asked for)',

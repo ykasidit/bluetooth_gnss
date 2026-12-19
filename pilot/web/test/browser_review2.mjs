@@ -185,9 +185,11 @@ async function pickedStyleThatCannotBeRead(browser, origin) {
 		await until(async () => await label(page) === 'Map: OSM tiles', 8000), await label(page)))
 		return st;
 	await until(() => page.evaluate(() => window.__pilot.map.isStyleLoaded()), 8000);
-	const asked0 = st.asked.filter((u) => u.includes('/styles/liberty')).length;
+	// since R8-W2 a tap continues from the style last PICKED (Streets failed, so the next is Light): any vector style
+	const picked = (u) => /\/styles\/(liberty|positron)/.test(u);
+	const asked0 = st.asked.filter(picked).length;
 	await page.click('#style'); // OSM tiles -> Streets, which still cannot be read
-	check('b: premise - the picked style was asked for', await until(() => st.asked.filter((u) => u.includes('/styles/liberty')).length > asked0, 5000));
+	check('b: premise - the picked style was asked for', await until(() => st.asked.filter(picked).length > asked0, 5000));
 	await sleep(4000);
 	const l = await label(page);
 	const src = await sources(page);
