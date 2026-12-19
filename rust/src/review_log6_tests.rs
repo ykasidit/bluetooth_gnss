@@ -51,7 +51,8 @@ fn l6_checked_a_receiver_with_a_10_s_fix_interval_parses_clean_with_no_diag_even
 		raw_all.push_str(&raw);
 	}
 	assert_eq!(counts.get("nmea_ok"), Some(&u64::from(2 * fixes)), "{counts:?}");
-	assert_eq!(counts.len(), 1, "only nmea_ok: {counts:?}");
+	// the per-id "got_" counts (R40-4) are not a kind of trouble
+	assert_eq!(counts.keys().filter(|k| !k.starts_with("got_")).count(), 1, "only nmea_ok: {counts:?}");
 	assert!(events.is_empty(), "diagnostic events for a healthy slow receiver: {events:?}");
 	assert!(!raw_all.contains("GNRMC") && !raw_all.contains("GNGGA") && !raw_all.contains("011"), "{raw_all}");
 }

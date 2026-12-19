@@ -189,6 +189,7 @@ int? _sendGapOf(Map<String, dynamic> ev, int nowMs) {
 void mockStatusTick(int nowMs) {
   satsTick(nowMs);
   rateTick(nowMs);
+  noGsvTick(nowMs);
   if (_lastMockEv.isEmpty) {
     // "GGA arrives, no RMC" holds only while GGA still arrives (the service repeats it each second)
     final (s, age) = sendStateNotifier.value;
@@ -270,6 +271,64 @@ void satsTick(int nowMs) {
   }
 }
 
+/// Satellites used in the fix by system, from the receiver's GSA (R40-3): what is known of the
+/// sky when it sends no GSV. Set only when the list changes.
+final ValueNotifier<List<(String, List<int>)>> usedPrns = ValueNotifier(const []);
+
+/// True while positions arrive and the receiver has sent no GSV in this session (R40-2): the
+/// Signal levels and Sky view sections then say so instead of "Waiting for satellite data".
+final ValueNotifier<bool> noGsv = ValueNotifier(false);
+
+/// Positions must have arrived this long without any GSV before the sections say so.
+const noGsvAfterSecs = 10;
+
+int _fixRunAtMs = 0, _fixLastAtMs = 0; // phone clock at the first and last fix of the run; 0 = none
+int _fixRunN = 0;
+bool _gsvSeen = false;
+
+/// How long fixes must have arrived: [noGsvAfterSecs], or two of the receiver's own intervals
+/// and a second when that is longer (a receiver with one epoch every 10 s gets three epochs).
+int noGsvAfterFor(Object? gapMs) {
+  final slow = sendFreshFor(gapMs);
+  return slow > noGsvAfterSecs * 1000 ? slow : noGsvAfterSecs * 1000;
+}
+
+/// Pure: the next (run start, last fix, fixes in the run, verdict) after an event that is a
+/// fix ([fix]) or an epoch without one. No verdict once a GSV was seen in the session.
+(int, int, int, bool) noGsvStep(int runAt, int n, bool fix, bool gsvSeen, int nowMs, Object? gapMs) {
+  if (gsvSeen || !fix) {
+    return (0, 0, 0, false);
+  }
+  if (runAt == 0 || nowMs < runAt) {
+    return (nowMs, nowMs, 1, false);
+  }
+  return (runAt, nowMs, n + 1, n + 1 >= 3 && nowMs - runAt >= noGsvAfterFor(gapMs));
+}
+
+void _noGsvEvent(Map<String, dynamic> ev, int nowMs, bool gsvInEvent) {
+  if (gsvInEvent || satsAtMs > 0) {
+    _gsvSeen = true;
+  }
+  final fix = ev["status"] != "Invalid" && ev["lat"] is double && ev["lon"] is double && ev["gga_only"] != true;
+  final (at, last, n, v) = noGsvStep(_fixRunAtMs, _fixRunN, fix, _gsvSeen, nowMs, _sentJudge);
+  _fixRunAtMs = at;
+  _fixLastAtMs = last;
+  _fixRunN = n;
+  if (noGsv.value != v) {
+    noGsv.value = v;
+  }
+}
+
+/// The verdict holds only while positions arrive (the 2 s state tick).
+void noGsvTick(int nowMs) {
+  if (noGsv.value && nowMs - _fixLastAtMs > sendFreshFor(_sentJudge)) {
+    _fixRunAtMs = 0;
+    _fixLastAtMs = 0;
+    _fixRunN = 0;
+    noGsv.value = false;
+  }
+}
+
 /// Positions the receiver sends per system (GN = its combined one), this epoch.
 final ValueNotifier<Map<String, LatLng>> posBySys = ValueNotifier(const {});
 
@@ -284,6 +343,14 @@ void mockStatusReset() {
   _noRmcGapMs = 0;
   _noRmcJudge = null;
   satsStale.value = false;
+  if (usedPrns.value.isNotEmpty) {
+    usedPrns.value = const [];
+  }
+  noGsv.value = false;
+  _fixRunAtMs = 0;
+  _fixLastAtMs = 0;
+  _fixRunN = 0;
+  _gsvSeen = false;
   posBySys.value = const {};
   mapExternalDevPos.value = null;
   mapExternalDevPosOri.value = null;
@@ -361,6 +428,13 @@ StreamSubscription<dynamic> initEventChannels() {
         satsInView.value = sats;
         _satsSeen(nowMs);
       }
+      // absent once no GSA counts any more (the parser ages it); the GGA-only note has no state
+      if (channel_paramMap["gga_only"] != true) {
+        final used = parseUsedPrns(channel_paramMap["used_prns"]);
+        if (!sameUsedPrns(used, usedPrns.value)) {
+          usedPrns.value = used;
+        }
+      }
       // the parser leaves the key out once the receiver stops sending them: clear, do not keep
       final bySys = shiftPosBySys(parsePosBySys(channel_paramMap["pos_by_sys"]) ?? const {}, channel_paramMap);
       if (bySys.isNotEmpty || posBySys.value.isNotEmpty) {
@@ -378,6 +452,7 @@ StreamSubscription<dynamic> initEventChannels() {
       // the parser counts per talker (GP_GGA_count, GN_GGA_count, ...): the rows show the sum
       int gga = 0, rmc = 0;
       var hasGga = false, hasRmc = false; // only counts the event carries (the GGA-only event has no RMC one)
+      var hasGsv = false;
       for (MapEntry<String, dynamic> entry in channel_paramMap.entries) {
         String k = entry.key;
         final v = entry.value;
@@ -388,6 +463,8 @@ StreamSubscription<dynamic> initEventChannels() {
           } else if (k.endsWith("_RMC_count")) {
             rmc += v;
             hasRmc = true;
+          } else if (v > 0 && k.endsWith("_GSV_count")) {
+            hasGsv = true;
           }
         }
         if (!paramMap.containsKey(k)) {
@@ -396,6 +473,7 @@ StreamSubscription<dynamic> initEventChannels() {
           paramMap[k]!.value = v;
         }
       }
+      _noGsvEvent(channel_paramMap, nowMs, hasGsv);
       // a value the receiver stopped sending is unknown, not its last value
       if (channel_paramMap["rx_rate_hz"] != null || channel_paramMap["rx_bytes_per_s"] != null) {
         rateAtMs = nowMs;

@@ -37,6 +37,7 @@ import 'r15a_shots.dart';
 import 'r17a_shots.dart';
 import 'r19a_shots.dart';
 import 'r22a_shots.dart';
+import 'r40_shots.dart';
 import 'r8a_shots.dart';
 import 'wp13_shots.dart';
 import 'wp16_shots.dart';
@@ -332,6 +333,16 @@ void main() {
     Directory(outDir).createSync(recursive: true);
     await loadFonts(tester);
     await r22aShots(tester, outDir);
+  });
+
+  testWidgets('R40: fixes without GSV, then GSV starts, EN and JA, text 1.0 and 1.5', (tester) async {
+    if (outDir.isEmpty) {
+      markTestSkipped("set --dart-define=SCREENS_OUT=/abs/dir");
+      return;
+    }
+    Directory(outDir).createSync(recursive: true);
+    await loadFonts(tester);
+    await r40Shots(tester, outDir);
   });
 
   testWidgets('R15-A: the road trip, EN and JA, phone and tablet, text 1.0 and 1.5, navy and light', (tester) async {

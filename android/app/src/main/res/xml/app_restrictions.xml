@@ -17,6 +17,7 @@
     <restriction android:key="app_font" android:restrictionType="string" android:title="app_font" />
     <restriction android:key="app_lang" android:restrictionType="string" android:title="app_lang" />
     <restriction android:key="app_theme" android:restrictionType="string" android:title="app_theme" />
+    <restriction android:key="ask_gsv" android:restrictionType="bool" android:title="ask_gsv" />
     <restriction android:key="autostart" android:restrictionType="bool" android:title="autostart" />
     <restriction android:key="bt_out_on" android:restrictionType="bool" android:title="bt_out_on" />
     <restriction android:key="caster_lan" android:restrictionType="bool" android:title="caster_lan" />

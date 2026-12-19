@@ -85,6 +85,55 @@ List<Sat>? parseSats(Object? v) {
   return out;
 }
 
+/// Satellites of one system that the receiver's GSA name as used in the fix, at most this many.
+const maxUsedPrns = 64;
+
+/// The parser's `used_prns` ({"GP": [2, 5], ...}, R40-3) in display order: systems of
+/// [sysOrder] only, satellite numbers 1..999 ascending without repeats, at most
+/// [maxUsedPrns] each; a system without a valid number is left out. Empty when not a map.
+List<(String, List<int>)> parseUsedPrns(Object? v) {
+  if (v is! Map) {
+    return const [];
+  }
+  final out = <(String, List<int>)>[];
+  for (final sys in sysOrder) {
+    final l = v[sys];
+    if (l is! List) {
+      continue;
+    }
+    final prns = <int>{};
+    for (final p in l) {
+      if (prns.length >= maxUsedPrns) {
+        break;
+      }
+      if (p is int && p > 0 && p <= 999) {
+        prns.add(p);
+      }
+    }
+    if (prns.isNotEmpty) {
+      out.add((sys, prns.toList()..sort()));
+    }
+  }
+  return out;
+}
+
+bool sameUsedPrns(List<(String, List<int>)> a, List<(String, List<int>)> b) {
+  if (a.length != b.length) {
+    return false;
+  }
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].$1 != b[i].$1 || a[i].$2.length != b[i].$2.length) {
+      return false;
+    }
+    for (var j = 0; j < a[i].$2.length; j++) {
+      if (a[i].$2[j] != b[i].$2[j]) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 /// Per system: (used, in view), in display order, only systems that have satellites.
 List<(String, int, int)> satSummary(List<Sat> sats) {
   final r = <(String, int, int)>[];

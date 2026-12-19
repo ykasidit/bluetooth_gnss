@@ -27,6 +27,7 @@ const Map<String, List<String>> jaPhrases = {
   "Choose your receiver.": ["受信機を", "選択して", "ください。"], // the first-run card's heading
   "Reconnect if the link drops": ["接続が切れたら", "再接続"],
   "Connect when the device starts": ["端末の起動時に", "接続"],
+  "Ask the receiver for satellite data when it sends none": ["衛星データが", "届かないときは", "受信機に", "要求する"],
   // R17-A5: titles that left one character alone at 360 px, text 1.5
   "Open an app after connecting": ["接続後に", "アプリを開く"],
   "Send positions to Android": ["Android に", "位置を送る"],

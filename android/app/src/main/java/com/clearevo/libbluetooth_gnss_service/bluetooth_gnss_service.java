@@ -154,6 +154,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             connect_reach.ARG_RECONNECT_MAX,
             connect_reach.ARG_DEMO_URI,
             connect_reach.ARG_DEMO_MOCK,
+            gsv_ask.ARG,
             connect_reach.ARG_BT_LE,
             connect_reach.ARG_BT_NAME,
             track_rules.ARG_INTERVAL_S,
@@ -351,6 +352,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             m_stop_gen_start = g_stop_gen.get(); // a Disconnect after this is this session's (R38-1)
             m_alarm_session++; // alarms from an earlier session end quietly
             gga_only_reset();
+            m_gsv_ask = new gsv_ask.state(); // one request per session (R40-5)
             rec_new_session();
         }
         // a refusal belongs to the start it happened in; the activity keeps this instance
@@ -1200,6 +1202,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_open_app_done = false;
         m_started_by_boot = connect_reach.started_by_boot(a.get(connect_reach.ARG_STARTED_BY));
         m_demo_mock = arg_bool(a, connect_reach.ARG_DEMO_MOCK, false);
+        m_gsv_ask_on = arg_bool(a, gsv_ask.ARG, true);
         m_bt_le = arg_bool(a, connect_reach.ARG_BT_LE, false);
         final Object n = a.get(connect_reach.ARG_BT_NAME);
         m_bt_scan_name = n == null ? null : n.toString();
@@ -2134,6 +2137,47 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 : "position: valid fix, but no Android location provider took it";
     }
 
+    // R40-5: a receiver that sends fixes but no GSV is asked once per session to send it.
+    // Null until a start (tests build the service without its constructor); the receiver's
+    // reader thread is the only one that steps it.
+    volatile gsv_ask.state m_gsv_ask;
+    volatile boolean m_gsv_ask_on;
+
+    /**
+     * Never throws, never waits: the request goes into the link's own bounded send queue
+     * (dropped there when full) and nothing reads an answer; a link that takes no writes
+     * (Bluetooth LE) or a queue that throws leaves the session as it is.
+     */
+    void gsv_ask_step(boolean usable_fix, Map<String, Object> params) {
+        try {
+            final gsv_ask.state s = m_gsv_ask;
+            if (!m_gsv_ask_on || gsv_ask.done(s) || SOURCE_DEMO.equals(m_source) || params.get("pvt_source") != null)
+                return;
+            final int r = gsv_ask.step(s, m_gsv_ask_on, usable_fix, gsv_ask.has_gsv(params), System.nanoTime());
+            if (r == gsv_ask.STARTED) {
+                Log.always(TAG, gsv_ask.STARTED_LINE);
+            } else if (r == gsv_ask.ASK) {
+                final gnss_link l = g_rfcomm_mgr;
+                if (l == null || !l.is_connected() || !l.takes_writes()) {
+                    gsv_ask.not_sent(s);
+                    Log.always(TAG, gsv_ask.NOT_SENT_LINE);
+                    return;
+                }
+                final java.util.List<byte[]> cmds = gsv_ask.commands(s.gap_ns);
+                try {
+                    for (byte[] c : cmds)
+                        l.add_send_buffer(c);
+                } catch (Throwable t) {
+                    gsv_ask.not_sent(s);
+                    throw t;
+                }
+                Log.always(TAG, gsv_ask.asked_line(cmds.size()));
+            }
+        } catch (Throwable t) {
+            Log.repeat(TAG, "gsv ask " + t.getClass().getName(), "satellites: the request for GSV output failed (" + t.getClass().getSimpleName() + "), not tried again");
+        }
+    }
+
     void gga_only_reset() {
         if (m_ntrip_away_ns == 0)
             m_ntrip_up_ns = 0; // a stream kept over the lost link keeps its time up
@@ -2163,6 +2207,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         } else if (m_fix_state != 0) {
             m_fix_state_ns = System.nanoTime();
         }
+        gsv_ask.link_up(m_gsv_ask); // a new link: fixes are counted again, what was asked stays asked
         m_gga_count = 0;
         m_last_rmc_ns = 0;
         m_rmc_gap_ns = 0;
@@ -5004,6 +5049,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             Log.repeat(TAG, "onPositionUpdate " + fail_key(e), "bluetooth_gnss_service onPositionUpdate exception: " + Log.short_stack(e, 6));
         }
         note_fix_state(f != null, mock_taken(params_map));
+        gsv_ask_step(f != null, params_map);
         if (f != null)
             status_readouts.put_accuracy(f.acc, params_map);
         notif_usable(f != null);

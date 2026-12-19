@@ -319,6 +319,51 @@ Widget _staleWrap(BuildContext context, bool stale, Widget child) {
   ]);
 }
 
+/// What the sections say when positions arrive and the receiver sends no GSV (R40-2).
+String noGsvText() => tr(
+    "Your receiver is sending positions but no satellite list (GSV sentences). Signal levels and the sky view need GSV; some receivers can turn it on in their own app or settings.");
+
+/// Signal levels without GSV (R40-3): the satellites the receiver's GSA name as used in the
+/// fix, as numbers per system. No bars, no levels.
+class UsedPrnsList extends StatelessWidget {
+  final List<(String, List<int>)> used;
+  const UsedPrnsList(this.used, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final it = instrumentText(context);
+    final sc = systemColors(context);
+    return Column(key: const ValueKey("used_prns"), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final (sys, prns) in used)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Semantics(
+            container: true,
+            label: tr("{system}: {n} used in the fix, numbers {list}", {"system": systemNames[sys] ?? sys, "n": prns.length, "list": prns.join(", ")}),
+            excludeSemantics: true,
+            child: Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(width: 10, height: 10, color: sc.of(sys)),
+                const SizedBox(width: 4),
+                Text("${systemNames[sys] ?? sys} ", style: it.label),
+                Text("${prns.length}", style: it.value.copyWith(fontSize: 14)),
+              ]),
+              for (final p in prns)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(border: Border.all(color: sc.of(sys)), borderRadius: BorderRadius.circular(4)),
+                  child: Text("$p", maxLines: 1, softWrap: false, style: it.value.copyWith(fontSize: 13)),
+                ),
+            ]),
+          ),
+        ),
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(tr("Satellites used in the fix, from the receiver's GSA sentences. Signal levels and positions in the sky need GSV."), style: it.unit),
+      ),
+    ]);
+  }
+}
+
 class SignalsSection extends StatelessWidget {
   const SignalsSection({super.key});
   @override
@@ -331,9 +376,16 @@ class SignalsSection extends StatelessWidget {
         child: Text("C/N0, dB-Hz", style: instrumentText(context).unit),
       ),
       child: ListenableBuilder(
-        listenable: Listenable.merge([satsInView, satsStale]),
+        listenable: Listenable.merge([satsInView, satsStale, noGsv, usedPrns]),
         builder: (context, _) {
           final sats = satsInView.value;
+          if (sats.isEmpty && noGsv.value) {
+            final used = usedPrns.value;
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(noGsvText(), key: const ValueKey("no_gsv_signals"), style: instrumentText(context).label),
+              if (used.isNotEmpty) UsedPrnsList(used),
+            ]);
+          }
           if (sats.isEmpty) {
             return Text(tr("Waiting for satellite data. The receiver must send GSV sentences; some send them only once it has a fix."),
                 style: instrumentText(context).label);
@@ -383,9 +435,12 @@ class SkySection extends StatelessWidget {
       child: CompassHold(
         on: skyCompass,
         child: ListenableBuilder(
-          listenable: Listenable.merge([satsInView, satsStale, skyCompass, compassShown]),
+          listenable: Listenable.merge([satsInView, satsStale, skyCompass, compassShown, noGsv]),
           builder: (context, _) {
             final sats = satsInView.value;
+            if (sats.isEmpty && noGsv.value) {
+              return Text(noGsvText(), key: const ValueKey("no_gsv_sky"), style: instrumentText(context).label);
+            }
             if (sats.every((s) => skyXY(s) == null)) {
               return Text(tr("No satellite positions yet (elevation and azimuth come from GSV)."), style: instrumentText(context).label);
             }

@@ -91,6 +91,9 @@ fn parse_framed(
             match res {
                 Ok(ret) => {
                     diag_count(diag, "nmea_ok", 1);
+                    if let Some(k) = crate::diag::got_kind(&id) {
+                        diag_count(diag, k, 1);
+                    }
                     if let Some(k) = no_fix {
                         diag_count(diag, k, 1);
                     }

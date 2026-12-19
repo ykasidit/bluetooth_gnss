@@ -56,6 +56,7 @@ final Map<String, SettingSpec> settingSpecs = {
   'reconnect_interval_secs': _ints(reconnectIntervals),
   'reconnect_max_tries': _ints(giveUpChoices),
   'demo_mock': _b,
+  'ask_gsv': _b,
   'secure': _b,
   'autostart': _b,
   'check_settings_location': _b,

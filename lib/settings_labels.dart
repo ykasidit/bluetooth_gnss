@@ -32,6 +32,7 @@ const Map<String, (String, String)> settingTitles = {
   'reconnect_interval_secs': ("", "Try again every"),
   'reconnect_max_tries': ("", "Give up"),
   'demo_mock': ("", "Send DEMO positions to other apps"),
+  'ask_gsv': ("", "Ask the receiver for satellite data when it sends none"),
   'secure': ("", "Secure Bluetooth connection"),
   'autostart': ("", "Connect when the device starts"),
   'tcp_host': ("Network", "Address"),
