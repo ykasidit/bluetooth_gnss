@@ -178,6 +178,37 @@ Same spirit as `ykasidit/tools` CLAUDE.md "Engineering rules, all languages" and
 - **Mechanism low, policy in callers:** the Rust parser emits generic values (versioned JSON is its contract); thresholds, accuracy policy and formatting live in Java/Dart where they can change without a native rebuild.
 - **Every new async call from Dart** is awaited or explicitly `unawaited(...)`; after an `await`, check `mounted` before touching UI (`use_build_context_synchronously`).
 
+### Safety and static analysis (owner, 2026-12-19; new and changed code, enforced in `pilot/` first)
+Not to the letter where it makes no sense, but these are the bar reviews hold code to:
+- **One loop per lifecycle, no state machines.** A flow with steps (connect, rebuild a map after a lost context,
+  a periodic check) is ONE function with a loop on its own thread (JS: one `async` function); the line it is on is
+  its state. Callbacks only count, set a latch or push a queue: Java `CountDownLatch` / `BlockingQueue` / atomics,
+  JS `sync.js` `Flag` / `Channel`. Every wait has a timeout and wakes on stop (`await(ms)`, `poll(ms)`, an
+  `AbortSignal`). Never `wait()` / `notify()`, never an untimed `await()` / `take()`.
+- **Java locks:** never a `synchronized` method (it locks the whole object; a static one the whole class) and never
+  `synchronized` on a shared object. Prefer one owner thread + a queue, or atomics (`AtomicLong`, an
+  `AtomicReference` swap). Where a lock is really needed: a `private final Object x_lock` around a few lines that
+  call nothing and take no other lock; state the order in a comment if two locks ever meet.
+- **Java static analysis (Google's Error Prone + Uber's NullAway):** run on every compile with `-Werror`; a value
+  that can be null is `@Nullable` (JSpecify) and is checked before use (Rust's `Option`). A check is turned off only
+  in build.gradle with the reason beside it (today: `ReferenceEquality`, because comparing a WebView or thread by
+  identity is the ownership re-check). On AGP 9 Error Prone must also be on `annotationProcessor`, or it silently
+  never runs (a probe with a known bug proved it). Android lint aborts on errors.
+- **JS static analysis (BatRay's bar):** ESLint with every rule an error, type-aware typescript-eslint
+  (`no-floating-promises`: an async call is awaited or marked `void f()`; `no-misused-promises`, `await-thenable`),
+  `house/ui-after-await` (no paint after an `await` without a re-check: Dart's "not mounted"), `tsc --checkJs` with
+  no hard finding. Everything is `async` / `await`: no `.then` chains, no hand-rolled `new Promise`, no own
+  `setTimeout` / `setInterval` in a shell (`sync.js` `sleep` / `every` / `select` own the timers). A disable
+  directive carries `-- why`.
+- **Pure logic, tested:** decisions are pure functions (Java `*_logic` static methods on a plain struct, JS
+  `*-logic.js`), no Android, DOM, clock, IO or threads; gates in the tests fail when a logic file touches one.
+- **Rust `unsafe`:** only where required (a syscall, FFI) and as small as possible: one call per `unsafe` block, with
+  every check, conversion and decision around it in safe, tested Rust. The shared engine crate (phase 2) carries
+  `#![forbid(unsafe_code)]`; the JNI / serial glue stays in this repo's thin crate.
+- **Gates live in tests, not only here:** `pilot/app/src/test/.../test_house_rules.java` (no synchronized method,
+  locks only on `*_lock`, pure logic, timed waits, Error Prone wired) and `pilot/web/test/static_analysis.test.mjs`
+  (ESLint, tsc, the JS house rules). A new rule learned in review gets a gate in the same commit.
+
 ### Long-running service rules (merged from the ClearEvo tools / BatRay rules, Dec 2026; new and changed code)
 The app runs for days to months (car tablets, field GIS, 10 Hz receivers). Same spirit as `ykasidit/tools` CLAUDE.md "Lifecycle rule" and the BatRay 0.9.52-0.9.95 notes:
 - **One loop, one writer per lifecycle.** A link (receiver, NTRIP) is one function with a loop on its own thread and the only writer of that link's state; start refuses a second loop, stop cancels it. A result that arrives after its attempt was stopped or replaced reports nothing (generation check after every blocking step, as `m_start_gen` / `m_fused_gen` do).

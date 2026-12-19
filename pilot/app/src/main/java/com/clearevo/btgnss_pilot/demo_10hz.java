@@ -36,16 +36,12 @@ public final class demo_10hz {
     static int prn_of(int i) {
         final int s = sys_of(i);
         final int k = i - SYS_FIRST[s];
-        switch (s) {
-        case 0:
-            return 2 + 3 * k; // GPS 2..23
-        case 1:
-            return 65 + 2 * k; // GLONASS 65..
-        case 2:
-            return 3 + 4 * k; // Galileo
-        default:
-            return 6 + 5 * k; // BeiDou
-        }
+        return switch (s) {
+        case 0 -> 2 + 3 * k; // GPS 2..23
+        case 1 -> 65 + 2 * k; // GLONASS 65..
+        case 2 -> 3 + 4 * k; // Galileo
+        default -> 6 + 5 * k; // BeiDou
+        };
     }
 
     /** Elevation, degrees 5..85, slowly moving. */

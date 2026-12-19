@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "allowJs": true, "checkJs": true, "noEmit": true,
+    "target": "es2022", "module": "es2022", "moduleResolution": "bundler",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "strict": false, "noImplicitAny": false, "skipLibCheck": true, "types": []
+  },
+  "include": ["app.js", "sky-logic.js", "measure-logic.js", "sync.js", "test/types/*.d.ts"]
+}

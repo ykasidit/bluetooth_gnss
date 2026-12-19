@@ -3,6 +3,7 @@
 import { skyPoint, bars, skySummary, sysName, mapStyle, mapStyleName, nextMapStyle, mapFallback, DEFAULT_MAP }
 	from './sky-logic.js';
 import { report, RENDER_KEEP } from './measure-logic.js';
+import { Flag, Channel, sleep, select, every, TIMEOUT } from './sync.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 const R = 100;
@@ -27,12 +28,12 @@ const gl = probeGl();
 const satEls = new Map(); // sys+prn -> circle
 const barEls = new Map(); // bar label -> row
 let lastState = null, lastLabel = null;
-let map = null, mapGen = 0, marker = null, lastPos = null, posDirty = false, lastView = null;
-let styleId = DEFAULT_MAP;
-let styleRead = false; // the style JSON of the current style arrived (R1-W1)
+let map = null, marker = null, lastPos = null, posDirty = false, lastView = null;
+let styleId = DEFAULT_MAP; // written by mapRun only
 let measureAsked = false;
-let retryTimer = null; // a map lost and not made again yet (R1-W2)
 const styleFailed = [];
+const mapCmd = new Channel(); // map callbacks and the Map button push here; mapRun is the one reader
+const life = new AbortController(); // the page's lifetime: every loop below waits on it
 
 // ---- bridge: the WebMessageListener object, or the JavascriptInterface fallback (window.btgnssReceive) ----
 const br = window.btgnss;
@@ -218,8 +219,11 @@ function render(st) {
 	post({ k: 'rendered', seq: st.seq, ms });
 }
 
-// Page-side blank check, once a second (A6): the sky has no size, or no circle while the state has placed satellites.
-setInterval(() => {
+// The house rule (BatRay, owner 2026-10-01): a lifecycle is ONE async loop, the line it is on is its state; callbacks
+// only set a Flag or push into a Channel. The loops: mapRun (the map's life), blankRun and measureRun (periodic).
+
+// Page-side blank check (A6): the sky has no size, or no circle while the state has placed satellites.
+function blankCheck() {
 	if (!lastState || document.hidden)
 		return;
 	const box = $('sky').getBoundingClientRect();
@@ -228,9 +232,10 @@ setInterval(() => {
 		counts.blanks++;
 		post({ k: 'blank', seq: lastState.seq });
 	}
-}, BLANK_CHECK_MS);
+}
 
-// ---- frames: one rAF loop; frame pacing all the time (A11); the marker moves at most once a frame ----
+// ---- frames: the rAF tick (a platform frame callback, the hot path stays synchronous); frame pacing all the time
+// (A11); the marker moves at most once a frame ----
 function frame(t) {
 	frameTimes.push(t);
 	if (frameTimes.length > FRAMES_KEEP)
@@ -239,21 +244,16 @@ function frame(t) {
 		panStart.push(t);
 	if (posDirty && map && lastPos) {
 		posDirty = false;
-		try {
-			if (!marker)
-				marker = new maplibregl.Marker({ color: '#c77d10' }).setLngLat(lastPos).addTo(map);
-			else
-				marker.setLngLat(lastPos);
-			if (!lastView)
-				map.jumpTo({ center: lastPos, zoom: 15 });
-		} catch {
-			// a map being rebuilt
-		}
+		if (!marker)
+			marker = new maplibregl.Marker({ color: '#c77d10' }).setLngLat(lastPos).addTo(map);
+		else
+			marker.setLngLat(lastPos);
+		if (!lastView)
+			map.jumpTo({ center: lastPos, zoom: 15 });
 	}
 	requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-// a hidden page draws no frames: its pause is no frame gap (R1-W3)
 // cleared when the page comes back, so a measure taken while hidden keeps the frames last drawn (R2-W1)
 document.addEventListener('visibilitychange', () => {
 	if (document.hidden)
@@ -271,14 +271,17 @@ function noMap(text) {
 	$('map').replaceChildren(); // no dead canvas left behind
 }
 
-function buildMap() {
-	if (typeof maplibregl === 'undefined' || (!gl.webgl1 && !gl.webgl2)) {
-		noMap(NO_WEBGL);
-		return false;
-	}
-	const gen = ++mapGen;
+function setStyleLabel() {
+	$('style').textContent = 'Map: ' + mapStyleName(styleId);
+}
+
+/** One map and its boundary: callbacks set its own Flags (so a removed map's late events touch nothing: A2) or push
+ *  into mapCmd. Null when no map can be made. */
+function makeMap() {
+	if (typeof maplibregl === 'undefined' || (!gl.webgl1 && !gl.webgl2))
+		return null;
 	$('map').hidden = false;
-	styleRead = false;
+	const f = { lost: new Flag(), restored: new Flag(), read: new Flag() };
 	let m;
 	try {
 		const tb = performance.now();
@@ -290,131 +293,136 @@ function buildMap() {
 				mapIdleMs = performance.now() - tb;
 		});
 	} catch {
-		map = null;
-		noMap(NO_WEBGL);
-		return false;
+		return null;
 	}
-	map = m;
-	marker = null;
-	posDirty = true;
-	$('mapmsg').hidden = true;
 	m.on('styledata', (e) => {
 		if (e && e.dataType === 'style')
-			styleRead = true;
+			f.read.set(true);
 	});
 	m.on('error', (e) => {
-		// Only the style asked for, never read, falls back: its own fetch failed, or what came was no style (a
-		// Wi-Fi sign-in page: an error without an address, R2-W3). A sprite, glyph or tile error carries its own
-		// address, also one of the old style while a picked one loads (R1-W1, R2-W2).
-		if (gen !== mapGen || styleRead)
-			return;
-		const want = mapStyle(styleId);
-		const url = e && e.error && typeof e.error.url === 'string' ? e.error.url : null;
-		if (url !== null && url !== want)
-			return;
-		if (!styleFailed.includes(styleId))
-			styleFailed.push(styleId);
-		const next = mapFallback(styleId, styleFailed);
-		if (next === null)
-			return;
-		styleId = next; // the rebuilds after a context loss start from here (A14)
-		$('style').textContent = 'Map: ' + mapStyleName(styleId);
-		styleRead = false;
-		m.setStyle(mapStyle(styleId));
+		mapCmd.push({ k: 'err', m, url: e && e.error && typeof e.error.url === 'string' ? e.error.url : null });
 	});
 	m.on('moveend', () => {
-		if (gen === mapGen)
+		if (m === map)
 			lastView = { center: m.getCenter().toArray(), zoom: m.getZoom() };
 	});
 	m.on('movestart', () => {
-		if (gen === mapGen && !panTest)
+		if (m === map && !panTest)
 			panStart = [];
 	});
 	m.on('moveend', () => {
-		if (gen === mapGen && panStart && !panTest) {
+		if (m === map && panStart && !panTest) {
 			panFrameTimes = panStart;
 			panStart = null;
 		}
 	});
-	m.on('webglcontextlost', () => {
-		if (gen !== mapGen)
-			return; // our own remove() loses its context (A2)
-		counts.ctxLost++;
-		post({ k: 'ctxlost' });
-		let done = false;
-		const rebuild = () => {
-			if (done || gen !== mapGen)
+	m.on('webglcontextlost', () => f.lost.set(true));
+	m.on('webglcontextrestored', () => f.restored.set(true));
+	return { m, f };
+}
+
+/** A command from mapCmd, decided in the loop (the one writer of styleId and of the map's style). */
+function mapCommand(c, cur) {
+	if (c.k === 'pick') {
+		styleId = nextMapStyle(styleId);
+		setStyleLabel();
+		if (cur) {
+			cur.f.read.set(false);
+			cur.m.setStyle(mapStyle(styleId));
+		}
+		return;
+	}
+	// k 'err': only the style asked for, never read, falls back: its own fetch failed, or what came was no style
+	// (a sign-in page: an error without an address, R2-W3). A sprite, glyph or tile error carries its own address,
+	// also one of the old style while a picked one loads (R1-W1, R2-W2).
+	if (!cur || c.m !== cur.m || cur.f.read.v)
+		return;
+	if (c.url !== null && c.url !== mapStyle(styleId))
+		return;
+	if (!styleFailed.includes(styleId))
+		styleFailed.push(styleId);
+	const next = mapFallback(styleId, styleFailed);
+	if (next === null)
+		return;
+	styleId = next; // a rebuild after a context loss starts from here (A14)
+	setStyleLabel();
+	cur.f.read.set(false);
+	cur.m.setStyle(mapStyle(styleId));
+}
+
+/** The map's whole life: build, serve commands until the context is lost, wait for a restore (or RESTORE_WAIT_MS),
+ *  remove, build again; a build that fails after a loss is retried every RETRY_MS (R1-W2). */
+async function mapRun(signal) {
+	let afterLoss = false; // the build below follows a context loss (set again by every loss before it is read)
+	for (;;) {
+		const cur = makeMap();
+		if (cur === null) {
+			if (!afterLoss) { // never had WebGL here: say so, the panels go on
+				noMap(NO_WEBGL);
 				return;
-			done = true;
-			mapGen++; // from here on this map's events are an old map's
-			try {
-				m.remove();
-			} catch {
-				// a lost context can throw on remove
 			}
-			map = null;
-			rebuilt();
-		};
-		m.once('webglcontextrestored', rebuild);
-		setTimeout(rebuild, RESTORE_WAIT_MS);
-	});
-	return true;
-}
-
-// After a loss: a map that could be made again is the rebuild; else try every RETRY_MS (the GPU may come back).
-function rebuilt() {
-	if (buildMap()) {
-		counts.ctxRebuilt++;
-		post({ k: 'ctxrestored' });
-		return;
+			noMap(MAP_LOST);
+			const r = await select(signal, { t: (s) => sleep(RETRY_MS, s), c: (s) => mapCmd.ready({ signal: s }) });
+			if (r.key === 'c')
+				mapCommand(mapCmd.take(), null);
+			continue;
+		}
+		signal.throwIfAborted(); // the page is going: paint nothing
+		map = cur.m;
+		marker = null;
+		posDirty = true;
+		$('mapmsg').hidden = true;
+		if (afterLoss) { // a map made again: that is the rebuild, counted once
+			counts.ctxRebuilt++;
+			post({ k: 'ctxrestored' });
+		}
+		for (;;) {
+			const r = await select(signal, { lost: (s) => cur.f.lost.wait(true, { signal: s }), c: (s) => mapCmd.ready({ signal: s }) });
+			if (r.key === 'lost')
+				break;
+			mapCommand(mapCmd.take(), cur);
+		}
+		counts.ctxLost++;
+		afterLoss = true;
+		post({ k: 'ctxlost' });
+		await cur.f.restored.wait(true, { ms: RESTORE_WAIT_MS, signal }); // TIMEOUT: the browser never restores it
+		map = null;
+		try {
+			cur.m.remove(); // its own loss event lands on its own Flag, read by nobody now (A2)
+		} catch {
+			// a lost context can throw on remove
+		}
 	}
-	noMap(MAP_LOST);
-	clearTimeout(retryTimer);
-	retryTimer = setTimeout(() => {
-		retryTimer = null;
-		if (map === null)
-			rebuilt();
-	}, RETRY_MS);
 }
-buildMap();
+void mapRun(life.signal);
 
-$('style').addEventListener('click', () => {
-	styleId = nextMapStyle(styleId);
-	$('style').textContent = 'Map: ' + mapStyleName(styleId);
-	if (map) {
-		styleRead = false;
-		map.setStyle(mapStyle(styleId));
-	}
-});
+$('style').addEventListener('click', () => mapCmd.push({ k: 'pick' }));
 
-// Pan test: 3 s of panning; the frames between movestart and moveend are pan_fps / pan_jank.
-$('pan').addEventListener('click', () => {
-	if (!map)
-		return;
-	if (panTest)
+// Pan test: 3 s of panning as one loop; the frames drawn meanwhile are pan_fps / pan_jank.
+async function panRun(signal) {
+	if (panTest || !map)
 		return;
 	panTest = true;
 	panStart = null;
 	const ts = performance.now();
-	const step = () => {
-		if (!map) {
-			panTest = false;
-			return;
+	try {
+		while (performance.now() - ts < 3000 && map) {
+			map.panBy([6, 3], { animate: false });
+			if (await sleep(16, signal) !== TIMEOUT)
+				break;
 		}
-		if (performance.now() - ts > 3000) {
-			panTest = false;
-			panFrameTimes = frameTimes.filter((x) => x >= ts);
-			const r = report({ panFrameTimes, budgetMs: BUDGET_MS });
-			$('pan').textContent = 'Pan test: ' + fmt(r.pan_fps, 0) + ' fps';
-			return;
-		}
-		map.panBy([6, 3], { animate: false });
-		requestAnimationFrame(step);
-	};
-	requestAnimationFrame(step);
-});
+	} finally {
+		panTest = false;
+	}
+	signal.throwIfAborted();
+	panFrameTimes = frameTimes.filter((x) => x >= ts);
+	const r = report({ panFrameTimes, budgetMs: BUDGET_MS });
+	$('pan').textContent = 'Pan test: ' + fmt(r.pan_fps, 0) + ' fps';
+}
+$('pan').addEventListener('click', () => void panRun(life.signal));
 
 $('share').addEventListener('click', () => {
+	measureAsked = true;
 	sendMeasure();
 	post({ k: 'share' });
 });
@@ -427,7 +435,9 @@ function sendMeasure() {
 		counts, mapIdleMs: mapIdleMs === null ? undefined : mapIdleMs, uptimeMs: performance.now() - t0 });
 	post(Object.assign({ k: 'measure' }, r));
 }
-setInterval(sendMeasure, MEASURE_MS);
+
+void every(BLANK_CHECK_MS, blankCheck, { signal: life.signal });
+void every(MEASURE_MS, sendMeasure, { signal: life.signal });
 
 window.__pilot = { counts, get map() { return map; } };
 post({ k: 'ready' });

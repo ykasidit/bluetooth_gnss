@@ -1,5 +1,6 @@
 plugins {
     id "com.android.application"
+    id "net.ltgt.errorprone"
 }
 
 android {
@@ -44,13 +45,22 @@ android {
 
 // pilot/web -> assets/web (served by WebViewAssetLoader), tests left out
 def copyWeb = tasks.register("copyWeb", Sync) {
-    from("../web") { exclude "test/**" }
+    from("../web") { exclude "test/**", "node_modules/**", "package.json", "package-lock.json", "tsconfig.json" }
     into("build/web_assets/web")
 }
 tasks.named("preBuild") { dependsOn copyWeb }
 
 dependencies {
     implementation "androidx.webkit:webkit:1.18.0"
+    compileOnly "org.jspecify:jspecify:1.0.1" // @Nullable for NullAway
+    testCompileOnly "org.jspecify:jspecify:1.0.1"
+    errorprone "com.google.errorprone:error_prone_core:2.54.0"
+    errorprone "com.uber.nullaway:nullaway:0.14.4"
+    // AGP 9 builds javac's processor path from annotationProcessor only: the javac plugin must be there too
+    annotationProcessor "com.google.errorprone:error_prone_core:2.54.0"
+    annotationProcessor "com.uber.nullaway:nullaway:0.14.4"
+    testAnnotationProcessor "com.google.errorprone:error_prone_core:2.54.0"
+    testAnnotationProcessor "com.uber.nullaway:nullaway:0.14.4" // disabled on tests, but its name must resolve
     testImplementation "junit:junit:4.13.2"
     testImplementation "org.json:json:20240303" // android.jar has only org.json stubs
 }
@@ -64,3 +74,24 @@ def checkRustLib = tasks.register("checkRustLib") {
     }
 }
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn checkRustLib }
+
+// Static analysis (owner 2026-12-19: "Google's checker, safe like Rust"): Error Prone (Google) on every Java compile,
+// warnings are errors; NullAway (Uber) on top: a value that can be null is @Nullable, and a use without a check fails
+// the build. Tests are checked too, NullAway only on the app code.
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ["-Werror", "-Xlint:deprecation"]
+    options.errorprone {
+        enabled = true
+        allErrorsAsWarnings = false
+        disableWarningsInGeneratedCode = true
+        excludedPaths = ".*/build/generated/.*"
+        error("NullAway")
+        // a WebView / thread compared by identity is the point (the ownership re-check: is this still the page
+        // we made?), never a value comparison; strings are covered by StringEquality, which stays on
+        disable("ReferenceEquality")
+        option("NullAway:AnnotatedPackages", "com.clearevo.btgnss_pilot")
+        option("NullAway:JSpecifyMode", "true")
+    }
+    if (name.toLowerCase().contains("unittest"))
+        options.errorprone.disable("NullAway")
+}

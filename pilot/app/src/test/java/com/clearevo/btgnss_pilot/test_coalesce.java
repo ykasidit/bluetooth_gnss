@@ -106,7 +106,7 @@ public class test_coalesce {
                 if (v == null) {
                     if (was_done)
                         return;
-                    Thread.yield();
+                    Thread.onSpinWait(); // a spin hint, not the scheduler (Error Prone ThreadPriorityCheck)
                     continue;
                 }
                 long x = Long.parseLong(v);

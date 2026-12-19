@@ -1,0 +1,93 @@
+// Bluetooth GNSS pilot (phase 1 of batray_merge). Copyright (C) 2026 Kasidit Yusuf. GPL v2.
+package com.clearevo.btgnss_pilot;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.Test;
+
+/**
+ * The house rules as a gate over the pilot's Java (owner 2026-12-19, CLAUDE.md "Code"): no synchronized method
+ * (it locks the whole object, a static one the whole class); a synchronized block only on a private lock object
+ * named *_lock; the logic classes are pure (no Android, no threads, no clock, no IO); Error Prone + NullAway run on
+ * every compile with -Werror (build.gradle). Comments are left out before matching.
+ */
+public class test_house_rules {
+    static final String[] LOGIC = { "demo_10hz.java", "view_logic.java", "coalesce.java", "blank_logic.java", "report_logic.java" };
+
+    static File src_dir() {
+        return new File(nmea_t.pilot_dir(), "app/src/main/java/com/clearevo/btgnss_pilot");
+    }
+
+    static String code(File f) throws Exception {
+        final String s = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+        return s.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\\n]*", "");
+    }
+
+    static List<File> sources() {
+        final List<File> out = new ArrayList<>();
+        final File[] fs = src_dir().listFiles((d, n) -> n.endsWith(".java"));
+        assertTrue("sources found", fs != null && fs.length >= 6);
+        for (final File f : fs)
+            out.add(f);
+        return out;
+    }
+
+    @Test
+    public void no_synchronized_method_anywhere() throws Exception {
+        final Pattern m = Pattern.compile("\\bsynchronized\\b(?!\\s*\\()");
+        for (final File f : sources()) {
+            final Matcher x = m.matcher(code(f));
+            assertTrue(f.getName() + ": a synchronized method or modifier - use atomics, a queue, or a block on a private *_lock", !x.find());
+        }
+    }
+
+    @Test
+    public void a_synchronized_block_locks_only_a_private_lock_object() throws Exception {
+        final Pattern m = Pattern.compile("\\bsynchronized\\s*\\(\\s*([^)]+)\\)");
+        for (final File f : sources()) {
+            final Matcher x = m.matcher(code(f));
+            while (x.find())
+                assertTrue(f.getName() + ": synchronized (" + x.group(1) + ") - only a private lock object named *_lock",
+                        x.group(1).trim().matches("([a-z_]+\\.)?[a-z_]+_lock"));
+        }
+    }
+
+    @Test
+    public void logic_classes_are_pure() throws Exception {
+        final Pattern bad = Pattern.compile("import android\\.|\\bnew Thread\\b|Thread\\.sleep|System\\.currentTimeMillis|SystemClock|"
+                + "new File\\b|FileOutputStream|Files\\.|\\bLog\\.");
+        int n = 0;
+        for (final String name : LOGIC) {
+            final Matcher x = bad.matcher(code(new File(src_dir(), name)));
+            assertTrue(name + " touches " + (x.find() ? x.group() : "") + ": decisions stay pure, the shell acts on them", !x.reset().find());
+            n++;
+        }
+        assertEquals(LOGIC.length, n);
+    }
+
+    @Test
+    public void the_shell_waits_on_latches_and_queues_with_a_timeout() throws Exception {
+        final String s = code(new File(src_dir(), "pilot_activity.java"));
+        assertTrue("CountDownLatch.await takes a timeout", !Pattern.compile("\\.await\\(\\)").matcher(s).find());
+        assertTrue("a queue poll takes a timeout", !Pattern.compile("\\.take\\(\\)|\\.poll\\(\\)").matcher(s).find());
+        assertTrue("no wait()/notify() on monitors", !Pattern.compile("\\.(wait|notify|notifyAll)\\(").matcher(s).find());
+    }
+
+    @Test
+    public void error_prone_and_nullaway_run_on_every_compile_with_werror() throws Exception {
+        final String g = new String(Files.readAllBytes(new File(nmea_t.pilot_dir(), "app/build.gradle").toPath()), StandardCharsets.UTF_8);
+        assertTrue(g.contains("id \"net.ltgt.errorprone\""));
+        assertTrue(g.contains("error(\"NullAway\")"));
+        assertTrue(g.contains("\"-Werror\""));
+        assertTrue("AGP 9 needs Error Prone on the annotation processor path, or it never runs",
+                g.contains("annotationProcessor \"com.google.errorprone:error_prone_core"));
+    }
+}

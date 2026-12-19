@@ -113,17 +113,14 @@ public class test_view_logic {
                 assertTrue("signal cn0 " + pair, pair.getDouble(1) >= 25 && pair.getDouble(1) <= 50);
             }
             switch (sys) {
-            case "GP":
+            case "GP" -> {
                 assertTrue("GPS L1 C/A is id 1: " + sig_ids, sig_ids.contains(1));
                 assertTrue("GPS ids are 1 and 8: " + sig_ids, Set.of(1, 8).containsAll(sig_ids));
                 if (sig_ids.contains(8))
                     l5++;
-                break;
-            case "GA":
-                assertEquals("Galileo E1 is id 7", Set.of(7), sig_ids);
-                break;
-            default:
-                assertEquals(sys + " L1 / B1I is id 1", Set.of(1), sig_ids);
+            }
+            case "GA" -> assertEquals("Galileo E1 is id 7", Set.of(7), sig_ids);
+            default -> assertEquals(sys + " L1 / B1I is id 1", Set.of(1), sig_ids);
             }
         }
         assertEquals(new TreeSet<>(Set.of("GP", "GL", "GA", "GB")), systems);
@@ -301,7 +298,7 @@ public class test_view_logic {
         assertEquals(62_000, o.getLong("sats_t"));
 
         String bad = "[" + rmc_event("{" + FIX + ",\"sats\":\"x\"}") + "]";
-        o = new JSONObject(view_logic.state(with, 63_000, m));
+        assertNotNull("a list again at 63 s", view_logic.state(with, 63_000, m));
         o = new JSONObject(view_logic.state(bad, 64_000, m));
         assertEquals("sats that is no list changes nothing", 2, o.getJSONArray("sats").length());
         assertEquals(63_000, o.getLong("sats_t"));

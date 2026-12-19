@@ -71,10 +71,12 @@ if [ "$1" = soak ]; then
 		st=$(num starts "$f")
 		[ -n "$first_starts" ] || first_starts=$st
 		echo "cycle $i/$n $mem | fps $(num fps "$f") | dropped while shown $(num dropped_visible "$f") | blanks_java $(num blanks_java "$f") frozen_java $(num frozen_java "$f") | renderer gone $(num renderer_gone "$f") | starts $st"
+		i=$((i + 1))
+		[ "$i" -lt "$n" ] || break # not reopened after the last cycle: its report is the soak's (R3-M2)
 		sleep 5
 		adb shell am start -n "$PILOT/.pilot_activity" >/dev/null || echo "adb failed at cycle $i"
-		i=$((i + 1))
 	done
+	final="$f"
 	# starts counts every process start since install; only a rise during the soak is Android's doing (R2-M1)
 	case "$first_starts$st" in
 	*'?'*) ;;
@@ -93,6 +95,9 @@ else
 	sleep 60
 	adb shell dumpsys gfxinfo "$PILOT" > "$OUT/gfxinfo.txt"
 	echo "pilot PSS after 60 s: app $(pss $PILOT) MB + WebView renderer $(renderer_pss "$before") MB" | tee "$OUT/mem.txt"
+	# the report while the pilot is alive, before Flutter's turn force-stops it (R3-M1)
+	final="$OUT/pilot_report.json"
+	pull "$final"
 	if adb shell pm path "$FLUTTER" >/dev/null 2>&1; then
 		adb shell am force-stop "$PILOT" # its 10 Hz reader must not run beside Flutter's sample (R2 S5)
 		adb shell am start -n "$FLUTTER/.MainActivity" >/dev/null
@@ -104,7 +109,7 @@ else
 	fi
 	grep -E "Total frames rendered|Janky frames|50th|90th|95th|99th" "$OUT/gfxinfo.txt" || true
 fi
-pull "$OUT/pilot_report.json"
+[ "$final" = "$OUT/pilot_report.json" ] || cp "$final" "$OUT/pilot_report.json" 2>/dev/null || true
 adb exec-out run-as "$PILOT" cat files/pilot_report.prev.json > "$OUT/pilot_report.prev.json" 2>/dev/null || true
 echo "report: $OUT/pilot_report.json (the run before: pilot_report.prev.json)"
 summary "$OUT/pilot_report.json"

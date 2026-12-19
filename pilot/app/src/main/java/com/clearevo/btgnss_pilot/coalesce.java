@@ -1,54 +1,45 @@
 package com.clearevo.btgnss_pilot;
 
+import org.jspecify.annotations.Nullable;
+
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+
 /**
- * Newest view state wins (pure, thread-safe slot): the reader thread offers at 10 Hz, the UI takes
- * at most once per frame; a state replaced before it was taken is counted in dropped.
+ * Newest view state wins (pure, lock-free): the reader thread offers at 10 Hz, the UI takes at most once per frame.
+ * One atomic swap each way, so every offered state is either taken once or replaced once (counted in dropped).
  */
 public final class coalesce {
     private coalesce() {
     }
 
     public static final class slot {
-        String state;
-        long offered, taken, dropped;
+        final AtomicReference<@Nullable String> state = new AtomicReference<>(null);
+        final AtomicLong offered = new AtomicLong(), taken = new AtomicLong(), dropped = new AtomicLong();
     }
 
-    public static slot slot() {
-        return new slot();
-    }
-
-    public static slot offer(slot s, String state) {
+    public static slot offer(slot s, @Nullable String state) {
         if (state == null)
             return s;
-        synchronized (s) { // takes no other lock, calls nothing
-            if (s.state != null)
-                s.dropped++;
-            s.state = state;
-            s.offered++;
-        }
+        s.offered.incrementAndGet();
+        if (s.state.getAndSet(state) != null)
+            s.dropped.incrementAndGet();
         return s;
     }
 
     /** The newest state, or null when nothing new arrived since the last take. */
-    public static String take(slot s) {
-        synchronized (s) {
-            final String v = s.state;
-            s.state = null;
-            if (v != null)
-                s.taken++;
-            return v;
-        }
+    public static @Nullable String take(slot s) {
+        final String v = s.state.getAndSet(null);
+        if (v != null)
+            s.taken.incrementAndGet();
+        return v;
     }
 
     public static long dropped(slot s) {
-        synchronized (s) {
-            return s.dropped;
-        }
+        return s.dropped.get();
     }
 
     public static long offered(slot s) {
-        synchronized (s) {
-            return s.offered;
-        }
+        return s.offered.get();
     }
 }
