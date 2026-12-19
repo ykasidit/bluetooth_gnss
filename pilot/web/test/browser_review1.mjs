@@ -64,12 +64,20 @@ function serve(dir) {
 function fakeBridge() {
 	// A hidden WebView makes no frames: __pause(true) holds requestAnimationFrame callbacks and says hidden.
 	const raf = window.requestAnimationFrame.bind(window);
-	let paused = false, held = [];
+	let paused = false, held = [], heldId = 0;
+	const caf = window.cancelAnimationFrame.bind(window);
+	window.cancelAnimationFrame = (id) => {
+		if (id < 0)
+			held = held.filter((h) => h[0] !== id);
+		else
+			caf(id);
+	};
 	window.__frames = 0;
 	window.requestAnimationFrame = (cb) => {
-		if (paused) {
-			held.push(cb);
-			return 0;
+		if (paused) { // held with an id, so cancelAnimationFrame can drop it (R10-T1: MapLibre cancels a repaint)
+			const id = --heldId;
+			held.push([id, cb]);
+			return id;
 		}
 		return raf((t) => {
 			window.__frames++;
@@ -84,7 +92,7 @@ function fakeBridge() {
 		if (!on) {
 			const h = held;
 			held = [];
-			for (const cb of h)
+			for (const [, cb] of h)
 				window.requestAnimationFrame(cb);
 		}
 	};

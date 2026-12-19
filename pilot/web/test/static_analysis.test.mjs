@@ -152,6 +152,32 @@ test('house rules: every wait in a shell takes the stop signal; a select() arm o
 	}
 });
 
+test('house rules: every await in a shell is a sync.js wait or a call of this file\'s own async function (R10-G1)', () => {
+	for (const f of SHELLS) {
+		const sf = ast(f);
+		const asyncFns = [];
+		A.walk(sf, (n) => {
+			if (n.kind === ts.SyntaxKind.FunctionDeclaration && n.name && n.modifiers && n.modifiers.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword))
+				asyncFns.push(n.name.text);
+		});
+		const bad = [];
+		A.walk(sf, (n) => {
+			if (n.kind !== ts.SyntaxKind.AwaitExpression)
+				return;
+			let e = n.expression;
+			while (e.kind === ts.SyntaxKind.ParenthesizedExpression)
+				e = e.expression;
+			const c = e.kind === ts.SyntaxKind.CallExpression ? A.callee(e) : '';
+			// a platform promise (MapLibre once(), fetch, fonts.ready) has no timeout and no stop: it goes through
+			// select() with a sleep arm, or it is not awaited here
+			const ok = ['select', 'sleep', 'every'].includes(c) || /\.(wait|ready|next)$/.test(c) || asyncFns.includes(c);
+			if (!ok)
+				bad.push(`${f}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1} await ${n.expression.getText(sf).slice(0, 60)}`);
+		});
+		assert.deepEqual(bad, [], 'an await on something that may never settle: wrap it in select() with a sleep arm');
+	}
+});
+
 test('house rules: logic modules are pure (no browser API: lint above with no browser global; no globalThis, no import of a shell, no clock read)', () => {
 	for (const f of LOGIC) {
 		const sf = ast(f);
