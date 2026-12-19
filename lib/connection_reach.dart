@@ -55,6 +55,10 @@ String giveUpLabel(int n) => n == 0 ? tr("Never") : tr("After {n} tries", {"n": 
 /// "Ask the receiver for satellite data when it sends none" (R40-5), default on.
 const askGsvPref = 'ask_gsv';
 
+/// R41-4: what the switch sends (the families of gsv_ask.java) and that off stops it.
+const askGsvNote =
+    "Once per connection, when positions arrive without a satellite list (GSV sentences), the app sends the documented commands that turn GSV output on for several receiver families (u-blox, Hemisphere, Quectel, Unicore). A receiver may act on its own family's command; how it handles the others is not known. Each command asks for GSV only and none asks the receiver to save anything. Turn this off and the app sends none of them.";
+
 /// The reach part of the connect args.
 Map<String, Object?> reachArgs(BasePrefService p) {
   final app = (p.get<Object>('open_app') ?? "").toString().trim();
@@ -253,8 +257,7 @@ class ReachSettings extends StatelessWidget {
       const OpenAppTile(),
       PrefSwitch(
         title: PhraseText(trPhrases("Ask the receiver for satellite data when it sends none")),
-        subtitle: Text(tr(
-            "Once per connection, when positions arrive without a satellite list (GSV sentences), the app sends one request for GSV output. Some receivers (u-blox) act on it; others may ignore it. It asks for GSV only and never asks the receiver to save anything.")),
+        subtitle: Text(tr(askGsvNote)),
         pref: askGsvPref,
       ),
     ]);

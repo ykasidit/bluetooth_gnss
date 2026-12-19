@@ -10,23 +10,65 @@ import java.util.Map;
  * list (R40-5). Pure: when to ask and what to send; the service writes it through the link's
  * own bounded, non-blocking send queue and never waits for an answer.
  *
- * What is sent is only a command that changes the GSV message alone, in the receiver's
- * current (RAM) configuration, and is documented by its maker:
- * - u-blox "$PUBX,40,GSV,rddc,rus1,rus2,rusb,rspi,0": UBX-13003221 R28 31.3.3.1 "Set NMEA
- *   message output rate" ("1 means that this message is output every epoch", "if the rate of
- *   a navigation message is set to 2, the message is sent every second navigation solution").
- *   The rate asked is the receiver's fixes per second, so the list comes about once a second
- *   whatever the fix rate (a full GSV set per fix at 10 Hz could fill a slow serial link).
+ * What is sent (R41) is only a command that changes the GSV message alone, in the receiver's
+ * current (RAM) configuration, and is documented by its maker; each document was read for
+ * this file. One sentence per write, in this order:
+ * 1. u-blox "$PUBX,40,GSV,rddc,rus1,rus2,rusb,rspi,0*cs": UBX-13003221 R28 31.3.3.1 "Set NMEA
+ *    message output rate" ("1 means that this message is output every epoch", "if the rate of
+ *    a navigation message is set to 2, the message is sent every second navigation solution").
+ *    The rate asked is the receiver's fixes per second, so the list comes about once a second
+ *    whatever the fix rate (a full GSV set per fix at 10 Hz could fill a slow serial link).
+ * 2. Hemisphere GNSS "$JASC,<msg>,1" for GPGSV, GLGSV, GAGSV, GBGSV, GQGSV: Technical
+ *    Reference Manual v4.2, "JASC,GP Command" (p. 52-53: GPGSV "20,10,1,0 OR 2"), "JASC,GL" (p. 49-50:
+ *    GLGSV "1 or 0"), "JASC,GA" (p. 50-51: GAGSV "1 or 0"), "JASC,GQ" (p. 51: GQGSV "1 or 0"),
+ *    "GPGSV Message" / "GBGSV Message" (p. 175-177: "$JASC,GBGSV,r[,OTHER]<CR><LF>"; "If you
+ *    request GNGSV the receiver will respond with GPGSV messages only", so each system has its
+ *    own). 'r' is the rate in Hz, 0 turns the message off; without ",OTHER" the command "enacts
+ *    a change on the current port (THIS port)", the port it arrived on. The manual writes these
+ *    commands without a checksum and so do we. Not saved: "To save the settings issue the JSAVE
+ *    command. The receiver records the current configuration to non-volatile memory" (p. 24),
+ *    "Use the JSAVE command to save changes you need to keep"; $JSAVE is never sent.
+ *    Why Hemisphere: Bad Elf wrote in July 2020 that the Bad Elf Flex moved to the Hemisphere
+ *    Phantom OEM module (bad-elf.com/blogs/news, "Bad Elf Flex GNSS Receiver Adopts the
+ *    Hemisphere Phantom OEM Module"). Whether a Flex Mini has that module, and whether a Bad
+ *    Elf passes a command from Bluetooth to its module, is NOT known.
+ * 3. Quectel "$PQTMCFGMSGRATE,W,GSV,1*cs": LG290P(03) GNSS Protocol Specification V1.0, 2.3.15
+ *    ("Sets/gets the message output rate on the current interface", Rate "N = Output once every
+ *    N position fix(es)", Table 5: GSV range 1; its example "$PQTMCFGMSGRATE,W,GGA,1*0A" checks
+ *    the checksum code). Not saved: the note of 2.3 says to "send $PQTMSAVEPAR*5A to save the
+ *    configuration ... Otherwise, the module will restore default values after powering on";
+ *    $PQTMSAVEPAR is never sent. (LC29H / LC79H V1.3 2.3.5 takes only $PQTM message names
+ *    there, Table 6, and answers a GSV request with an error.)
+ * 4. Unicore "GPGSV 1" (plain text, no "$", no checksum, as written in the manual): Reference
+ *    Commands Manual for N4 High Precision Products V2 R1.4, chapter 7 ("If you do not specify
+ *    the [serial port], the message will be output at the current port"; the rate parameter 1
+ *    is 1 Hz) and 7.1.1.9 "GPGSV 1  Output 1Hz GPGSV message at the current port" (p. 77; "users
+ *    should add GP before each command name ... Do not use other characters such as GB, GL, GA
+ *    or GN": the one command gives every system's GSV). Not saved: 8.4 SAVECONFIG (p. 318)
+ *    "saves the current configuration into non-volatile memory (NVM), including LOG messages";
+ *    SAVECONFIG is never sent.
+ * COMMANDS_MAX 8 writes, at most BYTES_MAX 256 bytes in all, queued at once into the link's
+ * bounded send queue (its own writer thread sends them; nothing here waits, so no gap between
+ * them: a gap would need a sleep on the receiver's reader thread).
  * Not sent, with the reason:
  * - MediaTek $PMTK314 sets every sentence's rate in one command (it could turn others off).
  * - SiRF $PSRF103 (NMEA Reference Manual 1050-0042 rev 2.1, "103 Query/Rate Control") is per
  *   message, but "NMEA message settings are saved in battery-backed memory": it outlives the
  *   session.
+ * - Airoha $PAIR062,3,<rate> (Quectel LC29H / LC79H GNSS Protocol Specification V1.3, 2.4.13)
+ *   is per sentence type, but the same document's 2.4.44 $PAIR513 "Saves the current
+ *   configurations from RTC RAM to NVM": the setting lives in RTC (battery-backed) RAM and can
+ *   outlive the session, as SiRF's.
+ * - ST Teseo (UM2229 Teseo-LIV3 software manual, 10.3.8 $PSTMCFGMSGL and $PSTMSETPAR): the
+ *   message list is one bit mask for all sentences ("listlow", "listhigh"); no per-message
+ *   form, and writing the mask without knowing it would turn other sentences off.
+ * - Septentrio: no document read now that shows a single-message, unsaved form (sno sets a
+ *   stream's whole list and needs the port's name).
  * - Garmin $PGRMO: not verified that it leaves the stored configuration alone.
- * A receiver of another maker gets the u-blox sentence too: the family is not known without
- * an answer, and gpsd sends several makers' proprietary sentences to every NMEA receiver it
- * has not identified (gpsd drivers/drivers.c, nmea_event_hook). Whether a given receiver
- * ignores it is not known: the setting can be turned off.
+ * A receiver gets every sentence above: the family is not known without an answer, and gpsd
+ * sends several makers' proprietary sentences to every NMEA receiver it has not identified
+ * (gpsd drivers/drivers.c, nmea_event_hook). Whether a given receiver ignores the others'
+ * is not known: the setting can be turned off.
  */
 public final class gsv_ask {
 
@@ -40,6 +82,11 @@ public final class gsv_ask {
     static final int FIXES_MIN = 4;
     /** PUBX,40 rates are small integers; 50 Hz is above any receiver here. */
     static final int RATE_MAX = 50;
+    /** One request: at most this many writes and bytes (a test holds commands() to both). */
+    static final int COMMANDS_MAX = 8;
+    static final int BYTES_MAX = 256;
+    /** Hemisphere: one JASC per system's GSV (GNGSV gives GPGSV only). */
+    static final String[] JASC_GSV = {"GPGSV", "GLGSV", "GAGSV", "GBGSV", "GQGSV"};
 
     public static final int NOTHING = 0, ASK = 1, STARTED = 2;
 
@@ -155,6 +202,10 @@ public final class gsv_ask {
         final int r = rate_of(gap_ns);
         final List<byte[]> out = new ArrayList<>();
         out.add(sentence("PUBX,40,GSV," + r + "," + r + "," + r + "," + r + "," + r + ",0").getBytes(StandardCharsets.US_ASCII));
+        for (String m : JASC_GSV)
+            out.add(("$JASC," + m + ",1\r\n").getBytes(StandardCharsets.US_ASCII)); // no checksum: as documented
+        out.add(sentence("PQTMCFGMSGRATE,W,GSV,1").getBytes(StandardCharsets.US_ASCII));
+        out.add("GPGSV 1\r\n".getBytes(StandardCharsets.US_ASCII)); // Unicore plain text
         return out;
     }
 
