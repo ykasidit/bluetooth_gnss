@@ -25,38 +25,9 @@ const LOGIC = ['sky-logic.js', 'measure-logic.js'];
 // the pilot's own paint functions, beyond BatRay's names, for house/ui-after-await (R4-G1)
 const PAINTS = ['noMap', 'setStyleLabel', 'renderSky', 'renderBars', 'render', 'blankCheck', 'sendMeasure'];
 const read = (f) => fs.readFileSync(path.join(WEB, f), 'utf8');
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\'"`])\/\/.*$/gm, '$1');
-/** Code with comments gone and every string / template literal emptied (a sentence naming a word is no use of it: R6-G5). */
-const codeOnly = (src) => strip(src).replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g, "''");
+import * as A from './lint/ast_gates.mjs';
 
-/** [start, end, name] of every function body (brace-matched): a declaration has its name, anything else is anonymous. */
-function bodies(src) {
-	const out = [];
-	const re = /(?:^|[^\w$.])(?:async\s+)?function\s*(\w*)\s*\([^)]*\)\s*\{|=>\s*\{/g;
-	for (const m of src.matchAll(re)) {
-		const open = m.index + m[0].length - 1;
-		let depth = 0, i = open;
-		for (; i < src.length; i++) {
-			if (src[i] === '{')
-				depth++;
-			else if (src[i] === '}' && --depth === 0)
-				break;
-		}
-		const named = /function\s*(\w+)/.exec(m[0]);
-		const decl = named && /^(?:^|[\n;{}])\s*(?:export\s+)?(?:async\s+)?function/.test(src.slice(Math.max(0, m.index - 1), m.index + m[0].length).replace(/^[^\n;{}]*/, '\n'));
-		out.push([open, i, decl ? named[1] : '(callback)']);
-	}
-	return out;
-}
-
-/** The innermost function a position is in: its name, '(callback)' for an arrow / function expression, or '(top level)'. */
-function owner(src, at) {
-	let best = null;
-	for (const b of bodies(src))
-		if (b[0] < at && at < b[1] && (!best || b[0] > best[0]))
-			best = b;
-	return best ? best[2] : '(top level)';
-}
+const ast = (f) => A.parse(f, read(f));
 
 test('eslint: zero findings, every rule an error, type-aware promise rules on', async () => {
 	for (const k of Object.keys(OFF))
@@ -112,107 +83,80 @@ test('tsc --checkJs: no hard finding', () => {
 	assert.ok(program.getSourceFiles().some((s) => s.fileName.endsWith('/app.js')), 'app.js was checked');
 });
 
+// ---- the house rules, on the AST (review round 7: no text matching) ----
+
 test('house rules: the shell has no .then chains, hand-rolled Promises, async callbacks or own timers (sync.js owns them)', () => {
-	for (const f of SHELLS) {
-		const src = strip(read(f));
-		for (const [what, re] of [['.then(', /\.then\(/g], ['new Promise(', /new Promise\(/g], ['async callback', /(=|,|\()\s*async\s*\(/g],
-			['setTimeout / setInterval', /\bset(Timeout|Interval)\(/g]])
-			assert.equal((src.match(re) || []).length, 0, `${f}: ${what} - use await and a sync.js primitive (sleep, Flag, Channel, select, every)`);
-	}
+	for (const f of SHELLS)
+		assert.deepEqual(A.shellBreaks(ast(f)), [], `${f}: use await and a sync.js primitive (sleep, Flag, Channel, select, every)`);
 });
 
-/** The name of the function a position is in (the nearest `function NAME(` before it at the start of a line). */
-function enclosing(src, at) {
-	const before = src.slice(0, at);
-	const all = [...before.matchAll(/^(?:async )?function (\w+)\(/gm)];
-	return all.length ? all[all.length - 1][1] : '(top level)';
-}
-
-test('house rules: the map has one loop, and its platform callbacks only set a Flag or push the Channel', () => {
-	const src = strip(read('app.js'));
-	assert.equal((src.match(/async function mapRun\(/g) || []).length, 1, 'one mapRun');
-	// started once, supervised (R4-G3)
-	assert.equal((src.match(/(?<!function )\bmapRun\(\w/g) || []).length, 1, 'mapRun is called in one place (its supervisor)');
-	assert.equal((src.match(/void mapSupervise\(/g) || []).length, 1, 'one supervised start');
-	// the loop's state is written by the loop (R4-G2, R6-G1): the innermost function around each write must be one of
-	// its named functions - never a callback of any kind (listener, rAF, observer, onclick) and never the top level
-	const code = codeOnly(read('app.js'));
-	for (const [name, re, owners] of [['map', /(?<![\w.])map = /g, ['mapRun', 'mapSupervise']],
-		['marker', /(?<![\w.])marker = /g, ['mapRun', 'mapSupervise', 'frame']],
-		['styleId', /(?<![\w.])styleId = /g, ['mapCommand']]])
-		for (const m of code.matchAll(re)) {
-			if (/^let /.test(code.slice(code.lastIndexOf('\n', m.index) + 1)))
-				continue; // the declaration
-			const f = owner(code, m.index);
-			assert.ok(owners.includes(f), `${name} written in ${f}: only ${owners.join(' / ')} (callbacks set a Flag or push mapCmd)`);
-		}
-	// R6-G2: what changes or ends a map happens in the loop's own functions, never in a callback
-	for (const m of code.matchAll(/\.setStyle\(|\b(?:m|cur\.m|old|map)\.remove\(|(?<!function )\baskStyle\(|(?<!function )\bnoMap\(/g)) {
-		const f = owner(code, m.index);
-		assert.ok(['mapRun', 'mapSupervise', 'mapCommand', 'askStyle', 'makeMap'].includes(f) && f !== '(callback)',
-			`${m[0]} in ${f}: only the map loop's own functions change or end a map`);
+test('house rules: the map has one loop, its state is written by the loop, and its callbacks only set a Flag or push', () => {
+	const sf = ast('app.js');
+	const named = [];
+	A.walk(sf, (n) => {
+		if (n.kind === ts.SyntaxKind.FunctionDeclaration && n.name)
+			named.push(n.name.text);
+	});
+	assert.equal(named.filter((x) => x === 'mapRun').length, 1, 'one mapRun');
+	// started once, through its supervisor (R4-G3)
+	assert.deepEqual(A.callsWhere(sf, (c) => c === 'mapRun').map((x) => x.owner), ['mapSupervise'], 'mapRun is called only by its supervisor');
+	assert.equal(A.callsWhere(sf, (c) => c === 'mapSupervise').length, 1, 'one supervised start');
+	// the loop's state: the innermost function around each write is one of the loop's named functions - never a
+	// callback of any kind (listener, rAF, observer, onclick, an arrow with or without braces) and never the top level
+	for (const [name, owners] of [['map', ['mapRun', 'mapSupervise']], ['marker', ['mapRun', 'mapSupervise', 'frame']],
+		['styleId', ['mapCommand']]])
+		for (const w of A.writes(sf, name))
+			assert.ok(owners.includes(w.owner), `app.js:${w.line} ${name} written in ${w.owner}: only ${owners.join(' / ')}`);
+	// what changes or ends a map happens in the loop's own functions (R6-G2)
+	const changers = A.callsWhere(sf, (c) => /(^|\.)setStyle$/.test(c) || /^(m|cur\.m|old|map)\.remove$/.test(c) || c === 'askStyle'
+		|| c === 'noMap' || c === 'dropDead');
+	for (const x of changers)
+		assert.ok(['mapRun', 'mapSupervise', 'mapCommand', 'askStyle', 'makeMap'].includes(x.owner),
+			`app.js:${x.line} ${x.text} in ${x.owner}: only the map loop's own functions change or end a map`);
+	// every map / DOM listener: one Flag set, one push, or a listed measuring line
+	const listeners = A.callsWhere(sf, (c) => /\.(on|once)$/.test(c) && !/^document\./.test(c));
+	const allowed = ['webglcontextlost', 'webglcontextrestored', 'styledata', 'error', 'idle', 'moveend', 'movestart'];
+	for (const l of listeners) {
+		const ev = l.node.arguments[0] && l.node.arguments[0].text;
+		assert.ok(allowed.includes(ev), `app.js:${l.line} a new map listener '${ev}': list it once it only sets a Flag or pushes`);
 	}
-	// every map listener, wherever it is registered, is one Flag set, one push, or a listed measuring line
-	for (const m of src.matchAll(/\b(?:m|cur\.m|map|old)\.(?:on|once)\('(\w+)'/g))
-		assert.ok(['webglcontextlost', 'webglcontextrestored', 'styledata', 'error', 'idle', 'moveend', 'movestart'].includes(m[1]),
-			`a new map listener '${m[1]}': list it here once it only sets a Flag or pushes mapCmd`);
+	const src = read('app.js');
 	for (const ev of ['webglcontextlost', 'webglcontextrestored'])
 		assert.match(src, new RegExp(`m\\.on\\('${ev}', \\(\\) => f\\.\\w+\\.set\\(true\\)\\)`), `${ev} only sets its Flag`);
 	assert.match(src, /m\.on\('error', \(e\) => \{\s*mapCmd\.push\(/, 'a map error only pushes into mapCmd');
 	assert.match(src, /\$\('style'\)\.addEventListener\('click', \(\) => mapCmd\.push\(\{ k: 'pick' \}\)\)/, 'the Map button only pushes');
-	assert.equal((src.match(/(?<!let )styleId = /g) || []).length, 2, 'styleId is written in mapCommand only (pick, fallback)');
 });
 
-/** The text of each call `name(` ... `)` in src, parentheses matched. */
-function calls(src, re) {
-	const out = [];
-	for (const m of src.matchAll(re)) {
-		let depth = 0, i = m.index + m[0].length - 1;
-		for (; i < src.length; i++) {
-			if (src[i] === '(')
-				depth++;
-			else if (src[i] === ')' && --depth === 0)
-				break;
-		}
-		out.push(src.slice(m.index, i + 1));
-	}
-	return out;
-}
-
-test('house rules: a select() arm on a Channel is ready() and the loop take()s after it (next() loses the item: R4-G4)', () => {
-	for (const f of SHELLS)
-		for (const c of calls(strip(read(f)), /\bselect\(/g))
-			assert.doesNotMatch(c, /\.next\(/, `${f}: ${c.slice(0, 80)}`);
-});
-
-test('house rules: every wait in a shell takes the stop signal, and a Flag wait also a timeout or the signal (R4-G5)', () => {
+test('house rules: every wait in a shell takes the stop signal; a select() arm on a Channel is ready(), never next()', () => {
 	for (const f of SHELLS) {
-		const src = strip(read(f));
-		for (const c of calls(src, /\.wait\(/g))
-			assert.match(c, /signal/, `${f}: a wait without the stop signal: ${c}`);
-		for (const c of calls(src, /\bsleep\(/g))
-			assert.match(c, /,\s*\w*signal\w*\s*\)$|,\s*s\)$/, `${f}: a sleep without the stop signal: ${c}`);
-		for (const c of calls(src, /\.ready\(/g))
-			assert.match(c, /signal/, `${f}: a channel wait without the stop signal: ${c}`);
-		// R5-G1: select() is given the stop signal, every() loop too, and a Channel.next() anywhere
-		// sync.js's select / every are called bare; a method of the same name (Array.every, input.select) is not a
-		// wait (R6-G4); next() only counts on a Channel this file made
-		for (const c of calls(src, /(?<![\w.$])select\(/g))
-			assert.match(c, /^select\(\s*[\w.]*signal\b/, `${f}: a select without the stop signal: ${c.slice(0, 60)}`);
-		for (const c of calls(src, /(?<![\w.$])every\(/g))
-			assert.match(c, /signal/, `${f}: an every() loop without the stop signal: ${c}`);
-		for (const ch of src.matchAll(/\b(\w+) = new Channel\(/g))
-			for (const c of calls(src, new RegExp(`\\b${ch[1]}\\.next\\(`, 'g')))
-				assert.match(c, /signal/, `${f}: ${ch[1]}.next() without the stop signal: ${c}`);
+		const sf = ast(f);
+		const channels = [];
+		A.walk(sf, (n) => {
+			if (n.kind === ts.SyntaxKind.VariableDeclaration && n.initializer && n.initializer.kind === ts.SyntaxKind.NewExpression
+				&& n.initializer.expression.getText() === 'Channel')
+				channels.push(n.name.getText());
+		});
+		// sync.js's waits are called bare (select, every, sleep) or as Flag / Channel methods; a method of the same
+		// name on anything else (Array.every, input.select, an iterator's next) is no wait (R6-G4)
+		const waits = A.callsWhere(sf, (c) => ['select', 'every', 'sleep'].includes(c) || /\.wait$/.test(c) && !/^(?:document|window)\./.test(c)
+			|| channels.some((ch) => c === `${ch}.ready` || c === `${ch}.next`));
+		assert.ok(waits.length >= 5, `${f}: ${waits.length} waits found`);
+		for (const w of waits)
+			assert.ok(A.hasSignal(w.node), `${f}:${w.line} a wait without the stop signal: ${w.text}`);
+		for (const sel of A.callsWhere(sf, (c) => c === 'select'))
+			for (const ch of channels)
+				assert.ok(!sel.node.getText().includes(`${ch}.next(`), `${f}:${sel.line} ${ch}.next() as a select arm loses the item: ready() + take()`);
 	}
 });
 
-test('house rules: logic modules are pure (no browser API: no-undef above; no clock read here)', () => {
-	// a clock read: Date.now(), new Date() / Date() with no time given, performance.*, an Intl format of "now";
-	// new Date(ms) and Date.UTC(...) on a given time are pure arithmetic (R6-G5)
-	const clock = /\bDate\.now\(|\bnew Date\(\s*\)|(?<![\w.])Date\(\s*\)|\bperformance\b|\.format\(\s*\)|\bprocess\.hrtime/;
+test('house rules: logic modules are pure (no browser API: lint above with no browser global; no globalThis, no import of a shell, no clock read)', () => {
 	for (const f of LOGIC) {
-		const m = codeOnly(read(f)).match(clock);
-		assert.equal(m, null, `${f} reads the clock: ${m && m[0]}`);
+		const sf = ast(f);
+		// a browser API reached through the global object (R7-G3)
+		assert.deepEqual(A.valueNames(sf, ['globalThis', 'window', 'self', 'global', 'frames', 'parent', 'top']), [], `${f}: the global object`);
+		// only other logic modules may be imported: not sync.js (timers), not the shell (R7-G3)
+		for (const i of A.imports(sf))
+			assert.ok(LOGIC.map((x) => './' + x).includes(i), `${f} imports ${i}: a logic module imports only logic modules`);
+		assert.deepEqual(A.clockReads(sf), [], `${f} reads the clock`);
 	}
 });

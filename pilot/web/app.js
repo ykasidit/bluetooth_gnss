@@ -285,10 +285,9 @@ function makeMap() {
 	if (typeof maplibregl === 'undefined' || (!gl.webgl1 && !gl.webgl2))
 		return null;
 	$('map').hidden = false;
-	// read: the style asked for arrived. The first one by styledata; each later one by its own setStyle's
-	// transformStyle (runs when THAT style's JSON came), so a late styledata of the style being replaced cannot mark
-	// a picked one read (R5-W1). picked: a setStyle was asked.
-	const f = { lost: new Flag(), restored: new Flag(), read: new Flag(), picked: false, byData: false, req: 0 };
+	// read: the style asked for arrived and was valid (styledata, after validation; askStyle sets it at once for the
+	// inline OSM style). picked: a setStyle was asked; byData: this request's read comes by styledata.
+	const f = { lost: new Flag(), restored: new Flag(), read: new Flag(), picked: false, byData: false };
 	let m;
 	try {
 		const tb = performance.now();
@@ -328,35 +327,18 @@ function makeMap() {
 	return { m, f };
 }
 
-/** Ask the map for the current styleId; its read Flag then means "THIS request's style arrived":
- *  - an inline style (OSM tiles) has nothing to fetch: set whole, read at once (MapLibre left the map empty when an
- *    inline style came with transformStyle after a failed fetch);
- *  - while the current style has not loaded, the new one goes in whole (diff: false) and is marked read by
- *    styledata: MapLibre holds a transformStyle request until the replaced style loads, which a failed one never does
- *    (R6-W1), and a whole rebuild detaches the replaced style's events, so its late styledata cannot mark this one;
- *  - else its own request's transformStyle marks it (a late styledata of the replaced style must not: R5-W1). */
+/** Ask the map for the current styleId; its read Flag then means "THIS request's style arrived and was valid".
+ *  Every style goes in whole (diff: false): the replaced style's events are detached, so its late styledata cannot
+ *  mark this one (R5-W1), there is no hold until the replaced style loads (R6-W1), and styledata fires only after
+ *  MapLibre validated the new style - transformStyle ran before validation, so an answer that was JSON but no style
+ *  had been taken as read (R7-W1). An inline style (OSM tiles) has nothing to fetch and is read at once. */
 function askStyle(cur) {
 	cur.f.picked = true;
-	const req = ++cur.f.req;
 	const st = mapStyle(styleId);
-	if (typeof st !== 'string') {
-		cur.f.byData = false;
-		cur.f.read.set(true);
-		cur.m.setStyle(st, { diff: false });
-		return;
-	}
-	cur.f.read.set(false);
-	if (!cur.m.isStyleLoaded()) {
-		cur.f.byData = true;
-		cur.m.setStyle(st, { diff: false });
-		return;
-	}
-	cur.f.byData = false;
-	cur.m.setStyle(st, { transformStyle: (_prev, next) => {
-		if (req === cur.f.req)
-			cur.f.read.set(true);
-		return next;
-	} });
+	const inline = typeof st !== 'string';
+	cur.f.byData = !inline;
+	cur.f.read.set(inline);
+	cur.m.setStyle(st, { diff: false });
 }
 
 /** A map whose remove() threw: release its context and give #map a fresh element, so the old map's resize observer

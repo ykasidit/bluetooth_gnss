@@ -35,11 +35,46 @@ public class test_house_rules {
         return new File(nmea_t.pilot_dir(), "app/src/main/java/com/clearevo/btgnss_pilot");
     }
 
+    /**
+     * The source with comments removed and string / char / text-block literals emptied, in ONE pass (review R7-J1:
+     * removing comments first let a string holding a comment opener hide the code after it; R6-J2: a text naming a
+     * word is no use of it).
+     */
     static String code(File f) throws Exception {
-        final String s = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-        // comments gone and string / char literals emptied: a text naming a word is no use of it (R6-J2)
-        return s.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\\n]*", "")
-                .replaceAll("\"(?:[^\"\\\\\\n]|\\\\.)*\"", "\"\"").replaceAll("'(?:[^'\\\\\\n]|\\\\.)*'", "' '");
+        return code_of(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+    }
+
+    static String code_of(String s) {
+        final StringBuilder o = new StringBuilder(s.length());
+        int i = 0;
+        final int n = s.length();
+        while (i < n) {
+            final char c = s.charAt(i);
+            if (c == '/' && i + 1 < n && s.charAt(i + 1) == '/') {
+                while (i < n && s.charAt(i) != '\n')
+                    i++;
+            } else if (c == '/' && i + 1 < n && s.charAt(i + 1) == '*') {
+                final int end = s.indexOf("*/", i + 2);
+                for (int k = i; k < (end < 0 ? n : end + 2); k++)
+                    if (s.charAt(k) == '\n')
+                        o.append('\n'); // keep line numbers
+                i = end < 0 ? n : end + 2;
+            } else if (s.startsWith("\"\"\"", i)) {
+                final int end = s.indexOf("\"\"\"", i + 3);
+                o.append("\"\"");
+                i = end < 0 ? n : end + 3;
+            } else if (c == '"' || c == '\'') {
+                o.append(c).append(c);
+                i++;
+                while (i < n && s.charAt(i) != c && s.charAt(i) != '\n')
+                    i += s.charAt(i) == '\\' ? 2 : 1;
+                i++;
+            } else {
+                o.append(c);
+                i++;
+            }
+        }
+        return o.toString();
     }
 
     static List<File> sources() {
@@ -71,27 +106,42 @@ public class test_house_rules {
         }
     }
 
+    /**
+     * What a logic class may name by package (review R7-J4: a deny-list leaves residue every round; this is an
+     * ALLOW-list). Every import and every fully qualified name in code must start with one of these; anything else
+     * (android, javax, java.util.concurrent outside atomic, java.util.logging, files, sockets...) fails.
+     */
+    static final String[] LOGIC_MAY_NAME = {
+        "java.util.concurrent.atomic.", "java.util.function.", "java.util.regex.", "java.util.stream.",
+        "java.util.List", "java.util.ArrayList", "java.util.Arrays", "java.util.Collections", "java.util.Map",
+        "java.util.HashMap", "java.util.LinkedHashMap", "java.util.TreeMap", "java.util.Set", "java.util.HashSet",
+        "java.util.TreeSet", "java.util.Locale", "java.util.Objects", "java.util.Iterator", "java.util.Comparator",
+        "java.util.Optional", "java.util.Deque", "java.util.ArrayDeque", "java.util.BitSet",
+        "java.time.", "java.math.", "java.text.", "java.nio.charset.", "java.nio.ByteBuffer", "java.nio.ByteOrder",
+        "java.io.ByteArrayInputStream", "java.io.ByteArrayOutputStream", "java.io.UncheckedIOException", "java.io.IOException",
+        "java.net.URI", "java.net.URLDecoder", "java.net.URLEncoder", "org.json.", "org.jspecify.",
+    };
+
     @Test
     public void logic_classes_are_pure() throws Exception {
-        // Android, threads (Thread, executors, timers), the clock (any), files, logs (R4-G1, R4-G2)
-        // R5-G1: any clock read (now(), Clock, Calendar, Date; java.time date arithmetic like LocalDate.of is pure), any other thread (futures, pools, parallel streams),
-        // any file or console IO
-        // network and file IO by package, not by class name (R6-J1): java.io / java.net / java.nio, by import or full
-        // name; java.nio.charset is text encoding, pure
-        final Pattern bad = Pattern.compile("\\bjava\\.(io|net)\\.|\\bjava\\.nio\\.(?!charset\\.)|import android\\.|\\bnew Thread\\b|\\bThread\\.|Executor|\\bTimer\\b|"
-                + "CompletableFuture|ForkJoin|parallelStream|\\.parallel\\(|"
-                + "System\\.(currentTimeMillis|nanoTime|out|err|in)\\b|SystemClock|\\bClock\\b|"
-                + "\\b(ZonedDateTime|LocalDateTime|LocalDate|LocalTime|OffsetDateTime)\\.now|\\.now\\(|Calendar|\\bDate\\b|"
-                + "\\bFile\\b|File(In|Out)putStream|FileReader|FileWriter|RandomAccessFile|Files\\.|Paths\\.|\\bLog\\.");
+        final Pattern qualified = Pattern.compile("\\b(?:java|javax|android|androidx|org|com|dalvik|sun|kotlin)\\.(?:[a-z_]\\w*\\.)*[A-Z]\\w*");
+        // java.lang needs no import: the dangerous parts of it by name; plus clock reads and parallel streams
+        final Pattern lang = Pattern.compile("\\b(Thread|ThreadLocal|Runtime|ProcessBuilder|ClassLoader)\\b|\\bClass\\.forName|"
+                + "\\bSystem\\.(?!arraycopy\\b|identityHashCode\\b|lineSeparator\\b)\\w+|\\.now\\(|\\bClock\\b|parallelStream|\\.parallel\\(");
         final List<String> names = logic();
         assertTrue("view_logic, blank_logic and report_logic are found", names.size() >= 5);
-        int n = 0;
         for (final String name : names) {
-            final Matcher x = bad.matcher(code(new File(src_dir(), name)));
-            assertTrue(name + " touches " + (x.find() ? x.group() : "") + ": decisions stay pure, the shell acts on them", !x.reset().find());
-            n++;
+            final String c = code(new File(src_dir(), name));
+            final Matcher q = qualified.matcher(c);
+            while (q.find()) {
+                boolean ok = false;
+                for (final String a : LOGIC_MAY_NAME)
+                    ok |= q.group().startsWith(a);
+                assertTrue(name + " names " + q.group() + ": not on the allow-list of a logic class (decisions stay pure)", ok);
+            }
+            final Matcher x = lang.matcher(c);
+            assertTrue(name + " uses " + (x.find() ? x.group() : "") + ": threads, processes, the clock or the console", !x.reset().find());
         }
-        assertEquals(names.size(), n);
     }
 
     @Test
@@ -113,13 +163,16 @@ public class test_house_rules {
             // AtomicLong.get() near a word "Task" is no wait)
             assertTrue(n + ": Future.get() has no timeout: get(n, unit)",
                     !Pattern.compile("new\\s+[\\w.]*(Future|FutureTask)\\w*\\s*<[^;]*?>\\s*\\((?:[^;()]|\\([^;()]*\\))*\\)\\s*\\.get\\(\\)").matcher(s).find());
-            final Matcher fut = Pattern.compile("\\b\\w*Future\\w*\\s*<(?:[^<>]|<[^<>]*>)*>\\s+(\\w+)\\s*[=;]").matcher(s);
+            // declared as a field, local, loop variable or parameter (R7-J2)
+            final Matcher fut = Pattern.compile("\\b\\w*Future\\w*\\s*<(?:[^<>]|<[^<>]*>)*>\\s+(\\w+)\\s*[=;:,)]").matcher(s);
             while (fut.find())
                 assertTrue(n + ": " + fut.group(1) + ".get() has no timeout", !Pattern.compile("\\b" + fut.group(1) + "\\.get\\(\\)").matcher(s).find());
             assertTrue(n + ": LockSupport.park without a deadline", !Pattern.compile("LockSupport\\.park\\(").matcher(s).find());
             assertTrue(n + ": Lock.lock() waits without a timeout: tryLock(n, unit)", !Pattern.compile("\\.lock(Interruptibly)?\\(\\)").matcher(s).find());
             // monitor wait / notify take no arguments; NotificationManager.notify(id, n) is no monitor (R6-J3)
-            assertTrue(n + ": no wait()/notify() on monitors", !Pattern.compile("\\.(wait|notify|notifyAll)\\(\\s*\\)|\\.wait\\(\\s*\\d").matcher(s).find());
+            // monitors: no wait() of any kind (R7-J2: wait(WAIT_MS) too), no notify() / notifyAll();
+            // NotificationManager.notify(id, n) takes arguments and is no monitor (R6-J3)
+            assertTrue(n + ": no wait()/notify() on monitors", !Pattern.compile("\\.wait\\(|\\.(notify|notifyAll)\\(\\s*\\)").matcher(s).find());
         }
     }
 
