@@ -106,9 +106,11 @@ test('house rules: the map has one loop, and its platform callbacks only set a F
 			const f = enclosing(src, m.index);
 			assert.ok(owners.includes(f), `${name} written in ${f}: only ${owners.join(' / ')} (callbacks set a Flag or push mapCmd)`);
 		}
-	// every listener in makeMap is one Flag set, one push, or a listed measuring line
-	const mk = src.slice(src.indexOf('function makeMap('), src.indexOf('function mapCommand('));
-	for (const m of mk.matchAll(/m\.(?:on|once)\('(\w+)'/g))
+	// R5-G2: no callback anywhere (map listener, DOM listener) writes the loop's state
+	for (const c of calls(src, /\.(?:on|once|addEventListener)\(/g))
+		assert.doesNotMatch(c, /(?<![\w.])(map|marker|styleId)\s*=[^=]/, `a callback writes the loop's state: ${c.slice(0, 100)}`);
+	// every map listener, wherever it is registered, is one Flag set, one push, or a listed measuring line
+	for (const m of src.matchAll(/\b(?:m|cur\.m|map|old)\.(?:on|once)\('(\w+)'/g))
 		assert.ok(['webglcontextlost', 'webglcontextrestored', 'styledata', 'error', 'idle', 'moveend', 'movestart'].includes(m[1]),
 			`a new map listener '${m[1]}': list it here once it only sets a Flag or pushes mapCmd`);
 	for (const ev of ['webglcontextlost', 'webglcontextrestored'])
@@ -149,11 +151,18 @@ test('house rules: every wait in a shell takes the stop signal, and a Flag wait 
 			assert.match(c, /,\s*\w*signal\w*\s*\)$|,\s*s\)$/, `${f}: a sleep without the stop signal: ${c}`);
 		for (const c of calls(src, /\.ready\(/g))
 			assert.match(c, /signal/, `${f}: a channel wait without the stop signal: ${c}`);
+		// R5-G1: select() is given the stop signal, every() loop too, and a Channel.next() anywhere
+		for (const c of calls(src, /\bselect\(/g))
+			assert.match(c, /^select\(\s*[\w.]*signal\b/, `${f}: a select without the stop signal: ${c.slice(0, 60)}`);
+		for (const c of calls(src, /\bevery\(/g))
+			assert.match(c, /signal/, `${f}: an every() loop without the stop signal: ${c}`);
+		for (const c of calls(src, /\.next\(/g))
+			assert.match(c, /signal/, `${f}: a Channel.next() without the stop signal: ${c}`);
 	}
 });
 
 test('house rules: logic modules are pure (no DOM, timers, storage, network, clock)', () => {
-	const bad = /\b(document|window|navigator|localStorage|sessionStorage)\b|\bfetch\(|\bset(Timeout|Interval)\(|\brequestAnimationFrame\(|\bDate\b|performance\./;
+	const bad = /\b(document|window|navigator|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|EventSource|importScripts|Worker)\b|\bfetch\(|\bset(Timeout|Interval)\(|\brequestAnimationFrame\(|\bDate\b|performance\./;
 	for (const f of LOGIC) {
 		const m = strip(read(f)).match(bad);
 		assert.equal(m, null, `${f} touches ${m && m[0]}`);

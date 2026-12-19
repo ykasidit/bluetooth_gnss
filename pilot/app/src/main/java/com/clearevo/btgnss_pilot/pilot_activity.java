@@ -61,8 +61,6 @@ import java.util.concurrent.atomic.AtomicLong;
  * CountDownLatches). The main thread renders (the Choreographer pump) and answers the page. No synchronized
  * methods; counters are atomics (report_logic).
  */
-// a WebView compared with == is the ownership re-check (is this still the page we made?), never a value comparison
-@SuppressWarnings("ReferenceEquality")
 public class pilot_activity extends Activity {
     static final String TAG = "btgnss_pilot";
     static final String ORIGIN = "https://appassets.androidplatform.net";
@@ -72,6 +70,7 @@ public class pilot_activity extends Activity {
     static final long CHECK_FIRST_MS = 2_000, CHECK_RETRY_MS = 1_000, CHECK_EVERY_MS = 240_000; // not the soak's 10 min
     static final int CHECK_RETRIES = 60; // the page rendered within a minute of a start, or this start is skipped
     static final long BEAT_GAP_MS = 700; // three captures of the beat block this far apart
+    static final long BEAT_PERIOD_MS = 28 * demo_10hz.EPOCH_MS; // the page's beat: 28 levels, one per state (app.js)
     static final long CAPTURE_WAIT_MS = 2_000;
     static final int BLANK_PX = 32, BLANK_TOL = 8, BEAT_DP = 12, BEAT_PX = 4;
     static final String MEASURE_ASK = "{\"k\":\"measure?\"}";
@@ -140,6 +139,12 @@ public class pilot_activity extends Activity {
 
     /** The run before is kept only when it lasted a minute: measure.sh's own force-stops would leave 2 s reports. */
     void keep_prev() {
+        // a process killed between a tmp write and its rename leaves a tmp of another thread id: none is ours now
+        final File[] stale = getFilesDir().listFiles((d, n) -> n.startsWith(REPORT + ".") && n.endsWith(".tmp"));
+        if (stale != null)
+            for (final File t : stale)
+                if (!t.delete())
+                    Log.w(TAG, "stale report tmp not deleted");
         final File f = new File(getFilesDir(), REPORT);
         final long up;
         try {
@@ -181,7 +186,7 @@ public class pilot_activity extends Activity {
                 // without true the app dies with the renderer (A8); a new WebView takes its place
                 REP.renderer_gone.incrementAndGet();
                 Log.w(TAG, "renderer gone (crash=" + d.didCrash() + "), rebuilding the WebView");
-                if (v == web) {
+                if (same(v, web)) {
                     report_logic.earlier_add(REP, last_measure); // the dead page's numbers stay
                     last_measure = null;
                     web = null;
@@ -196,7 +201,7 @@ public class pilot_activity extends Activity {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             fallback_bridge = false;
             WebViewCompat.addWebMessageListener(w, "btgnss", Set.of(ORIGIN), (view, msg, origin, main, proxy) -> {
-                if (view == web)
+                if (same(view, web))
                     on_msg(msg.getData(), proxy);
             });
         } else {
@@ -205,7 +210,7 @@ public class pilot_activity extends Activity {
                 @JavascriptInterface
                 public void postMessage(String m) {
                     ui.post(() -> {
-                        if (web == w)
+                        if (same(web, w))
                             on_msg(m, null);
                     });
                 }
@@ -214,6 +219,15 @@ public class pilot_activity extends Activity {
         web = w;
         parent.addView(w, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         w.loadUrl(PAGE);
+    }
+
+    /**
+     * The ownership re-check: is this still the WebView we made? Identity, never a value comparison - the only place
+     * ReferenceEquality is suppressed (review R5-G3: a class-wide suppression let == on the page's strings through).
+     */
+    @SuppressWarnings("ReferenceEquality")
+    static boolean same(@Nullable WebView a, @Nullable WebView b) {
+        return a == b;
     }
 
     /** S12: out of its parent before destroy() */
@@ -399,7 +413,7 @@ public class pilot_activity extends Activity {
             final Bitmap bm = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
             try {
                 PixelCopy.request(getWindow(), rect, bm, result -> {
-                    if (result == PixelCopy.SUCCESS && visible && web == w) {
+                    if (result == PixelCopy.SUCCESS && visible && same(web, w)) {
                         final int[] px = new int[n * n];
                         bm.getPixels(px, 0, n, 0, 0, n, n);
                         r.px = px;
@@ -443,18 +457,25 @@ public class pilot_activity extends Activity {
                 }
                 final long sent0 = REP.sent.get();
                 final int[][] caps = new int[3][];
-                boolean same = true;
-                for (int k = 0; k < caps.length && same; k++) {
+                boolean alike = true;
+                long prev_at = 0, widest = 0;
+                for (int k = 0; k < caps.length && alike; k++) {
                     if (k > 0)
                         Thread.sleep(BEAT_GAP_MS);
+                    final long at = SystemClock.elapsedRealtime();
+                    if (k > 0)
+                        widest = Math.max(widest, at - prev_at);
+                    prev_at = at;
                     final shot s = capture(true);
                     final int[] px = s.px;
-                    same = px != null && s.w == whole.w;
+                    alike = px != null && same(s.w, whole.w);
                     if (px != null)
                         caps[k] = px;
                 }
-                // states went out meanwhile but the block never changed: the surface is not drawn
-                if (same && REP.sent.get() - sent0 >= 3 && blank_logic.all_alike(caps, BLANK_TOL)) {
+                // states went out meanwhile but the block never changed: the surface is not drawn. Two captures a
+                // whole beat period apart look alike on a live page too: no verdict then (R5-S1)
+                if (alike && widest < BEAT_PERIOD_MS - demo_10hz.EPOCH_MS && REP.sent.get() - sent0 >= 3
+                        && blank_logic.all_alike(caps, BLANK_TOL)) {
                     REP.frozen_java.incrementAndGet();
                     Log.w(TAG, "the WebView surface looks frozen");
                 }

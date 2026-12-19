@@ -209,7 +209,7 @@ function render(st) {
 		posDirty = true;
 	}
 	lastState = st;
-	const g = (st.seq % 24) * 10; // 24 levels: the frozen check's three captures span < 2.4 s (R4-S2)
+	const g = (st.seq % 28) * 9; // 28 levels (2.8 s): longer than any gap between two captures the checker judges (R5-S1)
 	$('beat').style.background = 'rgb(' + g + ',' + g + ',' + g + ')';
 	const ms = performance.now() - t;
 	renderMs.push(ms);
@@ -285,7 +285,10 @@ function makeMap() {
 	if (typeof maplibregl === 'undefined' || (!gl.webgl1 && !gl.webgl2))
 		return null;
 	$('map').hidden = false;
-	const f = { lost: new Flag(), restored: new Flag(), read: new Flag() };
+	// read: the style asked for arrived. The first one by styledata; each later one by its own setStyle's
+	// transformStyle (runs when THAT style's JSON came), so a late styledata of the style being replaced cannot mark
+	// a picked one read (R5-W1). picked: a setStyle was asked.
+	const f = { lost: new Flag(), restored: new Flag(), read: new Flag(), picked: false, req: 0 };
 	let m;
 	try {
 		const tb = performance.now();
@@ -300,7 +303,7 @@ function makeMap() {
 		return null;
 	}
 	m.on('styledata', (e) => {
-		if (e && e.dataType === 'style')
+		if (!f.picked && e && e.dataType === 'style')
 			f.read.set(true);
 	});
 	m.on('error', (e) => {
@@ -325,15 +328,34 @@ function makeMap() {
 	return { m, f };
 }
 
+/** Ask the map for the current styleId. A style fetched by address marks read only through its own request's
+ *  transformStyle (runs when THAT style's JSON came: R5-W1); an inline style (OSM tiles) has nothing to fetch, is read
+ *  as it is set, and goes in whole (MapLibre left the map empty when an inline style came with transformStyle after a
+ *  failed fetch). */
+function askStyle(cur) {
+	cur.f.picked = true;
+	const req = ++cur.f.req;
+	const st = mapStyle(styleId);
+	if (typeof st !== 'string') {
+		cur.f.read.set(true);
+		cur.m.setStyle(st, { diff: false });
+		return;
+	}
+	cur.f.read.set(false);
+	cur.m.setStyle(st, { transformStyle: (_prev, next) => {
+		if (req === cur.f.req)
+			cur.f.read.set(true);
+		return next;
+	} });
+}
+
 /** A command from mapCmd, decided in the loop (the one writer of styleId and of the map's style). */
 function mapCommand(c, cur) {
 	if (c.k === 'pick') {
 		styleId = nextMapStyle(styleId);
 		setStyleLabel();
-		if (cur) {
-			cur.f.read.set(false);
-			cur.m.setStyle(mapStyle(styleId));
-		}
+		if (cur)
+			askStyle(cur);
 		return;
 	}
 	// k 'err': only the style asked for falls back. An error with an address falls back when the address IS that
@@ -351,8 +373,7 @@ function mapCommand(c, cur) {
 		return;
 	styleId = next; // a rebuild after a context loss starts from here (A14)
 	setStyleLabel();
-	cur.f.read.set(false);
-	cur.m.setStyle(mapStyle(styleId));
+	askStyle(cur);
 }
 
 /** The map's whole life: build, serve commands until the context is lost, wait for a restore (or RESTORE_WAIT_MS),
@@ -393,16 +414,18 @@ async function mapRun(signal) {
 		afterLoss = true;
 		post({ k: 'ctxlost' });
 		await cur.f.restored.wait(true, { ms: RESTORE_WAIT_MS, signal }); // TIMEOUT: the browser never restores it
+		signal.throwIfAborted(); // the page is going: paint nothing
 		map = null;
+		panStart = null; // a removed map sends no moveend (R5-W2)
 		try {
 			cur.m.remove(); // its own loss event lands on its own Flag, read by nobody now (A2)
 		} catch {
-			// a lost context can throw on remove
+			$('map').replaceChildren(); // a lost context can throw on remove: its canvas must not stay (R5-W3)
 		}
 	}
 }
 /** mapRun supervised (CLAUDE.md "Supervised loops"): a throw is counted and posted, the map it held is removed,
- *  and the loop starts again after a back-off (250 ms, doubled per throw in a row up to 30 s, reset when a run
+ *  and the loop starts again after a back-off (125 ms, doubled per throw in a row up to 15 s, reset when a run
  *  lasted a minute); only the page's end stops it (R4-W2). */
 async function mapSupervise(signal) {
 	let backoff = 250;
@@ -419,14 +442,15 @@ async function mapSupervise(signal) {
 			const old = map;
 			map = null;
 			marker = null;
+			panStart = null; // a removed map sends no moveend (R5-W2)
 			try {
 				if (old)
 					old.remove();
 			} catch {
-				// a map that threw may throw again on remove
+				$('map').replaceChildren(); // a map that threw may throw again on remove: no canvas left (R5-W3)
 			}
 			backoff = performance.now() - started > 60000 ? 250 : Math.min(backoff * 2, 30000);
-			await sleep(backoff / 2, signal);
+			await sleep(backoff / 2, signal); // 125 ms after the first throw, at most 15 s
 		}
 	}
 }

@@ -72,9 +72,13 @@ public class test_house_rules {
     @Test
     public void logic_classes_are_pure() throws Exception {
         // Android, threads (Thread, executors, timers), the clock (any), files, logs (R4-G1, R4-G2)
+        // R5-G1: any clock read (now(), Clock, Calendar, Date; java.time date arithmetic like LocalDate.of is pure), any other thread (futures, pools, parallel streams),
+        // any file or console IO
         final Pattern bad = Pattern.compile("import android\\.|\\bnew Thread\\b|\\bThread\\.|Executor|\\bTimer\\b|"
-                + "System\\.(currentTimeMillis|nanoTime)|SystemClock|\\bInstant\\.|\\bnew Date\\b|LocalDateTime\\.now|"
-                + "new File\\b|FileOutputStream|Files\\.|\\bLog\\.");
+                + "CompletableFuture|ForkJoin|parallelStream|\\.parallel\\(|"
+                + "System\\.(currentTimeMillis|nanoTime|out|err|in)\\b|SystemClock|\\bClock\\b|"
+                + "\\b(ZonedDateTime|LocalDateTime|LocalDate|LocalTime|OffsetDateTime)\\.now|\\.now\\(|Calendar|\\bDate\\b|"
+                + "\\bFile\\b|File(In|Out)putStream|FileReader|FileWriter|RandomAccessFile|Files\\.|Paths\\.|\\bLog\\.");
         final List<String> names = logic();
         assertTrue("view_logic, blank_logic and report_logic are found", names.size() >= 5);
         int n = 0;
@@ -93,11 +97,17 @@ public class test_house_rules {
             final String n = f.getName();
             assertTrue(n + ": CountDownLatch.await takes a timeout", !Pattern.compile("\\.await\\(\\)").matcher(s).find());
             assertTrue(n + ": a queue take / poll takes a timeout", !Pattern.compile("\\.take\\(\\)|\\.poll\\(\\)").matcher(s).find());
-            // put() on a BlockingQueue blocks with no timeout when it is full: offer, with or without one (R4-G3)
-            final Matcher q = Pattern.compile("BlockingQueue<[^>]*>\\s+(\\w+)").matcher(s);
+            // put() on a BlockingQueue blocks with no timeout when it is full: offer, with or without one (R4-G3);
+            // the element type may itself be generic (R5-G2)
+            final Matcher q = Pattern.compile("BlockingQueue<(?:[^<>]|<[^<>]*>)*>\\s+(\\w+)").matcher(s);
             while (q.find())
                 assertTrue(n + ": " + q.group(1) + ".put(...) has no timeout: use offer", !Pattern.compile("\\b" + q.group(1) + "\\.put\\(").matcher(s).find());
             assertTrue(n + ": Thread.join takes a timeout (R4-G3)", !Pattern.compile("\\.join\\(\\)").matcher(s).find());
+            // R5-G2: the other blocking primitives without a timeout
+            assertTrue(n + ": Semaphore.acquire() has no timeout: tryAcquire(n, unit)", !Pattern.compile("\\.acquire(Uninterruptibly)?\\(\\)").matcher(s).find());
+            assertTrue(n + ": Future.get() has no timeout: get(n, unit)", !Pattern.compile("(Future|Task)\\b[^;]*\\.get\\(\\)").matcher(s).find());
+            assertTrue(n + ": LockSupport.park without a deadline", !Pattern.compile("LockSupport\\.park\\(").matcher(s).find());
+            assertTrue(n + ": Lock.lock() waits without a timeout: tryLock(n, unit)", !Pattern.compile("\\.lock(Interruptibly)?\\(\\)").matcher(s).find());
             assertTrue(n + ": no wait()/notify() on monitors", !Pattern.compile("\\.(wait|notify|notifyAll)\\(").matcher(s).find());
         }
     }
