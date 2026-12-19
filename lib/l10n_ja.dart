@@ -1489,6 +1489,8 @@ const Map<String, String> jaText = {
   // base map (WP19)
   "A tile address you enter, for a source you have the right to use, for example sharper satellite images with your own MapTiler, Mapbox, Esri or Copernicus key. Its terms and its credit are yours to follow; the address is kept on this phone and never written to the log.": "利用する権利のある配信元のタイルアドレスを入力します。たとえばご自身の MapTiler、Mapbox、Esri、Copernicus のキーで、より鮮明な衛星画像を使えます。その利用規約とクレジット表示に従うのはご自身です。アドレスはこの端末内にのみ保存され、ログには書かれません。",
   "Topographic map (OpenTopoMap)": "地形図 (OpenTopoMap)",
+  "Clearer street map (OpenFreeMap, beta)": "見やすい道路地図 (OpenFreeMap、ベータ版)",
+  "BETA: drawn on this phone from map data, in a style like the big map apps. It may be slow or incomplete on older tablets; if it stays blank, choose OpenStreetMap.": "ベータ版: 地図データからこの端末で描画する、大手の地図アプリに近いスタイルの地図です。古いタブレットでは遅い、または一部しか表示されないことがあります。何も表示されないままのときは OpenStreetMap を選んでください。",
   "Recent satellite images (NASA, 30 m)": "最近の衛星画像 (NASA、30 m)",
   "Contour lines, terrain and paths from OpenStreetMap and SRTM, up to zoom {z} (needs a network connection).": "OpenStreetMap と SRTM による等高線・地形・道の地図で、ズーム {z} まで表示します (ネットワーク接続が必要です)。",
   "Landsat and Sentinel-2 images of one day, about {d} days old at the newest, worldwide. A pass every few days; clouds and gaps show the street map underneath. Coarse: one pixel is 30 m.": "Landsat と Sentinel-2 の 1 日分の画像で、最新でも約 {d} 日前のもの、全世界です。撮影は数日おきで、雲や欠けた部分には下の道路地図が見えます。解像度は粗く、1 画素が 30 m です。",

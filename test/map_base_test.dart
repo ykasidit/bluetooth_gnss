@@ -201,10 +201,12 @@ void main() {
         service: app.prefService,
         child: const MaterialApp(home: Scaffold(body: SingleChildScrollView(child: BaseMapSection())))));
     expect(find.text("Aerial imagery (USGS, United States only)"), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey("map_base_usgs")));
     await tester.tap(find.byKey(const ValueKey("map_base_usgs")));
     await tester.pumpAndSettle();
     expect(app.prefService.get<Object>(prefMapBase), baseUsgs);
 
+    await tester.ensureVisible(find.byKey(const ValueKey("map_base_custom")));
     await tester.tap(find.byKey(const ValueKey("map_base_custom")));
     await tester.pumpAndSettle();
     expect(find.text("Not set up: the street map is shown."), findsOneWidget);
@@ -299,6 +301,27 @@ void main() {
     expect(find.text("Replace YOUR_KEY (or YOUR_TOKEN, YOUR_INSTANCE_ID) with your own key."), findsOneWidget);
     expect(app.prefService.get<Object>(prefMapCustomUrl), isNull);
     mapSatDate.value = latest;
+    mapBaseReset();
+  });
+
+  testWidgets('the OpenFreeMap beta: labelled beta, never the default, the street map while its style cannot be read', (tester) async {
+    final fp = FakePlatform()..install();
+    await initPrefs();
+    await app.prefService.remove(prefMapBase);
+    mapBaseReset();
+    expect(baseOf(null), baseOsm, reason: "normal users keep OpenStreetMap");
+    expect(baseLabel(baseOfm), contains("beta"));
+    expect(baseNote(baseOfm), startsWith("BETA"));
+    expect(baseCredit(baseOfm), contains("OpenStreetMap"));
+    mapBase.value = baseOfm;
+    await tester.pumpWidget(MaterialApp(home: FlutterMap(options: const MapOptions(), children: [baseTiles()])));
+    // the test binding answers every HTTP request with 400: the style is not read
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pump();
+    expect(find.byKey(const ValueKey("ofm")), findsNothing);
+    expect(find.byType(TileLayer), findsOneWidget, reason: "the street map stands in");
+    expect(fp.dlogTail.join("\n"), contains("map: OpenFreeMap style not read"));
+    expect(fp.dlogTail.join("\n"), isNot(contains("openfreemap.org")));
     mapBaseReset();
   });
 }
