@@ -682,24 +682,40 @@ public class test_wp17_outputs {
             });
             drain.setDaemon(true);
             drain.start();
-            final BooleanSupplier one_full = () -> {
-                for (out_sinks.sink k : s.cg.sinks)
-                    if (k.queued.get() > out_sinks.QUEUE_BYTES_MAX - 4 * big.length)
-                        return true;
-                return false;
-            };
-            for (int i = 0; i < 200_000 && !one_full.getAsBoolean(); i++) {
-                ntrip_server.offer(s, big, big.length);
-                if (i % 50 == 0)
-                    Thread.sleep(1);
+            // which sink is the slow one is known only once one stays full while the other drains:
+            // stopping at "any sink full" stopped on the fast one when its reader fell behind for a moment
+            // (owner's PC), the slow one never got a full mark and the sweep closed nothing
+            out_sinks.sink slow_k = null;
+            for (int round = 0; round < 4000 && slow_k == null; round++) {
+                for (int i = 0; i < 50; i++)
+                    ntrip_server.offer(s, big, big.length);
+                Thread.sleep(2);
+                out_sinks.sink full = null, drained = null;
+                for (out_sinks.sink k : s.cg.sinks) {
+                    if (k.full_since_ns != 0 && k.queued.get() + big.length > out_sinks.QUEUE_BYTES_MAX)
+                        full = k;
+                    else if (k.queued.get() < out_sinks.QUEUE_BYTES_MAX / 2)
+                        drained = k;
+                }
+                if (full != null && drained != null)
+                    slow_k = full;
             }
-            for (int i = 0; i < 10; i++)
-                ntrip_server.offer(s, big, big.length);
-            assertTrue("the slow client's queue filled", s.cg.dropped.get() > 0);
-            Thread.sleep(500); // the fast one catches up; one more frame clears its "full" mark
+            assertNotNull("the slow client's queue filled", slow_k);
+            assertTrue(s.cg.dropped.get() > 0);
+            final out_sinks.sink slow_sink = slow_k;
+            out_sinks.sink fast_k = null;
+            for (out_sinks.sink k : s.cg.sinks)
+                if (k != slow_sink)
+                    fast_k = k;
+            final out_sinks.sink fast_sink = fast_k;
+            // the fast one catches up (however long that takes here); one more frame clears its "full" mark
+            wait_for("the fast one drains", () -> fast_sink.queued.get() == 0, 10000);
             ntrip_server.offer(s, big, big.length); // too big for the slow one: it stays full
+            assertEquals("the fast one took the frame", 0L, fast_sink.full_since_ns);
+            assertTrue("the slow one is still full", slow_sink.full_since_ns != 0);
             out_sinks.sweep(s.cg, System.nanoTime() + ntrip_server.STUCK_NS + 1);
             wait_for("the slow one leaves", () -> s.cg.sinks.size() == 1, 5000);
+            assertTrue("the one left is the fast one", s.cg.sinks.contains(fast_sink));
         }
     }
 
