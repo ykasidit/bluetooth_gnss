@@ -53,7 +53,8 @@ fn l5_checked_a_fix_that_comes_and_goes_is_parsed_and_counted_not_reported_per_f
 	}
 	assert_eq!(counts.get("nmea_ok"), Some(&(valid + void)), "{counts:?}");
 	assert_eq!(counts.get("rmc_void"), Some(&void), "{counts:?}");
-	assert_eq!(counts.len(), 2, "only these two kinds: {counts:?}");
+	// the per-id "got_" counts (R40-4) are not a kind of trouble
+	assert_eq!(counts.keys().filter(|k| !k.starts_with("got_")).count(), 2, "only these two kinds: {counts:?}");
 	assert_eq!(events, 0, "diagnostic events in an hour of a fix that comes and goes");
 	assert!(!raw_all.contains("GNRMC") && !raw_all.contains("4807") && !raw_all.contains("01131"), "{raw_all}");
 }

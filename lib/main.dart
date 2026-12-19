@@ -34,6 +34,7 @@ const Map<String, Object> appDefaults = {
     'map_compass': false, // the full map turns with the phone's compass (WP15)
     'reconnect_interval_secs': 15,
     'reconnect_max_tries': 0, // never give up
+    'ask_gsv': true, // one request per session for GSV output when the receiver sends none (R40-5)
     'demo_mock': false, // a DEMO replay is not sent to other apps unless the person turns it on
     'secure': true,
     'device_cep': "5.0",

@@ -52,12 +52,16 @@ String reconnectSubtitle(int secs, int giveUp) => giveUp == 0
 
 String giveUpLabel(int n) => n == 0 ? tr("Never") : tr("After {n} tries", {"n": n});
 
+/// "Ask the receiver for satellite data when it sends none" (R40-5), default on.
+const askGsvPref = 'ask_gsv';
+
 /// The reach part of the connect args.
 Map<String, Object?> reachArgs(BasePrefService p) {
   final app = (p.get<Object>('open_app') ?? "").toString().trim();
   return {
     "reconnect_interval_secs": reconnectSecsOf(p.get<Object>('reconnect_interval_secs')),
     "reconnect_max_tries": giveUpOf(p.get<Object>('reconnect_max_tries')),
+    askGsvPref: p.get<Object>(askGsvPref) != false, // on unless the person turned it off (R40-5)
     if (app.isNotEmpty) "open_app": app,
   };
 }
@@ -247,6 +251,12 @@ class ReachSettings extends StatelessWidget {
         items: [for (final n in giveUpChoices) DropdownMenuItem(value: n, child: choiceText(giveUpLabel(n)))],
       ),
       const OpenAppTile(),
+      PrefSwitch(
+        title: PhraseText(trPhrases("Ask the receiver for satellite data when it sends none")),
+        subtitle: Text(tr(
+            "Once per connection, when positions arrive without a satellite list (GSV sentences), the app sends one request for GSV output. Some receivers (u-blox) act on it; others may ignore it. It asks for GSV only and never asks the receiver to save anything.")),
+        pref: askGsvPref,
+      ),
     ]);
   }
 }

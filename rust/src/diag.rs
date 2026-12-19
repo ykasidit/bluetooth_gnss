@@ -155,6 +155,19 @@ pub fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
 const KNOWN_IDS: &[&str] = &[
 	"GGA", "RMC", "GSA", "GSV", "VTG", "GLL", "ZDA", "GST", "GNS", "GBS", "TXT", "DTM", "HDT", "THS", "ROT", "GRS",
 ];
+/// Count key of a taken sentence by its id ("got_GGA", ...), so the trace says which
+/// sentences a receiver sends: a trace with fixes and no satellite list could not tell
+/// whether any GSV came (R40-4). Ids outside the table are counted under "nmea_ok" only.
+pub fn got_kind(id: &str) -> Option<&'static str> {
+	const GOT: &[(&str, &str)] = &[
+		("GGA", "got_GGA"), ("RMC", "got_RMC"), ("GSA", "got_GSA"), ("GSV", "got_GSV"), ("VTG", "got_VTG"),
+		("GLL", "got_GLL"), ("ZDA", "got_ZDA"), ("GST", "got_GST"), ("GNS", "got_GNS"), ("GBS", "got_GBS"),
+		("TXT", "got_TXT"), ("DTM", "got_DTM"), ("HDT", "got_HDT"), ("THS", "got_THS"), ("ROT", "got_ROT"),
+		("GRS", "got_GRS"),
+	];
+	GOT.iter().find(|(k, _)| *k == id).map(|(_, v)| *v)
+}
+
 const KNOWN_PROPRIETARY: &[&str] = &["PUBX", "PMTK", "PQTM", "PSRF", "PGRM", "PAIR", "PSTM", "PTNL"];
 
 /// Sentence id of a raw NMEA packet: "GGA", a proprietary name ("PUBX", "PMTK001"), else "other".
