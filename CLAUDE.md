@@ -205,6 +205,22 @@ Not to the letter where it makes no sense, but these are the bar reviews hold co
 - **Rust `unsafe`:** only where required (a syscall, FFI) and as small as possible: one call per `unsafe` block, with
   every check, conversion and decision around it in safe, tested Rust. The shared engine crate (phase 2) carries
   `#![forbid(unsafe_code)]`; the JNI / serial glue stays in this repo's thin crate.
+- **Boundaries: share data by messaging, one byte stream each way (owner, 2026-12-19).** Across a language or a
+  process (Java <-> Rust, Java <-> the WebView, app <-> service, phone <-> relay): one input stream and one output
+  stream (a pipe, a socket, a WebView message channel), NDJSON by default: one value a line, versioned keys. Never a
+  list of bytes, never a queue of per-message objects across the boundary. When a measured 10 Hz path is still too
+  heavy, or data comes in blocks (RINEX epochs, logs, tiles), FlatBuffers and/or Arrow are on the table, measured
+  first. Inside one Java process between threads: a BOUNDED blocking queue with timed waits, or the newest-wins slot
+  (`coalesce`); never an unbounded `ConcurrentLinkedQueue` polled in a loop (it wakes the CPU while idle and hides
+  back-pressure). Measured 2026-12-19 (`pilot/.../test_boundary_bench.java`, an hour at 10 Hz on the sandbox JVM):
+  the whole GNSS chain (JNI parse 66 us + Java JSON -> view state 140 us an epoch) is 0.2 % of one core, Qstarz BLE
+  6 us a fix; one JNI call per epoch costs the same as one per ten (the call is not the cost, building and re-parsing
+  JSON is: Rust emits 3.7 KB an epoch, the view state is 2 KB); between Java threads a String queue is 1 us / state
+  and an OS pipe with NDJSON 5 us (encode + syscall), both well under 1 ms latency at 10 Hz. So: at 1-10 Hz the
+  choice does not show in CPU; pipes win where the data is bytes already and crosses a process or language (no copy
+  into objects, back-pressure in the kernel); the real win at 10 Hz is phase 3 (Rust builds the one view-state line
+  that goes to the WebView unchanged, no Java re-parse). Re-run the bench when a boundary changes; test the truth
+  where unsure.
 - **Gates live in tests, not only here:** `pilot/app/src/test/.../test_house_rules.java` (no synchronized method,
   locks only on `*_lock`, pure logic, timed waits, Error Prone wired) and `pilot/web/test/static_analysis.test.mjs`
   (ESLint, tsc, the JS house rules). A new rule learned in review gets a gate in the same commit.
