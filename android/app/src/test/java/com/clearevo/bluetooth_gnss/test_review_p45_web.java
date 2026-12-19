@@ -32,6 +32,12 @@ import java.util.concurrent.TimeUnit;
  * way (review R8-C1): taken after the load, it already holds the Disconnect's count. Connect then
  * Disconnect on the web screen while the load is slow (the saved-args writer busy, a cold file
  * system): Util.connect starts the service after the person's Disconnect.
+ *
+ * P4-7  web_activity.connect_saved(): Util.load_last_connect_args throws for "no file" (a new
+ * install, or an app that has never connected: saved_args_writer.load "throws as a plain file read
+ * does"), so the `args == null || args.isEmpty()` branch that says "no_saved_receiver" ("No receiver
+ * chosen yet: connect once from the classic screen ...") is not reached: the catch writes "web
+ * screen: connect failed: FileNotFoundException" and the page says "Could not start the connection."
  */
 public class test_review_p45_web {
 
@@ -121,5 +127,29 @@ public class test_review_p45_web {
                 traced("connect(): Disconnect came first") || traced("connect(): args:"));
         assertFalse("the start went on after the person's Disconnect:\n" + all, traced("connect(): args:"));
         assertTrue(traced("connect(): Disconnect came first - service not started"));
+    }
+
+    @Test
+    public void p4_7_no_saved_receiver_is_not_a_failed_connect() throws Exception {
+        final test_review_log13.dirs_context ctx = new test_review_log13.dirs_context(null);
+        ctx.files = dir; // nothing saved: the app has never connected
+        assertFalse("premise: no saved settings", new File(dir, Util.LAST_CONN_FILE_NAME).exists());
+        final act a = new act();
+        a.ctx = ctx;
+        a.connect_saved();
+        for (int i = 0; i < 300; i++) {
+            boolean alive = false;
+            for (Thread t : Thread.getAllStackTraces().keySet())
+                alive |= "web_connect".equals(t.getName()) && t.isAlive();
+            if (!alive)
+                break;
+            Thread.sleep(10);
+        }
+        final String all;
+        synchronized (lines) {
+            all = String.join("\n", lines);
+        }
+        assertFalse("a first Connect without a saved receiver is told as a failed connection:\n" + all,
+                all.contains("connect failed: FileNotFoundException"));
     }
 }
