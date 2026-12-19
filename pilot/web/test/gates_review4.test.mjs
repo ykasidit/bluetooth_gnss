@@ -71,14 +71,16 @@ test('R4-G2 a map callback that writes the loop\'s state (map, marker) is caught
 
 // R4-G3 "one loop": the gate counts the definition of mapRun, not its starts (CLAUDE.md: start refuses a second loop).
 test('R4-G3 a second mapRun started beside the first is caught', () => {
-	bites('app.js', 'void mapRun(life.signal);', 'void mapRun(life.signal);\nvoid mapRun(life.signal);');
+	// (since R4-W2 the loop is started through its supervisor: the second start is a bare mapRun beside it)
+	bites('app.js', 'void mapSupervise(life.signal);', 'void mapSupervise(life.signal);\nvoid mapRun(life.signal);');
 });
 
 // R4-G4 Channel.next() as a select arm loses the command when the other arm wins the same turn (sync.js says so;
 // BatRay's gate refuses `.next({ signal` in a select). The pilot's copy of the rules has no such gate.
 test('R4-G4 Channel.next() as a select() arm (a lost command) is caught', () => {
-	bites('app.js', "c: (s) => mapCmd.ready({ signal: s }) });\n\t\t\tif (r.key === 'lost')\n\t\t\t\tbreak;\n\t\t\tmapCommand(mapCmd.take(), cur);",
-		"c: (s) => mapCmd.next({ signal: s }) });\n\t\t\tif (r.key === 'lost')\n\t\t\t\tbreak;\n\t\t\tmapCommand(r.value, cur);");
+	// (since R4-W3 the arms are built before the select: the mutation swaps the inner loop's channel arm)
+	bites('app.js', "const arms = { lost: (s) => cur.f.lost.wait(true, { signal: s }), c: (s) => mapCmd.ready({ signal: s }) };",
+		"const r0 = await select(signal, { lost: (s) => cur.f.lost.wait(true, { signal: s }), c: (s) => mapCmd.next({ signal: s }) });\n\t\t\tvoid r0;\n\t\t\tconst arms = { lost: (s) => cur.f.lost.wait(true, { signal: s }), c: (s) => mapCmd.ready({ signal: s }) };");
 });
 
 // R4-G5 "every wait has a timeout and wakes on stop": nothing checks a wait's arguments.

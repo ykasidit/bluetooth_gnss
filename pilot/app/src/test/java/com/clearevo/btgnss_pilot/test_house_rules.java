@@ -20,7 +20,16 @@ import org.junit.Test;
  * every compile with -Werror (build.gradle). Comments are left out before matching.
  */
 public class test_house_rules {
-    static final String[] LOGIC = { "demo_10hz.java", "view_logic.java", "coalesce.java", "blank_logic.java", "report_logic.java" };
+    /** pure classes not named *_logic.java; every *_logic.java is pure too (found, not listed: R4) */
+    static final String[] PURE = { "demo_10hz.java", "coalesce.java" };
+
+    static List<String> logic() {
+        final List<String> out = new ArrayList<>(List.of(PURE));
+        for (final File f : sources())
+            if (f.getName().endsWith("_logic.java"))
+                out.add(f.getName());
+        return out;
+    }
 
     static File src_dir() {
         return new File(nmea_t.pilot_dir(), "app/src/main/java/com/clearevo/btgnss_pilot");
@@ -62,23 +71,35 @@ public class test_house_rules {
 
     @Test
     public void logic_classes_are_pure() throws Exception {
-        final Pattern bad = Pattern.compile("import android\\.|\\bnew Thread\\b|Thread\\.sleep|System\\.currentTimeMillis|SystemClock|"
+        // Android, threads (Thread, executors, timers), the clock (any), files, logs (R4-G1, R4-G2)
+        final Pattern bad = Pattern.compile("import android\\.|\\bnew Thread\\b|\\bThread\\.|Executor|\\bTimer\\b|"
+                + "System\\.(currentTimeMillis|nanoTime)|SystemClock|\\bInstant\\.|\\bnew Date\\b|LocalDateTime\\.now|"
                 + "new File\\b|FileOutputStream|Files\\.|\\bLog\\.");
+        final List<String> names = logic();
+        assertTrue("view_logic, blank_logic and report_logic are found", names.size() >= 5);
         int n = 0;
-        for (final String name : LOGIC) {
+        for (final String name : names) {
             final Matcher x = bad.matcher(code(new File(src_dir(), name)));
             assertTrue(name + " touches " + (x.find() ? x.group() : "") + ": decisions stay pure, the shell acts on them", !x.reset().find());
             n++;
         }
-        assertEquals(LOGIC.length, n);
+        assertEquals(names.size(), n);
     }
 
     @Test
     public void the_shell_waits_on_latches_and_queues_with_a_timeout() throws Exception {
-        final String s = code(new File(src_dir(), "pilot_activity.java"));
-        assertTrue("CountDownLatch.await takes a timeout", !Pattern.compile("\\.await\\(\\)").matcher(s).find());
-        assertTrue("a queue poll takes a timeout", !Pattern.compile("\\.take\\(\\)|\\.poll\\(\\)").matcher(s).find());
-        assertTrue("no wait()/notify() on monitors", !Pattern.compile("\\.(wait|notify|notifyAll)\\(").matcher(s).find());
+        for (final File f : sources()) { // every file, not only the activity (R4-G4)
+            final String s = code(f);
+            final String n = f.getName();
+            assertTrue(n + ": CountDownLatch.await takes a timeout", !Pattern.compile("\\.await\\(\\)").matcher(s).find());
+            assertTrue(n + ": a queue take / poll takes a timeout", !Pattern.compile("\\.take\\(\\)|\\.poll\\(\\)").matcher(s).find());
+            // put() on a BlockingQueue blocks with no timeout when it is full: offer, with or without one (R4-G3)
+            final Matcher q = Pattern.compile("BlockingQueue<[^>]*>\\s+(\\w+)").matcher(s);
+            while (q.find())
+                assertTrue(n + ": " + q.group(1) + ".put(...) has no timeout: use offer", !Pattern.compile("\\b" + q.group(1) + "\\.put\\(").matcher(s).find());
+            assertTrue(n + ": Thread.join takes a timeout (R4-G3)", !Pattern.compile("\\.join\\(\\)").matcher(s).find());
+            assertTrue(n + ": no wait()/notify() on monitors", !Pattern.compile("\\.(wait|notify|notifyAll)\\(").matcher(s).find());
+        }
     }
 
     @Test
@@ -86,6 +107,8 @@ public class test_house_rules {
         final String g = new String(Files.readAllBytes(new File(nmea_t.pilot_dir(), "app/build.gradle").toPath()), StandardCharsets.UTF_8);
         assertTrue(g.contains("id \"net.ltgt.errorprone\""));
         assertTrue(g.contains("error(\"NullAway\")"));
+        assertTrue("ReferenceEquality (== on Strings, boxed numbers) stays on for the build; only the shell suppresses it (R4-G5)",
+                !g.contains("disable(\"ReferenceEquality\")"));
         assertTrue(g.contains("\"-Werror\""));
         assertTrue("AGP 9 needs Error Prone on the annotation processor path, or it never runs",
                 g.contains("annotationProcessor \"com.google.errorprone:error_prone_core"));

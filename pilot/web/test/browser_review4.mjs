@@ -238,11 +238,15 @@ async function loopThatThrows(browser, origin) {
 	await page.click('#style');
 	await sleep(500);
 	const l2 = await label(page);
+	// Offline, a picked vector style cannot be read and falls back to OSM tiles at once (R4-W3), so the label ends
+	// where it was; what shows the loop is alive is that a click still makes the map ask for the picked style.
+	const styleAsks = () => st.asked.filter((u) => u.includes('tiles.openfreemap.org/styles/')).length;
+	const a0 = styleAsks();
 	await page.click('#style');
 	await sleep(500);
 	const l3 = await label(page);
-	check('b: R4-W2 after one throw inside mapRun the Map button still changes the style', l3 !== l2,
-		`labels: "${l0}" -> (throw) -> "${l2}" -> "${l3}"`);
+	check('b: R4-W2 after one throw inside mapRun the Map button still reaches the map (the picked style is asked for)',
+		styleAsks() > a0, `labels: "${l0}" -> (throw) -> "${l2}" -> "${l3}", style requests ${a0} -> ${styleAsks()}`);
 	const err = await lose(page, false);
 	if (!check('b: premise - a loss can be forced', err === null, err || ''))
 		return st;

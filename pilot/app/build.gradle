@@ -86,9 +86,8 @@ tasks.withType(JavaCompile).configureEach {
         disableWarningsInGeneratedCode = true
         excludedPaths = ".*/build/generated/.*"
         error("NullAway")
-        // a WebView / thread compared by identity is the point (the ownership re-check: is this still the page
-        // we made?), never a value comparison; strings are covered by StringEquality, which stays on
-        disable("ReferenceEquality")
+        // ReferenceEquality stays on (it is what catches == on Strings and boxed numbers); the shell, whose WebView
+        // identity checks are the ownership re-check, suppresses it at class level with the reason (review R4-G5)
         option("NullAway:AnnotatedPackages", "com.clearevo.btgnss_pilot")
         option("NullAway:JSpecifyMode", "true")
     }

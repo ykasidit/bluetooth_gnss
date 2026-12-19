@@ -19,7 +19,7 @@ const RETRY_MS = 3000;
 
 const $ = (id) => document.getElementById(id);
 const t0 = performance.now();
-const counts = { received: 0, rendered: 0, ctxLost: 0, ctxRebuilt: 0, blanks: 0 };
+const counts = { received: 0, rendered: 0, ctxLost: 0, ctxRebuilt: 0, blanks: 0, loopErrors: 0 };
 const renderMs = [];
 const frameTimes = [];
 let panFrameTimes = null, panStart = null, panTest = false;
@@ -204,12 +204,12 @@ function render(st) {
 		$('sky').setAttribute('aria-label', label);
 		lastLabel = label;
 	}
-	if (Number.isFinite(f.lat) && Number.isFinite(f.lon)) {
+	if (Number.isFinite(f.lat) && Number.isFinite(f.lon) && Math.abs(f.lat) <= 90 && Math.abs(f.lon) <= 180) { // R4-W1
 		lastPos = [f.lon, f.lat];
 		posDirty = true;
 	}
 	lastState = st;
-	const g = (st.seq % 8) * 32;
+	const g = (st.seq % 24) * 10; // 24 levels: the frozen check's three captures span < 2.4 s (R4-S2)
 	$('beat').style.background = 'rgb(' + g + ',' + g + ',' + g + ')';
 	const ms = performance.now() - t;
 	renderMs.push(ms);
@@ -237,6 +237,7 @@ function blankCheck() {
 // ---- frames: the rAF tick (a platform frame callback, the hot path stays synchronous); frame pacing all the time
 // (A11); the marker moves at most once a frame ----
 function frame(t) {
+	requestAnimationFrame(frame); // first: nothing below can stop the frame loop (R4-W1)
 	frameTimes.push(t);
 	if (frameTimes.length > FRAMES_KEEP)
 		frameTimes.shift();
@@ -244,14 +245,17 @@ function frame(t) {
 		panStart.push(t);
 	if (posDirty && map && lastPos) {
 		posDirty = false;
-		if (!marker)
-			marker = new maplibregl.Marker({ color: '#c77d10' }).setLngLat(lastPos).addTo(map);
-		else
-			marker.setLngLat(lastPos);
-		if (!lastView)
-			map.jumpTo({ center: lastPos, zoom: 15 });
+		try {
+			if (!marker)
+				marker = new maplibregl.Marker({ color: '#c77d10' }).setLngLat(lastPos).addTo(map);
+			else
+				marker.setLngLat(lastPos);
+			if (!lastView)
+				map.jumpTo({ center: lastPos, zoom: 15 });
+		} catch {
+			// a map being removed after a lost context; the next frame tries again
+		}
 	}
-	requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 // cleared when the page comes back, so a measure taken while hidden keeps the frames last drawn (R2-W1)
@@ -332,12 +336,13 @@ function mapCommand(c, cur) {
 		}
 		return;
 	}
-	// k 'err': only the style asked for, never read, falls back: its own fetch failed, or what came was no style
-	// (a sign-in page: an error without an address, R2-W3). A sprite, glyph or tile error carries its own address,
-	// also one of the old style while a picked one loads (R1-W1, R2-W2).
-	if (!cur || c.m !== cur.m || cur.f.read.v)
+	// k 'err': only the style asked for falls back. An error with an address falls back when the address IS that
+	// style's (its fetch failed), whatever the read flag says: a style's styledata can come late and mark a newer
+	// one read (R4-W3). A sprite, glyph or tile error has its own address (R1-W1, R2-W2). An error without an address
+	// (what came was no style: a sign-in page, R2-W3) falls back only while nothing was read.
+	if (!cur || c.m !== cur.m)
 		return;
-	if (c.url !== null && c.url !== mapStyle(styleId))
+	if (c.url !== null ? c.url !== mapStyle(styleId) : cur.f.read.v)
 		return;
 	if (!styleFailed.includes(styleId))
 		styleFailed.push(styleId);
@@ -359,6 +364,7 @@ async function mapRun(signal) {
 		if (cur === null) {
 			if (!afterLoss) { // never had WebGL here: say so, the panels go on
 				noMap(NO_WEBGL);
+				$('style').disabled = true; // nobody reads mapCmd any more
 				return;
 			}
 			noMap(MAP_LOST);
@@ -377,7 +383,8 @@ async function mapRun(signal) {
 			post({ k: 'ctxrestored' });
 		}
 		for (;;) {
-			const r = await select(signal, { lost: (s) => cur.f.lost.wait(true, { signal: s }), c: (s) => mapCmd.ready({ signal: s }) });
+			const arms = { lost: (s) => cur.f.lost.wait(true, { signal: s }), c: (s) => mapCmd.ready({ signal: s }) };
+			const r = await select(signal, arms);
 			if (r.key === 'lost')
 				break;
 			mapCommand(mapCmd.take(), cur);
@@ -394,7 +401,36 @@ async function mapRun(signal) {
 		}
 	}
 }
-void mapRun(life.signal);
+/** mapRun supervised (CLAUDE.md "Supervised loops"): a throw is counted and posted, the map it held is removed,
+ *  and the loop starts again after a back-off (250 ms, doubled per throw in a row up to 30 s, reset when a run
+ *  lasted a minute); only the page's end stops it (R4-W2). */
+async function mapSupervise(signal) {
+	let backoff = 250;
+	for (;;) {
+		const started = performance.now();
+		try {
+			await mapRun(signal);
+			return; // no WebGL here at all: nothing to supervise
+		} catch (e) {
+			if (signal.aborted)
+				return;
+			counts.loopErrors++;
+			post({ k: 'loop_error', loop: 'map', error: String(e && e.message || e).slice(0, 120) });
+			const old = map;
+			map = null;
+			marker = null;
+			try {
+				if (old)
+					old.remove();
+			} catch {
+				// a map that threw may throw again on remove
+			}
+			backoff = performance.now() - started > 60000 ? 250 : Math.min(backoff * 2, 30000);
+			await sleep(backoff / 2, signal);
+		}
+	}
+}
+void mapSupervise(life.signal);
 
 $('style').addEventListener('click', () => mapCmd.push({ k: 'pick' }));
 

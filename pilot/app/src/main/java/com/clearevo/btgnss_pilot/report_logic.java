@@ -34,6 +34,7 @@ public final class report_logic {
         final AtomicLong blanks_java = new AtomicLong(); // PixelCopy judged blank (A6)
         final AtomicLong frozen_java = new AtomicLong(); // beat block alike in three captures while states were sent (S5)
         final AtomicLong bg_fg_cycles = new AtomicLong(), starts = new AtomicLong(), unknown_msgs = new AtomicLong();
+        final AtomicLong loop_errors = new AtomicLong(); // page loops restarted by their supervisor
         volatile long uptime_ms;
         volatile boolean talkback;
         private final Object pss_lock = new Object(); // guards the ring below, takes no other lock
@@ -126,6 +127,7 @@ public final class report_logic {
             a.put("bg_fg_cycles", j.bg_fg_cycles.get());
             a.put("starts", j.starts.get());
             a.put("unknown_msgs", j.unknown_msgs.get());
+            a.put("loop_errors", j.loop_errors.get());
             a.put("uptime_ms", j.uptime_ms);
             final JSONArray mb = new JSONArray();
             for (final long kb : pss_samples(j))

@@ -109,8 +109,12 @@ public final class view_logic {
                 m.sats_t = now_ms;
             }
             final JSONObject fix = new JSONObject();
-            put_num(fix, "lat", st.opt("lat"));
-            put_num(fix, "lon", st.opt("lon"));
+            // a position outside the Earth is unknown, not a number to draw (MapLibre throws on it: R4-W1)
+            if (st.opt("lat") instanceof Number la && st.opt("lon") instanceof Number lo && Math.abs(la.doubleValue()) <= 90
+                    && Math.abs(lo.doubleValue()) <= 180) {
+                put_num(fix, "lat", la);
+                put_num(fix, "lon", lo);
+            }
             if (st.opt("status") instanceof String)
                 fix.put("status", st.get("status"));
             put_int(fix, "used", st.opt("n_sats_used"));

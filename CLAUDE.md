@@ -212,15 +212,17 @@ Not to the letter where it makes no sense, but these are the bar reviews hold co
   heavy, or data comes in blocks (RINEX epochs, logs, tiles), FlatBuffers and/or Arrow are on the table, measured
   first. Inside one Java process between threads: a BOUNDED blocking queue with timed waits, or the newest-wins slot
   (`coalesce`); never an unbounded `ConcurrentLinkedQueue` polled in a loop (it wakes the CPU while idle and hides
-  back-pressure). Measured 2026-12-19 (`pilot/.../test_boundary_bench.java`, an hour at 10 Hz on the sandbox JVM):
-  the whole GNSS chain (JNI parse 66 us + Java JSON -> view state 140 us an epoch) is 0.2 % of one core, Qstarz BLE
-  6 us a fix; one JNI call per epoch costs the same as one per ten (the call is not the cost, building and re-parsing
-  JSON is: Rust emits 3.7 KB an epoch, the view state is 2 KB); between Java threads a String queue is 1 us / state
-  and an OS pipe with NDJSON 5 us (encode + syscall), both well under 1 ms latency at 10 Hz. So: at 1-10 Hz the
-  choice does not show in CPU; pipes win where the data is bytes already and crosses a process or language (no copy
-  into objects, back-pressure in the kernel); the real win at 10 Hz is phase 3 (Rust builds the one view-state line
-  that goes to the WebView unchanged, no Java re-parse). Re-run the bench when a boundary changes; test the truth
-  where unsure.
+  back-pressure). Measured 2026-12-19 (`pilot/.../test_boundary_bench.java`, sandbox JVM; review round 4 corrected the first
+  write-up): the whole GNSS chain at 10 Hz (JNI parse 65 us + Java JSON -> view state 138 us an epoch) is 0.2 % of one
+  core, Qstarz BLE 6 us a fix; one JNI call per epoch costs the same as one per ten (the call is not the cost, building
+  and re-parsing JSON is: Rust emits 3.7 KB an epoch, the view state is 2 KB). Between Java threads, a burst of an
+  hour's states costs ~1 us / state through a String queue and ~5 us through an OS pipe with NDJSON; paced at a real
+  10 Hz the consumer pays a wake per state: LinkedBlockingQueue 115 us (0.12 % of a core), OS pipe 255 us (0.26 %),
+  and a ConcurrentLinkedQueue polled with a 0.1 ms sleep 9.3 ms per state (9 % of a core: it wakes when nothing
+  came). So: at 1-10 Hz a blocking carrier does not show in CPU and a polled one does; pipes win where the data is
+  bytes already and crosses a process or language (no copy into objects, back-pressure in the kernel); the real win
+  at 10 Hz is phase 3 (Rust builds the one view-state line that goes to the WebView unchanged, no Java re-parse).
+  Re-run the bench when a boundary changes; test the truth where unsure.
 - **Gates live in tests, not only here:** `pilot/app/src/test/.../test_house_rules.java` (no synchronized method,
   locks only on `*_lock`, pure logic, timed waits, Error Prone wired) and `pilot/web/test/static_analysis.test.mjs`
   (ESLint, tsc, the JS house rules). A new rule learned in review gets a gate in the same commit.

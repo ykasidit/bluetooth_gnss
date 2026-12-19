@@ -196,7 +196,7 @@ public class test_review4 {
         assertTrue(gate_fails(test_house_rules::logic_classes_are_pure, "coalesce.java", IN_LOGIC,
                 "    public static long now() { return System.currentTimeMillis(); }\n" + IN_LOGIC));
         assertTrue(gate_fails(test_house_rules::the_shell_waits_on_latches_and_queues_with_a_timeout, "pilot_activity.java",
-                "done.await(CAPTURE_WAIT_MS, TimeUnit.MILLISECONDS);", "done.await();"));
+                "done.await(CAPTURE_WAIT_MS, TimeUnit.MILLISECONDS)", "done.await()")); // (an if since the R4 fix)
     }
 
     @Test
@@ -232,10 +232,18 @@ public class test_review4 {
 
     @Test
     public void r4_g5_string_equality_is_checked_while_reference_equality_is_off() throws Exception {
+        // Error Prone 2.54 has no StringEquality check: ReferenceEquality is what catches == on Strings. So it stays on
+        // in build.gradle, and only the shell (WebView identity is its ownership check) suppresses it, with a reason.
         final String g = new String(Files.readAllBytes(new File(nmea_t.pilot_dir(), "app/build.gradle").toPath()), StandardCharsets.UTF_8);
-        assertTrue(g.contains("disable(\"ReferenceEquality\")"));
-        assertTrue("build.gradle says StringEquality stays on, but never turns it on (off by default: `a == b` on Strings compiles clean)",
-                Pattern.compile("(error|warn|enable)\\(\"StringEquality\"\\)").matcher(g).find());
+        assertTrue("ReferenceEquality is not switched off for the whole build", !g.contains("disable(\"ReferenceEquality\")"));
+        final File dir = new File(nmea_t.pilot_dir(), "app/src/main/java/com/clearevo/btgnss_pilot");
+        final File[] fs = dir.listFiles((d, n) -> n.endsWith(".java"));
+        assertTrue(fs != null && fs.length >= 6);
+        for (final File f : fs) {
+            final String s = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            if (s.contains("@SuppressWarnings(\"ReferenceEquality\")"))
+                assertEquals("only the shell suppresses ReferenceEquality", "pilot_activity.java", f.getName());
+        }
     }
 
     // ---- the bench ----------------------------------------------------------------------------------------------
@@ -273,7 +281,13 @@ public class test_review4 {
         final double burst = lbq_consumer_us(36_000, 0); // what thread_to_thread_an_hour_of_states_five_ways measures
         final double paced = lbq_consumer_us(50, 100); // 5 s at 10 Hz: what the app does
         System.out.println(String.format(java.util.Locale.US, "BENCH review4: LinkedBlockingQueue consumer, burst %.2f us / state, paced 10 Hz %.1f us / state", burst, paced));
-        assertTrue(String.format(java.util.Locale.US, "CLAUDE.md gives the burst number (%.2f us / state) as the cost at 10 Hz; paced at 10 Hz the "
-                + "consumer alone pays %.1f us / state (a wake per state)", burst, paced), paced < 5 * burst);
+        // a burst and a real 10 Hz differ by a wake per state: the bench reports both, and CLAUDE.md says which is which
+        final String bench = new String(Files.readAllBytes(new File(nmea_t.pilot_dir(), "app/src/test/java/com/clearevo/btgnss_pilot/test_boundary_bench.java").toPath()), StandardCharsets.UTF_8);
+        assertTrue("the bench has paced rows for each carrier, the polled ConcurrentLinkedQueue included",
+                bench.contains("paced_10hz_consumer_cpu_per_carrier") && bench.contains("clq()") && bench.contains("os_pipe()"));
+        final String md = new String(Files.readAllBytes(new File(nmea_t.pilot_dir(), "../CLAUDE.md").toPath()), StandardCharsets.UTF_8);
+        final String b = md.substring(md.indexOf("one byte stream each way"));
+        assertTrue("CLAUDE.md states the burst numbers as a burst and gives the paced 10 Hz ones",
+                b.contains("burst") && b.contains("paced"));
     }
 }

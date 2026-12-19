@@ -395,4 +395,41 @@ public class test_boundary_bench {
                     String.format(Locale.US, "p50 %.0f us, max %.0f us", sorted[sorted.length / 2] / 1e3, sorted[sorted.length - 1] / 1e3));
         }
     }
+
+    /**
+     * The same carriers at a REAL 10 Hz (a state every 100 ms): the consumer's CPU per state, which a burst hides
+     * (a burst never lets the consumer sleep; at 10 Hz each state is a wake-up, and a polled queue wakes even when
+     * nothing came). Review R4-B1.
+     */
+    @Test
+    public void paced_10hz_consumer_cpu_per_carrier() throws Exception {
+        final List<String> in = states().subList(0, 50); // 5 s at 10 Hz
+        final String[] names = { "ConcurrentLinkedQueue (poll + 0.1 ms sleep)", "LinkedBlockingQueue (timed poll)", "OS pipe, NDJSON" };
+        for (int k = 0; k < names.length; k++) {
+            final carrier c = k == 0 ? clq() : k == 1 ? lbq() : os_pipe();
+            final AtomicLong cons_cpu = new AtomicLong(-1);
+            final int[] got = new int[1];
+            final Thread cons = new Thread(() -> {
+                final long c0 = cpu_ns();
+                try {
+                    while (c.next() != null)
+                        got[0]++;
+                } catch (Exception e) {
+                    return;
+                }
+                cons_cpu.set(cpu_ns() - c0);
+            }, "consumer");
+            cons.start();
+            for (final String x : in) {
+                Thread.sleep(100);
+                c.put(x);
+            }
+            c.end();
+            cons.join(10_000);
+            assertEquals(names[k] + ": every state arrives", in.size(), got[0]);
+            assertTrue(cons_cpu.get() >= 0);
+            final double per = us(cons_cpu.get(), in.size());
+            row("paced 10 Hz consumer, " + names[k], String.format(Locale.US, "%.1f us CPU / state = %.3f %% of a core", per, per * 10 / 1e4));
+        }
+    }
 }

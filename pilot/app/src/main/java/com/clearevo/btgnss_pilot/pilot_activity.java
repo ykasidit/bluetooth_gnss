@@ -61,6 +61,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * CountDownLatches). The main thread renders (the Choreographer pump) and answers the page. No synchronized
  * methods; counters are atomics (report_logic).
  */
+// a WebView compared with == is the ownership re-check (is this still the page we made?), never a value comparison
+@SuppressWarnings("ReferenceEquality")
 public class pilot_activity extends Activity {
     static final String TAG = "btgnss_pilot";
     static final String ORIGIN = "https://appassets.androidplatform.net";
@@ -252,6 +254,14 @@ public class pilot_activity extends Activity {
 
     /** The only writer of the report file (S10 without a lock): every REPORT_MS, or at once when woken. */
     void reporter_run() {
+        try {
+            reporter_loop();
+        } finally {
+            write_report(); // the kick that answers onPause's ask may have been cut off by onDestroy's interrupt
+        }
+    }
+
+    void reporter_loop() {
         long next_pss = 0;
         while (!stop.get()) {
             final long now = SystemClock.elapsedRealtime();
@@ -274,11 +284,18 @@ public class pilot_activity extends Activity {
 
     /** Slot drops since the last look go to the cause of the moment (S3): hidden, or the page not keeping up. */
     void account_drops(boolean while_visible) {
+        // main thread and the reporter (a hidden report) both call this: only the call that moves `seen` forward
+        // counts the step, so two calls never count one drop twice (R4-S1)
         final long d = coalesce.dropped(states);
-        final long delta = d - slot_dropped_seen.getAndSet(d);
-        if (delta <= 0)
-            return;
-        (while_visible ? REP.dropped_visible : REP.dropped_hidden).addAndGet(delta);
+        for (;;) {
+            final long prev = slot_dropped_seen.get();
+            if (d <= prev)
+                return;
+            if (slot_dropped_seen.compareAndSet(prev, d)) {
+                (while_visible ? REP.dropped_visible : REP.dropped_hidden).addAndGet(d - prev);
+                return;
+            }
+        }
     }
 
     /** The frame pump (A4): at most every PUMP_NS, only while visible. */
@@ -346,6 +363,7 @@ public class pilot_activity extends Activity {
                 wake_reporter();
         }
         case "share" -> share_report();
+        case "loop_error" -> REP.loop_errors.incrementAndGet(); // the page's supervisor restarted a loop
         case "ctxlost", "ctxrestored", "blank" -> {
             // counted by the page's own measure
         }
@@ -395,7 +413,8 @@ public class pilot_activity extends Activity {
                 done.countDown();
             }
         });
-        done.await(CAPTURE_WAIT_MS, TimeUnit.MILLISECONDS);
+        if (!done.await(CAPTURE_WAIT_MS, TimeUnit.MILLISECONDS))
+            return new shot(); // a late answer writes into r, which nobody reads: no data race on what is judged
         return r;
     }
 
@@ -458,7 +477,8 @@ public class pilot_activity extends Activity {
     void write_report() {
         final String text = report_text();
         final File f = new File(getFilesDir(), REPORT);
-        final File tmp = new File(getFilesDir(), REPORT + ".tmp");
+        // a tmp file per thread: an old activity's reporter still finishing beside a new one never shares it
+        final File tmp = new File(getFilesDir(), REPORT + "." + Process.myTid() + ".tmp");
         try (FileOutputStream o = new FileOutputStream(tmp)) {
             o.write(text.getBytes(StandardCharsets.UTF_8));
             o.getFD().sync();
