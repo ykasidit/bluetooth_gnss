@@ -246,7 +246,7 @@ void main() {
   Widget inApp(Widget child) => PrefService(service: app.prefService, child: MaterialApp(home: Scaffold(body: child)));
 
   void big(WidgetTester tester) {
-    tester.view.physicalSize = const Size(1600, 3000);
+    tester.view.physicalSize = const Size(1600, 3400); // the whole Settings list built (a row added above pushes the rest down, R40-5)
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
   }

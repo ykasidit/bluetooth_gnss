@@ -67,7 +67,8 @@ fn l7_checked_a_10_hz_receiver_with_20_s_holes_parses_clean_so_only_the_stall_wa
 		raw_all.push_str(&raw);
 	}
 	assert_eq!(counts.get("nmea_ok"), Some(&fed), "{counts:?}");
-	assert_eq!(counts.len(), 1, "only nmea_ok: {counts:?}");
+	// the per-id "got_" counts (R40-4) are not a kind of trouble
+	assert_eq!(counts.keys().filter(|k| !k.starts_with("got_")).count(), 1, "only nmea_ok: {counts:?}");
 	assert!(events.is_empty(), "{events:?}");
 	assert!(!raw_all.contains("GNRMC") && !raw_all.contains("011"), "{raw_all}");
 }

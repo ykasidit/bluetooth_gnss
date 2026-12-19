@@ -285,6 +285,9 @@ pub struct Sky {
     gsa_run: u64,
     /// system talker -> `gsa_run` when a GSA last named it
     used_run: HashMap<&'static str, u64>,
+    /// system talker -> time of day of the last RMC before a GSA last named it (GSA has no
+    /// time field; NaN: none)
+    used_time: HashMap<&'static str, f64>,
     /// last GSV page of any system seen
     gsv_cycle: u64,
     sent_cycle: u64,
@@ -378,6 +381,30 @@ pub fn pos_by_sys_json(sky: &Sky) -> Value {
         if crate::status_fields::still_fresh(sky.rmc_n.saturating_sub(*n), *then, sky.rmc_time) {
             m.insert(t.clone(), Value::from(vec![*la, *lo]));
         }
+    }
+    Value::Object(m)
+}
+
+/// Version of the `used_prns` key of the RMC "state" (key `used_prns_v`).
+pub const USED_PRNS_VERSION: u64 = 1;
+
+/// Satellites the receiver's GSA name as used in the fix, for a receiver that sends no GSV
+/// (R40-3): {"GP": [2, 5, ...], "GL": [...]}, system keys as `sats` uses, PRNs ascending, at
+/// most `GSA_USED_MAX` per system. Only systems whose GSA still counts at the last RMC
+/// (`still_fresh`: this or the previous RMC epoch, or at most 5 s old by the RMC times) and
+/// that name at least one satellite; the key is absent when there is none. Counted by the
+/// R21 / R23 GSA rules, as `<sys>_n_sats_used`. No positions, no levels: those need GSV.
+pub fn used_prns_json(sky: &Sky) -> Value {
+    let mut m = Map::new();
+    for (t, list) in &sky.used {
+        let (Some(at), false) = (sky.used_at.get(t), list.is_empty()) else { continue };
+        let then = sky.used_time.get(t).copied().unwrap_or(f64::NAN);
+        if !crate::status_fields::still_fresh(sky.rmc_n.saturating_sub(*at), then, sky.rmc_time) {
+            continue;
+        }
+        let mut l: Vec<u32> = list.iter().copied().take(GSA_USED_MAX).collect();
+        l.sort_unstable();
+        m.insert(t.to_string(), Value::from(l));
     }
     Value::Object(m)
 }
@@ -635,8 +662,9 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
         crate::gsv_signals::sigs_feed(&mut shapes.sky.sigs, nmea_str);
     }
     let gsv_last_page = sentence_id == "GSV" && {
+        // as numbers: "2,02" is a last page too (compared as text, such a cycle never completed, R40-1)
         let mut f = nmea_str.split(',').skip(1);
-        matches!((f.next(), f.next()), (Some(t), Some(p)) if t == p)
+        matches!((f.next().map(str::parse::<u16>), f.next().map(str::parse::<u16>)), (Some(Ok(t)), Some(Ok(p))) if t == p)
     };
     let fix_type = parser.parse(nmea_str).map_err(|e| anyhow!("{e}"))?;
     let pr = parse_str(nmea_str).map_err(|e| {anyhow!("{e}")})?;
@@ -700,6 +728,7 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
 		shapes.sky.used.insert(talker, list);
 		shapes.sky.used_run.insert(talker, run);
 		shapes.sky.used_at.insert(talker, shapes.sky.rmc_n);
+		shapes.sky.used_time.insert(talker, shapes.sky.rmc_time);
 	    } else if talker_id == "GN" && sids.is_empty() && gsa_has_no_system_id(nmea_str) {
 		// NMEA 4.0: one $GNGSA per system, told apart by its PRNs; an empty one names none.
 		// It still says a system has no satellite in the fix: each system counted this way
@@ -809,6 +838,11 @@ pub fn parse_nmea_pkt(params: &mut HashMap<String, Value>, parser: &mut Nmea, sh
 		    st.insert("sats".to_string(), sats_json(&sat_groups_all, &shapes.sky.used, &shapes.sky.sigs));
 		    st.insert("sats_keys_v".to_string(), Value::from(crate::gsv_signals::SATS_KEYS_VERSION));
 		    crate::gsv_signals::sigs_sent(&mut shapes.sky.sigs);
+		}
+		let used = used_prns_json(&shapes.sky);
+		if used.as_object().is_some_and(|m| !m.is_empty()) {
+		    st.insert("used_prns".to_string(), used);
+		    st.insert("used_prns_v".to_string(), Value::from(USED_PRNS_VERSION));
 		}
 		let pos = pos_by_sys_json(&shapes.sky);
 		if pos.as_object().is_some_and(|m| !m.is_empty()) {

@@ -45,7 +45,8 @@ fn l8_checked_the_first_epoch_of_a_retried_link_is_taken_and_the_parser_says_not
 		let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
 		assert!(v["events"].as_array().unwrap().is_empty(), "link {link}: {raw}");
 		let counts = v["counts"].as_object().unwrap();
-		assert_eq!(counts.len(), 1, "link {link}: only nmea_ok: {raw}");
+		// the per-id "got_" counts (R40-4) are not a kind of trouble
+		assert_eq!(counts.keys().filter(|k| !k.starts_with("got_")).count(), 1, "link {link}: only nmea_ok: {raw}");
 		assert_eq!(counts["nmea_ok"].as_u64(), Some(8), "link {link}: {raw}");
 		raw_all.push_str(&raw);
 	}

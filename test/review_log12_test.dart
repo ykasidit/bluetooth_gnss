@@ -25,6 +25,7 @@ void main() {
       // from the launcher, the model name a Bluetooth LE receiver broadcasts (kept, as the paired name)
       "usb_port", "reconnect_interval_secs", "reconnect_max_tries", "demo_mock", "open_app", "open_app_label",
       "ble_scan_name",
+      "ask_gsv", // R40-5: a switch
       // track recording (WP5): choices from fixed lists and switches
       "rec_interval_s", "rec_min_speed_kmh", "rec_max_file_mb", "rec_space_mb", "track_speed", "track_accuracy",
       "rec_csv", "rec_raw", "rec_gpx", "rec_geojson", "rec_kml", "rec_nmea", // WP12: which files, booleans
