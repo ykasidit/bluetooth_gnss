@@ -1,6 +1,7 @@
 // Review round R13-A: the tables behind the layout and wording fixes stay complete.
 import 'dart:io';
 
+import 'package:bluetooth_gnss/connection_reach.dart';
 import 'package:bluetooth_gnss/l10n.dart';
 import 'package:bluetooth_gnss/l10n_ja.dart';
 import 'package:bluetooth_gnss/settings_file.dart';
@@ -21,7 +22,8 @@ void main() {
       expect(t, isNotNull, reason: "$k: add its title to settingTitles (lib/settings_labels.dart)");
       for (final en in [t!.$1, t.$2]) {
         if (en.isEmpty) continue;
-        final same = RegExp(r"^[A-Z0-9 .]+$").hasMatch(en) || const {"Bluetooth", "GeoJSON", "GPX 1.1", "KML 2.2"}.contains(en);
+        final same = RegExp(r"^[A-Z0-9 .]+$").hasMatch(en) || const {"Bluetooth", "GeoJSON", "GPX 1.1", "KML 2.2"}.contains(en) ||
+            askGsvFamilies.any((f) => f.$2 == en); // R42: a maker's name is the same in every language
         expect(same || jaText.containsKey(en), isTrue, reason: "$k: \"$en\" has no Japanese (is it the text the Settings page shows?)");
       }
       langActive.value = langEn;

@@ -55,9 +55,44 @@ String giveUpLabel(int n) => n == 0 ? tr("Never") : tr("After {n} tries", {"n": 
 /// "Ask the receiver for satellite data when it sends none" (R40-5), default on.
 const askGsvPref = 'ask_gsv';
 
-/// R41-4: what the switch sends (the families of gsv_ask.java) and that off stops it.
+/// R42: what the switch sends (the families ticked under it, gsv_ask.java) and that off stops it.
 const askGsvNote =
-    "Once per connection, when positions arrive without a satellite list (GSV sentences), the app sends the documented commands that turn GSV output on for several receiver families (u-blox, Hemisphere, Quectel, Unicore). A receiver may act on its own family's command; how it handles the others is not known. Each command asks for GSV only and none asks the receiver to save anything. Turn this off and the app sends none of them.";
+    "Once per connection, when positions arrive without a satellite list (GSV sentences), the app sends the documented commands that turn GSV output on for the receiver families ticked below. A receiver may act on its own family's command; how it handles the others is not known. The app never sends a save, reset or speed-change command; where a receiver keeps the change by itself, or a command also turns on other sentences, its row says so. Turn this off and the app sends none of them.";
+
+/// The group under the switch (folded until opened).
+const askGsvGroupTitle = "Receiver families to ask";
+
+const _gsvOnly = "Asks for GSV only. Not saved by this command.";
+
+/// R42: one checkbox per receiver family, in gsv_ask.java's FAMILIES order (id, name, what the
+/// command does besides GSV and whether the receiver keeps it; sources in gsv_ask.java).
+/// Pref and connect arg: askGsvFamilyPref(id), on unless the person unticked it.
+const List<(String, String, String)> askGsvFamilies = [
+  ("ublox", "u-blox", _gsvOnly),
+  ("hemisphere", "Hemisphere", _gsvOnly),
+  ("quectel", "Quectel", _gsvOnly),
+  ("unicore", "Unicore", _gsvOnly),
+  (
+    "mtk",
+    "MediaTek (MTK)",
+    "Its one command sets the whole sentence list: it may also turn on other sentences (GLL, VTG, ZDA) and turns off the PMTKCHN sentence. The receiver may keep it while its backup battery lasts. The OpenStreetMap wiki lists MediaTek chips for the Holux M-1000, M-1200, M-241 and M-1000C."
+  ),
+  (
+    "sirf",
+    "SiRF",
+    "Asks for GSV only. A SiRF receiver keeps it after power-off, in battery-backed memory. The OpenStreetMap wiki lists SiRFstar III chips for the Holux GR-213, GPSlim236 and GPSlim240."
+  ),
+  ("garmin", "Garmin", "Asks for GSV only, with the command of Garmin's GPS 18x manual. The receiver may keep it after power-off."),
+  ("airoha", "Airoha", "Asks for GSV only. The receiver may keep it after power-off while its backup battery lasts."),
+  ("skytraq", "SkyTraq", "Asks for GSV only, with a short binary command. The receiver may keep it while its backup battery lasts."),
+  ("casic", "CASIC (Hangzhou Zhongke)", _gsvOnly),
+  ("st", "ST Teseo", _gsvOnly),
+];
+
+String askGsvFamilyPref(String id) => "ask_gsv_$id";
+
+/// How many families are ticked (a family is on unless its pref is false).
+int askGsvFamiliesOn(BasePrefService p) => askGsvFamilies.where((f) => p.get<Object>(askGsvFamilyPref(f.$1)) != false).length;
 
 /// The reach part of the connect args.
 Map<String, Object?> reachArgs(BasePrefService p) {
@@ -66,6 +101,7 @@ Map<String, Object?> reachArgs(BasePrefService p) {
     "reconnect_interval_secs": reconnectSecsOf(p.get<Object>('reconnect_interval_secs')),
     "reconnect_max_tries": giveUpOf(p.get<Object>('reconnect_max_tries')),
     askGsvPref: p.get<Object>(askGsvPref) != false, // on unless the person turned it off (R40-5)
+    for (final f in askGsvFamilies) askGsvFamilyPref(f.$1): p.get<Object>(askGsvFamilyPref(f.$1)) != false, // R42
     if (app.isNotEmpty) "open_app": app,
   };
 }
@@ -260,7 +296,39 @@ class ReachSettings extends StatelessWidget {
         subtitle: Text(tr(askGsvNote)),
         pref: askGsvPref,
       ),
+      const AskGsvFamilies(),
     ]);
+  }
+}
+
+/// R42: which receiver families the GSV request is sent for; greyed while the request is off.
+class AskGsvFamilies extends StatelessWidget {
+  const AskGsvFamilies({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return PrefListen(
+      keys: [askGsvPref, for (final f in askGsvFamilies) askGsvFamilyPref(f.$1)],
+      builder: (context, p) {
+        final on = p.get<Object>(askGsvPref) != false;
+        return ExpansionTile(
+          key: const ValueKey('ask_gsv_families'),
+          title: Text(tr(askGsvGroupTitle)),
+          subtitle: Text(on
+              ? tr("{n} of {total} ticked", {"n": askGsvFamiliesOn(p), "total": askGsvFamilies.length})
+              : tr("Not used while the request above is off")),
+          children: [
+            for (final (id, name, note) in askGsvFamilies)
+              PrefCheckbox(
+                key: ValueKey('ask_gsv_family_$id'),
+                title: Text(name), // a maker's name, the same in every language
+                subtitle: Text(tr(note)),
+                pref: askGsvFamilyPref(id),
+                disabled: !on,
+              ),
+          ],
+        );
+      },
+    );
   }
 }
 

@@ -164,7 +164,8 @@ public class test_review_r40 {
         assertEquals(1, gsv_ask.rate_of(10 * S));
         assertEquals(gsv_ask.RATE_MAX, gsv_ask.rate_of(1));
         for (long gap : new long[]{0, 1, S / 10, S, 30 * S, Long.MAX_VALUE})
-            for (byte[] c : gsv_ask.commands(gap)) {
+            // R42: the owner's opt-out families (MediaTek's whole list, SiRF, Garmin...) are in test_review_r42
+            for (byte[] c : gsv_ask.commands(gap, test_review_r41.R41_OFF)) {
                 final String t = new String(c, StandardCharsets.US_ASCII);
                 assertTrue("only a GSV message's rate: " + t, t.contains("GSV") && t.endsWith("\r\n") && t.length() < 82);
                 assertFalse("never a whole output list or a save: " + t, t.contains("PMTK") || t.contains("PSRF") || t.contains("PGRM"));
@@ -259,7 +260,7 @@ public class test_review_r40 {
         final int n = gsv_ask.commands(S).size(); // R41: one sentence per receiver family
         assertEquals("one request: " + text(), n, l.sent.size());
         assertTrue(new String(l.sent.get(0), StandardCharsets.US_ASCII).startsWith("$PUBX,40,GSV,"));
-        assertEquals(text(), 1, count(text(), gsv_ask.asked_line(n)));
+        assertEquals(text(), 1, count(text(), gsv_ask.asked_line(0, n)));
         assertFalse("never the bytes in the trace: " + text(), text().contains("PUBX"));
         // a reconnect of the same session: nothing more
         for (int r = 0; r < 5; r++) {

@@ -35,6 +35,10 @@ const Map<String, Object> appDefaults = {
     'reconnect_interval_secs': 15,
     'reconnect_max_tries': 0, // never give up
     'ask_gsv': true, // one request per session for GSV output when the receiver sends none (R40-5)
+    // R42: the receiver families that request is sent for (gsv_ask.java FAMILIES), all on
+    'ask_gsv_ublox': true, 'ask_gsv_hemisphere': true, 'ask_gsv_quectel': true, 'ask_gsv_unicore': true,
+    'ask_gsv_mtk': true, 'ask_gsv_sirf': true, 'ask_gsv_garmin': true, 'ask_gsv_airoha': true,
+    'ask_gsv_skytraq': true, 'ask_gsv_casic': true, 'ask_gsv_st': true,
     'demo_mock': false, // a DEMO replay is not sent to other apps unless the person turns it on
     'secure': true,
     'device_cep': "5.0",

@@ -31,9 +31,12 @@ public class test_review_r41 {
         r40.tidy();
     }
 
+    /** R42 added families as opt-out choices; these tests hold the four R41 families' sentences. */
+    static final int R41_OFF = ((1 << gsv_ask.FAMILIES.length) - 1) & ~0xF;
+
     static List<String> texts(long gap_ns) {
         final List<String> out = new ArrayList<>();
-        for (byte[] c : gsv_ask.commands(gap_ns))
+        for (byte[] c : gsv_ask.commands(gap_ns, R41_OFF))
             out.add(new String(c, StandardCharsets.US_ASCII));
         return out;
     }
@@ -109,8 +112,9 @@ public class test_review_r41 {
         }
         for (String m : gsv_ask.JASC_GSV)
             assertTrue("a per-system GSV, never GNGSV (the manual: GNGSV gives GPGSV only): " + m, m.length() == 5 && m.endsWith("GSV") && !m.equals("GNGSV"));
-        assertEquals("the trace names a count, never a sentence", "satellites: fixes arrive but no GSV, asked the receiver once for GSV output (8 commands)",
-                gsv_ask.asked_line(texts(S).size()));
+        assertEquals("the trace names a count, never a sentence", 
+                "satellites: fixes arrive but no GSV, asked the receiver once for GSV output: 4 families, 8 commands (ublox hemisphere quectel unicore)",
+                gsv_ask.asked_line(R41_OFF, texts(S).size()));
     }
 
     // through the service's real onPositionUpdate
@@ -118,6 +122,7 @@ public class test_review_r41 {
     public void r41_the_service_writes_each_sentence_once_per_session() throws Exception {
         final test_review_r40.link l = new test_review_r40.link();
         final test_review_log7.svc_l7 svc = r40.session(l, true);
+        svc.m_gsv_off = R41_OFF;
         test_review_r40.fixes(svc, 30, 12, false);
         final List<String> got = new ArrayList<>();
         for (byte[] b : l.sent)
@@ -125,7 +130,7 @@ public class test_review_r41 {
         assertEquals("one write per sentence, in order", texts(S).subList(1, 8), got.subList(1, got.size()));
         assertTrue(got.get(0).startsWith("$PUBX,40,GSV,"));
         final String t = r40.text();
-        assertEquals(t, 1, test_review_r40.count(t, "asked the receiver once for GSV output (8 commands)"));
+        assertEquals(t, 1, test_review_r40.count(t, "asked the receiver once for GSV output: 4 families, 8 commands (ublox hemisphere quectel unicore)"));
         for (String bytes : new String[]{"PUBX", "JASC", "PQTM", "GPGSV 1"})
             assertFalse("kind and count only in the trace, never " + bytes + ": " + t, t.contains(bytes));
         // reconnects of the same session, then GSV starting: nothing more is written
@@ -179,6 +184,7 @@ public class test_review_r41 {
             final part_link l = new part_link();
             l.ok = ok;
             final test_review_log7.svc_l7 svc = r40.session(l, true);
+            svc.m_gsv_off = R41_OFF;
             final int notes = svc.notes.size();
             assertEquals("fixes with a throw at sentence " + ok, want, test_review_r40.outcome(test_review_r40.fixes(svc, 30, 12, false)));
             assertEquals("nothing tried again after the throw", ok, l.sent.size());

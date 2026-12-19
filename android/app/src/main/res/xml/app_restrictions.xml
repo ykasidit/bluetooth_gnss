@@ -18,6 +18,17 @@
     <restriction android:key="app_lang" android:restrictionType="string" android:title="app_lang" />
     <restriction android:key="app_theme" android:restrictionType="string" android:title="app_theme" />
     <restriction android:key="ask_gsv" android:restrictionType="bool" android:title="ask_gsv" />
+    <restriction android:key="ask_gsv_airoha" android:restrictionType="bool" android:title="ask_gsv_airoha" />
+    <restriction android:key="ask_gsv_casic" android:restrictionType="bool" android:title="ask_gsv_casic" />
+    <restriction android:key="ask_gsv_garmin" android:restrictionType="bool" android:title="ask_gsv_garmin" />
+    <restriction android:key="ask_gsv_hemisphere" android:restrictionType="bool" android:title="ask_gsv_hemisphere" />
+    <restriction android:key="ask_gsv_mtk" android:restrictionType="bool" android:title="ask_gsv_mtk" />
+    <restriction android:key="ask_gsv_quectel" android:restrictionType="bool" android:title="ask_gsv_quectel" />
+    <restriction android:key="ask_gsv_sirf" android:restrictionType="bool" android:title="ask_gsv_sirf" />
+    <restriction android:key="ask_gsv_skytraq" android:restrictionType="bool" android:title="ask_gsv_skytraq" />
+    <restriction android:key="ask_gsv_st" android:restrictionType="bool" android:title="ask_gsv_st" />
+    <restriction android:key="ask_gsv_ublox" android:restrictionType="bool" android:title="ask_gsv_ublox" />
+    <restriction android:key="ask_gsv_unicore" android:restrictionType="bool" android:title="ask_gsv_unicore" />
     <restriction android:key="autostart" android:restrictionType="bool" android:title="autostart" />
     <restriction android:key="bt_out_on" android:restrictionType="bool" android:title="bt_out_on" />
     <restriction android:key="caster_lan" android:restrictionType="bool" android:title="caster_lan" />

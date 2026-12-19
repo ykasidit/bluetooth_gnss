@@ -155,6 +155,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             connect_reach.ARG_DEMO_URI,
             connect_reach.ARG_DEMO_MOCK,
             gsv_ask.ARG,
+            gsv_ask.ARG_UBLOX, gsv_ask.ARG_HEMISPHERE, gsv_ask.ARG_QUECTEL, gsv_ask.ARG_UNICORE, gsv_ask.ARG_MTK, gsv_ask.ARG_SIRF,
+            gsv_ask.ARG_GARMIN, gsv_ask.ARG_AIROHA, gsv_ask.ARG_SKYTRAQ, gsv_ask.ARG_CASIC, gsv_ask.ARG_ST,
             connect_reach.ARG_BT_LE,
             connect_reach.ARG_BT_NAME,
             track_rules.ARG_INTERVAL_S,
@@ -1203,6 +1205,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         m_started_by_boot = connect_reach.started_by_boot(a.get(connect_reach.ARG_STARTED_BY));
         m_demo_mock = arg_bool(a, connect_reach.ARG_DEMO_MOCK, false);
         m_gsv_ask_on = arg_bool(a, gsv_ask.ARG, true);
+        m_gsv_off = gsv_ask.off_mask(a);
         m_bt_le = arg_bool(a, connect_reach.ARG_BT_LE, false);
         final Object n = a.get(connect_reach.ARG_BT_NAME);
         m_bt_scan_name = n == null ? null : n.toString();
@@ -2142,6 +2145,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // reader thread is the only one that steps it.
     volatile gsv_ask.state m_gsv_ask;
     volatile boolean m_gsv_ask_on;
+    /** R42: bit i = receiver family i (gsv_ask.FAMILIES) is turned off; 0 = every family asked. */
+    volatile int m_gsv_off;
 
     /**
      * Never throws, never waits: the request goes into the link's own bounded send queue
@@ -2163,7 +2168,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     Log.always(TAG, gsv_ask.NOT_SENT_LINE);
                     return;
                 }
-                final java.util.List<byte[]> cmds = gsv_ask.commands(s.gap_ns);
+                final int off = m_gsv_off;
+                final java.util.List<byte[]> cmds = gsv_ask.commands(s.gap_ns, off);
+                if (cmds.isEmpty()) {
+                    gsv_ask.not_sent(s);
+                    Log.always(TAG, gsv_ask.NO_FAMILY_LINE);
+                    return;
+                }
                 try {
                     for (byte[] c : cmds)
                         l.add_send_buffer(c);
@@ -2171,7 +2182,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     gsv_ask.not_sent(s);
                     throw t;
                 }
-                Log.always(TAG, gsv_ask.asked_line(cmds.size()));
+                Log.always(TAG, gsv_ask.asked_line(off, cmds.size()));
             }
         } catch (Throwable t) {
             Log.repeat(TAG, "gsv ask " + t.getClass().getName(), "satellites: the request for GSV output failed (" + t.getClass().getSimpleName() + "), not tried again");
