@@ -44,6 +44,12 @@ Where the work stands is handed over in the Claude Code session, not kept in the
 - **Sponsors:** no donation link inside the Play app (Payments policy; AnkiDroid was told to remove one). On
   clearevo.com and GitHub (`.github/FUNDING.yml`).
 
+- **Shell choice (owner, 2026-12-19): our own Java shell on Android, not Tauri.** Tauri 2 does not cover what this
+  app is mostly made of (foreground service, Bluetooth Classic, mock location, Tasker intents, tile / widget), its
+  Android side is Kotlin and its runtime owns the lifecycle. Kept open on purpose: the engine crate carries no JNI or
+  Tauri types and the web bundle is plain HTML/JS, so a later desktop app (e.g. a USB receiver on a laptop) can be a
+  Tauri shell over the same engine and panels.
+
 ## Phases
 
 0. **Safety net (this branch's first commit):** characterization tests on the current code so later phases cannot
