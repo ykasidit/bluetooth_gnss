@@ -452,7 +452,7 @@ async function mapRun(signal) {
 	}
 }
 /** mapRun supervised (CLAUDE.md "Supervised loops"): a throw is counted and posted, the map it held is removed,
- *  and the loop starts again after a back-off (125 ms, doubled per throw in a row up to 15 s, reset when a run
+ *  and the loop starts again after a back-off (250 ms after a first throw, doubled per throw in a row up to 15 s, 125 ms after a run that
  *  lasted a minute); only the page's end stops it (R4-W2). */
 async function mapSupervise(signal) {
 	let backoff = 250;
@@ -478,7 +478,7 @@ async function mapSupervise(signal) {
 					dropDead(old); // a map that threw may throw again on remove
 			}
 			backoff = performance.now() - started > 60000 ? 250 : Math.min(backoff * 2, 30000);
-			await sleep(backoff / 2, signal); // 125 ms after the first throw, at most 15 s
+			await sleep(backoff / 2, signal); // 250 ms after a first throw (125 after a run of a minute), at most 15 s
 		}
 	}
 }
