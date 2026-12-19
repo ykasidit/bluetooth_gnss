@@ -230,3 +230,6 @@ mod glue_tests;
 
 #[cfg(test)]
 mod view_vectors_tests;
+
+#[cfg(test)]
+mod review_p3_view_tests;
