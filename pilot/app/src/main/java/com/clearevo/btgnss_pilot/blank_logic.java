@@ -17,4 +17,24 @@ public final class blank_logic {
                     return false;
         return true;
     }
+
+    /**
+     * Frozen surface (review R1 S5): the page changes its beat block with every rendered state, so captures
+     * of that block taken apart while states are sent differ; all alike = the surface is not being drawn.
+     * Fewer than two captures, a null or an empty one, or captures of different sizes = false (no evidence).
+     */
+    public static boolean all_alike(int[][] caps, int tolerance) {
+        if (caps == null || caps.length < 2)
+            return false;
+        final int tol = Math.max(0, tolerance);
+        for (final int[] c : caps)
+            if (c == null || c.length == 0 || c.length != caps[0].length)
+                return false;
+        for (int k = 1; k < caps.length; k++)
+            for (int i = 0; i < caps[0].length; i++)
+                for (int shift = 0; shift < 32; shift += 8)
+                    if (Math.abs(((caps[k][i] >>> shift) & 0xFF) - ((caps[0][i] >>> shift) & 0xFF)) > tol)
+                        return false;
+        return true;
+    }
 }

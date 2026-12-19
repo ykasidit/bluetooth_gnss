@@ -228,6 +228,26 @@ unmodified `maplibre-gl` 5.24.2 npm package.
 - The pilot runs one WebView with a map always mounted. Phase 4's real shell keeps a foreground service alive and
   may hide the map; memory and blank-view numbers from the pilot are an upper bound for the panels alone.
 
+## Review round 1 (implementation, 2026-12-19)
+
+Fixed with failing tests first (`pilot/web/test/browser_review1.mjs`, `measure_sh.test.mjs`): a style that was
+read keeps its vector look when a sprite / glyph / tile fails (only a style that never arrived falls back:
+`styledata` seen); a rebuild after a loss that cannot make a map is not counted, leaves no canvas, and is tried
+again every 3 s until the GPU is back; frame times are cleared when the page is hidden (a pause is no frame gap);
+`measure.sh` prints the report's cold_start_ms, blanks_java, renderer gone, page blanks, context counts and starts,
+with a NOTE when starts rose (cold restarts, not resumes), and asks the owner to run the Flutter DEMO on the same
+10 Hz file before its memory sample. Shell fixes (not runnable on the JVM): the Java report is one per process;
+`dropped` is split into hidden / visible / not ready beside offered and sent; the blank check waits for the first
+rendered state and re-checks the WebView; a frozen surface is caught by three PixelCopies of a 12 dp beat block
+the page shades per state (`blank_logic.all_alike`, `frozen_java`); the previous run's report is kept as
+`pilot_report.prev.json`; a renderer death keeps the dead page's last measure (`web_earlier`); talkback is read
+at report time; one report writer at a time; a WebView leaves its parent before destroy; unknown page messages
+are counted; the build fails without the Rust library; the page sits inside the system bars (edge-to-edge).
+
+Known, not changed: the renderer PID in `measure.sh` is the newest sandboxed process after the pilot started
+(close other WebView apps first). The pilot keeps a rAF loop and a Choreographer callback running every frame
+(A11) where Flutter idles when nothing changes, so its CPU / battery numbers are an upper bound.
+
 ## Not in the pilot
 
 Settings, NTRIP, the service, mock location, real receivers, sharing, offline maps, i18n, the Leaflet fallback.

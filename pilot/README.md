@@ -12,7 +12,11 @@ Contract and findings: `../docs/pilot_spec.md`. Debug-signed only; never publish
     node --test pilot/web/test/*.test.mjs
     node pilot/web/test/browser_check.mjs            # headless Chromium, software WebGL
 
-APK: `pilot/app/build/outputs/apk/debug/app-debug.apk`.
+APK: `pilot/app/build/outputs/apk/debug/app-debug.apk`. `android/gradlew` is made by Flutter (`flutter pub get`
+in the repo) and is not in git; with `ANDROID_HOME` set any Gradle 9.5 works too. The build stops when the Rust
+library is missing.
+
+Also: `node pilot/web/test/browser_review1.mjs` (review round 1 checks).
 
 ## On the phone (owner)
 

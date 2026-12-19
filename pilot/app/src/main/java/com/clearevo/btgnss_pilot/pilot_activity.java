@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.graphics.Bitmap;
+import android.graphics.Insets;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
@@ -17,6 +18,8 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.view.Choreographer;
 import android.view.PixelCopy;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityManager;
 import android.webkit.JavascriptInterface;
@@ -24,6 +27,7 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
 
 import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebViewAssetLoader;
@@ -42,12 +46,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Pilot shell (thin, docs/pilot_spec.md): one WebView, the DEMO reader loop, the frame pump, the blank check,
- * the report file. Logic lives in demo_10hz / view_logic / coalesce / blank_logic / report_logic.
- * Threads: the reader (offers), the reporter (PSS + file), the main thread (everything else).
+ * Pilot shell (thin, docs/pilot_spec.md): one WebView, the DEMO reader loop, the frame pump, the blank and
+ * frozen checks, the report file. Logic lives in demo_10hz / view_logic / coalesce / blank_logic / report_logic.
+ * Threads: the reader (offers), the reporter (PSS + file), the main thread (everything else). REP is one per
+ * process and every access holds its monitor; REPORT_LOCK serialises the file (takes no other lock).
  */
 public class pilot_activity extends Activity {
     static final String TAG = "btgnss_pilot";
@@ -56,19 +60,24 @@ public class pilot_activity extends Activity {
     static final long PUMP_NS = 50_000_000L; // at most 20 states a second to the page
     static final long REPORT_MS = 60_000;
     static final long BLANK_FIRST_MS = 2_000, BLANK_EVERY_MS = 600_000;
-    static final int BLANK_PX = 32, BLANK_TOL = 8;
+    static final long BEAT_GAP_MS = 700; // three captures of the beat block this far apart
+    static final int BLANK_PX = 32, BLANK_TOL = 8, BEAT_DP = 12, BEAT_PX = 4;
     static final String MEASURE_ASK = "{\"k\":\"measure?\"}";
-    static boolean start_counted; // once per process (A9)
+    static final String REPORT = "pilot_report.json";
+
+    /** one per process (review R1 S2): an activity recreated in a live process goes on counting */
+    static final report_logic.java_side REP = report_logic.java_side();
+    static final Object REPORT_LOCK = new Object();
+    static boolean process_started; // main thread
 
     final coalesce.slot slot = new coalesce.slot();
-    final report_logic.java_side rep = report_logic.java_side();
     final Handler ui = new Handler(Looper.getMainLooper());
     final AtomicBoolean stop = new AtomicBoolean(false);
-    final AtomicLong not_ready_drops = new AtomicLong();
+    FrameLayout root;
     WebView web; // main thread only, like the fields below
     JavaScriptReplyProxy reply; // set by the page's ready
-    boolean fallback_bridge, page_ready, visible, started_once;
-    long last_pump_ns;
+    boolean fallback_bridge, page_ready, rendered_once, visible, started_once;
+    long last_pump_ns, slot_dropped_seen;
     volatile String last_measure;
     Thread reader, reporter;
 
@@ -76,21 +85,31 @@ public class pilot_activity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        final PackageInfo wv = WebViewCompat.getCurrentWebViewPackage(this);
-        if (wv != null) {
-            rep.webview_pkg = wv.packageName;
-            rep.webview_version = String.valueOf(wv.versionName);
+        if (!process_started) {
+            process_started = true;
+            new File(getFilesDir(), REPORT).renameTo(new File(getFilesDir(), "pilot_report.prev.json")); // S6
+            final SharedPreferences sp = getSharedPreferences("pilot", MODE_PRIVATE);
+            final long starts = sp.getLong("starts", 0) + 1;
+            sp.edit().putLong("starts", starts).apply();
+            final PackageInfo wv = WebViewCompat.getCurrentWebViewPackage(this);
+            synchronized (REP) {
+                REP.starts = starts;
+                if (wv != null) {
+                    REP.webview_pkg = wv.packageName;
+                    REP.webview_version = String.valueOf(wv.versionName);
+                }
+                REP.device = Build.MANUFACTURER + " " + Build.MODEL;
+                REP.android = Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")";
+            }
         }
-        rep.device = Build.MANUFACTURER + " " + Build.MODEL;
-        rep.android = Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")";
-        final AccessibilityManager am = getSystemService(AccessibilityManager.class);
-        rep.talkback = am != null && am.isTouchExplorationEnabled();
-        final SharedPreferences sp = getSharedPreferences("pilot", MODE_PRIVATE);
-        if (!start_counted) {
-            start_counted = true;
-            sp.edit().putLong("starts", sp.getLong("starts", 0) + 1).apply();
-        }
-        rep.starts = sp.getLong("starts", 1);
+        root = new FrameLayout(this);
+        // targetSdk 36 is edge-to-edge on Android 15+: keep the page out of the bars
+        root.setOnApplyWindowInsetsListener((v, ins) -> {
+            final Insets i = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            v.setPadding(i.left, i.top, i.right, i.bottom);
+            return WindowInsets.CONSUMED;
+        });
+        setContentView(root);
         make_web();
         start_reader();
         start_reporter();
@@ -99,6 +118,7 @@ public class pilot_activity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     void make_web() {
         page_ready = false;
+        rendered_once = false;
         reply = null;
         final WebView w = new WebView(this);
         w.getSettings().setJavaScriptEnabled(true);
@@ -122,11 +142,15 @@ public class pilot_activity extends Activity {
             @Override
             public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
                 // without true the app dies with the renderer (A8); a new WebView takes its place
-                rep.renderer_gone++;
+                synchronized (REP) {
+                    REP.renderer_gone++;
+                }
                 Log.w(TAG, "renderer gone (crash=" + d.didCrash() + "), rebuilding the WebView");
                 if (v == web) {
+                    report_logic.earlier_add(REP, last_measure); // S7: the dead page's numbers stay
+                    last_measure = null;
                     web = null;
-                    v.destroy();
+                    drop_web(v);
                     make_web();
                 }
                 return true;
@@ -151,8 +175,15 @@ public class pilot_activity extends Activity {
             }, "btgnss");
         }
         web = w;
-        setContentView(w);
+        root.addView(w, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         w.loadUrl(PAGE);
+    }
+
+    /** S12: out of its parent before destroy() */
+    static void drop_web(WebView w) {
+        if (w.getParent() instanceof ViewGroup)
+            ((ViewGroup) w.getParent()).removeView(w);
+        w.destroy();
     }
 
     /** One loop: an epoch every 100 ms by deadline, parsed, built, offered. */
@@ -165,7 +196,13 @@ public class pilot_activity extends Activity {
             while (!stop.get()) {
                 final byte[] e = demo_10hz.epoch(t);
                 final String out = NativeParser.feed_bytes(e, e.length, 0);
-                coalesce.offer(slot, view_logic.state(out, t, m));
+                final String st = view_logic.state(out, t, m);
+                if (st != null) {
+                    synchronized (REP) {
+                        REP.offered++;
+                    }
+                    coalesce.offer(slot, st);
+                }
                 t += demo_10hz.EPOCH_MS;
                 next += demo_10hz.EPOCH_MS;
                 long wait = next - SystemClock.elapsedRealtime();
@@ -188,7 +225,7 @@ public class pilot_activity extends Activity {
     void start_reporter() {
         reporter = new Thread(() -> {
             while (!stop.get()) {
-                report_logic.pss_add(rep, Debug.getPss());
+                report_logic.pss_add(REP, Debug.getPss());
                 write_report();
                 try {
                     Thread.sleep(REPORT_MS);
@@ -201,6 +238,21 @@ public class pilot_activity extends Activity {
         reporter.start();
     }
 
+    /** Slot drops since the last look go to the cause of the moment (S3): hidden, or the page not keeping up. */
+    void account_drops(boolean while_visible) {
+        final long d = coalesce.dropped(slot);
+        final long delta = d - slot_dropped_seen;
+        slot_dropped_seen = d;
+        if (delta <= 0)
+            return;
+        synchronized (REP) {
+            if (while_visible)
+                REP.dropped_visible += delta;
+            else
+                REP.dropped_hidden += delta;
+        }
+    }
+
     /** The frame pump (A4): at most every PUMP_NS, only while visible. */
     final Choreographer.FrameCallback pump = new Choreographer.FrameCallback() {
         @Override
@@ -209,36 +261,46 @@ public class pilot_activity extends Activity {
                 return;
             if (now_ns - last_pump_ns >= PUMP_NS) {
                 last_pump_ns = now_ns;
+                account_drops(true);
                 final String s = coalesce.take(slot);
                 if (s != null) {
-                    if (page_ready)
-                        send(s);
-                    else
-                        not_ready_drops.incrementAndGet();
+                    if (page_ready && send(s)) {
+                        synchronized (REP) {
+                            REP.sent++;
+                        }
+                    } else {
+                        synchronized (REP) {
+                            REP.dropped_not_ready++;
+                        }
+                    }
                 }
             }
             Choreographer.getInstance().postFrameCallback(this);
         }
     };
 
-    void send(String s) {
+    boolean send(String s) {
         if (web == null)
-            return;
-        if (fallback_bridge)
+            return false;
+        if (fallback_bridge) {
             web.evaluateJavascript("window.btgnssReceive&&window.btgnssReceive(" + JSONObject.quote(s) + ")", null);
-        else if (reply != null)
-            reply.postMessage(s);
+            return true;
+        }
+        if (reply == null)
+            return false;
+        reply.postMessage(s);
+        return true;
     }
 
     /** JS -> Java, main thread. */
     void on_msg(String raw, JavaScriptReplyProxy proxy) {
-        final JSONObject m;
+        JSONObject m;
         try {
             m = new JSONObject(raw == null ? "" : raw);
         } catch (JSONException e) {
-            return;
+            m = null;
         }
-        switch (m.optString("k")) {
+        switch (m == null ? "" : m.optString("k")) {
         case "ready":
             if (proxy != null)
                 reply = proxy;
@@ -246,7 +308,7 @@ public class pilot_activity extends Activity {
             final JSONObject info = new JSONObject();
             try {
                 info.put("k", "info");
-                info.put("webview", rep.webview_pkg + " " + rep.webview_version);
+                info.put("webview", REP.webview_pkg + " " + REP.webview_version);
                 info.put("bridge", fallback_bridge ? "javascript-interface" : "web-message-listener");
             } catch (JSONException e) {
                 // left out
@@ -254,8 +316,11 @@ public class pilot_activity extends Activity {
             send(info.toString());
             break;
         case "rendered":
-            if (rep.cold_start_ms < 0)
-                rep.cold_start_ms = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime();
+            rendered_once = true;
+            synchronized (REP) {
+                if (REP.cold_start_ms < 0) // once per process (S2)
+                    REP.cold_start_ms = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime();
+            }
             break;
         case "measure":
             last_measure = raw;
@@ -263,58 +328,120 @@ public class pilot_activity extends Activity {
         case "share":
             share_report();
             break;
+        case "ctxlost":
+        case "ctxrestored":
+        case "blank":
+            break; // counted by the page's own measure
         default:
-            break; // ctxlost / ctxrestored / blank are counted by the page's measure
+            synchronized (REP) {
+                REP.unknown_msgs++; // S13
+            }
         }
     }
 
-    /** A6: a PixelCopy of the WebView's window area, 32 x 32, judged by blank_logic. */
+    interface pixels_cb {
+        void got(int[] px);
+    }
+
+    /** PixelCopy of a window rect into w x h pixels; null on any failure. Main thread. */
+    void capture(Rect r, int w, int h, pixels_cb cb) {
+        final Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        try {
+            PixelCopy.request(getWindow(), r, bm, result -> {
+                int[] px = null;
+                if (result == PixelCopy.SUCCESS) {
+                    px = new int[w * h];
+                    bm.getPixels(px, 0, w, 0, 0, w, h);
+                }
+                bm.recycle();
+                cb.got(px);
+            }, ui);
+        } catch (IllegalArgumentException e) {
+            bm.recycle(); // no surface yet
+            cb.got(null);
+        }
+    }
+
+    /**
+     * A6 + S5: blank = the whole WebView one colour; frozen = the beat block (top-left, changed by every
+     * rendered state) alike in three captures BEAT_GAP_MS apart while states are being sent. Only after the
+     * page rendered (S4), and each result counts only if the same WebView is still shown.
+     */
     final Runnable blank_check = new Runnable() {
         @Override
         public void run() {
-            if (!visible || web == null || web.getWidth() == 0 || web.getHeight() == 0)
+            ui.postDelayed(this, BLANK_EVERY_MS);
+            final WebView w = web;
+            if (!visible || w == null || !page_ready || !rendered_once || w.getWidth() == 0 || w.getHeight() == 0)
                 return;
             final int[] at = new int[2];
-            web.getLocationInWindow(at);
-            final Rect r = new Rect(at[0], at[1], at[0] + web.getWidth(), at[1] + web.getHeight());
-            final Bitmap bm = Bitmap.createBitmap(BLANK_PX, BLANK_PX, Bitmap.Config.ARGB_8888);
-            try {
-                PixelCopy.request(getWindow(), r, bm, result -> {
-                    if (result == PixelCopy.SUCCESS) {
-                        final int[] px = new int[BLANK_PX * BLANK_PX];
-                        bm.getPixels(px, 0, BLANK_PX, 0, 0, BLANK_PX, BLANK_PX);
-                        if (blank_logic.is_blank(px, BLANK_TOL)) {
-                            rep.blanks_java++;
-                            Log.w(TAG, "the WebView looks blank");
-                        }
+            w.getLocationInWindow(at);
+            capture(new Rect(at[0], at[1], at[0] + w.getWidth(), at[1] + w.getHeight()), BLANK_PX, BLANK_PX, px -> {
+                if (visible && web == w && blank_logic.is_blank(px, BLANK_TOL)) {
+                    synchronized (REP) {
+                        REP.blanks_java++;
                     }
-                    bm.recycle();
-                }, ui);
-            } catch (IllegalArgumentException e) {
-                bm.recycle(); // no surface yet
+                    Log.w(TAG, "the WebView looks blank");
+                }
+            });
+            final int beat = Math.max(1, Math.round(BEAT_DP * getResources().getDisplayMetrics().density));
+            final Rect br = new Rect(at[0], at[1], at[0] + beat, at[1] + beat);
+            final int[][] caps = new int[3][];
+            final long sent0;
+            synchronized (REP) {
+                sent0 = REP.sent;
             }
-            ui.postDelayed(this, BLANK_EVERY_MS);
+            for (int k = 0; k < caps.length; k++) {
+                final int idx = k;
+                ui.postDelayed(() -> {
+                    if (!visible || web != w)
+                        return;
+                    capture(br, BEAT_PX, BEAT_PX, px -> {
+                        caps[idx] = px;
+                        if (idx != caps.length - 1 || !visible || web != w)
+                            return;
+                        final long sent;
+                        synchronized (REP) {
+                            sent = REP.sent;
+                        }
+                        // states went out meanwhile but the block never changed: the surface is not drawn
+                        if (sent - sent0 >= 3 && blank_logic.all_alike(caps, BLANK_TOL)) {
+                            synchronized (REP) {
+                                REP.frozen_java++;
+                            }
+                            Log.w(TAG, "the WebView surface looks frozen");
+                        }
+                    });
+                }, k * BEAT_GAP_MS);
+            }
         }
     };
 
     String report_text() {
-        rep.dropped = coalesce.dropped(slot) + not_ready_drops.get();
-        rep.uptime_ms = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime();
-        return report_logic.report(rep, last_measure);
+        final AccessibilityManager am = getSystemService(AccessibilityManager.class);
+        synchronized (REP) {
+            REP.talkback = am != null && am.isTouchExplorationEnabled(); // S8: as it is now
+            REP.uptime_ms = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime();
+        }
+        return report_logic.report(REP, last_measure);
     }
 
+    /** S10: one writer at a time. */
     void write_report() {
-        final File f = new File(getFilesDir(), "pilot_report.json");
-        final File tmp = new File(getFilesDir(), "pilot_report.json.tmp");
-        try (FileOutputStream o = new FileOutputStream(tmp)) {
-            o.write(report_text().getBytes(StandardCharsets.UTF_8));
-            o.getFD().sync();
-        } catch (IOException e) {
-            Log.w(TAG, "report not written: " + e.getClass().getSimpleName());
-            return;
+        final String text = report_text();
+        synchronized (REPORT_LOCK) {
+            final File f = new File(getFilesDir(), REPORT);
+            final File tmp = new File(getFilesDir(), REPORT + ".tmp");
+            try (FileOutputStream o = new FileOutputStream(tmp)) {
+                o.write(text.getBytes(StandardCharsets.UTF_8));
+                o.getFD().sync();
+            } catch (IOException e) {
+                Log.w(TAG, "report not written: " + e.getClass().getSimpleName());
+                return;
+            }
+            if (!tmp.renameTo(f))
+                Log.w(TAG, "report not renamed");
         }
-        if (!tmp.renameTo(f))
-            Log.w(TAG, "report not renamed");
     }
 
     void share_report() {
@@ -328,9 +455,13 @@ public class pilot_activity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
-        if (started_once)
-            rep.bg_fg_cycles++;
+        if (started_once) {
+            synchronized (REP) {
+                REP.bg_fg_cycles++;
+            }
+        }
         started_once = true;
+        account_drops(false); // what was replaced while hidden
         visible = true;
         Choreographer.getInstance().removeFrameCallback(pump);
         Choreographer.getInstance().postFrameCallback(pump);
@@ -347,6 +478,7 @@ public class pilot_activity extends Activity {
 
     @Override
     protected void onStop() {
+        account_drops(true);
         visible = false;
         Choreographer.getInstance().removeFrameCallback(pump);
         ui.removeCallbacks(blank_check);
@@ -361,9 +493,11 @@ public class pilot_activity extends Activity {
             reader.interrupt();
         if (reporter != null)
             reporter.interrupt();
-        ui.removeCallbacks(blank_check);
-        if (web != null)
-            web.destroy();
+        ui.removeCallbacksAndMessages(null);
+        if (web != null) {
+            drop_web(web);
+            web = null;
+        }
         super.onDestroy();
     }
 }

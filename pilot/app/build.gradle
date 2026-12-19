@@ -54,3 +54,13 @@ dependencies {
     testImplementation "junit:junit:4.13.2"
     testImplementation "org.json:json:20240303" // android.jar has only org.json stubs
 }
+
+// review R1 S14: an APK without the Rust library builds fine and dies at start (UnsatisfiedLinkError)
+def checkRustLib = tasks.register("checkRustLib") {
+    def so = file("src/main/jniLibs/arm64-v8a/librust_lib_bluetooth_gnss.so")
+    doLast {
+        if (!so.isFile())
+            throw new GradleException("missing " + so + ": run pilot/build_rust.sh first")
+    }
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn checkRustLib }

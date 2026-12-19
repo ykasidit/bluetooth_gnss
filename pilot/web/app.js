@@ -13,6 +13,8 @@ const MEASURE_MS = 60000;
 const BLANK_CHECK_MS = 1000;
 const RESTORE_WAIT_MS = 2000;
 const NO_WEBGL = 'Map needs WebGL - not available in this WebView';
+const MAP_LOST = 'Map paused: its graphics context was lost, trying again';
+const RETRY_MS = 3000;
 
 const $ = (id) => document.getElementById(id);
 const t0 = performance.now();
@@ -27,6 +29,8 @@ const barEls = new Map(); // bar label -> row
 let lastState = null, lastLabel = null;
 let map = null, mapGen = 0, marker = null, lastPos = null, posDirty = false, lastView = null;
 let styleId = DEFAULT_MAP;
+let styleRead = false; // the style JSON of the current style arrived (R1-W1)
+let retryTimer = null; // a map lost and not made again yet (R1-W2)
 const styleFailed = [];
 
 // ---- bridge: the WebMessageListener object, or the JavascriptInterface fallback (window.btgnssReceive) ----
@@ -62,8 +66,12 @@ function onData(data) {
 	if (isState(o))
 		render(o);
 }
-if (br)
-	br.onmessage = (ev) => onData(ev && ev.data);
+try {
+	if (br)
+		br.onmessage = (ev) => onData(ev && ev.data);
+} catch {
+	// an old WebView's JavascriptInterface object takes no property: window.btgnssReceive is the way in
+}
 window.btgnssReceive = onData;
 
 function probeGl() {
@@ -198,6 +206,8 @@ function render(st) {
 		posDirty = true;
 	}
 	lastState = st;
+	const g = (st.seq % 8) * 32;
+	$('beat').style.background = 'rgb(' + g + ',' + g + ',' + g + ')';
 	const ms = performance.now() - t;
 	renderMs.push(ms);
 	if (renderMs.length > RENDER_KEEP)
@@ -241,21 +251,29 @@ function frame(t) {
 	requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+// a hidden page draws no frames: its pause is no frame gap (R1-W3)
+document.addEventListener('visibilitychange', () => {
+	frameTimes.length = 0;
+	panStart = null;
+});
 
 // ---- map ----
-function noMap() {
+function noMap(text) {
 	const msg = $('mapmsg');
-	msg.textContent = NO_WEBGL;
+	msg.textContent = text;
 	msg.hidden = false;
 	$('map').hidden = true;
+	$('map').replaceChildren(); // no dead canvas left behind
 }
 
 function buildMap() {
 	if (typeof maplibregl === 'undefined' || (!gl.webgl1 && !gl.webgl2)) {
-		noMap();
-		return;
+		noMap(NO_WEBGL);
+		return false;
 	}
 	const gen = ++mapGen;
+	$('map').hidden = false;
+	styleRead = false;
 	let m;
 	try {
 		const tb = performance.now();
@@ -268,16 +286,20 @@ function buildMap() {
 		});
 	} catch {
 		map = null;
-		noMap();
-		return;
+		noMap(NO_WEBGL);
+		return false;
 	}
 	map = m;
 	marker = null;
 	posDirty = true;
 	$('mapmsg').hidden = true;
+	m.on('styledata', () => {
+		styleRead = true;
+	});
 	m.on('error', (e) => {
-		if (gen !== mapGen || m.isStyleLoaded())
-			return; // a tile error, or an old map
+		// only a style that never arrived falls back; a failed sprite, glyph or tile of a read style does not
+		if (gen !== mapGen || styleRead || m.isStyleLoaded())
+			return;
 		const msg = String(e && e.error && e.error.message || '');
 		if (!/style|fetch|load|network/i.test(msg))
 			return;
@@ -288,6 +310,7 @@ function buildMap() {
 			return;
 		styleId = next; // the rebuilds after a context loss start from here (A14)
 		$('style').textContent = 'Map: ' + mapStyleName(styleId);
+		styleRead = false;
 		m.setStyle(mapStyle(styleId));
 	});
 	m.on('moveend', () => {
@@ -321,21 +344,38 @@ function buildMap() {
 				// a lost context can throw on remove
 			}
 			map = null;
-			buildMap();
-			counts.ctxRebuilt++;
-			post({ k: 'ctxrestored' });
+			rebuilt();
 		};
 		m.once('webglcontextrestored', rebuild);
 		setTimeout(rebuild, RESTORE_WAIT_MS);
 	});
+	return true;
+}
+
+// After a loss: a map that could be made again is the rebuild; else try every RETRY_MS (the GPU may come back).
+function rebuilt() {
+	if (buildMap()) {
+		counts.ctxRebuilt++;
+		post({ k: 'ctxrestored' });
+		return;
+	}
+	noMap(MAP_LOST);
+	clearTimeout(retryTimer);
+	retryTimer = setTimeout(() => {
+		retryTimer = null;
+		if (map === null)
+			rebuilt();
+	}, RETRY_MS);
 }
 buildMap();
 
 $('style').addEventListener('click', () => {
 	styleId = nextMapStyle(styleId);
 	$('style').textContent = 'Map: ' + mapStyleName(styleId);
-	if (map)
+	if (map) {
+		styleRead = false;
 		map.setStyle(mapStyle(styleId));
+	}
 });
 
 // Pan test: 3 s of panning; the frames between movestart and moveend are pan_fps / pan_jank.

@@ -81,4 +81,26 @@ public class test_blank_logic {
         p[2] = 0xFF101011;
         assertFalse(blank_logic.is_blank(p, -5));
     }
+
+    /** review R1 S5: a frozen surface is not uniform, so is_blank misses it; the beat block's captures do not. */
+    @Test
+    public void captures_of_the_beat_block_that_stay_alike_are_a_frozen_surface() {
+        int[] dark = filled(16, 0xFF202020), light = filled(16, 0xFF808080);
+        assertTrue(blank_logic.all_alike(new int[][] { dark, dark.clone(), dark.clone() }, 8));
+        assertFalse("the block changed: drawn", blank_logic.all_alike(new int[][] { dark, dark, light }, 8));
+        assertFalse(blank_logic.all_alike(new int[][] { light, dark, dark }, 8));
+        int[] noisy = dark.clone();
+        noisy[3] = 0xFF242424;
+        assertTrue("within the tolerance", blank_logic.all_alike(new int[][] { dark, noisy }, 8));
+    }
+
+    @Test
+    public void too_few_or_broken_captures_are_no_evidence_of_a_freeze() {
+        int[] a = filled(16, 0xFF202020);
+        assertFalse(blank_logic.all_alike(null, 8));
+        assertFalse(blank_logic.all_alike(new int[][] { a }, 8));
+        assertFalse(blank_logic.all_alike(new int[][] { a, null }, 8));
+        assertFalse(blank_logic.all_alike(new int[][] { a, new int[0] }, 8));
+        assertFalse("different sizes", blank_logic.all_alike(new int[][] { a, filled(4, 0xFF202020) }, 8));
+    }
 }
