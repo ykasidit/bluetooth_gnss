@@ -187,6 +187,11 @@ int? _sendGapOf(Map<String, dynamic> ev, int nowMs) {
 
 /// Re-evaluates the "Location sent" line by the clock (called every 2 s).
 void mockStatusTick(int nowMs) {
+  _mockStatusTick(nowMs);
+  viewTap?.call("tick", null, nowMs);
+}
+
+void _mockStatusTick(int nowMs) {
   satsTick(nowMs);
   rateTick(nowMs);
   noGsvTick(nowMs);
@@ -335,6 +340,11 @@ final ValueNotifier<Map<String, LatLng>> posBySys = ValueNotifier(const {});
 /// Session over or starting: no "sent" line and no receiver marker from the last link
 /// (a map long press measures offsets from the marker).
 void mockStatusReset() {
+  _mockStatusReset();
+  viewTap?.call("reset_status", null, 0);
+}
+
+void _mockStatusReset() {
   satsInView.value = const [];
   satsAtMs = 0;
   _satsGapMs = 0;
@@ -384,134 +394,142 @@ LatLng? latLngOf(Map<String, dynamic> ev, String latKey, String lonKey) {
   return null;
 }
 
+/// Test only (the phase 3 view-state vectors, test/support/view_recorder.dart): told after each
+/// engine event, state tick and reset with what came in. Null in the app.
+void Function(String kind, Map<String, dynamic>? ev, int nowMs)? viewTap;
+
 StreamSubscription<dynamic> initEventChannels() {
   dlog("initEventChannels()");
   return _eventChannel.receiveBroadcastStream().listen((dynamic event) {
-    //dlog("eventChannel got: $event");
-    final channel_paramMap = (event as Map<Object?, Object?>).cast<String, dynamic>();
-
-    if (channel_paramMap.containsKey("is_dev_msg_map")) {
-      try {
-        Message msg = Message.fromMap(channel_paramMap);
-        if (!MESSAGE_NAMES_CACHE.contains(msg.name)) {
-          MESSAGE_NAMES_CACHE.add(msg.name);
-        }
-        MESSAGE_LIST_CACHE.add(msg);
-        if (MESSAGE_LIST_CACHE.length > maxMsgListSize) {
-          MESSAGE_LIST_CACHE.removeAt(0);
-        }
-      } catch (e) {
-        logError("parse msg exception: $e");
-      }
-      return; //update messages only
-    } else {
-      final nowMs = clockMs();
-      final gapMs = _sendGapOf(channel_paramMap, nowMs);
-      final status = mockStatusFor(channel_paramMap, nowMs, gapMs: gapMs);
-      if (status != null) {
-        mockLocationSetStatus.value = status;
-        _lastMockEv = {
-          "status": channel_paramMap["status"],
-          "mock_location_set_ts": channel_paramMap["mock_location_set_ts"],
-          "mock_location_system_ts": channel_paramMap["mock_location_system_ts"],
-          "mock_demo_not_sent": channel_paramMap["mock_demo_not_sent"],
-          "mock_send_off": channel_paramMap["mock_send_off"],
-          "mock_held": channel_paramMap["mock_held"],
-          "send_gap_ms": gapMs,
-          "shown_ms": nowMs,
-        };
-        mockHeldFrom(channel_paramMap);
-        _setSend(sendState(_lastMockEv, nowMs));
-      }
-      final sats = parseSats(channel_paramMap["sats"]);
-      if (sats != null) {
-        satsInView.value = sats;
-        _satsSeen(nowMs);
-      }
-      // absent once no GSA counts any more (the parser ages it); the GGA-only note has no state
-      if (channel_paramMap["gga_only"] != true) {
-        final used = parseUsedPrns(channel_paramMap["used_prns"]);
-        if (!sameUsedPrns(used, usedPrns.value)) {
-          usedPrns.value = used;
-        }
-      }
-      // the parser leaves the key out once the receiver stops sending them: clear, do not keep
-      final bySys = shiftPosBySys(parsePosBySys(channel_paramMap["pos_by_sys"]) ?? const {}, channel_paramMap);
-      if (bySys.isNotEmpty || posBySys.value.isNotEmpty) {
-        posBySys.value = bySys;
-      }
-      final pos = latLngOf(channel_paramMap, "lat", "lon");
-      if (pos != null) {
-        mapExternalDevPos.value = pos;
-      }
-      final posOri = latLngOf(channel_paramMap, "mock_location_base_lat", "mock_location_base_lon");
-      if (posOri != null) {
-        mapExternalDevPosOri.value = posOri;
-      }
-      sessionPlotFeed(channel_paramMap, nowMs: nowMs); // the map's track and the precision plot's samples
-      // the parser counts per talker (GP_GGA_count, GN_GGA_count, ...): the rows show the sum
-      int gga = 0, rmc = 0;
-      var hasGga = false, hasRmc = false; // only counts the event carries (the GGA-only event has no RMC one)
-      var hasGsv = false;
-      for (MapEntry<String, dynamic> entry in channel_paramMap.entries) {
-        String k = entry.key;
-        final v = entry.value;
-        if (v is int) {
-          if (k.endsWith("_GGA_count")) {
-            gga += v;
-            hasGga = true;
-          } else if (k.endsWith("_RMC_count")) {
-            rmc += v;
-            hasRmc = true;
-          } else if (v > 0 && k.endsWith("_GSV_count")) {
-            hasGsv = true;
-          }
-        }
-        if (!paramMap.containsKey(k)) {
-          //not subscribed
-        } else {
-          paramMap[k]!.value = v;
-        }
-      }
-      _noGsvEvent(channel_paramMap, nowMs, hasGsv);
-      // a value the receiver stopped sending is unknown, not its last value
-      if (channel_paramMap["rx_rate_hz"] != null || channel_paramMap["rx_bytes_per_s"] != null) {
-        rateAtMs = nowMs;
-      }
-      for (final k in keysToClear(channel_paramMap)) {
-        paramMap[k]?.value = null;
-      }
-      if (hasGga) {
-        paramMap["ALL_GGA_count"]?.value = gga;
-      }
-      if (hasRmc) {
-        paramMap["ALL_RMC_count"]?.value = rmc;
-      }
-      final pvtOff = channel_paramMap["pvt_off"];
-      final ggaOnly = gga > 0 && rmc == 0;
-      if ((ggaOnly || (pvtOff is String && pvtOff.isNotEmpty)) &&
-          _lastMockEv["status"] == "Invalid" &&
-          sendState(_lastMockEv, nowMs).$1 == SendState.waiting) {
-        // the last RMC epoch (one without a fix) aged out and the service says data still
-        // arrives without RMC: "Waiting for data ... may not be sending NMEA data" was
-        // shown over a receiver that sends GGA (R30-A4)
-        _lastMockEv = {};
-        mockLocationSetStatus.value = waitingDev; // as the tick would have written it
-      }
-      if (_lastMockEv.isEmpty && pvtOff is String && pvtOff.isNotEmpty) {
-        // a binary position arrives, its experimental feature is off: nothing can be mocked
-        _noRmcSeen(nowMs);
-        pvtOffFeature.value = pvtOff;
-        _setSend((SendState.noRmc, 0));
-      } else if (_lastMockEv.isEmpty && ggaOnly) {
-        _noRmcSeen(nowMs);
-        pvtOffFeature.value = "";
-        _setSend((SendState.noRmc, 0)); // data arrives, but no RMC: nothing can be mocked
-      }
-    }
+    handleEngineEvent((event as Map<Object?, Object?>).cast<String, dynamic>());
   }, onError: (dynamic error) {
     logError("Received error: ${error is PlatformException ? error.message : error}");
   });
+}
+
+/// One engine event from the service (the event channel's listener).
+void handleEngineEvent(Map<String, dynamic> channel_paramMap) {
+  if (channel_paramMap.containsKey("is_dev_msg_map")) {
+    try {
+      Message msg = Message.fromMap(channel_paramMap);
+      if (!MESSAGE_NAMES_CACHE.contains(msg.name)) {
+        MESSAGE_NAMES_CACHE.add(msg.name);
+      }
+      MESSAGE_LIST_CACHE.add(msg);
+      if (MESSAGE_LIST_CACHE.length > maxMsgListSize) {
+        MESSAGE_LIST_CACHE.removeAt(0);
+      }
+    } catch (e) {
+      logError("parse msg exception: $e");
+    }
+    return; //update messages only
+  } else {
+    final nowMs = clockMs();
+    viewTap?.call("event_in", channel_paramMap, nowMs);
+    final gapMs = _sendGapOf(channel_paramMap, nowMs);
+    final status = mockStatusFor(channel_paramMap, nowMs, gapMs: gapMs);
+    if (status != null) {
+      mockLocationSetStatus.value = status;
+      _lastMockEv = {
+        "status": channel_paramMap["status"],
+        "mock_location_set_ts": channel_paramMap["mock_location_set_ts"],
+        "mock_location_system_ts": channel_paramMap["mock_location_system_ts"],
+        "mock_demo_not_sent": channel_paramMap["mock_demo_not_sent"],
+        "mock_send_off": channel_paramMap["mock_send_off"],
+        "mock_held": channel_paramMap["mock_held"],
+        "send_gap_ms": gapMs,
+        "shown_ms": nowMs,
+      };
+      mockHeldFrom(channel_paramMap);
+      _setSend(sendState(_lastMockEv, nowMs));
+    }
+    final sats = parseSats(channel_paramMap["sats"]);
+    if (sats != null) {
+      satsInView.value = sats;
+      _satsSeen(nowMs);
+    }
+    // absent once no GSA counts any more (the parser ages it); the GGA-only note has no state
+    if (channel_paramMap["gga_only"] != true) {
+      final used = parseUsedPrns(channel_paramMap["used_prns"]);
+      if (!sameUsedPrns(used, usedPrns.value)) {
+        usedPrns.value = used;
+      }
+    }
+    // the parser leaves the key out once the receiver stops sending them: clear, do not keep
+    final bySys = shiftPosBySys(parsePosBySys(channel_paramMap["pos_by_sys"]) ?? const {}, channel_paramMap);
+    if (bySys.isNotEmpty || posBySys.value.isNotEmpty) {
+      posBySys.value = bySys;
+    }
+    final pos = latLngOf(channel_paramMap, "lat", "lon");
+    if (pos != null) {
+      mapExternalDevPos.value = pos;
+    }
+    final posOri = latLngOf(channel_paramMap, "mock_location_base_lat", "mock_location_base_lon");
+    if (posOri != null) {
+      mapExternalDevPosOri.value = posOri;
+    }
+    sessionPlotFeed(channel_paramMap, nowMs: nowMs); // the map's track and the precision plot's samples
+    // the parser counts per talker (GP_GGA_count, GN_GGA_count, ...): the rows show the sum
+    int gga = 0, rmc = 0;
+    var hasGga = false, hasRmc = false; // only counts the event carries (the GGA-only event has no RMC one)
+    var hasGsv = false;
+    for (MapEntry<String, dynamic> entry in channel_paramMap.entries) {
+      String k = entry.key;
+      final v = entry.value;
+      if (v is int) {
+        if (k.endsWith("_GGA_count")) {
+          gga += v;
+          hasGga = true;
+        } else if (k.endsWith("_RMC_count")) {
+          rmc += v;
+          hasRmc = true;
+        } else if (v > 0 && k.endsWith("_GSV_count")) {
+          hasGsv = true;
+        }
+      }
+      if (!paramMap.containsKey(k)) {
+        //not subscribed
+      } else {
+        paramMap[k]!.value = v;
+      }
+    }
+    _noGsvEvent(channel_paramMap, nowMs, hasGsv);
+    // a value the receiver stopped sending is unknown, not its last value
+    if (channel_paramMap["rx_rate_hz"] != null || channel_paramMap["rx_bytes_per_s"] != null) {
+      rateAtMs = nowMs;
+    }
+    for (final k in keysToClear(channel_paramMap)) {
+      paramMap[k]?.value = null;
+    }
+    if (hasGga) {
+      paramMap["ALL_GGA_count"]?.value = gga;
+    }
+    if (hasRmc) {
+      paramMap["ALL_RMC_count"]?.value = rmc;
+    }
+    final pvtOff = channel_paramMap["pvt_off"];
+    final ggaOnly = gga > 0 && rmc == 0;
+    if ((ggaOnly || (pvtOff is String && pvtOff.isNotEmpty)) &&
+        _lastMockEv["status"] == "Invalid" &&
+        sendState(_lastMockEv, nowMs).$1 == SendState.waiting) {
+      // the last RMC epoch (one without a fix) aged out and the service says data still
+      // arrives without RMC: "Waiting for data ... may not be sending NMEA data" was
+      // shown over a receiver that sends GGA (R30-A4)
+      _lastMockEv = {};
+      mockLocationSetStatus.value = waitingDev; // as the tick would have written it
+    }
+    if (_lastMockEv.isEmpty && pvtOff is String && pvtOff.isNotEmpty) {
+      // a binary position arrives, its experimental feature is off: nothing can be mocked
+      _noRmcSeen(nowMs);
+      pvtOffFeature.value = pvtOff;
+      _setSend((SendState.noRmc, 0));
+    } else if (_lastMockEv.isEmpty && ggaOnly) {
+      _noRmcSeen(nowMs);
+      pvtOffFeature.value = "";
+      _setSend((SendState.noRmc, 0)); // data arrives, but no RMC: nothing can be mocked
+    }
+    viewTap?.call("event", channel_paramMap, nowMs);
+  }
 }
 
 String getSelectedBdaddr(BasePrefService prefService) {

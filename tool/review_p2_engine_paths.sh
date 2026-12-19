@@ -29,7 +29,7 @@ fi
 # 2. The pinned revision is on the engine repository's default branch. Today it is the tip of a
 #    session branch only; if that branch is merged by squash or rebase, or deleted, no branch
 #    holds the commit any more and a fresh clone of a released tag cannot fetch its engine.
-rev=$(sed -n 's/^clearevo_engine.*rev = "\([0-9a-f]*\)".*/\1/p' rust/Cargo.toml)
+rev=$(sed -n 's/^clearevo_engine.*rev = "\([0-9a-f]*\)".*/\1/p' rust/Cargo.toml | head -1)
 url=$(sed -n 's/^clearevo_engine.*git = "\([^"]*\)".*/\1/p' rust/Cargo.toml)
 tmp=$(mktemp -d)
 git init -q --bare "$tmp"

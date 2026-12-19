@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:pref/pref.dart';
 
+import 'channels.dart' show viewTap;
 import 'plot_logic.dart';
 import 'status_logic.dart';
 import 'trip_logic.dart';
@@ -102,6 +103,7 @@ void sessionPlotReset() {
   trackVersion.value++;
   samplesVersion.value++;
   tripVersion.value++;
+  viewTap?.call("reset_plot", null, 0);
 }
 
 void sessionTrackClear() {

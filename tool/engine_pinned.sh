@@ -7,7 +7,7 @@
 cd "$(dirname "$0")/.." || exit 2
 why=""
 [ -e rust/.cargo/config.toml ] && why="rust/.cargo/config.toml patches the engine to a local checkout"
-rev=$(sed -n 's/^clearevo_engine.*rev = "\([0-9a-f]*\)".*/\1/p' rust/Cargo.toml)
+rev=$(sed -n 's/^clearevo_engine.*rev = "\([0-9a-f]*\)".*/\1/p' rust/Cargo.toml | head -1)
 grep -q "^source = \"git+https://github.com/ykasidit/clearevo_online_tools?rev=$rev#$rev\"" rust/Cargo.lock ||
 	why="${why:+$why; }rust/Cargo.lock does not hold the pinned engine $rev"
 [ -z "$why" ] && exit 0

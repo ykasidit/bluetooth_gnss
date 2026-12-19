@@ -148,3 +148,6 @@ mod serial_port_path_tests;
 
 #[cfg(test)]
 mod glue_tests;
+
+#[cfg(test)]
+mod view_vectors_tests;

@@ -22,7 +22,7 @@ fn glue_writes_nothing_itself() {
 #[test]
 fn only_glue_files_in_src() {
 	let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
-	let allowed = ["lib.rs", "frb_generated.rs", "serial_port.rs", "serial_port_tests.rs", "serial_port_path_tests.rs", "golden_tests.rs", "glue_tests.rs", "api"];
+	let allowed = ["lib.rs", "frb_generated.rs", "serial_port.rs", "serial_port_tests.rs", "serial_port_path_tests.rs", "golden_tests.rs", "glue_tests.rs", "view_vectors_tests.rs", "api"];
 	for e in std::fs::read_dir(dir).unwrap() {
 		let n = e.unwrap().file_name().into_string().unwrap();
 		assert!(allowed.contains(&n.as_str()), "src/{n}: parser code belongs in clearevo_engine");
@@ -53,4 +53,13 @@ fn lock_holds_the_pinned_revision() {
 	let entry = &lock[lock.find("name = \"clearevo_engine\"").expect("engine in Cargo.lock")..];
 	let source = entry.lines().nth(2).unwrap_or("");
 	assert_eq!(source, format!("source = \"git+https://github.com/ykasidit/clearevo_online_tools?rev={rev}#{rev}\""));
+}
+
+// The dev-dependency that brings the vectors' replay must name the same engine.
+#[test]
+fn every_engine_line_names_the_same_revision() {
+	let toml = include_str!("../Cargo.toml");
+	let revs: Vec<&str> = toml.lines().filter(|l| l.starts_with("clearevo_engine")).filter_map(|l| l.split("rev = \"").nth(1)).filter_map(|r| r.split('"').next()).collect();
+	assert_eq!(revs.len(), 2, "{revs:?}");
+	assert_eq!(revs[0], revs[1]);
 }
