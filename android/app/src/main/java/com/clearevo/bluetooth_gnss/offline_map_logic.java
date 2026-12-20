@@ -53,12 +53,13 @@ public final class offline_map_logic {
             if (parsed.getUserInfo() != null)
                 return "url_has_password"; // URI has no user info either for such a host (R11-J1)
             host = parsed.getHost();
-            if (parsed.getPort() > 65535)
-                return "url_bad"; // URI has no port either for a host with "_" (R13S-2)
+            final int port = parsed.getPort(); // URI has no port either for a host with "_" (R13S-2, R13-1)
+            if (port != -1 && (port < 1 || port > 65535))
+                return "url_bad";
         } catch (java.net.MalformedURLException e) {
             return "url_bad";
         }
-        if (host == null || host.isEmpty() || u.getPort() > 65535)
+        if (host == null || host.isEmpty())
             return "url_bad";
         return null;
     }
