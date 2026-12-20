@@ -142,6 +142,20 @@ public final class offline_map {
         return true;
     }
 
+    /** The sweep of a dead download's files when no download runs, holding the job slot so none starts meanwhile
+     *  (R4-J1); a screen opening runs it, so a dead download's temp file does not stay for good. */
+    public static void sweep_idle(File dir) {
+        final job marker = new job((o) -> {
+        });
+        if (!current.compareAndSet(null, marker))
+            return;
+        try {
+            offline_tiles.sweep(dir);
+        } finally {
+            current.compareAndSet(marker, null);
+        }
+    }
+
     public static boolean running() {
         return current.get() != null;
     }
@@ -185,8 +199,8 @@ public final class offline_map {
             if (!dir.isDirectory() && !dir.mkdirs())
                 throw new refused_exception("no_folder");
             offline_tiles.sweep(dir); // what a download that died left (R3-J5); only this job writes there now
-            final long[] ids = offline_tiles.ids(dir);
-            if (ids.length >= offline_map_logic.FILES_MAX)
+            final long[] ids = offline_tiles.ids(dir); // every file: an id is never reused while its file is there
+            if (offline_tiles.readable_count(dir) >= offline_map_logic.FILES_MAX) // the maps the page shows (R5-J2)
                 throw new refused_exception("too_many_maps");
             final long id = offline_map_logic.next_id(ids);
             tell(j, "index", 0, 0, 0, null, true);

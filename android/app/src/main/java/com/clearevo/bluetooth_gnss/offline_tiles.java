@@ -120,6 +120,31 @@ public final class offline_tiles {
         return b.array();
     }
 
+    /** Saved files the reader refuses (damaged, or written by an engine a later one refuses): listed apart, each with
+     *  a Delete on the page, and not counted among the ten (R5-J2). */
+    public static JSONArray unreadable(File dir) {
+        final JSONArray a = new JSONArray();
+        for (long id : ids(dir)) {
+            if (get(dir, id) != null)
+                continue;
+            try {
+                a.put(new JSONObject().put("id", id).put("bytes", new File(dir, offline_map_logic.file_name(id)).length()));
+            } catch (JSONException e) {
+                // numbers always go into a JSONObject
+            }
+        }
+        return a;
+    }
+
+    /** The saved maps the reader can open (the ten places count these). */
+    public static int readable_count(File dir) {
+        int n = 0;
+        for (long id : ids(dir))
+            if (get(dir, id) != null)
+                n++;
+        return n;
+    }
+
     /** Removes what a download that died left (a temp file of ranges, a part file). Only while no download runs. */
     public static void sweep(File dir) {
         final File[] f = dir.listFiles();

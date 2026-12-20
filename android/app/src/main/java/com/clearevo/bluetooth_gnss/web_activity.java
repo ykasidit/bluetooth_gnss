@@ -49,6 +49,7 @@ public class web_activity extends Activity {
     long link_ns;
     static final long LINK_ASK_NS = 250_000_000L;
     File maps_dir = new File("");
+    long maps_seq; // main thread only
     /** This screen's share of the download's reports (offline_map.listen): whichever screen is live gets them. */
     final java.util.function.Consumer<JSONObject> maps_listener = (job) -> runOnUiThread(() -> {
         final String ph = job.optString("phase");
@@ -328,11 +329,19 @@ public class web_activity extends Activity {
     /** The saved maps and, while one runs or just ended, the download's progress. File IO: off the main thread. */
     void send_maps(@Nullable JSONObject job) {
         final File dir = maps_dir;
-        main_work.run(maps_live, "map_list", () -> offline_tiles.list(dir), new org.json.JSONArray(), (files) -> {
+        final long seq = ++maps_seq; // the page keeps the newest list only: two lists can finish out of order
+        main_work.run(maps_live, "map_list", () -> {
+            if (job == null)
+                offline_map.sweep_idle(dir);
+            return new org.json.JSONArray[]{offline_tiles.list(dir), offline_tiles.unreadable(dir)};
+        }, new org.json.JSONArray[0], (lists) -> {
+            if (lists.length < 2)
+                return; // busy or failed: the page keeps what it shows ("no maps" would be untrue)
             runOnUiThread(() -> {
                 try {
                     final boolean run = offline_map.running();
-                    final JSONObject m = new JSONObject().put("k", "offline").put("files", files).put("running", run);
+                    final JSONObject m = new JSONObject().put("k", "offline").put("files", lists[0]).put("broken", lists[1])
+                            .put("running", run).put("seq", seq);
                     final JSONObject last = job != null ? job : run ? offline_map.last() : null; // a screen opened mid-download (R3-W1)
                     if (last != null)
                         m.put("job", last);

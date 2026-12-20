@@ -29,7 +29,7 @@ let styleId = /** @type {string} */ (DEFAULT_MAP); // the style asked for; writt
 let pickedId = /** @type {string} */ (DEFAULT_MAP); // the style the person last picked: the Map button cycles from here, not from a fallback (R8-W2)
 const styleFailed = [];
 let offStyle = null; // the saved maps' style (offline-logic.js), null while none is saved
-let offFiles = [], offJob = null, offPlanKey = '';
+let offFiles = [], offBroken = [], offJob = null, offPlanKey = '', offSeq = 0;
 const mapCmd = new Channel(); // map callbacks and the Map button push here; mapRun is the one reader
 const life = new AbortController(); // the page's lifetime: every loop below waits on it
 
@@ -54,7 +54,12 @@ function onData(data) {
 		return;
 	}
 	if (o.k === 'offline') {
+		if (typeof o.seq === 'number' && o.seq < offSeq)
+			return; // an older list that finished late
+		if (typeof o.seq === 'number')
+			offSeq = o.seq;
 		offFiles = listable(o.files);
+		offBroken = listable(o.broken);
 		offStyle = offlineStyle(offFiles, location.origin); // only the drawable ones
 		if (o.job && typeof o.job === 'object')
 			offJob = o.job;
@@ -545,7 +550,7 @@ function renderOffline() {
 	offPlanKey = ''; // the button's state follows the job too
 	renderPlan();
 	const list = $('offlist');
-	list.replaceChildren(...offFiles.map((f) => {
+	list.replaceChildren(...offFiles.concat(offBroken.map((f) => ({ ...f, broken: true }))).map((f) => {
 		const li = document.createElement('li');
 		const t = document.createElement('span');
 		t.textContent = fileText(f) + ' ';
