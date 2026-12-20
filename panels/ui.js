@@ -224,3 +224,44 @@ export async function dialog(title, body, buttons, { signal } = {}) {
 export async function confirmDialog(title, text, yes, no, opts) {
 	return (await dialog(title, [el('p', null, text)], [[false, no || tr('Cancel')], [true, yes, { main: true }]], opts)) === true;
 }
+
+/** A full-screen page over the current one (the Flutter Dialog.fullscreen: stream chooser, share): a bar with a close
+ *  button and the title, then the nodes build(close) returns; extra: more bar buttons. Resolves the value build's
+ *  close(v) was called with, or null when closed (the bar's button, Back, Escape) or its page is left.
+ *  @param {string} title @param {(close: (v: any) => void) => any[]} build @param {{ signal: AbortSignal,
+ *  closeLabel?: string, extra?: (close: (v: any) => void) => any[] }} opts */
+export async function fullDialog(title, build, { signal, closeLabel, extra } = /** @type {any} */ ({})) {
+	const done = new Flag(false);
+	let value = null;
+	const close = (v) => {
+		if (done.v)
+			return;
+		value = v;
+		done.set(true);
+	};
+	const hid = nextId('fdl');
+	const d = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'full', 'aria-labelledby': hid }));
+	const bar = el('div', { class: 'pagebar' }, el('button', { type: 'button', class: 'back', 'aria-label': closeLabel || tr('Close'), onclick: () => close(null) }, 'X'),
+		el('h1', { id: hid }, title), ...(extra ? extra(close) : []));
+	d.append(bar, el('div', { class: 'fbody' }, ...build(close)));
+	d.addEventListener('cancel', (e) => {
+		e.preventDefault();
+		close(null);
+	});
+	document.body.append(d);
+	dialogOpen++;
+	const closer = () => close(null);
+	closers.push(closer);
+	d.showModal();
+	try {
+		await done.wait(true, { signal });
+	} catch {
+		value = null; // the page was left
+	} finally {
+		dialogOpen--;
+		closers.splice(closers.indexOf(closer), 1);
+		d.close();
+		d.remove();
+	}
+	return value;
+}

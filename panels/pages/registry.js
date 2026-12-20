@@ -6,6 +6,7 @@ import { page as about } from './about.js';
 import { page as help } from './help.js';
 import { page as issue } from './issue.js';
 import { page as log } from './log.js';
+import { page as ntrip } from './ntrip.js';
 import { page as outputs } from './outputs.js';
 import { page as positionOut } from './position_out.js';
 import { page as recorded } from './recorded.js';
@@ -20,6 +21,7 @@ export const PAGES = [
 	help,
 	issue,
 	log,
+	ntrip,
 	outputs,
 	positionOut,
 	recorded,
