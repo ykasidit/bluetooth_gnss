@@ -43,18 +43,35 @@ section h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 6
 .tile .tl { color: var(--dim); font-size: 12px; }
 .tile .tv { font-size: 20px; font-variant-numeric: tabular-nums; }
 .old { opacity: 0.5; }
-#position div { font-variant-numeric: tabular-nums; font-size: 17px; }
-#sky { width: 100%; max-width: 360px; display: block; margin: 0 auto; }
+.sechead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sechead h2 { flex: 1 1 auto; margin: 0; }
+#posrows .prow .pv { font-size: 16px; }
+#sky { width: 100%; max-width: 340px; display: block; margin: 0 auto; }
 #sky .ring { fill: none; stroke: var(--free); stroke-width: 1; }
-#sky circle.sat { stroke: none; }
-#sky circle.sat.used { fill: var(--used); }
-#sky circle.sat.free { fill: var(--free); }
-#bars { font-size: 12px; font-variant-numeric: tabular-nums; }
-#bars .bar { display: grid; grid-template-columns: 7.5em 1fr 2.5em; gap: 8px; align-items: center; min-height: 16px; }
-#bars .m { height: 10px; display: block; }
-#bars .f { height: 10px; display: block; border: 1px solid var(--used); box-sizing: border-box; }
+#sky text { fill: var(--fg); font-size: 9px; font-weight: 700; }
+#sky text.cl { fill: var(--dim); font-size: 11px; }
+#sky .sat circle { stroke: var(--used); stroke-width: 1.5; fill: var(--bg); }
+#sky .sat.used circle { fill: var(--used); }
+#sky .sat.used text { fill: var(--bg); }
+#sats.old #sky, #sats.old #sigbox { opacity: 0.45; }
+#sats.old { opacity: 1; }
+#sumrow { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0; font-variant-numeric: tabular-nums; }
+.sw { display: inline-block; width: 10px; height: 10px; margin-right: 4px; background: var(--used); vertical-align: middle; }
+#bars { display: flex; align-items: flex-end; gap: 4px; overflow-x: auto; padding: 8px 0 4px; font-size: 10px; font-variant-numeric: tabular-nums; }
+#bars .bar { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; min-width: 22px; }
+#bars .bs { display: flex; gap: 2px; height: 140px; align-items: flex-end; border-bottom: 1px solid var(--line); }
+#bars .b { display: flex; align-items: flex-end; width: 18px; height: 100%; }
+#bars .f { display: block; width: 100%; border: 1.5px solid var(--used); box-sizing: border-box; }
 #bars .bar.used .f { background: var(--used); }
-#bars .v { text-align: right; }
+#bars .bb, #bars .bv { display: flex; gap: 2px; }
+#bars .bb span, #bars .bv span { width: 18px; text-align: center; }
+#bars .bv { color: var(--fg); }
+#sattab { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+#sattab th, #sattab td { text-align: right; padding: 2px 4px; }
+#sattab th:first-child, #sattab td:first-child { text-align: left; }
+#sattable summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; }
+.usedrow { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.usedrow .chip { border: 1px solid var(--used); border-radius: 4px; padding: 1px 6px; font-size: 13px; }
 #map { height: 320px; border-radius: 6px; }
 #mapmsg { color: var(--dim); }
 #offline label { display: block; color: var(--dim); font-size: 13px; margin-top: 6px; }
@@ -197,9 +214,10 @@ button.tile.pick:disabled { opacity: 0.5; }
 	<h1>Bluetooth GNSS</h1>
 	<span id="fixbadge" class="fix none" role="img" hidden></span>
 	<button id="disconnect" type="button" hidden>Disconnect</button>
-	<button id="style" type="button">Map: Streets</button>
+	<button id="style" type="button"></button>
 	<div id="link">Not connected</div>
 </header>
+<section id="prefsfail" role="alert" hidden></section>
 <div id="page-main">
 <div id="loading" class="dim" role="status">Loading status...</div>
 <section id="alarms" class="alarms" role="alert" hidden></section>
@@ -230,30 +248,44 @@ button.tile.pick:disabled { opacity: 0.5; }
 </section>
 <section id="glancesec" aria-label="At a glance" class="conn" hidden><div id="glance"></div></section>
 <section id="reccard" class="conn" hidden></section>
-<section id="position" class="conn" aria-labelledby="hpos" hidden><h2 id="hpos">Position</h2>
-	<div id="lat">-</div><div id="lon">-</div>
+<section id="position" class="conn" aria-labelledby="hpos" hidden>
+	<div class="sechead"><h2 id="hpos">Position</h2><button id="posshare" type="button"></button><button id="poscopy" type="button"></button></div>
+	<div id="poslast" class="dim" hidden></div>
+	<div id="posrows"></div>
+	<p id="posnote" class="dim" hidden></p>
 </section>
-<section id="sats" class="conn" aria-labelledby="hsky" hidden><h2 id="hsky">Sky view</h2>
-	<svg id="sky" viewBox="-110 -110 220 220" role="img" aria-label="No satellites.">
+<section id="sats" class="conn" aria-labelledby="hsky" hidden>
+	<div class="sechead"><h2 id="hsky">Sky view</h2><button id="skycompass" type="button" aria-pressed="false"></button></div>
+	<div id="skymsg" class="dim"></div>
+	<svg id="sky" viewBox="-120 -120 240 240" role="img" hidden>
 		<circle class="ring" r="100"></circle><circle class="ring" r="66.7"></circle><circle class="ring" r="33.3"></circle>
-		<g id="satg"></g>
+		<line class="ring" x1="-100" y1="0" x2="100" y2="0"></line><line class="ring" x1="0" y1="-100" x2="0" y2="100"></line>
+		<g id="skylbl"></g><g id="satg"></g>
 	</svg>
-	<h2 id="hbars">Signal levels</h2>
-	<div id="bars" role="list" aria-label="Signal level per satellite and signal"></div>
+	<div id="skynote" class="dim" hidden></div>
+	<div class="sechead"><h2 id="hbars">Signal levels</h2><span class="dim">C/N0, dB-Hz</span></div>
+	<div id="sigmsg" class="dim"></div>
+	<div id="sigbox" hidden>
+		<div id="sumrow"></div>
+		<div id="bars" role="img"></div>
+		<p id="barnote" class="dim"></p>
+		<details id="sattable"><summary id="hsattable">Satellite table</summary><table id="sattab"></table></details>
+	</div>
+	<div id="usedprns" hidden></div>
 </section>
 <section id="tripsec" class="conn" aria-labelledby="htrip" hidden><h2 id="htrip">Trip</h2><div id="triprows"></div><p id="tripnote" class="dim"></p></section>
 <section aria-labelledby="hmap"><h2 id="hmap">Map</h2><div id="map"></div><div id="mapmsg" hidden></div></section>
 <section id="offline" aria-labelledby="hoff"><h2 id="hoff">Offline maps</h2>
-	<label for="offurl">Address of a PMTiles map file (https)</label>
+	<label for="offurl" id="offurll">Address of a PMTiles map file (https)</label>
 	<input id="offurl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://example.org/map.pmtiles">
-	<label for="offzoom">Zoom levels to add below the map's</label>
+	<label for="offzoom" id="offzooml">Zoom levels to add below the map's</label>
 	<select id="offzoom"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
 	<div id="offplan"></div>
 	<div class="row"><button id="offget" type="button">Download the area on the map</button> <button id="offcancel" type="button" hidden>Cancel</button></div>
 	<progress id="offprog" max="1" hidden></progress>
 	<div id="offjob" role="status"></div>
 	<ul id="offlist"></ul>
-	<div class="dim">Only the parts of the file for this area are downloaded. The app downloads from the address you type and from nowhere else: check that the map's licence allows keeping it offline.</div>
+	<div class="dim" id="offnote">Only the parts of the file for this area are downloaded. The app downloads from the address you type and from nowhere else: check that the map's licence allows keeping it offline.</div>
 </section>
 <section id="autooffer" class="conn" hidden><h2 id="hauto"></h2>
 	<div class="row"><label for="ar" id="autoreconnect" class="grow"></label><input type="checkbox" id="ar" role="switch"></div>
@@ -273,5 +305,6 @@ button.tile.pick:disabled { opacity: 0.5; }
 <script src="vendor/qrcode.js"></script>
 <script type="module" src="app.js"></script>
 <script type="module" src="main-connect.js"></script>
+<script type="module" src="main-view.js"></script>
 </body>
 </html>

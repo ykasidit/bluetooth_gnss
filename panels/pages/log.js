@@ -10,6 +10,7 @@ import { dlog, logError } from '../app-log.js';
 import { tr } from '../lang.js';
 import { Flag, every, isAbort, select, sleep } from '../sync.js';
 import { button, closeTopDialog, confirmDialog, dialog, el, notice } from '../ui.js';
+import { copyText } from '../clip.js';
 import {
 	MAX_LINES, MARK_LINE, TRACE_NAME, firstReadStart, gzipLogName, gzipNeedMb, gzipEstimate, gzipRoomOk, headerAfterRead,
 	highlightParts, issueUrl, lastHeaderBefore, lineMatches, nextReadStart, shareFailText, splitRead, startHeader,
@@ -202,9 +203,8 @@ export const page = {
 			if (!t)
 				return;
 			try {
-				const r = await select(signal, { c: () => navigator.clipboard.writeText(t), t: (x) => sleep(5000, x) });
-				if (r.key !== 'c')
-					throw Object.assign(new Error('timeout'), { name: 'ClipboardTimeout' });
+				if (!(await copyText(t, signal)))
+					throw Object.assign(new Error('refused'), { name: 'ClipboardRefused' });
 				window.getSelection().removeAllRanges();
 			} catch (e) {
 				if (!isAbort(e))

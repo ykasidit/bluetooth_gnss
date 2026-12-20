@@ -17,6 +17,7 @@ import { activate, confirmImport, ensureProfiles, get, onProfileSwitch, saveActi
 import { chooseStream } from '../stream-chooser.js';
 import { pref, setPref } from '../prefs.js';
 import { button, card, choiceRow, confirmDialog, dialog, el, fullDialog, notice, switchRow, textRow } from '../ui.js';
+import { copyText } from '../clip.js';
 
 const QR_QUIET = 4; // modules of quiet zone around a QR code (ISO/IEC 18004 asks for 4)
 const CLIP_MS = 1000; // the clipboard answers at once or not at all
@@ -83,8 +84,7 @@ async function clipText(signal) {
 
 async function clipWrite(text, signal) {
 	try {
-		const r = await select(signal, { c: () => navigator.clipboard.writeText(text), t: (s) => sleep(CLIP_MS, s) });
-		return r.key === 'c';
+		return await copyText(text, signal);
 	} catch {
 		return false;
 	}

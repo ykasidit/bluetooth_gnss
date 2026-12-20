@@ -56,7 +56,7 @@ const got = await page.evaluate(() => ({
 	mock: document.getElementById('mockline').textContent,
 	tiles: [...document.querySelectorAll('#glance .tv')].map((e) => e.textContent),
 	lat: document.getElementById('lat').textContent,
-	bars: document.querySelectorAll('#bars .bar').length,
+	bars: document.querySelectorAll('#bars .b').length, // one bar per band, under each satellite's column (FR1-F5)
 	sats: document.querySelectorAll('#satg circle').length,
 	connectHidden: document.getElementById('connect').offsetParent === null,
 	sky: document.getElementById('sky').getAttribute('aria-label'),
@@ -68,8 +68,8 @@ const posted = await page.evaluate(() => window.__posted.map((m) => (m.k === 'ca
 const note = await page.textContent('#note');
 await b.close();
 srv.close();
-const want = { headline: 'Sending location to your apps', mock: 'OK - location sent 0.4 s ago', tiles: ['Autonomous', '3.2 m', '9', '12.3 km/h', '4.5 m', '0.81'],
-	lat: '13.7563000 N', bars: 3, sats: 2, connectHidden: true, sky: '1 of 2 satellites used.' };
+const want = { headline: 'Sending location to your apps', mock: 'OK - location sent 0.4 s ago', tiles: ['Autonomous', '3.2 m', '9', '7.7 mph', '4.5 m', '0.81'], // Speed unit Automatic in en-US: mph (FR1-F3)
+	lat: '13.7563000 N', bars: 3, sats: 2, connectHidden: true, sky: 'Sky view, north up: 2 satellites placed, 1 used in the fix.' };
 const bad = [];
 for (const [k, v] of Object.entries(want))
 	if (JSON.stringify(got[k]) !== JSON.stringify(v))

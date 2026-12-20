@@ -7,15 +7,12 @@
 import { Channel, Flag, select, sleep } from './sync.js';
 import { on as onShell, post } from './bridge.js';
 import './nav.js';
-import { bars, mapFallback, mapStyle, mapStyleName, nextMapStyle, skyPoint, sysName, DEFAULT_MAP, OFFLINE } from './sky-logic.js';
+import { mapFallback, mapStyle, mapStyleName, nextMapStyle, DEFAULT_MAP, OFFLINE } from './sky-logic.js';
 import { crosses180, listable, fileText, jobShare, jobText, offlineStyle, planOk, planText, regionOf, running } from './offline-logic.js';
-import { glance, hemi, linkText, mockLineText, noteText, sendTitle } from './view-text.js';
+import { linkText, mockLineText, noteText, sendTitle } from './view-text.js';
 import { feedView } from './view-feed.js';
-import { trFrom } from './lang.js';
+import { onLang, tr, trFrom } from './lang.js';
 
-const SVGNS = 'http://www.w3.org/2000/svg';
-const R = 100;
-const CN0_MAX = 55;
 const RESTORE_WAIT_MS = 2000;
 const NO_WEBGL = 'Map needs WebGL - not available in this WebView';
 const MAP_LOST = 'Map paused: its graphics context was lost, trying again';
@@ -25,9 +22,7 @@ const STYLE_WAIT_MS = 10000;
 
 const $ = (id) => document.getElementById(id);
 const gl = probeGl();
-const satEls = new Map(); // sys+prn -> circle
-const barEls = new Map(); // bar label -> row
-let lastLabel = null;
+let linkNow = 'idle'; // the link the last view state said (the line under the title is drawn again on a language change)
 let map = null, marker = null, lastPos = null, posDirty = false, lastView = null;
 let styleId = /** @type {string} */ (DEFAULT_MAP); // the style asked for; written by mapCommand only
 let pickedId = /** @type {string} */ (DEFAULT_MAP); // the style the person last picked: the Map button cycles from here, not from a fallback (R8-W2)
@@ -89,7 +84,7 @@ function onData(data) {
 		return;
 	}
 	if (o.k === 'offline_job' && o.job && typeof o.job === 'object' && o.job.error === 'already_running' && running(offJob)) {
-		showNote('A download is already running.'); // the running one keeps its bar and Cancel (R7S-4)
+		showNote(tr('A download is already running.')); // the running one keeps its bar and Cancel (R7S-4)
 		offNote = true;
 		return;
 	}
@@ -144,142 +139,15 @@ function setText(id, text) {
 		e.textContent = text;
 }
 
-function renderSky(sats) {
-	const g = $('satg');
-	const seen = new Set();
-	for (const s of sats) {
-		if (!s || typeof s !== 'object')
-			continue;
-		const p = skyPoint(s.el, s.az, R);
-		if (!p)
-			continue;
-		const k = s.sys + s.prn;
-		seen.add(k);
-		let c = satEls.get(k);
-		if (!c) {
-			c = document.createElementNS(SVGNS, 'circle');
-			c.setAttribute('r', '5');
-			c.setAttribute('data-sat', k);
-			g.appendChild(c);
-			satEls.set(k, c);
-		}
-		c.setAttribute('cx', p.x.toFixed(1));
-		c.setAttribute('cy', p.y.toFixed(1));
-		c.setAttribute('class', 'sat ' + (s.used === true ? 'used' : 'free'));
-	}
-	for (const [k, c] of satEls)
-		if (!seen.has(k)) {
-			c.remove();
-			satEls.delete(k);
-		}
-	return seen.size;
-}
-
-function renderBars(sats) {
-	const box = $('bars');
-	const list = bars(sats);
-	const seen = new Set();
-	let order = true;
-	let prev = null;
-	for (const b of list) {
-		seen.add(b.label);
-		let e = barEls.get(b.label);
-		if (!e) {
-			e = document.createElement('div');
-			e.className = 'bar';
-			e.setAttribute('role', 'listitem');
-			const name = document.createElement('span');
-			name.className = 'nm';
-			name.textContent = sysName(b.sys) + ' ' + b.prn + (b.sig === null ? '' : ' s' + b.sig);
-			const meter = document.createElement('span');
-			meter.className = 'm';
-			const fill = document.createElement('span');
-			fill.className = 'f';
-			meter.appendChild(fill);
-			const val = document.createElement('span');
-			val.className = 'v';
-			e.append(name, meter, val);
-			e.__fill = fill;
-			e.__val = val;
-			box.appendChild(e);
-			barEls.set(b.label, e);
-			order = false;
-		}
-		const level = Math.round(b.cn0);
-		const label = b.label + ', ' + level + ' dB-Hz' + (b.used ? ', used' : '');
-		if (e.getAttribute('aria-label') !== label)
-			e.setAttribute('aria-label', label);
-		e.classList.toggle('used', b.used);
-		e.__fill.style.width = Math.max(2, Math.min(100, b.cn0 * 100 / CN0_MAX)) + '%';
-		if (e.__val.textContent !== String(level))
-			e.__val.textContent = String(level);
-		if (prev && prev.nextElementSibling !== e)
-			order = false;
-		prev = e;
-	}
-	for (const [k, e] of barEls)
-		if (!seen.has(k)) {
-			e.remove();
-			barEls.delete(k);
-		}
-	if (!order) // the set changed: put rows in bars() order (rare, keeps the nodes)
-		for (const b of list)
-			box.appendChild(barEls.get(b.label));
-}
-
-function renderGlance(view) {
-	const box = $('glance');
-	const tiles = glance(view);
-	if (box.children.length !== tiles.length) {
-		box.replaceChildren();
-		for (let i = 0; i < tiles.length; i++) {
-			const t = document.createElement('div');
-			t.className = 'tile';
-			const l = document.createElement('div');
-			l.className = 'tl';
-			const v = document.createElement('div');
-			v.className = 'tv';
-			t.append(l, v);
-			box.appendChild(t);
-		}
-	}
-	tiles.forEach(([label, value, unit, live], i) => {
-		const t = box.children[i];
-		const shown = trFrom(label); // the Dart words, in the person's language (lang.js)
-		if (t.children[0].textContent !== shown)
-			t.children[0].textContent = shown;
-		const text = value + (unit ? ' ' + unit : '');
-		if (t.children[1].textContent !== text)
-			t.children[1].textContent = text;
-		t.classList.toggle('old', !live);
-	});
-}
-
 function render(view, link) {
 	const s = view.send || {};
+	linkNow = link;
 	setText('link', trFrom(linkText(link)));
 	if (link === 'connected' && !offNote)
 		showNote(''); // an earlier "could not start" is over (never the download's own note: R8-W2)
 	setText('headline', trFrom(sendTitle(s.state)));
 	$('status').classList.toggle('ok', s.live === true);
 	setText('mockline', trFrom(mockLineText(view.mock_line)));
-	renderGlance(view);
-	const p = view.params && typeof view.params === 'object' ? view.params : {};
-	const [la, lh] = hemi(p.lat, 90, 'N', 'S');
-	const [lo, oh] = hemi(p.lon, 180, 'E', 'W');
-	setText('lat', la + ' ' + lh);
-	setText('lon', lo + ' ' + oh);
-	$('position').classList.toggle('old', s.values_live !== true);
-	const sats = view.sats && Array.isArray(view.sats.list) ? view.sats.list : [];
-	renderSky(sats);
-	renderBars(sats);
-	$('sats').classList.toggle('old', view.sats && view.sats.stale === true);
-	const used = sats.filter((x) => x && x.used === true).length;
-	const label = sats.length === 0 ? 'No satellites.' : used + ' of ' + sats.length + ' satellites used.';
-	if (label !== lastLabel) { // changes about once a second; no aria-live
-		$('sky').setAttribute('aria-label', label);
-		lastLabel = label;
-	}
 	const m = view.pos && Array.isArray(view.pos.marker) ? view.pos.marker : null;
 	if (m && Number.isFinite(m[0]) && Number.isFinite(m[1]) && Math.abs(m[0]) <= 90 && Math.abs(m[1]) <= 180) {
 		lastPos = [m[1], m[0]];
@@ -330,16 +198,18 @@ function frame() {
 requestAnimationFrame(frame);
 
 // ---- map ----
-function noMap(text) {
+let mapMsgEn = ''; // the English of the map's message (drawn again on a language change)
+function noMap(en) {
 	const msg = $('mapmsg');
-	msg.textContent = text;
+	mapMsgEn = en;
+	msg.textContent = trFrom(en);
 	msg.hidden = false;
 	$('map').hidden = true;
 	$('map').replaceChildren(); // no dead canvas left behind
 }
 
 function setStyleLabel() {
-	$('style').textContent = 'Map: ' + mapStyleName(styleId, offStyle !== null);
+	$('style').textContent = tr('Map: {name}', { name: tr(mapStyleName(styleId, offStyle !== null)) });
 }
 
 /** One map and its boundary: callbacks set its own Flags (so a removed map's late events touch nothing: A2) or push
@@ -458,7 +328,7 @@ async function mapRun(signal) {
 		const cur = makeMap();
 		if (cur === null) {
 			if (!afterLoss) { // never had WebGL here: say so, the panels go on
-				noMap(trFrom(NO_WEBGL));
+				noMap(NO_WEBGL);
 				$('style').disabled = true; // nobody reads mapCmd any more
 				return;
 			}
@@ -563,7 +433,7 @@ function renderPlan() {
 	if (key === offPlanKey)
 		return;
 	offPlanKey = key;
-	$('offplan').textContent = r === null ? planText(null, areaWhy()) : planText(r);
+	$('offplan').textContent = trFrom(r === null ? planText(null, areaWhy()) : planText(r));
 	$('offget').disabled = running(offJob) || !planOk(r);
 }
 
@@ -573,7 +443,7 @@ function renderOffline() {
 		offNote = false;
 		showNote('');
 	}
-	$('offjob').textContent = jobText(offJob);
+	$('offjob').textContent = trFrom(jobText(offJob));
 	const share = jobShare(offJob);
 	$('offprog').hidden = !busy;
 	if (share === null)
@@ -587,11 +457,11 @@ function renderOffline() {
 	list.replaceChildren(...offFiles.concat(offBroken.map((f) => ({ ...f, broken: true }))).map((f) => {
 		const li = document.createElement('li');
 		const t = document.createElement('span');
-		t.textContent = fileText(f) + ' ';
+		t.textContent = trFrom(fileText(f)) + ' ';
 		const del = document.createElement('button');
 		del.type = 'button';
-		del.textContent = 'Delete';
-		del.setAttribute('aria-label', 'Delete map ' + f.id);
+		del.textContent = tr('Delete');
+		del.setAttribute('aria-label', tr('Delete map {id}', { id: f.id }));
 		del.addEventListener('click', () => post({ k: 'offline_delete', id: f.id }));
 		li.append(t, del);
 		return li;
@@ -608,6 +478,22 @@ $('offcancel').addEventListener('click', () => post({ k: 'offline_cancel' }));
 $('offzoom').addEventListener('change', () => renderPlan());
 
 $('style').addEventListener('click', () => mapCmd.push({ k: 'pick' }));
+
+/** The page's own words in the person's language (index.html carries the English); again on a change. */
+function staticWords() {
+	setText('link', trFrom(linkText(linkNow)));
+	setStyleLabel();
+	setText('offurll', tr('Address of a PMTiles map file (https)'));
+	setText('offzooml', tr('Zoom levels to add below the map\'s'));
+	setText('offget', tr('Download the area on the map'));
+	setText('offcancel', tr('Cancel'));
+	setText('offnote', tr('Only the parts of the file for this area are downloaded. The app downloads from the address you type and from nowhere else: check that the map\'s licence allows keeping it offline.'));
+	if (mapMsgEn !== '')
+		$('mapmsg').textContent = trFrom(mapMsgEn);
+	renderOffline();
+}
+onLang(() => staticWords());
+staticWords();
 
 void mapSupervise(life.signal);
 post({ k: 'ready' });

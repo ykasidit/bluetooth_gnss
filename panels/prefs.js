@@ -4,12 +4,16 @@
 // that was not stored. Listeners get (key, value) after every stored change, also changes made by Java (settings
 // channel).
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
-import { call, listen } from './bridge.js';
+import { CallError, call, listen } from './bridge.js';
 import { APP_DEFAULTS } from './settings-tables.js';
 
 const cache = new Map();
 const watchers = new Set();
 let loaded = false;
+// the settings event Java sends back for this page's own prefs_set: key -> the values stored and not yet echoed
+// (watchers hear a stored change once, from setPref)
+const echoes = new Map();
+const valueKey = (v) => JSON.stringify(v === undefined ? null : v);
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -42,7 +46,18 @@ export function storedPref(key) {
 /** Store a setting (null removes it: the default applies again). Throws CallError when Java refused it.
  *  @param {string} key @param {boolean|number|string|null} value */
 export async function setPref(key, value) {
-	await call('prefs_set', { key, value });
+	if (!loaded) // a start that could not read the settings writes nothing over them (FR1-F7)
+		throw new CallError('not_loaded', 'the settings were not read');
+	const k = valueKey(value);
+	const list = echoes.get(key) || [];
+	list.push(k);
+	echoes.set(key, list.slice(-8)); // bounded: Java may not echo every write
+	try {
+		await call('prefs_set', { key, value });
+	} catch (e) {
+		dropEcho(key, k);
+		throw e;
+	}
 	if (value === null)
 		cache.delete(key);
 	else
@@ -57,9 +72,24 @@ export function watchPrefs(fn) {
 	return () => watchers.delete(fn);
 }
 
-// a change Java made (an import, managed configuration, the service): the cache follows
+/** Forget one expected echo; true when there was one. @param {string} key @param {string} k */
+function dropEcho(key, k) {
+	const list = echoes.get(key);
+	const i = list ? list.indexOf(k) : -1;
+	if (i < 0)
+		return false;
+	list.splice(i, 1);
+	if (list.length === 0)
+		echoes.delete(key);
+	return true;
+}
+
+// a change Java made (an import, managed configuration, the service): the cache follows. The echo of this page's own
+// setPref is dropped: setPref tells the watchers itself
 listen('settings', (d) => {
 	if (!d || typeof d !== 'object' || typeof d.key !== 'string')
+		return;
+	if (dropEcho(d.key, valueKey(d.value)))
 		return;
 	if (d.value === null || d.value === undefined)
 		cache.delete(d.key);

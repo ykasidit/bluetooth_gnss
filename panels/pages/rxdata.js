@@ -7,17 +7,17 @@
 import { call, callOr, listen } from '../bridge.js';
 import { tr } from '../lang.js';
 import { pref, watchPrefs } from '../prefs.js';
-import { isAbort, select, sleep } from '../sync.js';
+import { isAbort, sleep } from '../sync.js';
 import { dialog, el, notice, switchRow, syncChildren } from '../ui.js';
 import * as L from '../rx-data-logic.js';
 import { rxDecode } from '../rx-decode-logic.js';
 import { dlog, rxSend, tapClose, tapOpen } from '../rx-tap.js';
 import { clearShareTmp } from '../track-files.js';
+import { copyText } from '../clip.js';
 
 const KEYS = ['logfile_rx', 'logfile_rx_n_bytes', 'logfile_paused'];
 const PICK_MS = 600000; // the system file picker waits for the person
 const SHARE_MS = 600000; // the share sheet waits for the person
-const CLIP_MS = 5000;
 const SCROLL_HOLD_PX = 24;
 
 let styled = false;
@@ -365,15 +365,17 @@ export const page = {
 
 		async function copy() {
 			const v = visible();
+			let ok;
 			try {
-				await select(signal, { w: () => navigator.clipboard.writeText(L.rxShareText(v, tr)), t: (s) => sleep(CLIP_MS, s) });
+				ok = await copyText(L.rxShareText(v, tr), signal);
 			} catch (e) {
 				if (isAbort(e))
 					return;
+				ok = false;
 			}
 			if (signal.aborted)
 				return;
-			notice(tr('Copied {visible} lines', { visible: v.length }));
+			notice(ok ? tr('Copied {visible} lines', { visible: v.length }) : tr('Could not copy.'));
 		}
 
 		async function share() {

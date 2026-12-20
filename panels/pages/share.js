@@ -5,10 +5,10 @@
 import { call, callOr } from '../bridge.js';
 import { tr } from '../lang.js';
 import { button, card, dialog, el, notice } from '../ui.js';
-import { every, select, sleep } from '../sync.js';
+import { every } from '../sync.js';
 import { CONSENT, NAME_MAX, POLL_MS, UNTICKED, WARNING, cleanName, consentOutcome, droppedText, shareModel, startRefusal, stateText } from '../share-logic.js';
+import { copyText } from '../clip.js';
 
-const COPY_MS = 3000;
 
 /** The warning with its tick; true only when the person ticked it and pressed Agree. */
 async function askConsent(signal) {
@@ -44,19 +44,6 @@ function drawQr(c, text) {
 			if (qr.isDark(r, col))
 				g.fillRect((col + quiet) * scale, (r + quiet) * scale, scale, scale);
 	return true;
-}
-
-/** Copy to the clipboard, bounded (a platform promise that may never settle). */
-async function copyText(text, signal) {
-	const clip = navigator.clipboard;
-	if (!clip || typeof clip.writeText !== 'function')
-		return false;
-	try {
-		const r = await select(signal, { done: () => clip.writeText(text), late: (s) => sleep(COPY_MS, s) }); // the clipboard takes no signal: the sleep arm bounds it
-		return r.key === 'done';
-	} catch {
-		return false; // refused (no focus, no permission)
-	}
 }
 
 /** The page's one state object: its signal, the last share_status model and its elements. */

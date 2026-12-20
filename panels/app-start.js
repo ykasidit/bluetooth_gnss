@@ -10,6 +10,7 @@ import { applyManagedConfig } from './settings-transfer.js';
 import { followSettings } from './saved-args.js';
 import { pushExperimental, pushLang } from './live-push.js';
 import { Flag, isAbort } from './sync.js';
+import { prefsLoaded } from './prefs.js';
 import { clearShareTmp } from './track-files.js';
 
 /** Set once the start steps ran (with the app's settings loaded). */
@@ -26,6 +27,10 @@ function failed(name, e) {
 
 /** The start steps, in lib/main.dart's order. @param {AbortSignal} signal */
 export async function startHooks(signal) {
+	if (!prefsLoaded()) { // every step writes or pushes what the settings say: never from defaults (FR1-F7)
+		dlog('start: the settings were not read, the start steps did not run');
+		return;
+	}
 	try {
 		await migrateNtripSwitch();
 	} catch (e) {

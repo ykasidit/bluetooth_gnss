@@ -3,7 +3,7 @@
 // unmounted (its signal aborted) when left. Android's Back comes as {k:"back"} and is answered {k:"back_done",
 // leave} (router-logic.js backAction). The page is mounted again when the language changes.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
-import { on, post, inApp } from './bridge.js';
+import { callOr, on, post, inApp } from './bridge.js';
 import { applyLang, onLang, tr } from './lang.js';
 import { loadPrefs, watchPrefs } from './prefs.js';
 import { applyLook } from './look.js';
@@ -11,6 +11,7 @@ import { appReady, startHooks } from './app-start.js';
 import { MAIN, backAction, hashOf, routeOf } from './router-logic.js';
 import { PAGES } from './pages/registry.js';
 import { closeTopDialog, el, isDialogOpen } from './ui.js';
+import { Channel, isAbort, select, sleep } from './sync.js';
 
 const $ = (id) => document.getElementById(id);
 const ids = PAGES.map((p) => p.id);
@@ -36,6 +37,7 @@ function buildMenu() {
 	const rows = PAGES.filter((x) => x.menu !== null && x.menu !== undefined && shownNow(x)).sort((a, b) => a.menu - b.menu);
 	menuKey = rows.map((p) => p.id).join(',');
 	m.replaceChildren();
+	$('menubtn').setAttribute('aria-label', tr('Menu'));
 	const list = el('nav', { 'aria-label': tr('Menu') });
 	list.append(el('a', { href: hashOf(MAIN), onclick: () => setMenu(false) }, tr('Main screen')));
 	for (const p of rows)
@@ -126,14 +128,72 @@ document.addEventListener('keydown', (e) => {
 		setMenu(false);
 });
 
-async function start() {
-	if (inApp()) {
+// Reading the stored settings at the start (FR1-F7): a start that could not read them stores and pushes nothing (the
+// start steps would write defaults over them: NTRIP profiles, the saved connect settings, the experimental switches).
+// Three tries, the first with the bridge's whole time; then the page says so and tries again on a tap or after
+// PREFS_AGAIN_MS.
+const PREFS_TRIES_MS = [20000, 8000, 8000];
+const PREFS_GAP_MS = 1000;
+const PREFS_AGAIN_MS = 30000;
+const prefsRetry = new Channel(); // the Try again button pushes here
+
+/** @param {AbortSignal} signal @returns {Promise<boolean>} whether the settings were read */
+async function readPrefs(signal) {
+	for (let i = 0; i < PREFS_TRIES_MS.length; i++) {
+		if (i > 0)
+			await sleep(PREFS_GAP_MS, signal);
 		try {
-			await loadPrefs();
-		} catch {
-			// no settings yet (an old shell without prefs_all): the defaults apply
+			await loadPrefs({ ms: PREFS_TRIES_MS[i], signal });
+			return true;
+		} catch (e) {
+			if (isAbort(e))
+				throw e;
 		}
-		await startHooks(new AbortController().signal); // lib/main.dart's start: switch pair, profiles, managed config
+	}
+	return false;
+}
+
+/** The "could not read the settings" state over the page (nothing else is shown or started while it stands). */
+function prefsFailed(failed) {
+	const box = $('prefsfail');
+	box.hidden = !failed;
+	$('page-main').hidden = failed;
+	if (failed) {
+		box.replaceChildren(el('h2', null, tr('The settings could not be read')),
+			el('p', null, tr('The app could not read its stored settings, so nothing is shown or changed until they are read: your settings are kept as they are.')),
+			el('button', { type: 'button', class: 'main', id: 'prefsretry', onclick: () => prefsRetry.push(1) }, tr('Try again')));
+		document.documentElement.dataset.prefsFailed = '1';
+	} else
+		delete document.documentElement.dataset.prefsFailed;
+}
+
+/** @param {AbortSignal} signal */
+async function loadSettings(signal) {
+	for (;;) {
+		if (await readPrefs(signal))
+			return;
+		signal.throwIfAborted();
+		dlog('start: the settings could not be read');
+		applyLang(); // the phone's language (Settings > Look > Language is one of the settings not read)
+		prefsFailed(true);
+		document.documentElement.dataset.navStarted = '1'; // the start has come to its end state (test/support/page_harness.mjs)
+		const r = await select(signal, { tap: (s) => prefsRetry.ready({ signal: s }), again: (s) => sleep(PREFS_AGAIN_MS, s) });
+		signal.throwIfAborted();
+		if (r.key === 'tap')
+			prefsRetry.take();
+		prefsRetry.clear();
+		/** @type {HTMLButtonElement} */ ($('prefsretry')).disabled = true;
+	}
+}
+
+const dlog = (msg) => void callOr('dlog', { msg }, null);
+
+async function start() {
+	const signal = new AbortController().signal; // the page's life
+	if (inApp()) {
+		await loadSettings(signal);
+		prefsFailed(false);
+		await startHooks(signal); // lib/main.dart's start: switch pair, profiles, managed config
 	} else
 		appReady.set(true);
 	// eslint-disable-next-line house/ui-after-await -- start() runs once at load: nothing else owns the page yet

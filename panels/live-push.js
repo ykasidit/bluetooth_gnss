@@ -4,11 +4,18 @@
 // is logged by kind only; the next change or Connect sends them again. No value reaches the trace.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { call, callOr } from './bridge.js';
-import { pref } from './prefs.js';
+import { pref, prefsLoaded } from './prefs.js';
 import { isAbort } from './sync.js';
 import { alarmArgs, experimentalArgs, liveArgs } from './connect-args-logic.js';
 
 const get = (k) => pref(k, null);
+// what is pushed is the person's settings: never the defaults of a page that could not read them (FR1-F7)
+const unread = (what) => {
+	if (prefsLoaded())
+		return false;
+	dlog(`${what}: not sent, the settings were not read`);
+	return true;
+};
 const dlog = (msg) => void callOr('dlog', { msg }, null);
 /** @type {Set<() => void>} */
 const pushed = new Set();
@@ -22,6 +29,8 @@ export function onLiveArgs(fn) {
 /** setLiveArgs: "Sent to Android" and the test offsets to the running session. An offset Dart's double.parse refuses
  *  sends nothing, as there. @param {AbortSignal} [signal] */
 export async function pushLiveArgs(signal) {
+	if (unread('setLiveArgs'))
+		return;
 	let a;
 	try {
 		a = liveArgs(get);
@@ -44,6 +53,8 @@ export async function pushLiveArgs(signal) {
 
 /** set_alarms; lenUnit: a unit just chosen, before it is stored. @param {any} [lenUnit] @param {AbortSignal} [signal] */
 export async function pushAlarms(lenUnit, signal) {
+	if (unread('set_alarms'))
+		return;
 	try {
 		await call('set_alarms', alarmArgs((k) => (k === 'len_unit' && lenUnit !== undefined && lenUnit !== null ? lenUnit : get(k))), { signal });
 	} catch (e) {
@@ -55,6 +66,8 @@ export async function pushAlarms(lenUnit, signal) {
 
 /** set_experimental (kept by the service for starts with the app closed). @param {AbortSignal} [signal] */
 export async function pushExperimental(signal) {
+	if (unread('set_experimental'))
+		return;
 	try {
 		await call('set_experimental', experimentalArgs(get), { signal });
 	} catch (e) {
@@ -66,6 +79,8 @@ export async function pushExperimental(signal) {
 
 /** set_app_lang (the service's notifications follow the language). @param {AbortSignal} [signal] */
 export async function pushLang(signal) {
+	if (unread('set_app_lang'))
+		return;
 	const v = get('app_lang');
 	await callOr('set_app_lang', { lang: ['auto', 'en', 'ja'].includes(v) ? v : 'auto' }, null, { signal });
 }

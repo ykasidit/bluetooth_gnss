@@ -6,7 +6,7 @@
 // included).
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { callOr } from './bridge.js';
-import { pref, watchPrefs } from './prefs.js';
+import { pref, prefsLoaded, watchPrefs } from './prefs.js';
 import { settingsConnectArgs } from './connect-args-logic.js';
 import { Channel, isAbort } from './sync.js';
 
@@ -43,7 +43,7 @@ async function run(signal) {
 
 /** Push once now (settings changed while the app was closed) and after every stored change. Once per page load. */
 export function followSettings() {
-	if (started)
+	if (started || !prefsLoaded()) // never the defaults as the person's settings (FR1-F7)
 		return;
 	started = true;
 	changes.push(1);

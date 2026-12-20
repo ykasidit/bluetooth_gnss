@@ -1,0 +1,363 @@
+// The connected screen's At a glance, Position, Sky view and Signal levels (the port of lib/connect_screen_connected.dart
+// GlanceGrid / PositionSection / SkySection / SignalsSection): the shell over main-view-logic.js. Drawn from the Rust
+// view state ({k:"view"}) in the units of Settings > Look, again on a language or Look change; nodes are updated in
+// place. The sky plot turns with the phone while "sky_compass" is on (one loop reads the compass channel, held only
+// while the section is shown). The map loop of app.js is not touched.
+// Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
+import { call, listen, on as onShell } from './bridge.js';
+import { onLang, tr } from './lang.js';
+import { pref, setPref, watchPrefs } from './prefs.js';
+import { el, notice } from './ui.js';
+import { Channel, TIMEOUT, isAbort } from './sync.js';
+import { copyText } from './clip.js';
+import * as V from './main-view-logic.js';
+import { compassEventOf, compassNote, compassStep, declDue } from './compass-logic.js';
+
+const SVGNS = 'http://www.w3.org/2000/svg';
+const R = 100; // the sky plot's rim in its viewBox
+const LOOK_KEYS = new Set(['len_unit', 'speed_unit', 'coord_format', 'time_ref', 'sky_compass']);
+const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
+const life = new AbortController(); // the page's life
+let view = null;
+const satEls = new Map(); // sys+prn -> <g>
+const barEls = new Map(); // sys+prn -> column
+const C = { shown: null, decl: null, declS: { asking: false, at: null } }; // the compass as shown, the declination
+const compassIn = new Channel(); // readings from the 'compass' channel; compassRun is the one reader
+let compassOff = null;
+
+/** The phone's region for the "Automatic" speed unit (lib/connect_screen_connected.dart deviceCountry). */
+export function phoneCountry() {
+	for (const l of navigator.languages || [navigator.language || '']) {
+		const m = /^[a-z]{2,3}[-_]([A-Za-z]{2})\b/.exec(l);
+		if (m)
+			return m[1].toUpperCase();
+	}
+	return '';
+}
+
+const look = () => V.lookOf((k) => pref(k, null), phoneCountry());
+const T = (en, a) => tr(en, a);
+
+function setText(node, text) {
+	if (node.textContent !== text)
+		node.textContent = text;
+}
+
+// ---- At a glance
+
+function renderGlance() {
+	const box = $('glance');
+	const tiles = V.glanceTiles(view, look(), T);
+	if (box.children.length !== tiles.length) {
+		box.replaceChildren();
+		for (let i = 0; i < tiles.length; i++)
+			box.append(el('div', { class: 'tile' }, el('div', { class: 'tl' }), el('div', { class: 'tv' })));
+	}
+	tiles.forEach(([label, value, unit, live], i) => {
+		const t = box.children[i];
+		setText(t.children[0], label);
+		setText(t.children[1], unit ? `${value} ${unit}` : value);
+		t.classList.toggle('old', !live);
+	});
+}
+
+// ---- Position
+
+function renderPosition() {
+	const m = V.positionModel(view, look(), T);
+	const box = $('posrows');
+	const ids = m.rows.map((r) => r[0]).join(',');
+	if (box.dataset.ids !== ids) {
+		box.dataset.ids = ids;
+		box.replaceChildren(...m.rows.map(([id]) => el('div', { class: 'prow', 'data-row': id }, el('span'), el('span', { class: 'pv', id: id === 'lat' || id === 'lon' ? id : null }))));
+	}
+	m.rows.forEach(([, label, value, unit], i) => {
+		const r = box.children[i];
+		setText(r.children[0], label);
+		setText(r.children[1], unit ? `${value} ${unit}` : value);
+	});
+	$('position').classList.toggle('old', !m.live);
+	const last = $('poslast');
+	last.hidden = !m.last;
+	setText(last, tr('Last known'));
+	const note = $('posnote');
+	note.hidden = m.note === null;
+	setText(note, m.note || '');
+}
+
+async function sharePosition() {
+	const text = V.sharePositionText(view, look().cf);
+	if (text === '') {
+		notice(tr('No position yet'));
+		return;
+	}
+	try {
+		await call('share_text', { text }, { signal: life.signal, ms: 600000 });
+	} catch (e) {
+		if (!isAbort(e))
+			notice(tr('Could not share.'));
+	}
+}
+
+async function copyPosition() {
+	const text = V.copyPositionText(view, look().cf);
+	if (text === '') {
+		notice(tr('No position yet'));
+		return;
+	}
+	const ok = await copyText(text, life.signal);
+	notice(ok ? tr('Copied: {lcsv}', { lcsv: text }) : text, ok ? 4000 : 10000); // no clipboard: the text, to copy by hand
+}
+
+// ---- Sky view and Signal levels
+
+function heading() {
+	const c = C.shown;
+	return pref('sky_compass', false) === true && c && !c.none ? c.heading : null;
+}
+
+function renderSky(sm) {
+	const h = heading();
+	const turn = (xy) => (h === null ? xy : V.skyTurned(xy, h));
+	const lbl = $('skylbl');
+	if (lbl.children.length !== 4)
+		lbl.replaceChildren(...['N', 'E', 'S', 'W'].map((t) => {
+			const x = document.createElementNS(SVGNS, 'text');
+			x.textContent = t;
+			x.setAttribute('class', 'cl');
+			x.setAttribute('text-anchor', 'middle');
+			x.setAttribute('dominant-baseline', 'central');
+			return x;
+		}));
+	[[0, 1], [1, 0], [0, -1], [-1, 0]].forEach((xy, i) => {
+		const [x, y] = turn(xy);
+		lbl.children[i].setAttribute('x', (x * (R + 7)).toFixed(1));
+		lbl.children[i].setAttribute('y', (-y * (R + 7)).toFixed(1));
+	});
+	const g = $('satg');
+	const seen = new Set();
+	for (const s of sm.sats) {
+		const xy = V.skyXY(s);
+		if (!xy)
+			continue;
+		const [x, y] = turn(xy);
+		const k = s.sys + s.prn;
+		seen.add(k);
+		let e = satEls.get(k);
+		if (!e) {
+			e = document.createElementNS(SVGNS, 'g');
+			e.setAttribute('data-sat', k);
+			const c = document.createElementNS(SVGNS, 'circle');
+			c.setAttribute('r', '8');
+			const t = document.createElementNS(SVGNS, 'text');
+			t.setAttribute('text-anchor', 'middle');
+			t.setAttribute('dominant-baseline', 'central');
+			t.textContent = String(s.prn);
+			e.append(c, t);
+			g.append(e);
+			satEls.set(k, e);
+		}
+		e.setAttribute('transform', `translate(${(x * R).toFixed(1)} ${(-y * R).toFixed(1)})`);
+		e.setAttribute('class', `sat sys${s.sys} ${s.used ? 'used' : 'free'}`);
+	}
+	for (const [k, e] of satEls)
+		if (!seen.has(k)) {
+			e.remove();
+			satEls.delete(k);
+		}
+	const sky = $('sky');
+	const label = V.skySummary(sm.sats, h, T);
+	if (sky.getAttribute('aria-label') !== label)
+		sky.setAttribute('aria-label', label);
+	const placed = seen.size > 0;
+	sky.hidden = !placed;
+	const note = $('skynote');
+	note.hidden = !(placed && pref('sky_compass', false) === true);
+	setText(note, compassNote(C.shown, T));
+}
+
+function renderBars(sm) {
+	const box = $('bars');
+	const cols = V.barColumns(sm.sats);
+	const seen = new Set();
+	const kids = [];
+	for (const c of cols) {
+		seen.add(c.key);
+		let e = barEls.get(c.key);
+		const sig = c.bands.map((b) => b.name).join(',');
+		if (!e || e.dataset.sig !== sig) {
+			e = el('div', { class: 'bar', 'data-sat': c.key, 'data-sig': sig },
+				el('div', { class: 'bs' }, ...c.bands.map(() => el('span', { class: 'b' }, el('span', { class: 'f' })))),
+				el('div', { class: 'bn' }, String(c.prn)),
+				sm.banded ? el('div', { class: 'bb' }, ...c.bands.map((b) => el('span', null, b.name))) : null,
+				el('div', { class: 'bv' }, ...c.bands.map(() => el('span'))));
+			barEls.set(c.key, e);
+		}
+		e.className = `bar sys${c.sys}${c.used ? ' used' : ''}`;
+		const fills = e.querySelectorAll('.f');
+		const vals = /** @type {HTMLElement} */ (e.querySelector('.bv')).children;
+		c.bands.forEach((b, i) => {
+			/** @type {HTMLElement} */ (fills[i]).style.height = V.barPct(b.cn0).toFixed(1) + '%';
+			setText(vals[i], b.cn0 === null ? '-' : String(Math.round(b.cn0)));
+		});
+		kids.push(e);
+	}
+	for (const k of [...barEls.keys()])
+		if (!seen.has(k))
+			barEls.delete(k);
+	if (kids.length !== box.children.length || kids.some((k, i) => box.children[i] !== k))
+		box.replaceChildren(...kids);
+	const label = V.signalSummary(sm.sats, T);
+	if (box.getAttribute('aria-label') !== label)
+		box.setAttribute('aria-label', label);
+}
+
+function renderSummaryRow(sm) {
+	const parts = V.satSummary(sm.sats).map(([sys, used, n]) => el('span', { class: 'sumc' }, el('i', { class: `sw sys${sys}` }), `${V.sysName(sys)} `, el('b', null, `${used}/${n}`)));
+	$('sumrow').replaceChildren(...parts);
+}
+
+function renderTable(sm) {
+	const head = el('tr', null, el('th', null, tr('System')), el('th', null, 'No.'), el('th', null, tr('Elev')), el('th', null, tr('Azim')),
+		el('th', null, 'C/N0'), el('th', null, tr('Used')));
+	const rows = sm.sats.map((s) => el('tr', null, el('td', null, el('i', { class: `sw sys${s.sys}` }), V.sysName(s.sys)), el('td', null, String(s.prn)),
+		el('td', null, s.el === null ? '-' : s.el.toFixed(0)), el('td', null, s.az === null ? '-' : s.az.toFixed(0)),
+		el('td', null, s.cn0 === null ? '-' : s.cn0.toFixed(0)), el('td', null, s.used ? tr('yes') : tr('no'))));
+	$('sattab').replaceChildren(el('thead', null, head), el('tbody', null, ...rows));
+}
+
+function renderUsed(sm) {
+	const box = $('usedprns');
+	if (sm.mode !== 'nogsv' || sm.used.length === 0) {
+		box.replaceChildren();
+		box.hidden = true;
+		return;
+	}
+	box.hidden = false;
+	box.replaceChildren(...sm.used.map(([sys, prns]) => el('div', { class: 'usedrow', role: 'group',
+		'aria-label': tr('{system}: {n} used in the fix, numbers {list}', { system: V.sysName(sys), n: prns.length, list: prns.join(', ') }) },
+	el('span', { 'aria-hidden': 'true' }, el('i', { class: `sw sys${sys}` }), `${V.sysName(sys)} `, el('b', null, String(prns.length))),
+	...prns.map((p) => el('span', { class: `chip sys${sys}`, 'aria-hidden': 'true' }, String(p))))),
+	el('p', { class: 'dim' }, tr('Satellites used in the fix, from the receiver\'s GSA sentences. Signal levels and positions in the sky need GSV.')));
+}
+
+function renderSats() {
+	const sm = V.satsModel(view);
+	const list = sm.mode === 'list';
+	const noGsv = tr('Your receiver is sending positions but no satellite list (GSV sentences). Signal levels and the sky view need GSV; some receivers can turn it on in their own app or settings.');
+	const waiting = tr('Waiting for satellite data. The receiver must send GSV sentences; some send them only once it has a fix.');
+	const lastKnown = tr('Last known: no satellite data for over {satsStaleSecs} s', { satsStaleSecs: V.SATS_STALE_SECS });
+	const placed = sm.sats.some((s) => V.skyXY(s) !== null);
+	setText($('skymsg'), sm.mode === 'nogsv' ? noGsv : !placed ? tr('No satellite positions yet (elevation and azimuth come from GSV).') : sm.stale ? lastKnown : '');
+	setText($('sigmsg'), sm.mode === 'nogsv' ? noGsv : sm.mode === 'waiting' ? waiting : sm.stale ? lastKnown : '');
+	$('sats').classList.toggle('old', sm.stale);
+	renderSky(sm);
+	renderBars(sm);
+	$('sigbox').hidden = !list;
+	if (list) {
+		renderSummaryRow(sm);
+		setText($('barnote'), sm.banded
+			? tr('Under each bar: satellite number, band, then C/N0; one bar per band the receiver reports. Filled: used in the fix. Outline: tracked, not used.')
+			: tr('Under each bar: satellite number, then C/N0. Filled: used in the fix. Outline: tracked, not used.'));
+		renderTable(sm);
+	}
+	renderUsed(sm);
+	const on = pref('sky_compass', false) === true;
+	const b = $('skycompass');
+	b.setAttribute('aria-pressed', String(on));
+	const t = on ? tr('Turned with the phone: tap for north up') : tr('North up: tap to turn with the phone');
+	b.setAttribute('aria-label', t);
+	b.title = t;
+	setText(b, on ? tr('Turned with the phone') : tr('North up'));
+	holdCompass();
+}
+
+function staticWords() {
+	setText($('hpos'), tr('Position'));
+	setText($('posshare'), tr('Share position'));
+	setText($('poscopy'), tr('Copy position'));
+	setText($('hsky'), tr('Sky view'));
+	setText($('hbars'), tr('Signal levels'));
+	setText($('hsattable'), tr('Satellite table'));
+	$('glancesec').setAttribute('aria-label', tr('At a glance'));
+}
+
+function render() {
+	staticWords();
+	renderGlance();
+	renderPosition();
+	renderSats();
+}
+
+// ---- the phone's compass (lib/compass.dart CompassHold: held only while the option is on and the section is shown)
+
+function holdCompass() {
+	const want = pref('sky_compass', false) === true && !$('sats').hidden && !document.hidden;
+	if (want && !compassOff)
+		compassOff = listen('compass', (e) => compassIn.push(e));
+	if (!want && compassOff) {
+		compassOff();
+		compassOff = null;
+		C.shown = null;
+	}
+}
+
+async function compassSet(on) {
+	try {
+		await setPref('sky_compass', on);
+	} catch {
+		notice(tr('The setting could not be saved.'));
+	}
+}
+
+async function askDecl(lat, lon, alt, signal) {
+	C.declS.asking = true;
+	C.declS.at = Date.now();
+	try {
+		const d = await call('compass_declination', { lat, lon, alt: Number.isFinite(alt) ? alt : 0 }, { signal });
+		C.decl = typeof d === 'number' && Number.isFinite(d) ? d : null;
+	} catch (e) {
+		if (isAbort(e))
+			throw e; // else magnetic north, and the note says so
+	} finally {
+		C.declS.asking = false;
+	}
+}
+
+/** The one reader of the compass channel: the newest reading is shown, the declination asked when due. */
+async function compassRun(signal) {
+	for (;;) {
+		if ((await compassIn.ready({ ms: 60000, signal })) === TIMEOUT)
+			continue;
+		let e = null;
+		while (compassIn.size)
+			e = compassIn.take();
+		const r = compassEventOf(e);
+		if (r === null || !compassOff)
+			continue;
+		C.shown = compassStep(C.shown, r, C.decl);
+		renderSky(V.satsModel(view));
+		const p = view && view.params ? view.params : {};
+		if (declDue(C.declS, p.lat, p.lon, Date.now()))
+			await askDecl(p.lat, p.lon, p.ANY_alt, signal);
+		signal.throwIfAborted();
+	}
+}
+
+onShell('view', (o) => {
+	if (o && o.view && typeof o.view === 'object' && o.view.view_v === 1) {
+		view = o.view;
+		render();
+	}
+});
+onLang(() => render());
+watchPrefs((k) => {
+	if (LOOK_KEYS.has(k))
+		render();
+});
+document.addEventListener('visibilitychange', () => holdCompass());
+$('posshare').addEventListener('click', () => void sharePosition());
+$('poscopy').addEventListener('click', () => void copyPosition());
+$('skycompass').addEventListener('click', () => void compassSet(pref('sky_compass', false) !== true));
+render();
+void compassRun(life.signal);

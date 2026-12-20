@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.widget.FrameLayout;
 import android.view.Choreographer;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -46,6 +47,7 @@ public class MainActivity extends Activity {
     static final String PAGE = ORIGIN + "/assets/web/index.html";
 
     @Nullable WebView web; // one at a time; rebuilt when its renderer is gone
+    @Nullable FrameLayout root; // holds the WebView, padded by the system bars and the keyboard
     @Nullable JavaScriptReplyProxy reply;
     boolean fallback_bridge, page_ready, visible;
     long sent_version = -1, sent_ns;
@@ -92,6 +94,7 @@ public class MainActivity extends Activity {
         maps_dir = offline_tiles.dir(getFilesDir());
         offline_map.listen(maps_listener);
         app.create();
+        root = make_root();
         make_web();
         back_register();
         // Tasker / tile / widget / notification: bluetooth.CONNECT, bluetooth.DISCONNECT or tasker.MOCK at launch;
@@ -215,8 +218,32 @@ public class MainActivity extends Activity {
             }, "btgnss");
         }
         web = w;
-        setContentView(w);
+        final FrameLayout r = root;
+        if (r != null) {
+            r.removeAllViews();
+            r.addView(w);
+        } else {
+            setContentView(w);
+        }
+        if (!visible)
+            w.onPause(); // made while hidden (a renderer gone at onStop): paused until onStart
         w.loadUrl(PAGE);
+    }
+
+    /** The screen's root: targetSdk 36 is edge-to-edge on Android 15+, so the page is kept out of the system bars and
+     *  the cutout, and above the keyboard (adjustResize does nothing edge-to-edge) by padding (as pilot_activity).
+     *  The calls are API 30; below 35 the window already fits the bars and adjustResize moves the page. */
+    FrameLayout make_root() {
+        final FrameLayout r = new FrameLayout(this);
+        if (android.os.Build.VERSION.SDK_INT >= 30)
+            r.setOnApplyWindowInsetsListener((v, ins) -> {
+                final android.graphics.Insets bars = ins.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                final android.graphics.Insets ime = ins.getInsets(android.view.WindowInsets.Type.ime());
+                v.setPadding(bars.left, bars.top, bars.right, web_logic.bottom_inset(bars.bottom, ime.bottom));
+                return android.view.WindowInsets.CONSUMED;
+            });
+        setContentView(r);
+        return r;
     }
 
     @SuppressWarnings("ReferenceEquality") // the ownership re-check is by identity
@@ -232,6 +259,8 @@ public class MainActivity extends Activity {
         sent_version = -1; // the page may have missed states while hidden
         if (web == null)
             make_web(); // its renderer went while hidden
+        else
+            web.onResume(); // the page's timers and polls run again (paused at onStop)
         Choreographer.getInstance().removeFrameCallback(pump);
         Choreographer.getInstance().postFrameCallback(pump);
         app.on_start();
@@ -241,6 +270,9 @@ public class MainActivity extends Activity {
     protected void onStop() {
         visible = false;
         Choreographer.getInstance().removeFrameCallback(pump);
+        final WebView w = web;
+        if (w != null)
+            w.onPause(); // a hidden screen: the page is hidden, its 2 s polls throttled
         app.on_stop();
         super.onStop();
     }
@@ -373,10 +405,12 @@ public class MainActivity extends Activity {
             k = "";
         }
         final JSONObject m = o;
+        // every message of the current page carries its reply proxy: a call posted before "ready" (nav.js asks
+        // prefs_all first) is answered through it; "ready" only turns on the view states (FR1-F1)
+        if (proxy != null)
+            reply = proxy;
         switch (k) {
             case "ready" -> {
-                if (proxy != null)
-                    reply = proxy;
                 page_ready = true;
                 sent_version = -1;
                 send_maps(null);

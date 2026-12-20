@@ -4,7 +4,7 @@
 // as CSV). Samples are the receiver's own positions (before any test offset) kept by the Rust view state; the page
 // reads them from Java (view_samples) once a second while it is open and computes with plot-logic.js.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
-import { every, select, sleep } from '../sync.js';
+import { every } from '../sync.js';
 import { callOr } from '../bridge.js';
 import { pref, setPref } from '../prefs.js';
 import { tr } from '../lang.js';
@@ -14,6 +14,7 @@ import { rowsMerge } from '../map-logic.js';
 import { CHART_MAX_POINTS, ELLIPSE95, FIX_NAMES, FIX_RTK_FIXED, FIX_RTK_FLOAT, SAMPLES_MAX, STORED_KEY, STORED_MAX, fixShares, niceUp,
 	plotRadiusM, plotStats, plotWindows, samplesOf, stampText, storedCopyText, storedCsv, storedFrom, storedParse, storedText, thin } from '../plot-logic.js';
 import { coordFormatOf, latFmt, lenFine, lenPerMetre, lenText, lenUnitOf, lonFmt, ringLabel } from '../coord-format-logic.js';
+import { copyText } from '../clip.js';
 
 /** A call whose answer may be lost: the fallback on any failure, a stop included (a background step of the page
  *  must not reject when the page is left; it checks signal.aborted before it paints). */
@@ -353,14 +354,10 @@ async function share(list, signal) {
 }
 
 async function copy(p, cf, i, signal) {
-	try {
-		const r = await select(signal, { w: () => navigator.clipboard.writeText(storedCopyText(p, cf, tr)), t: (s) => sleep(5000, s) });
-		if (r.key !== 'w')
-			throw new Error('no clipboard');
+	if (await copyText(storedCopyText(p, cf, tr), signal))
 		notice(tr('Point {i} copied', { i: i + 1 }));
-	} catch {
+	else
 		notice(storedCopyText(p, cf, tr), 10000); // no clipboard: the text, to copy by hand
-	}
 }
 
 async function restart(S, root, signal) {

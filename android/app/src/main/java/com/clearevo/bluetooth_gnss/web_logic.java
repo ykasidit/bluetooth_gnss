@@ -150,7 +150,12 @@ public final class web_logic {
     /** An intent the activity was created with is the person's (or Tasker's) only on a fresh launch: not with a
      *  saved state, not when Android replays the task's base intent from Recents (FR1-O1). */
     public static boolean fresh_launch(boolean restored, int flags) {
-        return !restored && (flags & 0x00100000) == 0; // Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY
+        return !restored && (flags & android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0;
+    }
+
+    /** The bottom padding of the screen: the keyboard while it is up, else the navigation bar. */
+    public static int bottom_inset(int bars, int ime) {
+        return Math.max(Math.max(0, bars), Math.max(0, ime));
     }
 
     /** A track file another app hands us: content:// of another app only. A file:// path or our own provider would

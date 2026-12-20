@@ -8,7 +8,7 @@
 import { Channel, Flag, select, sleep } from './sync.js';
 import { call, callOr, on as onShell } from './bridge.js';
 import { onLang, phrases, tr, trFrom } from './lang.js';
-import { pref, setPref, watchPrefs } from './prefs.js';
+import { pref, prefsLoaded, setPref, watchPrefs } from './prefs.js';
 import { button, el, fill, notice } from './ui.js';
 import * as C from './connect-logic.js';
 import * as A from './connect-args-logic.js';
@@ -652,8 +652,11 @@ watchPrefs(() => render());
 
 async function start(signal) {
 	// the settings and the start steps come with the page frame (nav.js, app-start.js): the first check waits for them
-	await appReady.wait(true, { ms: 10000, signal });
-	signal.throwIfAborted();
+	// up to 10 s for the start steps; never on settings that were not read (nav.js says so and tries again: FR1-F7)
+	do {
+		await appReady.wait(true, { ms: 10000, signal });
+		signal.throwIfAborted();
+	} while (!appReady.v && !prefsLoaded());
 	staticWords();
 	render();
 	// the connected screen's cards in lib/connect_screen_connected.dart's order: RecordingCard after At a glance, the

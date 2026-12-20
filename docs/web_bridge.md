@@ -34,6 +34,11 @@ A call without arguments sends `"args": null` (or leaves it out).
 | `{"k":"event","channel":"engine"\|"settings"\|"compass","data":<json>}` | one event of a stream the page listens to |
 | `{"k":"back"}` | Android's Back (key or gesture); the page closes a menu or dialog, goes back a page, or answers `leave` (nav.js). Without a page, or after 1 s without an answer to an earlier one, Back closes the screen at once |
 
+- Every message of the page carries its reply proxy, and Java takes it from each one: a call posted before
+  `{"k":"ready"}` (nav.js asks `prefs_all` first) is answered; `ready` only turns on the view states (FR1-F1).
+- The page writes and pushes nothing made from defaults: when `prefs_all` fails three times (20 s, 8 s, 8 s) it shows
+  "The settings could not be read" with Try again (and tries again every 30 s); `setPref` refuses (`not_loaded`)
+  and the start steps, `settings_args` and the live pushes are not sent until the settings were read (FR1-F7).
 - Each call is answered exactly once, by its `id`. Answers can come late (file pickers wait for the person,
   `ble_scan` up to 15 s, `request_usb_permission` up to 60 s) and in any order; a call whose message could
   not be read and that names no usable `id` gets no answer.
