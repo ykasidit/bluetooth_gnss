@@ -106,6 +106,13 @@ details.card summary { min-height: 48px; display: flex; align-items: center; cur
 .fix.good { border-color: var(--used); color: var(--used); }
 .fix.bad { border-color: var(--warn); color: var(--warn); }
 #loading { padding: 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.chip[aria-pressed=true] { border-color: var(--used); background: var(--free); }
+.betatag { font-size: 9px; font-weight: 700; margin-left: 4px; color: var(--warn); }
+button.tile.pick { display: block; width: 100%; text-align: left; padding: 8px 12px; margin: 4px 0; }
+button.tile.pick:disabled { opacity: 0.5; }
+.step .mark.ok { border-color: var(--ok); color: var(--ok); }
+.okline { color: var(--ok); }
 [hidden] { display: none !important; }
 </style>
 </head>
