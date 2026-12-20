@@ -12,11 +12,13 @@ import { page as outputs } from './outputs.js';
 import { page as picker } from './picker.js';
 import { page as positionOut } from './position_out.js';
 import { page as recorded } from './recorded.js';
+import { page as rxdata } from './rxdata.js';
+import { page as septentrio } from './septentrio.js';
 import { page as settings } from './settings.js';
 import { page as settingsfile } from './settingsfile.js';
 
 /** @typedef {{ signal: AbortSignal, sub: string[], params: Record<string, string>, go: (page: string, sub?: string[], params?: Record<string, string>) => void }} PageCtx */
-/** @typedef {{ id: string, title: string, menu: number|null, mount: (root: HTMLElement, ctx: PageCtx) => Promise<void> }} Page */
+/** @typedef {{ id: string, title: string, menu: number|null, mount: (root: HTMLElement, ctx: PageCtx) => Promise<void>, visible?: () => boolean }} Page */
 /** @type {Page[]} */
 export const PAGES = [
 	about,
@@ -29,6 +31,8 @@ export const PAGES = [
 	picker,
 	positionOut,
 	recorded,
+	rxdata,
+	septentrio,
 	settings,
 	settingsfile,
 ];
