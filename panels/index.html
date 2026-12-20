@@ -79,6 +79,26 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 dialog h2 { font-size: 17px; margin: 0 0 8px; }
 #notice { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--fg);
 	color: var(--bg); padding: 10px 16px; border-radius: 8px; max-width: 90vw; z-index: 30; }
+/* WP-P1b corrections: full-screen dialogs (stream chooser, share), stream list and map, QR code */
+dialog.full { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; box-sizing: border-box; }
+dialog.full .fbody { padding: 0 12px 16px; }
+.brow.left { justify-content: flex-start; }
+.streams { display: flex; flex-direction: column; gap: 4px; }
+button.stream { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 6px 12px; overflow-wrap: anywhere; }
+.streammap { height: calc(100vh - 230px); min-height: 240px; border-radius: 6px; }
+.picked { display: flex; align-items: center; gap: 10px; padding: 8px 0; overflow-wrap: anywhere; }
+.search input { width: 100%; box-sizing: border-box; min-height: 44px; background: var(--bg); color: var(--fg); border: 1px solid var(--free); border-radius: 6px; padding: 0 8px; font: inherit; }
+dialog input[type=text], dialog input[type=url] { width: 100%; box-sizing: border-box; min-height: 44px; background: var(--bg); color: var(--fg); border: 1px solid var(--free); border-radius: 6px; padding: 0 8px; font: inherit; }
+.share { display: flex; flex-wrap: wrap; gap: 12px; }
+.qrbox { flex: 0 0 auto; width: min(320px, 100%); }
+svg.qr { width: 100%; height: auto; display: block; }
+.link { overflow-wrap: anywhere; user-select: text; font-variant-numeric: tabular-nums; }
+.corr .rd { display: flex; justify-content: space-between; gap: 10px; min-height: 28px; }
+.corr .rd .v { text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.corr .warn, .corrline { color: var(--warn); }
+.corr .line { white-space: pre-wrap; font-variant-numeric: tabular-nums; }
+.corr .sub { margin-top: 6px; }
+.corr .hint { margin-top: 4px; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -127,6 +147,7 @@ dialog h2 { font-size: 17px; margin: 0 0 8px; }
 <div id="page" hidden></div>
 <div id="menu" hidden></div>
 <script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/qrcode.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
