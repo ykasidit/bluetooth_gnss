@@ -133,6 +133,9 @@ From the owner's phase 0 handoff (2026-12-19), still open
 - [ ] Web screen theme: `panels/index.html` `:root` is a near navy; bring it to the BatRay / `lib/app_theme.dart`
       navy values. The panels use `system-ui`: carry over the owner's fonts (B612 default, IBM Plex Sans, Roboto).
 - [ ] Idea (owner, 2026-12-19, no decision): a "make my own" editable-page UI, maybe later.
+- [ ] Ideas (owner, 2026-12-06, no decision, "just summarize"): the phone's own GNSS without an external receiver;
+      RTK from the phone's raw measurements with an NTRIP caster; correcting a recorded track with a learned model;
+      a paid analysis service with an LLM; video with the GNSS log embedded.
 
 Reliability
 - [ ] A reconnect loop that throws ends without a restart while auto-reconnect stays on (against the
