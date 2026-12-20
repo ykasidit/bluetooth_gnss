@@ -129,6 +129,7 @@ export async function exportSettings(signal) {
 			return;
 		dlog(`settings: export failed (${e && e.code || 'error'})`);
 		notice(tr('Could not export the settings.'), 6000);
+		void clearShareTmp(); // not handed to an app
 	}
 }
 

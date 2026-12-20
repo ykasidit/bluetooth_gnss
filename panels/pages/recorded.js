@@ -280,6 +280,7 @@ export const page = {
 					return;
 				format = f;
 			}
+			let handed = false;
 			try {
 				let result = null;
 				const files = [];
@@ -299,18 +300,23 @@ export const page = {
 					result = exportResultText(tr, s.points, s.segments, s.skipped);
 					files.push({ dir: 'share_tmp', name, mime: trackFormatMime(format) }, ...raw.map((f) => ({ dir: 'log', name: f.name, mime: recKindMime(f.kind) })));
 				}
+				handed = true; // from here the file is the chosen app's: it stays until the next share or start
 				const sent = await shareFiles(files, SUBJECT(), signal);
 				if (result !== null && !signal.aborted)
 					notice(shareOutcomeText(tr, !sent, result));
 			} catch (e) {
 				if (!(e instanceof Cancelled) && !signal.aborted)
 					notice(tr('Could not share. See the Log page.'));
+			} finally {
+				if (!handed)
+					await clearShareTmp(); // a cancelled or failed export: its part made file goes
 			}
 		}
 
 		async function rinex(f) {
 			if (!(await dialog(tr('Make a RINEX file?'), [el('p', null, rinexAboutText())], [[false, tr('Cancel')], [true, tr('Make'), { main: true }]], { signal })))
 				return;
+			let handed = false;
 			try {
 				const free = await logFree(signal);
 				if (free >= 0 && free < 3 * f.bytes + 1000000) {
@@ -324,12 +330,16 @@ export const page = {
 					notice(tr('No raw measurements (UBX RXM-RAWX) in this file: nothing to write.'));
 					return;
 				}
+				handed = true; // from here the file is the chosen app's: it stays until the next share or start
 				const sent = await shareFiles([{ dir: 'share_tmp', name, mime: 'text/plain' }], SUBJECT(), signal);
 				if (!signal.aborted)
 					notice(shareOutcomeText(tr, !sent, tr('{n} epochs', { n: s.epochs })));
 			} catch (e) {
 				if (!(e instanceof Cancelled) && !signal.aborted)
 					notice(tr('Could not share. See the Log page.'));
+			} finally {
+				if (!handed)
+					await clearShareTmp(); // a cancelled or failed export: its part made file goes
 			}
 		}
 

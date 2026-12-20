@@ -68,7 +68,7 @@ try {
 			}
 			await dlg(p, 'Export');
 			await noDialog(p);
-			await p.page.waitForFunction((n) => window.__calls.filter((c) => c.method === 'file_delete').length >= n, priv ? 2 : 1);
+			await p.page.waitForFunction((n) => window.__calls.filter((c) => c.method === 'share_file').length >= n, priv ? 2 : 1); // the file stays for the chosen app (P46-F5)
 		}
 		const writes = await p.calls('file_write');
 		const texts = writes.map((c) => Buffer.from(c.args.b64, 'base64').toString('utf8'));

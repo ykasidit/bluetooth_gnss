@@ -8,7 +8,7 @@ import { call, callOr, listen } from '../bridge.js';
 import { tr } from '../lang.js';
 import { pref, watchPrefs } from '../prefs.js';
 import { isAbort, select, sleep } from '../sync.js';
-import { dialog, el, notice, switchRow } from '../ui.js';
+import { dialog, el, notice, switchRow, syncChildren } from '../ui.js';
 import * as L from '../rx-data-logic.js';
 import { rxDecode } from '../rx-decode-logic.js';
 import { dlog, rxSend, tapClose, tapOpen } from '../rx-tap.js';
@@ -87,6 +87,8 @@ export const page = {
 		const sendBox = el('div', { id: 'rx_sendbox', hidden: true });
 		const listEl = el('div', { class: 'list', id: 'rx_list', role: 'log', 'aria-label': tr('Receiver data') });
 		const linesEl = el('div');
+		const lineNodes = new WeakMap(); // line -> its node (lines are kept objects in the ring)
+		const emptyEl = el('div', { class: 'empty' });
 		const followBtn = el('button', { type: 'button', class: 'follow main', id: 'rx_follow', hidden: true });
 		listEl.append(linesEl, followBtn);
 
@@ -146,18 +148,26 @@ export const page = {
 				return;
 			st.shownRev = st.rev;
 			const v = visible();
-			const frag = document.createDocumentFragment();
-			if (!v.length)
-				frag.append(el('div', { class: 'empty' }, st.ring.total === 0 ? tr('No data from the receiver yet.') : tr('No lines match the filter.')));
-			for (const l of v) {
-				const text = `${L.rxTime(l.ts)}  ${L.rxViewText(l, tr)}`;
-				const cls = l.kind === 'decoded' ? 'ln dec' : l.kind === 'nmea' && l.cs < 0 ? 'ln bad' : l.kind === 'nmea' || l.kind === 'text' ? 'ln' : 'ln bin';
-				if (l.kind === 'ubx' || l.kind === 'rtcm')
-					frag.append(el('button', { type: 'button', class: cls, onclick: () => void showFields(l, signal) }, text));
-				else
-					frag.append(el('div', { class: cls }, text));
+			// a line keeps its node while it is shown (syncChildren): a tap on a decodable line spans the next poll
+			const kids = v.map((l) => {
+				let n = lineNodes.get(l);
+				if (!n) {
+					const text = `${L.rxTime(l.ts)}  ${L.rxViewText(l, tr)}`;
+					const cls = l.kind === 'decoded' ? 'ln dec' : l.kind === 'nmea' && l.cs < 0 ? 'ln bad' : l.kind === 'nmea' || l.kind === 'text' ? 'ln' : 'ln bin';
+					n = l.kind === 'ubx' || l.kind === 'rtcm'
+						? el('button', { type: 'button', class: cls, onclick: () => void showFields(l, signal) }, text)
+						: el('div', { class: cls }, text);
+					lineNodes.set(l, n);
+				}
+				return n;
+			});
+			if (!v.length) {
+				const t = st.ring.total === 0 ? tr('No data from the receiver yet.') : tr('No lines match the filter.');
+				if (emptyEl.textContent !== t)
+					emptyEl.textContent = t;
+				kids.push(emptyEl);
 			}
-			linesEl.replaceChildren(frag);
+			syncChildren(linesEl, kids);
 			const held = st.paused || st.scrolledUp;
 			followBtn.hidden = !held;
 			followBtn.textContent = tr('Show new lines ({frozenTotal})', { frozenTotal: st.ring.total - st.frozenTotal });
@@ -380,6 +390,7 @@ export const page = {
 					return;
 				dlog(`receiver data: could not share the lines: ${e && e.code ? e.code : 'failed'}`); // the code only: a message can carry a path
 				notice(tr('Could not share the lines. Copy them instead.'));
+				void clearShareTmp(); // not handed to an app
 			}
 		}
 

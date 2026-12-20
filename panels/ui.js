@@ -2,7 +2,7 @@
 // innerHTML from data), settings rows bound to a stored key, a dialog that answers once, and a short notice. Words go
 // through tr() by the caller; the rows store through prefs.js. 48 px touch targets, colours from the CSS variables.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
-import { Flag, sleep } from './sync.js';
+import { Flag, isAbort, sleep } from './sync.js';
 import { pref, setPref } from './prefs.js';
 import { tr } from './lang.js';
 
@@ -37,6 +37,20 @@ export function el(tag, attrs, ...kids) {
  *  them as the text "null"). @param {Element} node @param {...any} kids */
 export function fill(node, ...kids) {
 	node.replaceChildren(...kids.flat().filter((c) => c !== null && c !== undefined && c !== false));
+}
+
+/** Make node's children exactly kids, in order, moving or touching only those out of place: a child that stays where
+ *  it was is never taken out of the document, so a tap on it that spans a redraw still clicks (Chrome sends no click
+ *  when the pressed element was replaced). Pages that redraw on data use it, never replaceChildren on the page.
+ *  @param {Node} node @param {Node[]} kids */
+export function syncChildren(node, kids) {
+	for (let i = 0; i < kids.length; i++) {
+		const at = node.childNodes[i];
+		if (at !== kids[i])
+			node.insertBefore(kids[i], at || null);
+	}
+	while (node.childNodes.length > kids.length)
+		node.removeChild(/** @type {Node} */ (node.lastChild));
 }
 
 /** A card with a heading. @param {string} title already translated @param {...any} kids */
@@ -132,12 +146,25 @@ export function textRow(key, title, o = {}) {
 	return el('div', { class: 'row col', 'data-key': key }, el('label', { for: id }, el('div', { class: 'rt' }, title), o.sub ? el('div', { class: 'rs' }, o.sub) : null), inp, err);
 }
 
-async function pressed(state, fn) {
+/** Run a tap's action. An AbortError that ends it after its page was left (the node is no longer in the document:
+ *  nav.js empties the page's host when it aborts the page's signal) is the page's stop, not a failure: it ends
+ *  quietly instead of reaching the trace as WEB UNCAUGHT. Any other error, and an abort while the node is shown, is
+ *  passed on. @param {Node} node the tapped element @param {() => any} fn */
+export async function tapAction(node, fn) {
+	try {
+		await fn();
+	} catch (e) {
+		if (!(isAbort(e) && !node.isConnected))
+			throw e;
+	}
+}
+
+async function pressed(b, state, fn) {
 	if (state.busy)
 		return; // single flight, as onTap in BatRay
 	state.busy = true;
 	try {
-		await fn();
+		await tapAction(b, fn);
 	} finally {
 		state.busy = false;
 	}
@@ -147,7 +174,7 @@ async function pressed(state, fn) {
 export function button(label, fn, o = {}) {
 	const b = el('button', { type: 'button', class: o.main ? 'main' : null, disabled: o.disabled, id: o.id }, label);
 	const state = { busy: false };
-	b.addEventListener('click', () => void pressed(state, fn));
+	b.addEventListener('click', () => void pressed(b, state, fn));
 	return b;
 }
 

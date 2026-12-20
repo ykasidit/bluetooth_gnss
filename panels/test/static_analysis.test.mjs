@@ -211,3 +211,19 @@ test('house rules: logic modules are pure (no browser API: lint above with no br
 		assert.deepEqual(A.clockReads(sf), [], `${f} reads the clock`);
 	}
 });
+
+// Review P46-F1: a redraw that replaces the page's nodes swallows a tap that spans it (Chrome sends no click when the
+// pressed element was replaced): a page's render / tick never replaceChildren its root; it updates in place
+// (ui.js syncChildren, fill on parts without buttons). Listed: a redraw that never runs on a timer or on data.
+const ROOT_REDRAW_OK = new Set([
+	'pages/septentrio.js renderPage', // built again only when an experimental switch changes (not on this page)
+]);
+test('house rules: a page\'s render or tick never replaces its whole root (a tap across the redraw is lost)', () => {
+	const bad = [];
+	for (const f of FILES.filter((x) => x.startsWith('pages/'))) {
+		for (const c of A.callsWhere(ast(f), (callee) => /^(root|host)\.replaceChildren$/.test(callee)))
+			if (/^(render|tick|draw|redraw|refresh)/i.test(c.owner) && !ROOT_REDRAW_OK.has(`${f} ${c.owner}`))
+				bad.push(`${f}:${c.line} in ${c.owner}`);
+	}
+	assert.deepEqual(bad, [], 'update the nodes in place (syncChildren / fill on a part), keep buttons and their listeners');
+});

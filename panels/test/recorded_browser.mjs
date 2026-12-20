@@ -242,7 +242,7 @@ try {
 		ok(sh.dir === 'share_tmp' && sh.name === `${STAMP_A}.gpx` && sh.mime === 'application/gpx+xml', 'shared the GPX: ' + JSON.stringify({ ...sh, content: '' }));
 		ok(sh.content.includes('<trkpt lat="48.11" lon="11.5166667"><ele>545.4</ele><time>2026-12-07T10:00:00.000Z</time>') && sh.content.endsWith('</gpx>\n'), 'the GPX: ' + sh.content.slice(0, 600));
 		await p.page.waitForFunction(() => document.getElementById('notice') && document.getElementById('notice').innerText.includes('Shared: 2 points in 1 segment'), null, { timeout: 5000 });
-		await p.page.waitForFunction(() => Object.keys(window.__fs.share_tmp).length === 0, null, { timeout: 5000 });
+		ok(Object.keys(await p.page.evaluate(() => window.__fs.share_tmp)).join() === `${STAMP_A}.gpx`, 'the shared GPX stays for the app the person picks (P46-F5)');
 
 		await menu(p, `${STAMP_A}_rx.txt`, 'Make a RINEX file');
 		await waitText(p, 'Make a RINEX file?');

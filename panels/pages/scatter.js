@@ -8,7 +8,7 @@ import { every, select, sleep } from '../sync.js';
 import { callOr } from '../bridge.js';
 import { pref, setPref } from '../prefs.js';
 import { tr } from '../lang.js';
-import { button, card, confirmDialog, el, notice } from '../ui.js';
+import { button, card, confirmDialog, el, fill, notice } from '../ui.js';
 import { onView } from '../view-feed.js';
 import { rowsMerge } from '../map-logic.js';
 import { CHART_MAX_POINTS, ELLIPSE95, FIX_NAMES, FIX_RTK_FIXED, FIX_RTK_FLOAT, SAMPLES_MAX, STORED_KEY, STORED_MAX, fixShares, niceUp,
@@ -189,7 +189,7 @@ const chartLegend = () => el('div', { class: 'leg' }, ...[tr('East'), tr('North'
 
 /** The page's state. */
 function state() {
-	return { samples: { gen: null, rows: [] }, after: -1, windowS: 300, fixedOnly: false, stored: storedParse(pref(STORED_KEY)), heightRef: '', viewN: 0, polled: false, drawn: '' };
+	return { samples: { gen: null, rows: [] }, after: -1, windowS: 300, fixedOnly: false, stored: storedParse(pref(STORED_KEY)), heightRef: '', viewN: 0, polled: false, drawn: '', st: null, ui: null };
 }
 
 /** The local copy of the samples, from Java when it answers, else from the view state's newest sample. */
@@ -231,31 +231,54 @@ function followView(S, v) {
 		S.samples.rows.splice(0, S.samples.rows.length - SAMPLES_MAX);
 }
 
+/** The page's parts, made once (render updates them in place: a tap that spans a redraw still clicks). */
+function skeleton(S, root, signal) {
+	const winBtns = plotWindows(tr).map(([secs, label]) => el('button', { type: 'button', 'data-win': secs, onclick: () => {
+		S.windowS = secs;
+		render(S, root, signal);
+	} }, label));
+	const fixedBtn = el('button', { type: 'button', id: 'scfixed', onclick: () => {
+		S.fixedOnly = !S.fixedOnly;
+		render(S, root, signal);
+	} }, tr('RTK fixed only'));
+	const storeBtn = button(tr('Store point'), () => store(S, S.st, root, signal), { main: true, id: 'scstore' });
+	const restartBtn = button(tr('Restart samples'), () => restart(S, root, signal), { id: 'screstart' });
+	const scatterBody = el('div');
+	const right = el('div');
+	const stored = el('div');
+	root.replaceChildren(el('div', { class: 'sc' }, el('div', { class: 'chips', role: 'group' }, ...winBtns, fixedBtn),
+		el('div', { class: 'acts' }, storeBtn, restartBtn),
+		el('div', { class: 'grid2' }, card(tr('Scatter around the mean'), scatterBody), right), stored));
+	return { winBtns, fixedBtn, storeBtn, restartBtn, scatterBody, right, stored, storedKey: '' };
+}
+
 function render(S, root, signal) {
 	S.drawn = samplesKey(S);
+	if (!S.ui)
+		S.ui = skeleton(S, root, signal);
+	const ui = S.ui;
 	const u = lenUnitOf(pref('len_unit'));
 	const cf = coordFormatOf(pref('coord_format'));
 	const st = plotStats(samplesOf(S.samples.rows), S.windowS * 1000, S.fixedOnly ? FIX_RTK_FIXED : -1);
-	const chips = el('div', { class: 'chips', role: 'group' },
-		...plotWindows(tr).map(([secs, label]) => el('button', { type: 'button', 'aria-pressed': String(S.windowS === secs), 'data-win': secs, onclick: () => {
-			S.windowS = secs;
-			render(S, root, signal);
-		} }, label)),
-		el('button', { type: 'button', id: 'scfixed', 'aria-pressed': String(S.fixedOnly), onclick: () => {
-			S.fixedOnly = !S.fixedOnly;
-			render(S, root, signal);
-		} }, tr('RTK fixed only')));
-	const acts = el('div', { class: 'acts' },
-		button(tr('Store point'), () => store(S, st, root, signal), { main: true, disabled: st === null, id: 'scstore' }),
-		button(tr('Restart samples'), () => restart(S, root, signal), { disabled: S.samples.rows.length === 0, id: 'screstart' }));
-	const scatter = card(tr('Scatter around the mean'), st === null
+	S.st = st;
+	const wins = plotWindows(tr);
+	ui.winBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(S.windowS === wins[i][0])));
+	ui.fixedBtn.setAttribute('aria-pressed', String(S.fixedOnly));
+	ui.storeBtn.disabled = st === null;
+	ui.restartBtn.disabled = S.samples.rows.length === 0;
+	fill(ui.scatterBody, st === null
 		? el('p', { class: 'dim', id: 'scempty' }, S.samples.rows.length === 0
 			? tr('No positions yet. Samples are the receiver\'s valid fixes in this session (up to {samplesMax}, an hour at 10 Hz); they are kept in memory only.', { samplesMax: SAMPLES_MAX })
 			: tr('No samples in this window{solution}.', { solution: S.fixedOnly ? tr(' with an RTK fixed solution') : '' }))
 		: el('div', null, scatterSvg(st, u), legend(st)));
-	const right = el('div', null, st === null ? null : statsCard(st, u, cf),
+	fill(ui.right, st === null ? null : statsCard(st, u, cf),
 		st === null || st.n < 2 ? null : card(tr('Deviation from the mean over time'), deviationSvg(st, u), chartLegend()));
-	root.replaceChildren(el('div', { class: 'sc' }, chips, acts, el('div', { class: 'grid2' }, scatter, right), storedCard(S, root, u, cf, signal)));
+	// the stored points (with their buttons) are drawn again only when they or their units change
+	const key = `${storedText(S.stored)}|${pref('len_unit')}|${pref('coord_format')}|${pref('time_ref')}`;
+	if (key !== ui.storedKey) {
+		ui.storedKey = key;
+		fill(ui.stored, storedCard(S, root, u, cf, signal));
+	}
 }
 
 function storedCard(S, root, u, cf, signal) {

@@ -343,10 +343,13 @@ export const page = {
 					dlog('log: sending the log file cancelled'); // the page was left
 				} else {
 					logError(`log: could not send the log file at ${stage}: ${shareFailText(e)}`);
+					stage = 'failed'; // not handed to an app: the file goes
 					fail(tr('Could not send the log file. Try Open a GitHub issue, or copy lines from the log.'));
 				}
 			} finally {
-				s.packing = false; // the file stays for the app the person picks: cleared at the next share or start
+				s.packing = false;
+				if (stage !== 'share')
+					await clearShareTmp(); // packing cancelled, a failure; a shared file stays for the app the person picks
 			}
 		}
 

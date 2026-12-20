@@ -7,7 +7,7 @@
 import { callOr } from '../bridge.js';
 import { tr } from '../lang.js';
 import { pref, setPref } from '../prefs.js';
-import { button, card, dialog, el, fill } from '../ui.js';
+import { button, card, dialog, el, fill, tapAction } from '../ui.js';
 import * as A from '../connect-args-logic.js';
 import { pairedOf, shortAddr, sortPaired } from '../connect-logic.js';
 import { bleScanResult, sourceAllowed, startSource, usbDeviceSubtitle, usbName } from './picker-logic.js';
@@ -35,7 +35,7 @@ async function chosen(params) {
 
 function tile(title, sub, onPick, off) {
 	const b = el('button', { type: 'button', class: 'tile pick', disabled: off }, el('div', { class: 'rt' }, title), sub ? el('div', { class: 'rs pre' }, sub) : null);
-	b.addEventListener('click', () => void onPick());
+	b.addEventListener('click', () => void tapAction(b, onPick)); // a scan or pick the page was left in ends quietly
 	return b;
 }
 

@@ -165,7 +165,7 @@ try {
 		await p.close();
 	}
 
-	// Send the log file: the whole trace at the tap, gzipped, through the share sheet; the file removed after
+	// Send the log file: the whole trace at the tap, gzipped, through the share sheet; the file kept for the chosen app
 	{
 		const p = await h.open({ answers });
 		await setup(p, 3 << 20);
@@ -177,8 +177,8 @@ try {
 		const want = await p.page.evaluate(() => window.__trace);
 		await report(p, 'file');
 		await waitFor(p, () => window.__shared.length === 1, null, 30000);
-		await waitFor(p, () => Object.keys(window.__out).length === 0);
 		const sh = await p.page.evaluate(() => window.__shared[0]);
+		ok(Object.keys(await p.page.evaluate(() => window.__out)).join() === sh.args.name, 'send: the shared file stays for the app the person picks (P46-F5)');
 		ok(/^bluetooth_gnss_log_2026\.12\.200\+202612200_\d{8}-\d{4}\.txt\.gz$/.test(sh.args.name), `send: name ${sh.args.name}`);
 		ok(sh.args.dir === 'share_tmp' && sh.args.mime === 'application/gzip', 'send: dir / mime');
 		ok(/gzip-compressed text/.test(sh.args.subject), 'send: subject');

@@ -78,6 +78,8 @@ async function chooseApp({ signal }) {
 	await setPref('open_app_label', a ? String(a.label || '') : '');
 }
 
+const RECEIVER_KEYS = /^(source|demo_uri|demo_name|target_bdaddr|ble_scan_addr|ble_scan_name|usb_.*|tcp_.*|serial_.*)$/;
+
 async function receiverRow({ signal }, row) {
 	const bd = await callOr('get_bd_map', null, {}, { signal });
 	if (signal.aborted)
@@ -223,8 +225,14 @@ function advancedRows(ctx) {
 function offsetsFollow(node) {
 	for (const k of OFFSET_KEYS) {
 		const inp = /** @type {HTMLInputElement} */ (node.querySelector(`[data-key="${k}"] input`));
-		if (inp && document.activeElement !== inp)
+		if (inp && document.activeElement !== inp) {
 			inp.value = String(pref(k, '0.0') ?? '');
+			const err = /** @type {HTMLElement|null} */ (node.querySelector(`[data-key="${k}"] .err`));
+			if (err) { // the stored value is shown: an error about an earlier text is gone (P46-F4)
+				err.textContent = '';
+				err.hidden = true;
+			}
+		}
 	}
 	const h = node.querySelector('#offsets_hint');
 	if (h)
@@ -269,7 +277,9 @@ async function mountMain(root, ctx) {
 	);
 	void runQuiet(() => receiverRow(ctx, recvRow), ctx.signal);
 	const offs = { keys: [...OFFSET_KEYS, P_SEND], update: () => offsetsFollow(adv.node) };
-	await followSections([reach, demo, radio, links, later, corr, offs], ctx.signal);
+	// the Receiver row follows every key its summary reads (P46-F3: DEMO track > Change kept the old file's name)
+	const recv = { keys: (k) => RECEIVER_KEYS.test(k), update: () => void runQuiet(() => receiverRow(ctx, recvRow), ctx.signal) };
+	await followSections([reach, demo, radio, links, later, corr, offs, recv], ctx.signal);
 }
 
 export const page = {

@@ -53,6 +53,19 @@ and its tests before writing the port.
 - Words exactly as the Dart page's (they have their Japanese already), units and number formats as Dart; no emoji;
   48 px targets; state colours from the CSS variables; text wraps, never cut with an ellipsis.
 - Privacy (section 5): nothing personal into `dlog` / the trace; positions, hosts, file names stay on screen.
+- A redraw never replaces a node the person can be pressing (review P46-F1): Chrome sends no click when the pressed
+  element was replaced between pointerdown and pointerup, so a page that redraws on data or on a timer builds its
+  parts once and updates them in place (`ui.js` `syncChildren` keeps every child that stays, `fill` only on parts
+  without buttons); a list keeps one node per item (rxdata's `lineNodes`), a page of rows keeps one node per row
+  (outputs' `keeper`). Gate: `static_analysis.test.mjs` refuses `root.replaceChildren` in a `render*` / `tick*`.
+- A tap's action that ends because its page was left ends quietly (P46-F2): `ui.js` `button()` and `tapAction(node,
+  fn)` (the picker's tiles) swallow an `AbortError` once the tapped node is out of the document; any other error,
+  and an abort while it is shown, still reaches `app-log.js`. A hand-made `onclick` with an async action uses
+  `tapAction` or catches `isAbort` itself.
+- A shared file stays (P46-F5): `share_file` / `share_files` answer when the chooser is SHOWN; the app the person
+  picks opens the file later. A page never deletes a file it handed to the share; `track-files.js` `clearShareTmp`
+  empties `share_tmp` before the next share, at the app's start (`app-start.js`) and when the Log page opens. A
+  file not handed over (cancelled, failed) is removed at once.
 - A browser check per page through `test/support/page_harness.mjs` (fake Java: answers table, prefs, events):
   `test/<page>_browser.mjs`, prints `ok: ...` or `FAIL: ...` and sets the exit code. English and Japanese, a
   412 px phone and a 1280 px tablet.
