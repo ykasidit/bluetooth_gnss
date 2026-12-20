@@ -46,6 +46,10 @@ public final class offline_map {
         final AtomicReference<@Nullable HttpURLConnection> conn = new AtomicReference<>(null);
         final Consumer<JSONObject> tell;
         long progress_ns;
+        /** The file as the first answer named it (ETag, else Last-Modified; the total size): every later answer must
+         *  name the same file, or the download stops (a file replaced on the server mid-download: R4-J3). */
+        @Nullable String etag, modified;
+        long total = -1;
 
         job(Consumer<JSONObject> tell) {
             this.tell = tell;
@@ -182,8 +186,8 @@ public final class offline_map {
                 for (int i = 0; i < need.length(); i++) {
                     final JSONArray r = need.getJSONArray(i);
                     final long off = r.getLong(0), len = r.getLong(1);
-                    if (len <= 0 || len > 64L << 20)
-                        throw new refused_exception("bad_directory");
+                    if (len <= 0 || len > offline_map_logic.DIR_BYTES_MAX)
+                        throw new refused_exception("bad_directory"); // the engine's DIR_MAX: not fetched at all (R4-P1)
                     next = answer(NativeParser.pm_leaf(h, off, fetch_bytes(j, url, off, (int) len))).getJSONArray("leaves");
                     leaves++;
                     tell(j, "index", leaves, 0, 0, null, false);
@@ -330,8 +334,13 @@ public final class offline_map {
             }
             try {
                 fetch_once(j, url, start + got[0], len - got[0], sink, got, at_end);
-                if (got[0] == len || at_end[0] && got[0] > 0)
+                if (got[0] == len)
                     return;
+                if (at_end[0] && got[0] > 0) {
+                    if (start == 0)
+                        return; // the first read of a file under 16 KB
+                    throw new refused_exception("file_cut"); // the file is shorter than its own index says (R4-J2)
+                }
             } catch (refused_exception | stopped_exception e) {
                 throw e;
             } catch (IOException e) {
@@ -357,6 +366,8 @@ public final class offline_map {
             c.setInstanceFollowRedirects(true); // never across schemes (HttpURLConnection does not follow https -> http)
             c.setRequestProperty("Range", "bytes=" + start + "-" + (start + len - 1));
             c.setRequestProperty("Accept-Encoding", "identity");
+            if (j.etag != null)
+                c.setRequestProperty("If-Match", j.etag);
             if (j.stopped())
                 throw new stopped_exception();
             final int status = c.getResponseCode();
@@ -366,6 +377,11 @@ public final class offline_map {
                 throw new refused_exception("not_found");
             if (status == 401 || status == 403)
                 throw new refused_exception("refused_by_server");
+            if (status == 412)
+                throw new refused_exception("file_changed");
+            if (status == 206 && !offline_map_logic.same_file(j, c.getHeaderField("ETag"), c.getHeaderField("Last-Modified"),
+                    offline_map_logic.range_total(c.getHeaderField("Content-Range"))))
+                throw new refused_exception("file_changed");
             final long want = offline_map_logic.part_len(status, c.getHeaderField("Content-Range"), start, len);
             if (want < 0)
                 throw status >= 500 ? new IOException("server " + status) : new refused_exception("bad_answer");

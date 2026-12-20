@@ -208,4 +208,36 @@ public final class offline_map_logic {
             return "no_tiles";
         return "file: " + e;
     }
+
+    /** A leaf directory larger than this is not fetched (the engine's DIR_MAX: R4-P1). */
+    public static final long DIR_BYTES_MAX = 16L << 20;
+
+    /** The total size a Content-Range names, or -1 ("*" or not one). */
+    public static long range_total(@Nullable String content_range) {
+        if (content_range == null)
+            return -1;
+        final Matcher m = CONTENT_RANGE.matcher(content_range.trim());
+        if (!m.matches() || "*".equals(m.group(3)))
+            return -1;
+        try {
+            return Long.parseLong(m.group(3));
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /** The first answer sets what names the file; a later one must match it (R4-J3). Updates the job's fields. */
+    static boolean same_file(offline_map.job j, @Nullable String etag, @Nullable String modified, long total) {
+        if (j.total < 0 && j.etag == null && j.modified == null) {
+            j.total = total;
+            j.etag = etag;
+            j.modified = modified;
+            return true;
+        }
+        if (j.total >= 0 && total >= 0 && total != j.total)
+            return false;
+        if (j.etag != null && etag != null)
+            return j.etag.equals(etag);
+        return j.modified == null || modified == null || j.modified.equals(modified);
+    }
 }

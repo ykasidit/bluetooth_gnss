@@ -127,6 +127,8 @@ const ERRORS = {
 	tile_type: 'This map file holds a kind of tile the app cannot show.',
 	tile_compression: 'This map file\'s tiles are packed in a way the app cannot show (only gzip or none).',
 	no_tiles: 'The map file has nothing in this area or at these zoom levels.',
+	file_changed: 'The file on the server changed during the download. Download it again.',
+	file_cut: 'The file on the server is shorter than its own index says (maybe still being uploaded).',
 	cannot_write: 'The map could not be written on the phone.',
 	no_folder: 'The map could not be written on the phone.',
 };

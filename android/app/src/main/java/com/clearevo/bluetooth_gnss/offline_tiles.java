@@ -137,9 +137,7 @@ public final class offline_tiles {
 
     /** The page's list: [{id, bytes, tile_type, min_zoom, max_zoom, bounds}], newest first. */
     public static JSONArray list(File dir) {
-        if (!offline_map.running())
-            sweep(dir);
-        final JSONArray a = new JSONArray();
+        final JSONArray a = new JSONArray(); // no sweep here: only a download, holding the job slot, sweeps (R4-J1)
         final long[] ids = ids(dir);
         for (int i = ids.length - 1; i >= 0; i--) {
             final open_file o = get(dir, ids[i]);

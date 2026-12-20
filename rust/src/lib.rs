@@ -296,8 +296,10 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_pm_
 pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_pm_1ranges(env: JNIEnv, _class: JClass, h: jni::sys::jlong) -> jstring {
     let m = PM.lock().unwrap_or_else(|e| e.into_inner());
     let Some(p) = m.get(&h) else { return pm_err(&env, "no such download") };
-    match pm_guard(|| clearevo_engine::pmtiles::extract_ranges(&p.x)) {
-        Some(r) => pm_json(&env, serde_json::json!({"ranges": pm_ranges_json(&r)})),
+    // the layout's own checks (overlap, compression, empty area) before a tile range is fetched (R4-J2)
+    match pm_guard(|| clearevo_engine::pmtiles::extract_layout(&p.x, &[]).map(|_| clearevo_engine::pmtiles::extract_ranges(&p.x))) {
+        Some(Ok(r)) => pm_json(&env, serde_json::json!({"ranges": pm_ranges_json(&r)})),
+        Some(Err(e)) => pm_err(&env, e),
         None => pm_err(&env, "internal error"),
     }
 }

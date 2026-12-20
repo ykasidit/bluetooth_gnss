@@ -89,9 +89,9 @@ export function dartIntParse(s) {
 	const neg = m[1] === '-';
 	if (m[2] !== undefined) {
 		const mag = BigInt('0x' + m[2]);
-		if (mag >= 2n ** 64n)
-			return null;
-		return BigInt.asIntN(64, neg ? -mag : mag);
+		if (neg) // a signed hex text: within 64 bits only, no wrap (R4-V1)
+			return mag > 2n ** 63n ? null : -mag;
+		return mag >= 2n ** 64n ? null : BigInt.asIntN(64, mag);
 	}
 	const v = neg ? -BigInt(m[3]) : BigInt(m[3]);
 	return v < I64_MIN || v > I64_MAX ? null : v;
