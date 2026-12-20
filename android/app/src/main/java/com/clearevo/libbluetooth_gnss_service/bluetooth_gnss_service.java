@@ -417,9 +417,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     m_alarm_cfg = alarm_rules.from_args(connectArgs);
                     m_log_bt_rx_log_uri = (String) connectArgs.get(BT_ARG_LOG_BT_RX_URI);
                     m_disable_ntrip = arg_bool(connectArgs, NTRIP_ARG_DISABLE, false);
-                    try {
-                        m_device_cep = Double.parseDouble((String) connectArgs.get(BT_ARG_DEVICE_CEP));
-                    } catch (Exception e) {}
+                    // text from Dart and Tasker, a number from the web screen (JSON: 3.0 arrives as 3)
+                    m_device_cep = arg_double(connectArgs, BT_ARG_DEVICE_CEP, m_device_cep);
                     setLiveArgs(connectArgs);
 
                     if (m_log_bt_rx_log_uri != null) {
