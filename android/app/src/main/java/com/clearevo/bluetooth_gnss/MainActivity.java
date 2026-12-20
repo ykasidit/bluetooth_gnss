@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
 
     /** When the page was asked about a Back it has not answered yet (0 = none); a second Back after BACK_WAIT_NS leaves. */
     long back_asked_ns;
-    static final long BACK_WAIT_NS = 2_000_000_000L;
+    static final long BACK_WAIT_NS = 1_000_000_000L;
     @Nullable Object back_callback; // OnBackInvokedCallback on API 33+ (an Object: the class is not on older phones)
 
     @Override
@@ -132,6 +132,12 @@ public class MainActivity extends Activity {
         }
         if (back_asked_ns == 0)
             back_asked_ns = now;
+    }
+
+    /** A supervised page loop threw (app.js map, pages/map.js fullmap): one counted line per loop (P46-O2). */
+    void on_loop_error(String loop, String error) {
+        final String name = web_logic.loop_name(loop);
+        Log.repeat(TAG, "loop_error " + name, "web screen: the " + name + " loop failed: " + Log.scrub(web_logic.loop_error_text(error)));
     }
 
     void on_back_done(boolean leave) {
@@ -378,6 +384,7 @@ public class MainActivity extends Activity {
             case "connect" -> connect_saved();
             case "disconnect" -> disconnect();
             case "back_done" -> on_back_done(m.optBoolean("leave", false));
+            case "loop_error" -> on_loop_error(m.optString("loop"), m.optString("error"));
             case "call" -> on_call(raw == null ? "" : raw);
             case "listen" -> on_listen(web_logic.channel_of(m.opt("channel")), m.optBoolean("on", false));
             default -> {

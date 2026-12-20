@@ -26,10 +26,27 @@ public final class web_logic {
 
     /** The page's commands; anything else is ignored. */
     public static final java.util.Set<String> COMMANDS = java.util.Set.of("ready", "connect", "disconnect", "back_done",
-            "offline_get", "offline_cancel", "offline_delete", "call", "listen");
+            "loop_error", "offline_get", "offline_cancel", "offline_delete", "call", "listen");
 
     public static String command_of(String k) {
         return k != null && COMMANDS.contains(k) ? k : "";
+    }
+
+    static final java.util.regex.Pattern LOOP_NAME = java.util.regex.Pattern.compile("[a-z_]{1,32}");
+    static final java.util.regex.Pattern URL = java.util.regex.Pattern.compile("(?i)\\b(?:https?|wss?|ntrip|ftp|blob|data)://[^\\s\"'<>]*");
+
+    /** A page loop's name as logged: its own if plain, else "other" (the page is not trusted with the trace). */
+    public static String loop_name(@org.jspecify.annotations.Nullable String loop) {
+        return loop != null && LOOP_NAME.matcher(loop).matches() ? loop : "other";
+    }
+
+    /**
+     * A page loop's error as logged (P46-O2): every address cut out (a map error can carry a tile's z/x/y, which is
+     * a position), one line, at most 120 characters. Log.scrub runs on top when it is written.
+     */
+    public static String loop_error_text(@org.jspecify.annotations.Nullable String error) {
+        final String one = URL.matcher(error == null ? "" : error).replaceAll("<url>").replaceAll("[\\r\\n\\t]+", " ").trim();
+        return one.length() > 120 ? one.substring(0, 120) : one;
     }
 
     /**

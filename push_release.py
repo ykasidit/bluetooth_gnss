@@ -8,9 +8,8 @@ print("### push release to github")
 target_fp = "app-release.apk"
 assert os.path.isfile(target_fp)
 version = None
-with open("pubspec.yaml", "r") as f:
-    ps = f.read()
-    version = re.findall("version: ([\d|.]+)", ps)[0]
+with open("VERSION", "r") as f:  # name+code, written by tool/next_version.py --write
+    version = re.findall(r"^([\d.]+)\+\d+$", f.read().strip())[0]
     print("version:", version)
     assert version
 cmd = "gh release create v{} {}".format(version, target_fp)
