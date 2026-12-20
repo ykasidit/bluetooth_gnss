@@ -46,11 +46,7 @@
         android:label="@string/app_name_display"
         android:icon="@mipmap/ic_launcher">
 
-        <meta-data
-            android:name="flutterEmbedding"
-            android:value="2" />
-
-        <!-- managed configuration a device manager may set (WP19, lib/settings_file.dart) -->
+        <!-- managed configuration a device manager may set (WP19; panels/settings-tables.js SETTING_SPECS) -->
         <meta-data
             android:name="android.content.APP_RESTRICTIONS"
             android:resource="@xml/app_restrictions" />
@@ -60,31 +56,19 @@
             android:foregroundServiceType="location"
             />
 
-        <!-- the new screen (batray_merge phase 4, beta): one WebView over the service's view state -->
-        <activity
-                android:name=".web_activity"
-                android:exported="false"
-                android:launchMode="singleTask"
-                android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
-                android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
-                android:hardwareAccelerated="true" />
+        <!-- the app's one screen (batray_merge phase 8): a WebView over the service's view state (panels/);
+             Back goes to the page first (OnBackInvokedCallback on Android 13+) -->
         <activity
                 android:name=".MainActivity"
                 android:exported="true"
                 android:launchMode="singleTop"
                 android:taskAffinity=""
-                android:theme="@style/LaunchTheme"
+                android:theme="@style/AppTheme"
                 android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
                 android:hardwareAccelerated="true"
-                android:windowSoftInputMode="adjustResize">
-            <!-- Specifies an Android theme to apply to this Activity as soon as
-                             the Android process has started. This theme is visible to the user
-                             while the Flutter UI initializes. After that, this theme continues
-                             to determine the Window background behind the Flutter UI. -->
-            <meta-data
-                    android:name="io.flutter.embedding.android.NormalTheme"
-                    android:resource="@style/NormalTheme"
-            />
+                android:enableOnBackInvokedCallback="true"
+                android:windowSoftInputMode="adjustResize"
+                tools:targetApi="tiramisu">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

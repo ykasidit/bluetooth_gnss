@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 /**
  * Review round 9 (Opus) of batray_merge phase 7, offline maps, at 459bff0 (engine a4730b5).
  *
- * R9-J1 (offline_map.start, R8S-2's t.start() catch; web_activity.offline_get) Since R8S-2, start() returns false in two
+ * R9-J1 (offline_map.start, R8S-2's t.start() catch; MainActivity.offline_get) Since R8S-2, start() returns false in two
  * cases: another download holds the slot, or no thread could be made (Android: OutOfMemoryError "pthread_create
  * failed" under memory pressure). offline_get reports every false as error "already_running", so in the second case
  * the page says "A download is already running." (offline-logic.js ERRORS) while none runs: the slot was freed, the
@@ -36,7 +36,7 @@ public class test_review_r9opus_offline {
         assertTrue("premise: start_why() frees the slot and answers NO_THREAD when t.start() throws",
                 Pattern.compile("t\\.start\\(\\);\\s*\\}\\s*catch \\(Throwable e\\)[^}]*current\\.compareAndSet\\(j, null\\);\\s*return NO_THREAD;", Pattern.DOTALL)
                         .matcher(om).find());
-        final String wa = src("web_activity.java");
+        final String wa = src("MainActivity.java");
         assertTrue("offline_get tells NO_THREAD as cannot_start and BUSY as already_running, never one for the other",
                 Pattern.compile("offline_map\\.BUSY\\.equals\\(why\\)\\)\\s*send_job\\(\"error\", \"already_running\"\\);\\s*else if \\(offline_map\\.NO_THREAD\\.equals\\(why\\)\\)\\s*send_job\\(\"error\", \"cannot_start\"\\);", Pattern.DOTALL)
                         .matcher(wa).find());

@@ -24,7 +24,7 @@ import java.util.HashMap;
  * goes on" and the Flutter screen keeps them (sessionPlotReset only in the app's connect() and when
  * it first sees a service-started session; lib/connect.dart).
  *
- * P4-2  The person's Disconnect (web_activity.disconnect / MainActivity "disconnect": close() with
+ * P4-2  The person's Disconnect (MainActivity.disconnect / MainActivity "disconnect": close() with
  * `closing`, so on_rfcomm_disconnected returns before its view_feed.reset(1)) leaves the view as the
  * last fix made it: send.state "sending", "OK - location sent 0.x s ago". The watch loop that ticks
  * the view ends with the service, so the web screen shows "Not connected" over "Sending location to
@@ -124,7 +124,7 @@ public class test_review_p45_view_session {
             assertEquals("premise: fixes are going out", "sending", on.getJSONObject("send").getString("state"));
             assertEquals("sent", on.getJSONObject("mock_line").getString("kind"));
 
-            // web_activity.disconnect() / MainActivity "disconnect"
+            // MainActivity.disconnect() / MainActivity "disconnect"
             bluetooth_gnss_service.user_stop();
             svc.alarm_user_stop();
             svc.stop_auto_reconnect_thread();

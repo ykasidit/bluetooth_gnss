@@ -1,5 +1,5 @@
 # ============================================================================
-# ProGuard/R8 rules for Bluetooth GNSS / BatRay
+# ProGuard/R8 rules for Bluetooth GNSS
 # ============================================================================
 
 # --- JNI: Rust native methods (NativeParser) ---
@@ -12,7 +12,7 @@
 # --- Keep all service library classes (referenced from manifest, callbacks, threads) ---
 -keep class com.clearevo.libbluetooth_gnss_service.** { *; }
 
-# --- Keep all app classes (MainActivity, BroadcastReceivers, Util) ---
+# --- Keep all app classes (MainActivity and its WebView bridge, BroadcastReceivers, Util) ---
 -keep class com.clearevo.bluetooth_gnss.** { *; }
 
 # --- Gson: uses reflection for serialization/deserialization ---
@@ -30,10 +30,6 @@
 
 
 # --- Google Play services location: the library ships its own consumer rules ---
-
-# --- Flutter ---
--keep class io.flutter.** { *; }
--dontwarn io.flutter.embedding.**
 
 # --- General: keep native method declarations ---
 -keepclasseswithmembernames class * {

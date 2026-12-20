@@ -1,26 +1,15 @@
 plugins {
     id "com.android.application"
-    // The Flutter Gradle Plugin must be applied after the Android Gradle plugin.
-    id "dev.flutter.flutter-gradle-plugin"
+    id "net.ltgt.errorprone"
 }
 
-def localProperties = new Properties()
-def localPropertiesFile = rootProject.file("local.properties")
-if (localPropertiesFile.exists()) {
-    localPropertiesFile.withReader("UTF-8") { reader ->
-        localProperties.load(reader)
-    }
-}
-
-def flutterVersionCode = localProperties.getProperty("flutter.versionCode")
-if (flutterVersionCode == null) {
-    flutterVersionCode = "1"
-}
-
-def flutterVersionName = localProperties.getProperty("flutter.versionName")
-if (flutterVersionName == null) {
-    flutterVersionName = "1.0"
-}
+// The app's version: ../../VERSION, one line "YYYY.MM.DDN+YYYYMMDDN" (name+code), written by tool/next_version.py
+def versionLine = rootProject.file("../VERSION").text.trim()
+def versionMatch = (versionLine =~ /^([0-9.]+)\+([0-9]+)$/)
+if (!versionMatch.matches())
+    throw new GradleException("VERSION is not name+code: " + versionLine)
+def appVersionName = versionMatch.group(1)
+def appVersionCode = versionMatch.group(2).toInteger()
 
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file('../../key.properties')
@@ -29,9 +18,11 @@ keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 android {
     namespace = "com.clearevo.bluetooth_gnss"
     // the web screen's page (batray_merge phase 4): ../../panels -> assets/web, served by WebViewAssetLoader
+    // the demo track (assets/demo/demo_track.nmea) -> assets/demo; the Rust .so (buildRust) -> jniLibs
     sourceSets {
         main {
             assets.srcDirs += [layout.buildDirectory.dir("web_assets").get().asFile]
+            jniLibs.srcDirs += [layout.buildDirectory.dir("rust_jni").get().asFile]
         }
     }
     compileSdk = 37
@@ -49,8 +40,8 @@ android {
         applicationId = "com.clearevo.bluetooth_gnss"
         minSdk 26
         targetSdk 36
-        versionCode = flutterVersionCode.toInteger()
-        versionName = flutterVersionName
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         ndk {
             abiFilters "arm64-v8a"
@@ -58,20 +49,16 @@ android {
     }
 
     buildFeatures {
-        resValues true // the flavors set app_name_display
+        resValues true // the flavor sets app_name_display
     }
 
+    // one flavor (batray is never built: CLAUDE.md); kept so the task names stay (testBtgnssDebugUnitTest)
     flavorDimensions "app"
     productFlavors {
         btgnss {
             dimension "app"
             applicationId "com.clearevo.bluetooth_gnss"
             resValue "string", "app_name_display", "Bluetooth GNSS"
-        }
-        batray {
-            dimension "app"
-            applicationId "com.clearevo.batray"
-            resValue "string", "app_name_display", "BatRay"
         }
     }
 
@@ -110,14 +97,6 @@ android {
         quiet false
         warningsAsErrors true
     }
-
-
-
-
-}
-
-flutter {
-    source = "../.."
 }
 
 // JVM tests: the host-built Rust parser (cargo build --release in rust/) for test_longrun
@@ -134,16 +113,79 @@ tasks.withType(Test).configureEach {
     testLogging { showStandardStreams = project.hasProperty("longrunDays") }
 }
 
-// ../../panels -> assets/web; tests and tooling left out
+// ../../panels -> assets/web; tests and tooling left out. ../../assets/demo -> assets/demo (demo_replay.BUNDLED_ASSET)
 def copyWeb = tasks.register("copyWeb", Sync) {
-    from("../../panels") { exclude "test/**", "node_modules/**", "package.json", "package-lock.json", "tsconfig.json", "eslint.config.*" }
-    into(layout.buildDirectory.dir("web_assets/web"))
+    into(layout.buildDirectory.dir("web_assets"))
+    from("../../panels") {
+        exclude "test/**", "node_modules/**", "package.json", "package-lock.json", "tsconfig.json", "eslint.config.*"
+        into("web")
+    }
+    from("../../assets/demo") { into("demo") }
 }
 tasks.named("preBuild") { dependsOn copyWeb }
 
+// The Rust glue (../../rust) for arm64 Android with the NDK's clang -> build/rust_jni/arm64-v8a, before the
+// native libraries are merged (cargo is incremental: an unchanged crate costs a second). tool/engine_pinned.sh
+// runs first. The JVM tests load the host build instead (cargo build --release in rust/).
+def rustJni = layout.buildDirectory.dir("rust_jni")
+def buildRust = tasks.register("buildRust", Exec) {
+    def ndkDir = android.ndkDirectory
+    workingDir "../.."
+    commandLine "tool/build_rust_android.sh", rustJni.get().asFile.absolutePath, ndkDir.absolutePath
+    outputs.upToDateWhen { false } // cargo decides what is stale
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn buildRust }
+// an APK without the Rust library builds fine and dies at start (UnsatisfiedLinkError)
+def checkRustLib = tasks.register("checkRustLib") {
+    def so = rustJni.get().file("arm64-v8a/librust_lib_bluetooth_gnss.so").asFile
+    dependsOn buildRust
+    doLast {
+        if (!so.isFile())
+            throw new GradleException("missing " + so)
+    }
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("NativeLibs") }.configureEach { dependsOn checkRustLib }
+
+// Static analysis (owner 2026-12-19, as pilot/app/build.gradle): Error Prone (Google) on every Java compile,
+// warnings are errors; NullAway (Uber) on the app code: a value that can be null is @Nullable (JSpecify) and a
+// use without a check fails the build. errorprone_legacy.txt lists the files that had findings when the checks
+// came to this app (phase 8, 2026-12-20): legacy, maintained not refactored (owner), so Error Prone skips them
+// and NullAway takes their methods as unannotated. A file leaves the list once it is clean; a new file never
+// joins it.
+def legacy = file("errorprone_legacy.txt").readLines().collect { it.trim() }.findAll { it && !it.startsWith("#") }
+def legacyPaths = legacy.collect { ".*/src/" + java.util.regex.Pattern.quote(it) }
+def legacyClasses = legacy.findAll { it.startsWith("main/java/") }.collect { it.substring(10).replace(".java", "").replace("/", ".") }
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ["-Werror", "-Xmaxwarns", "100000", "-Xmaxerrs", "100000"]
+    options.errorprone {
+        enabled = true
+        allErrorsAsWarnings = false
+        disableWarningsInGeneratedCode = true
+        excludedPaths = ([".*/build/generated/.*"] + legacyPaths).join("|")
+        error("NullAway")
+        option("NullAway:AnnotatedPackages", "com.clearevo")
+        option("NullAway:JSpecifyMode", "true")
+        if (!legacyClasses.isEmpty())
+            option("NullAway:UnannotatedClasses", legacyClasses.join(","))
+    }
+    if (name.toLowerCase().contains("unittest"))
+        options.errorprone.disable("NullAway")
+}
+
 dependencies {
     implementation 'com.google.code.gson:gson:2.11.0'
-    implementation 'androidx.webkit:webkit:1.18.0' // the web screen (phase 4): asset loader, message listener
+    implementation 'androidx.webkit:webkit:1.18.0' // the web screen: asset loader, message listener
+    implementation 'androidx.core:core:1.13.1' // NotificationCompat, ContextCompat, FileProvider (came with Flutter's plugins before)
+    implementation 'androidx.annotation:annotation:1.8.0'
+    compileOnly 'org.jspecify:jspecify:1.0.1' // @Nullable for NullAway
+    testCompileOnly 'org.jspecify:jspecify:1.0.1'
+    errorprone 'com.google.errorprone:error_prone_core:2.54.0'
+    errorprone 'com.uber.nullaway:nullaway:0.14.4'
+    // AGP 9 builds javac's processor path from annotationProcessor only: the javac plugin must be there too
+    annotationProcessor 'com.google.errorprone:error_prone_core:2.54.0'
+    annotationProcessor 'com.uber.nullaway:nullaway:0.14.4'
+    testAnnotationProcessor 'com.google.errorprone:error_prone_core:2.54.0'
+    testAnnotationProcessor 'com.uber.nullaway:nullaway:0.14.4' // disabled on tests, but its name must resolve
     testImplementation 'junit:junit:4.12'
     testImplementation 'org.json:json:20240303' // android.jar has only org.json stubs
     androidTestImplementation 'com.android.support.test:runner:1.0.2'

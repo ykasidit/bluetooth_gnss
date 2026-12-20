@@ -21,7 +21,7 @@ public final class demo_replay {
     public static final long MAX_FILE_BYTES = 20L * 1024 * 1024; // a day at 1 Hz is ~15 MB
     public static final int MAX_EPOCHS = 200_000;
     public static final long EPOCH_MS = 1000;
-    public static final String BUNDLED_ASSET = "flutter_assets/assets/demo/demo_track.nmea";
+    public static final String BUNDLED_ASSET = "demo/demo_track.nmea"; // assets/demo, packaged by the copyWeb task
 
     // the time field of an RMC or GGA line ("" if none): a new value starts a new epoch
     static String epoch_time(String line) {

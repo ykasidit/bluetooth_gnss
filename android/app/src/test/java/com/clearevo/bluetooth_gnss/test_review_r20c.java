@@ -206,8 +206,8 @@ public class test_review_r20c {
         assertTrue("premise: the six picks' fields were found, got " + n, n >= 6);
         final String destroy = body("public void on_destroy()");
         assertTrue(destroy, destroy.contains("answer_pending_picks();"));
-        // each host hands its onDestroy on before its own super.onDestroy() (Flutter's engine goes there)
-        for (String host : new String[] {"MainActivity.java", "web_activity.java"}) {
+        // the host hands its onDestroy on before its own super.onDestroy() (one host since phase 8: MainActivity)
+        for (String host : new String[] {"MainActivity.java"}) {
             final String h = test_review_r14c_surface.src(host);
             final String d = h.substring(h.indexOf("void onDestroy()"));
             assertTrue(host + " calls app.on_destroy()", d.contains("app.on_destroy();"));

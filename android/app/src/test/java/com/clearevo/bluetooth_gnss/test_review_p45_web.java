@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * Review of batray_merge phase 4 (the web screen's shell), reviewer Fable.
  *
- * P4-5  web_activity.connect_saved(): bluetooth_gnss_service.start_mark(args) runs on the
+ * P4-5  MainActivity.connect_saved(): bluetooth_gnss_service.start_mark(args) runs on the
  * "web_connect" thread, after the saved settings were loaded, not on the main thread at the tap
  * (start_mark's own comment: "main thread, where the app asks for a start"; MainActivity "connect"
  * marks before it starts its thread). The mark is what lets a Disconnect cancel a start still on its
@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  * Disconnect on the web screen while the load is slow (the saved-args writer busy, a cold file
  * system): Util.connect starts the service after the person's Disconnect.
  *
- * P4-7  web_activity.connect_saved(): Util.load_last_connect_args throws for "no file" (a new
+ * P4-7  MainActivity.connect_saved(): Util.load_last_connect_args throws for "no file" (a new
  * install, or an app that has never connected: saved_args_writer.load "throws as a plain file read
  * does"), so the `args == null || args.isEmpty()` branch that says "no_saved_receiver" ("No receiver
  * chosen yet: connect once from the classic screen ...") is not reached: the catch writes "web
@@ -80,7 +80,7 @@ public class test_review_p45_web {
         }
     }
 
-    public static class act extends web_activity {
+    public static class act extends MainActivity {
         public Context ctx;
 
         @Override
@@ -113,7 +113,7 @@ public class test_review_p45_web {
         a.ctx = ctx;
         a.connect_saved(); // the Connect tap
         assertTrue("premise: the connect thread is loading the saved settings", ctx.asked.await(5, TimeUnit.SECONDS));
-        bluetooth_gnss_service.user_stop(); // the Disconnect tap (web_activity.disconnect's first line)
+        bluetooth_gnss_service.user_stop(); // the Disconnect tap (MainActivity.disconnect's first line)
         ctx.go.countDown();
 
         final long end = System.nanoTime() + 5_000_000_000L;
