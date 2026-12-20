@@ -8,7 +8,8 @@ out=${1:?out dir}
 cd "$(dirname "$0")/.."
 tool/engine_pinned.sh
 NDK=${2:-${ANDROID_NDK_HOME:-/opt/sdk/android/ndk/28.2.13676358}}
-BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+HOST=$(ls "$NDK/toolchains/llvm/prebuilt" | head -1) # linux-x86_64, darwin-x86_64, windows-x86_64
+BIN="$NDK/toolchains/llvm/prebuilt/$HOST/bin"
 CC="$BIN/aarch64-linux-android26-clang"
 [ -x "$CC" ] || { echo "no NDK clang at $CC" >&2; exit 1; }
 (cd rust && CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC" CC_aarch64_linux_android="$CC" \

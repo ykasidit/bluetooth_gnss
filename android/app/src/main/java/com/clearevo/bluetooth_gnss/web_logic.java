@@ -146,4 +146,20 @@ public final class web_logic {
         com.clearevo.libbluetooth_gnss_service.json_value.write(b, data, 0);
         return b.append('}').toString();
     }
+
+    /** An intent the activity was created with is the person's (or Tasker's) only on a fresh launch: not with a
+     *  saved state, not when Android replays the task's base intent from Recents (FR1-O1). */
+    public static boolean fresh_launch(boolean restored, int flags) {
+        return !restored && (flags & 0x00100000) == 0; // Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY
+    }
+
+    /** A track file another app hands us: content:// of another app only. A file:// path or our own provider would
+     *  copy one of the app's private files (share.json, the settings with the caster password) into the layer cache. */
+    public static boolean track_uri_ok(@org.jspecify.annotations.Nullable String scheme, @org.jspecify.annotations.Nullable String authority, String pkg) {
+        if (scheme == null || !"content".equalsIgnoreCase(scheme) || authority == null || authority.isEmpty())
+            return false;
+        final String a = authority.toLowerCase(java.util.Locale.ROOT);
+        final String p = pkg.toLowerCase(java.util.Locale.ROOT);
+        return !(a.equals(p) || a.startsWith(p + "."));
+    }
 }

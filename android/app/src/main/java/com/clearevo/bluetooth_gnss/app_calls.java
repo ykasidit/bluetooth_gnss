@@ -751,7 +751,7 @@ public final class app_calls {
         String action = intent.getAction();
         if (action == null) return;
 
-        final Uri track = track_intent_uri(intent);
+        final Uri track = track_intent_uri(intent, act.getPackageName());
         if (track != null) {
             Log.d(TAG, "handleExternalIntent: a track file for the map"); // never its name
             intent.setAction(null);
@@ -1440,16 +1440,16 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
     }
 
     // a VIEW of a file or a SEND of one stream: the track file's address, else null
-    static Uri track_intent_uri(Intent intent) {
+    static Uri track_intent_uri(Intent intent, String pkg) {
         final String a = intent.getAction();
         if (Intent.ACTION_VIEW.equals(a)) {
             final Uri u = intent.getData();
-            return u != null && ("content".equalsIgnoreCase(u.getScheme()) || "file".equalsIgnoreCase(u.getScheme())) ? u : null;
+            return u != null && web_logic.track_uri_ok(u.getScheme(), u.getAuthority(), pkg) ? u : null;
         }
         if (Intent.ACTION_SEND.equals(a)) {
             try {
                 final Object o = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-                return o instanceof Uri ? (Uri) o : null;
+                return o instanceof Uri && web_logic.track_uri_ok(((Uri) o).getScheme(), ((Uri) o).getAuthority(), pkg) ? (Uri) o : null;
             } catch (Throwable tr) {
                 return null;
             }

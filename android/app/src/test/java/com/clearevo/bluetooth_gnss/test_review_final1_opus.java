@@ -54,9 +54,30 @@ public class test_review_final1_opus {
         assertTrue("onCreate must hand the launch intent to handleExternalIntent (premise)",
                 on_create.contains("handleExternalIntent(getIntent())"));
         final boolean guarded = on_create.contains("FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY")
+                || Pattern.compile("if\\s*\\(\\s*web_logic\\.fresh_launch\\(\\s*b\\s*!=\\s*null\\s*,\\s*getIntent\\(\\)\\.getFlags\\(\\)\\)\\)\\s*app\\.handleExternalIntent").matcher(on_create).find()
                 || Pattern.compile("if\\s*\\(\\s*b\\s*==\\s*null[^)]*\\)\\s*[^;]*handleExternalIntent", Pattern.DOTALL).matcher(on_create).find();
         assertTrue("FR1-O1: MainActivity.onCreate runs handleExternalIntent(getIntent()) also when the activity is recreated from "
                 + "Recents after the process was killed (FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY / a saved-state bundle): the tile's, "
                 + "widget's or Tasker's bluetooth.CONNECT is replayed and connects a session the person had stopped", guarded);
+    }
+
+    @Test
+    public void fr1_o1_fresh_launch_rule() {
+        assertTrue("a fresh launch", web_logic.fresh_launch(false, 0));
+        assertTrue("other flags", web_logic.fresh_launch(false, 0x10000000));
+        assertTrue("restored with a saved state: not again", !web_logic.fresh_launch(true, 0));
+        assertTrue("from Recents: not again", !web_logic.fresh_launch(false, 0x00100000));
+        assertTrue("from Recents with others", !web_logic.fresh_launch(false, 0x10100000));
+    }
+
+    @Test
+    public void fr1_track_import_takes_only_another_apps_content() {
+        final String pkg = "com.clearevo.bluetooth_gnss";
+        assertTrue(web_logic.track_uri_ok("content", "com.android.providers.downloads.documents", pkg));
+        assertTrue("file:// refused", !web_logic.track_uri_ok("file", "", pkg));
+        assertTrue("our own provider refused", !web_logic.track_uri_ok("content", "com.clearevo.bluetooth_gnss.files", pkg));
+        assertTrue("our own provider, other case", !web_logic.track_uri_ok("CONTENT", "COM.clearevo.bluetooth_gnss.files", pkg));
+        assertTrue("no authority", !web_logic.track_uri_ok("content", null, pkg));
+        assertTrue("no scheme", !web_logic.track_uri_ok(null, "x", pkg));
     }
 }

@@ -12,7 +12,11 @@ with open("VERSION", "r") as f:  # name+code, written by tool/next_version.py --
     version = re.findall(r"^([\d.]+)\+\d+$", f.read().strip())[0]
     print("version:", version)
     assert version
-cmd = "gh release create v{} {}".format(version, target_fp)
+# until the owner has tested a build on a phone it is a pre-release with notes (CLAUDE.md section 1 "Releases")
+notes_fp = os.environ.get("RELEASE_NOTES", "release_notes.md")
+if not os.path.isfile(notes_fp):
+    sys.exit("no release notes: write {} (what was fixed, what is untested, what is experimental) or set RELEASE_NOTES".format(notes_fp))
+cmd = "gh release create v{} {} --prerelease --notes-file {}".format(version, target_fp, notes_fp)
 print("push to github cmd:")
 print(cmd)
 ret = os.system(cmd)

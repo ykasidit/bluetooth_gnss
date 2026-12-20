@@ -94,8 +94,11 @@ public class MainActivity extends Activity {
         app.create();
         make_web();
         back_register();
-        // Tasker / tile / widget / notification: bluetooth.CONNECT, bluetooth.DISCONNECT or tasker.MOCK at launch
-        app.handleExternalIntent(getIntent());
+        // Tasker / tile / widget / notification: bluetooth.CONNECT, bluetooth.DISCONNECT or tasker.MOCK at launch;
+        // never again when Android makes the activity anew from Recents after killing the process: the task's base
+        // intent would connect a session the person had stopped (FR1-O1)
+        if (web_logic.fresh_launch(b != null, getIntent().getFlags()))
+            app.handleExternalIntent(getIntent());
     }
 
     @Override
