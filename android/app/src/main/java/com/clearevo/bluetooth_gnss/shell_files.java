@@ -57,26 +57,46 @@ final class shell_files {
 
     /**
      * The file `name` names in `root`: the name checked, then its canonical path must sit directly
-     * in the root's (a link that leads elsewhere is refused like "../x").
+     * in the root's (a link that leads elsewhere is refused like "../x"). For folder `kind` the name,
+     * and the name the canonical path ends in (a link inside the folder to share.json), must also be one
+     * a page may reach there (shell_logic.page_name_error); a null kind = no such rule (tests).
      */
-    static File resolve(File root, @Nullable Object name) throws refused, IOException {
+    static File resolve(File root, @Nullable String kind, @Nullable Object name) throws refused, IOException {
         final String why = shell_logic.name_error(name);
         if (why != null)
             throw new refused(shell_logic.E_BAD_NAME, why);
-        final File f = new File(root, (String) name);
+        final String n = (String) name;
+        if (kind != null) {
+            final String not = shell_logic.page_name_error(kind, n);
+            if (not != null)
+                throw new refused(shell_logic.E_BAD_NAME, not);
+        }
+        final File f = new File(root, n);
         try {
             f.toPath(); // a name the file system's encoding cannot hold (Android is UTF-8: never there)
         } catch (java.nio.file.InvalidPathException e) {
             throw new refused(shell_logic.E_BAD_NAME, "encoding");
         }
-        final File parent = f.getCanonicalFile().getParentFile();
+        final File canon = f.getCanonicalFile();
+        final File parent = canon.getParentFile();
         if (parent == null || !parent.equals(root.getCanonicalFile()))
             throw new refused(shell_logic.E_BAD_NAME, "outside");
+        if (kind != null && shell_logic.page_name_error(kind, canon.getName()) != null)
+            throw new refused(shell_logic.E_BAD_NAME, "link");
         return f;
+    }
+
+    static File resolve(File root, @Nullable Object name) throws refused, IOException {
+        return resolve(root, null, name);
     }
 
     /** [{name, bytes, mtime_ms}] of the regular files whose names a page can use, by name; a missing folder is empty. */
     static outcome list(File root) {
+        return list(root, null);
+    }
+
+    /** list() of folder `kind`: only names a page may reach there (a link to another file is left out too). */
+    static outcome list(File root, @Nullable String kind) {
         final File[] fs = root.listFiles();
         final ArrayList<HashMap<String, Object>> l = new ArrayList<>();
         if (fs == null)
@@ -87,6 +107,8 @@ final class shell_files {
                 break;
             if (!f.isFile() || shell_logic.name_error(f.getName()) != null)
                 continue;
+            if (kind != null && !reachable(root, kind, f.getName()))
+                continue;
             final HashMap<String, Object> m = new HashMap<>();
             m.put("name", f.getName());
             m.put("bytes", f.length());
@@ -96,13 +118,26 @@ final class shell_files {
         return outcome.ok(l);
     }
 
+    private static boolean reachable(File root, String kind, String name) {
+        try {
+            resolve(root, kind, name);
+            return true;
+        } catch (refused | IOException e) {
+            return false;
+        }
+    }
+
     /** {b64, total}: up to `len` bytes from `offset` (READ_MAX at most), "" past the end. */
     static outcome read(File root, @Nullable Object name, @Nullable Object offset, @Nullable Object len) {
+        return read(root, null, name, offset, len);
+    }
+
+    static outcome read(File root, @Nullable String kind, @Nullable Object name, @Nullable Object offset, @Nullable Object len) {
         final long off = shell_logic.count_of(offset), n = shell_logic.count_of(len);
         if (off < 0 || n < 0 || n > shell_logic.READ_MAX)
             return outcome.err(shell_logic.E_BAD_ARGS, off < 0 ? "offset" : "len");
         try {
-            final File f = resolve(root, name);
+            final File f = resolve(root, kind, name);
             if (!f.isFile())
                 return outcome.err(shell_logic.E_NOT_FOUND, "no_file");
             try (RandomAccessFile r = new RandomAccessFile(f, "r")) {
@@ -161,8 +196,12 @@ final class shell_files {
 
     /** true; a file being written (`busy`) is refused. */
     static outcome delete(File root, @Nullable Object name, Set<String> busy) {
+        return delete(root, null, name, busy);
+    }
+
+    static outcome delete(File root, @Nullable String kind, @Nullable Object name, Set<String> busy) {
         try {
-            final File f = resolve(root, name);
+            final File f = resolve(root, kind, name);
             if (busy.contains(f.getName()))
                 return outcome.err(shell_logic.E_FILE_OPEN, "being_written");
             if (!f.isFile())
@@ -179,8 +218,12 @@ final class shell_files {
 
     /** true; refused when either name is being written or the target exists (never replaced). */
     static outcome rename(File root, @Nullable Object from, @Nullable Object to, Set<String> busy) {
+        return rename(root, null, from, to, busy);
+    }
+
+    static outcome rename(File root, @Nullable String kind, @Nullable Object from, @Nullable Object to, Set<String> busy) {
         try {
-            final File a = resolve(root, from), b = resolve(root, to);
+            final File a = resolve(root, kind, from), b = resolve(root, kind, to);
             if (busy.contains(a.getName()) || busy.contains(b.getName()))
                 return outcome.err(shell_logic.E_FILE_OPEN, "being_written");
             if (!a.isFile())
@@ -202,9 +245,14 @@ final class shell_files {
 
     /** The files a share names, resolved and present, in order; refused as a whole on the first bad one. */
     static List<File> share_list(List<File> roots, List<?> names) throws refused, IOException {
+        return share_list(roots, null, names);
+    }
+
+    /** share_list with each file's folder kind (null = no name rule). */
+    static List<File> share_list(List<File> roots, @Nullable List<String> kinds, List<?> names) throws refused, IOException {
         final ArrayList<File> l = new ArrayList<>();
         for (int i = 0; i < names.size(); i++) {
-            final File f = resolve(roots.get(i), names.get(i));
+            final File f = resolve(roots.get(i), kinds == null ? null : kinds.get(i), names.get(i));
             if (!f.isFile())
                 throw new refused(shell_logic.E_NOT_FOUND, "no_file");
             l.add(f);

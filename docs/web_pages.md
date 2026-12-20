@@ -103,6 +103,11 @@ Flutter screen keeps its plugins.
 - `dir` is one of `log` (the folder of recordings and the rx log, as `get_log_dir`), `trace` (the folder of
   `app_trace.txt`: the same folder), `cache` (`getCacheDir()`), `share_tmp` (`<log>/share_tmp`, as
   `lib/log_share.dart`), `track_layers` (`<cache>/track_layers`, imported track files).
+- In `log` only recording names are reached (a name ending in one of `track_rules.SUFFIXES`: `_rx.txt`,
+  `_location.csv`, `_track.gpx` ...), in `trace` only `app_trace*` (review P46-O-a: without external storage the log
+  folder is the app's private files folder, beside `share.json` and `last_connect_dev.json`): any other name is
+  `bad_name` (`not_recording`, `not_trace`, `link` for a link whose target is not such a name) and left out of
+  `files_list` (`shell_logic.page_name_error`).
 - A name is any text without `/`, `\`, NUL or another control character (and no half of a surrogate pair), not
   `.` or `..`, at most 180 bytes of UTF-8: any script (a recording's label, `track_import.safe_name`'s output). Its
   canonical path must sit directly in the folder (a link that leads out is refused). `files_list` leaves out files

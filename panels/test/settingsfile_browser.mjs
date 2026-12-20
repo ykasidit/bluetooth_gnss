@@ -131,6 +131,34 @@ try {
 		if ((await dlogs(p)).includes('new-pass'))
 			fail('the trace holds the imported password');
 
+		// all or nothing: Java refuses one key; the keys already stored by this import are put back (review P46)
+		{
+			const before = await p.prefs();
+			await p.page.evaluate((t) => {
+				window.__pick = { text: t };
+				window.__prefsRefuse = ['speed_unit'];
+			}, fileOf({ ntrip_pass: 'other-pass', mock_lon_offset_meters: '7', speed_unit: 'kmh' }));
+			const n0 = (await p.calls('prefs_set')).length;
+			await p.page.click('#settings_import');
+			await dialogText(p);
+			await dlg(p, 'Import');
+			await noDialog(p);
+			await p.page.waitForFunction(() => (document.getElementById('notice') || {}).textContent === 'The settings could not be stored. Nothing was changed.', null, { timeout: 5000 })
+				.catch(() => fail('a refused store says nothing'));
+			const after = await p.prefs();
+			for (const k of ['ntrip_pass', 'mock_lon_offset_meters', 'speed_unit'])
+				if (after[k] !== before[k])
+					fail(`a refused import left ${k} = ${after[k]} (was ${before[k]})`);
+			const sets = (await p.calls('prefs_set')).slice(n0).map((c) => c.args.key);
+			if (sets.filter((k) => k === 'ntrip_pass').length < 2 && sets.filter((k) => k === 'mock_lon_offset_meters').length < 2)
+				fail('premise: a key was stored before the refused one and put back: ' + JSON.stringify(sets));
+			if (!(await dlogs(p)).includes('settings: storing refused (bad_pref)'))
+				fail('no trace line for the refused store');
+			if ((await dlogs(p)).includes('other-pass'))
+				fail('the trace holds the imported password');
+			await p.page.evaluate(() => { window.__prefsRefuse = []; });
+		}
+
 		// too big
 		await p.page.evaluate(() => { window.__pick = { error: 'too_big' }; });
 		await p.page.click('#settings_import');

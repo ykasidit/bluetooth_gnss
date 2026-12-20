@@ -4,7 +4,6 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.jspecify.annotations.Nullable;
 
-import java.util.Iterator;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -89,10 +88,11 @@ public final class share_logic {
         return SOCK_WAIT;
     }
 
-    /** What GET /room/<id> tells about a saved room (live.js Publisher.start): reuse on 200 and on no answer (the
-     *  relay remembers rooms; only a 404 says it is gone), a new room on 404. status < 0 = no answer. */
+    /** What GET /room/<id> tells about a saved room, exactly as live.js Publisher.start: an OK answer (2xx) keeps
+     *  it, no answer keeps it (the relay remembers rooms), any other answer (404, 429, 500 ...) makes a new room.
+     *  status < 0 = no answer. */
     public static boolean room_reuse(int status) {
-        return status != 404 && status != 400;
+        return status < 0 || (status >= 200 && status <= 299);
     }
 
     static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{22}");
@@ -133,8 +133,21 @@ public final class share_logic {
         return PRIVATE_KEY.matcher(k).matches();
     }
 
-    /** The view state as shared: the same JSON without the params PRIVATE_KEY names. Null for one that is not a
-     *  view state (an empty or broken answer from the engine is not sent). */
+    /** The params the viewer reads (clearevo_online_tools public/btgnss app.js renderPhone, view-text.js glance,
+     *  fixQualityOf): nothing else of the params leaves the phone. */
+    public static final java.util.List<String> VIEW_PARAMS = java.util.List.of("lat", "lon", "speed_kmh", "mock_location_set_accuracy",
+            "n_sats", "ANY_alt", "hdop", "ANY_fix_quality", "fix_quality");
+    /** The satellite fields the viewer draws (sky-logic.js skyPoint / bars), at most SATS_MAX satellites, SIGS_MAX signals each. */
+    static final java.util.List<String> SAT_KEYS = java.util.List.of("sys", "prn", "el", "az", "used", "cn0", "sigs");
+    public static final int SATS_MAX = 160, SIGS_MAX = 8;
+
+    /**
+     * The view state as shared: only what the viewer draws (review P46-O-b: the whole state with a full params map
+     * could pass the engine's PLAIN_MAX and be dropped while the page said "Sharing live"): view_v, send, mock_line,
+     * position_live, pos.marker, trip.distance_m, sats.list (SAT_KEYS, capped) and the VIEW_PARAMS (a key PRIVATE_KEY
+     * names never, whatever the list says). Null for one that is not a view state (an empty or broken answer from the
+     * engine is not sent).
+     */
     public static @Nullable String view_for_share(@Nullable String view_json) {
         if (view_json == null)
             return null;
@@ -142,20 +155,52 @@ public final class share_logic {
             final JSONObject v = new JSONObject(view_json);
             if (v.optInt("view_v", -1) < 1)
                 return null;
+            final JSONObject o = new JSONObject();
+            o.put("view_v", v.get("view_v"));
+            for (String k : new String[]{"send", "mock_line", "position_live"})
+                if (v.has(k))
+                    o.put(k, v.get(k));
+            final JSONObject pos = v.optJSONObject("pos");
+            if (pos != null && pos.has("marker"))
+                o.put("pos", new JSONObject().put("marker", pos.get("marker")));
+            final JSONObject trip = v.optJSONObject("trip");
+            if (trip != null && trip.has("distance_m"))
+                o.put("trip", new JSONObject().put("distance_m", trip.get("distance_m")));
+            final JSONObject sats = v.optJSONObject("sats");
+            final org.json.JSONArray list = sats == null ? null : sats.optJSONArray("list");
+            if (list != null) {
+                final org.json.JSONArray out = new org.json.JSONArray();
+                for (int i = 0; i < list.length() && out.length() < SATS_MAX; i++) {
+                    final JSONObject e = list.optJSONObject(i);
+                    if (e == null)
+                        continue;
+                    final JSONObject t = new JSONObject();
+                    for (String k : SAT_KEYS) {
+                        if (!e.has(k))
+                            continue;
+                        final Object x = e.get(k);
+                        if (k.equals("sigs") && x instanceof org.json.JSONArray a && a.length() > SIGS_MAX) {
+                            final org.json.JSONArray cut = new org.json.JSONArray();
+                            for (int j = 0; j < SIGS_MAX; j++)
+                                cut.put(a.get(j));
+                            t.put(k, cut);
+                        } else {
+                            t.put(k, x);
+                        }
+                    }
+                    out.put(t);
+                }
+                o.put("sats", new JSONObject().put("list", out));
+            }
             final JSONObject p = v.optJSONObject("params");
             if (p != null) {
-                final java.util.List<String> drop = new java.util.ArrayList<>();
-                for (Iterator<String> it = p.keys(); it.hasNext(); ) {
-                    final String k = it.next();
-                    if (private_key(k))
-                        drop.add(k);
-                }
-                if (drop.isEmpty())
-                    return view_json; // as the engine wrote it (org.json would rewrite 5.0 as 5)
-                for (String k : drop)
-                    p.remove(k);
+                final JSONObject q = new JSONObject();
+                for (String k : VIEW_PARAMS)
+                    if (p.has(k) && !private_key(k))
+                        q.put(k, p.get(k));
+                o.put("params", q);
             }
-            return v.toString();
+            return o.toString();
         } catch (JSONException e) {
             return null;
         }

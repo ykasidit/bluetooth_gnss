@@ -66,6 +66,8 @@ export async function harness() {
 						try {
 							if (m.method === 'prefs_all')
 								r = { ok: true, value: { ...P } };
+							else if (m.method === 'prefs_set' && Array.isArray(window.__prefsRefuse) && window.__prefsRefuse.includes(m.args.key))
+								r = { ok: false, code: 'bad_pref', message: 'too_long' }; // a test's refusal of one key
 							else if (m.method === 'prefs_set') {
 								if (m.args.value === null)
 									delete P[m.args.key];

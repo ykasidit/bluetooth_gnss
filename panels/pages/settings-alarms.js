@@ -12,6 +12,7 @@ import {
 import { lenUnitOf } from '../coord-format-logic.js';
 import { followSections, get, renderSection, section } from './settings-ui.js';
 import { pushAlarms } from '../live-push.js';
+import { dlog } from '../app-log.js';
 
 const state = { inPreset: false };
 
@@ -22,6 +23,7 @@ async function applyPreset(p, sects, signal) {
 	try {
 		for (const [k, v] of Object.entries(p.values))
 			await setPref(k, v);
+		dlog(`alarms: preset ${p.id}`); // as lib/alarm_view.dart
 	} catch {
 		notice(tr('The setting could not be saved.'));
 	} finally {

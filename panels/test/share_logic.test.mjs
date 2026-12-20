@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanName, shareModel, stateText, startRefusal, NAME_MAX, WARNING } from '../share-logic.js';
+import { cleanName, consentOutcome, droppedText, shareModel, stateText, startRefusal, NAME_MAX, UNTICKED, WARNING } from '../share-logic.js';
 
 const LINK = 'https://www.clearevo.com/btgnss/?view=rRrRrRrRrRrRrRrRrRrRr1#k=AAECAwQFBgcICQoLDA0ODw';
 
@@ -64,4 +64,23 @@ test('the warning says what, who, where, how long and when it stops', () => {
 	const w = WARNING.join(' ');
 	for (const word of ['position', 'anyone who has the link', 'relay at clearevo.com', 'cannot read it', 'no time limit', 'Stop', 'Disconnect'])
 		assert.ok(w.includes(word), word);
+});
+
+test('review P46-O-b: updates dropped over the share size are said, only while a share runs', () => {
+	assert.equal(droppedText(shareModel({ state: 'live', dropped: 0 })), null);
+	assert.deepEqual(droppedText(shareModel({ state: 'live', dropped: 1 })), ['1 update was too big to share and was not sent.', null]);
+	assert.deepEqual(droppedText(shareModel({ state: 'retry', dropped: 7 })), ['{n} updates were too big to share and were not sent.', { n: 7 }]);
+	for (const d of [-1, 1.5, '3', null, undefined])
+		assert.equal(droppedText(shareModel({ state: 'live', dropped: d })), null, String(d));
+	assert.equal(droppedText(shareModel({ state: 'off', dropped: 5 })), null, 'no share, no line');
+	assert.equal(droppedText(null), null);
+});
+
+test('review P46-O-d: Agree without the tick is told apart from Cancel', () => {
+	assert.equal(consentOutcome(true, true), 'agree');
+	assert.equal(consentOutcome(true, false), 'untick');
+	assert.equal(consentOutcome(false, true), 'cancel');
+	assert.equal(consentOutcome(null, false), 'cancel');
+	assert.equal(consentOutcome('x', true), 'cancel');
+	assert.ok(UNTICKED.length > 10);
 });

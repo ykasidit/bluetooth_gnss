@@ -458,7 +458,7 @@ async function mapRun(signal) {
 		const cur = makeMap();
 		if (cur === null) {
 			if (!afterLoss) { // never had WebGL here: say so, the panels go on
-				noMap(NO_WEBGL);
+				noMap(trFrom(NO_WEBGL));
 				$('style').disabled = true; // nobody reads mapCmd any more
 				return;
 			}

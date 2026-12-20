@@ -34,6 +34,11 @@ export function pref(key, fallback = null) {
 	return fallback;
 }
 
+/** The stored value, or null when the key is not stored (the default applies): what setPref puts back. @param {string} key */
+export function storedPref(key) {
+	return cache.has(key) ? cache.get(key) : null;
+}
+
 /** Store a setting (null removes it: the default applies again). Throws CallError when Java refused it.
  *  @param {string} key @param {boolean|number|string|null} value */
 export async function setPref(key, value) {

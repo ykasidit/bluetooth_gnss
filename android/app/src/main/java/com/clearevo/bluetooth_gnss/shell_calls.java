@@ -205,19 +205,19 @@ final class shell_calls {
         final Callable<shell_files.outcome> job;
         switch (m) {
             case FILES_LIST:
-                job = () -> shell_files.list(root);
+                job = () -> shell_files.list(root, kind);
                 break;
             case FILE_READ:
-                job = () -> shell_files.read(root, call.argument("name"), call.argument("offset"), call.argument("len"));
+                job = () -> shell_files.read(root, kind, call.argument("name"), call.argument("offset"), call.argument("len"));
                 break;
             case FILE_WRITE:
                 job = () -> shell_files.write(root, call.argument("name"), call.argument("b64"), call.argument("append"));
                 break;
             case FILE_DELETE:
-                job = () -> shell_files.delete(root, call.argument("name"), busy);
+                job = () -> shell_files.delete(root, kind, call.argument("name"), busy);
                 break;
             case FILE_RENAME:
-                job = () -> shell_files.rename(root, call.argument("from"), call.argument("to"), busy);
+                job = () -> shell_files.rename(root, kind, call.argument("from"), call.argument("to"), busy);
                 break;
             default:
                 r.notImplemented();
@@ -245,6 +245,7 @@ final class shell_calls {
             entries.addAll((List<?>) fs);
         }
         final List<File> roots = new ArrayList<>();
+        final List<String> kinds = new ArrayList<>();
         final List<Object> names = new ArrayList<>();
         final List<String> mimes = new ArrayList<>();
         for (Object e : entries) {
@@ -264,13 +265,14 @@ final class shell_calls {
                 return;
             }
             roots.add(root);
+            kinds.add(kind);
             names.add(f.get("name"));
             mimes.add(shell_logic.mime_of(f.get("mime")));
         }
         // the names are checked against the disk off the main thread, then the sheet is shown on it
         final boolean started = main_work.run(live, m, () -> {
             try {
-                return shell_files.outcome.ok(shell_files.share_list(roots, names));
+                return shell_files.outcome.ok(shell_files.share_list(roots, kinds, names));
             } catch (shell_files.refused e) {
                 return shell_files.outcome.err(e.code, e.getMessage());
             }

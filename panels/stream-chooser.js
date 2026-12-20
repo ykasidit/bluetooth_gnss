@@ -72,7 +72,7 @@ export async function chooseStream(rows, ref, miles, { signal }) {
 		st.rows = shown();
 		cmd.clear();
 		if (!streamMap(mapBox, st, cmd, mapAc.signal)) {
-			mapMsg.textContent = 'Map needs WebGL - not available in this WebView';
+			mapMsg.textContent = tr('Map needs WebGL - not available in this WebView');
 			mapMsg.hidden = false;
 		}
 	};

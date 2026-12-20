@@ -14,7 +14,7 @@ const fail = (m) => {
 const answers = {
 	share_status: () => {
 		const w = /** @type {any} */ (window);
-		return w.__share ? { state: 'live', viewers: 2, consent: true, link: 'https://www.clearevo.com/btgnss/?view=rRrRrRrRrRrRrRrRrRrRr1#k=AAECAwQFBgcICQoLDA0ODw', name: 'Van' }
+		return w.__share ? { state: 'live', viewers: 2, consent: true, dropped: w.__dropped || 0, link: 'https://www.clearevo.com/btgnss/?view=rRrRrRrRrRrRrRrRrRrRr1#k=AAECAwQFBgcICQoLDA0ODw', name: 'Van' }
 			: { state: 'off', viewers: 0, consent: !!w.__consent, name: 'Bluetooth GNSS' };
 	},
 	share_consent: (a) => {
@@ -52,6 +52,9 @@ try {
 		await p.page.waitForTimeout(100);
 		if ((await p.calls('share_consent')).length || (await p.calls('share_start')).length)
 			fail('Agree without the tick stored a consent or started a share');
+		// ... and says why (P46-O-d)
+		await p.page.waitForFunction(() => /tick the box|チェックボックス/.test((document.getElementById('notice') || {}).textContent || ''), null, { timeout: 3000 })
+			.catch(() => fail('Agree without the tick says nothing'));
 		// Cancel with the tick: nothing either
 		await p.page.click('#share_start');
 		await p.page.check('#share_tick');
@@ -78,6 +81,13 @@ try {
 		const st = await p.text('#share_state');
 		if (!st.includes('2 viewers'))
 			fail('viewer count: ' + st);
+		// P46-O-b: updates too big to share are counted by Java and said here
+		if (!(await p.page.locator('#share_dropped').isHidden()))
+			fail('a dropped line with nothing dropped');
+		await p.page.evaluate(() => { /** @type {any} */ (window).__dropped = 3; });
+		await p.page.waitForFunction(() => /3 updates were too big/.test(document.getElementById('share_dropped').textContent), null, { timeout: 5000 })
+			.catch(() => fail('3 dropped updates are not shown'));
+		await p.page.evaluate(() => { /** @type {any} */ (window).__dropped = 0; });
 		// a second start does not ask again (consent stored): stop then start
 		await p.page.click('#share_stop');
 		await p.page.waitForSelector('#share_linkbox', { state: 'hidden' });

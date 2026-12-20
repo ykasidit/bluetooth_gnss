@@ -7,7 +7,8 @@ import { call } from '../bridge.js';
 import { tr } from '../lang.js';
 import { setPref } from '../prefs.js';
 import { button, card, el, notice, switchRow } from '../ui.js';
-import { EXP_PREF_KEYS, EXP_SHOWN, P_EXP_ON, expPref, expTell } from '../experimental-logic.js';
+import { EXP_PREF_KEYS, EXP_SHOWN, P_EXP_ON, expOnIds, expPref, expTell } from '../experimental-logic.js';
+import { dlog } from '../app-log.js';
 import { followSections, get, phraseText, section } from './settings-ui.js';
 
 /** Tells the service the switches (lib/experimental.dart tellServiceExperimental). */
@@ -20,8 +21,10 @@ async function tell() {
 }
 
 async function offAll() {
+	const was = expOnIds(get(P_EXP_ON) === true, get);
 	for (const k of EXP_PREF_KEYS)
 		await setPref(k, false);
+	dlog(`experimental: all turned off (${was.length} features were on)`); // as lib/experimental.dart
 	await tell();
 	notice(tr('All experimental features are turned off.'));
 }

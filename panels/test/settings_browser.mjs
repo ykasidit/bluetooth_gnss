@@ -139,6 +139,8 @@ try {
 			fail('the summary does not count the preset: ' + await p.text('#alarm_summary'));
 		if ((await p.page.getAttribute('#alarm_preset_rtk', 'aria-pressed')) !== 'true')
 			fail('the chosen preset is not shown as chosen');
+		if (!(await p.calls('dlog')).some((c) => c.args.msg === 'alarms: preset rtk'))
+			fail('no trace line for the preset (lib/alarm_view.dart "alarms: preset <id>")');
 		await p.page.selectOption('[data-key="alarm_pdop"] select', { label: '6' });
 		await settle(p);
 		if ((await p.calls('set_alarms')).length !== 2 || (await p.page.getAttribute('#alarm_preset_rtk', 'aria-pressed')) !== 'false')
@@ -224,6 +226,8 @@ try {
 			fail('Turn off all did not switch everything off and tell Java');
 		if (!(await p.text('#notice')).includes('All experimental features are turned off.'))
 			fail('Turn off all says nothing');
+		if (!(await p.calls('dlog')).some((c) => c.args.msg === 'experimental: all turned off (1 features were on)'))
+			fail('no trace line for Turn off all: ' + JSON.stringify((await p.calls('dlog')).map((c) => c.args.msg)));
 		await p.close();
 	}
 	ok('experimental: greyed while off, a tick goes to Java with its id, Turn off all clears and says so');

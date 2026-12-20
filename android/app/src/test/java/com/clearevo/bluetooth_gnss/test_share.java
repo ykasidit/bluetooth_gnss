@@ -237,9 +237,10 @@ public class test_share {
     public void relay_answers() {
         assertTrue(share_logic.room_reuse(200));
         assertTrue("no answer: keep it", share_logic.room_reuse(-1));
-        assertTrue(share_logic.room_reuse(500));
-        assertFalse(share_logic.room_reuse(404));
-        assertFalse(share_logic.room_reuse(400));
+        assertTrue("any 2xx, as fetch's r.ok", share_logic.room_reuse(204));
+        // review P46-O-c: live.js Publisher.start makes a new room on ANY answer that is not OK
+        for (int st : new int[]{404, 400, 403, 429, 500, 503, 301, 100, 199, 300})
+            assertFalse("status " + st, share_logic.room_reuse(st));
         final String[] rp = share_logic.room_of("{\"room\":\"AAAAAAAAAAAAAAAAAAAAAA\",\"pub\":\"BBBBBBBBBBBBBBBBBBBBBB\"}");
         assertNotNull(rp);
         assertEquals("AAAAAAAAAAAAAAAAAAAAAA", rp[0]);
@@ -261,8 +262,9 @@ public class test_share {
         for (String k : new String[]{"lat", "lon", "ANY_alt", "n_sats", "hdop", "speed_kmh", "mock_location_set_accuracy", "ANY_fix_quality",
                 "rx_model", "gst_rms", "used_prns", "ALL_GGA_count"})
             assertFalse(k, share_logic.private_key(k));
-        final String plain = "{\"view_v\":1,\"params\":{\"lat\":1.0,\"lon\":2.5}}";
-        assertEquals("unchanged text when nothing is private (5.0 stays 5.0)", plain, share_logic.view_for_share(plain));
+        final JSONObject plain = new JSONObject(share_logic.view_for_share("{\"view_v\":1,\"params\":{\"lat\":1.0,\"lon\":2.5}}"));
+        assertEquals(1.0, plain.getJSONObject("params").getDouble("lat"), 0);
+        assertEquals(2.5, plain.getJSONObject("params").getDouble("lon"), 0);
         final JSONObject out = new JSONObject(share_logic.view_for_share("{\"view_v\":1,\"params\":{\"lat\":1.5,\"logfile_csv\":\"x.csv\",\"ntrip_host\":\"h\"}}"));
         assertEquals(1.5, out.getJSONObject("params").getDouble("lat"), 0);
         assertFalse(out.getJSONObject("params").has("logfile_csv"));
@@ -342,6 +344,7 @@ public class test_share {
         final List<String> texts = new CopyOnWriteArrayList<>();
         final AtomicInteger sockets = new AtomicInteger(), closes = new AtomicInteger();
         volatile int get_status = 200;
+        volatile boolean get_garbage = false;
         volatile boolean answer_ws = true, cut_after_status = false;
         final List<Socket> open = Collections.synchronizedList(new ArrayList<>());
         final Thread t;
@@ -396,6 +399,8 @@ public class test_share {
                     final String body = "{\"room\":\"" + ROOM + "\",\"pub\":\"" + PUB + "\"}";
                     out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n"
                             + Integer.toHexString(body.length()) + "\r\n" + body + "\r\n0\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+                } else if (req.startsWith("GET /batray/api/room/") && !req.contains("/ws") && get_garbage) {
+                    out.write("garbage\r\n\r\n".getBytes(StandardCharsets.UTF_8)); // not an answer: "no answer"
                 } else if (req.startsWith("GET /batray/api/room/") && !req.contains("/ws")) {
                     out.write(("HTTP/1.1 " + get_status + " X\r\nContent-Length: 2\r\n\r\n{}").getBytes(StandardCharsets.UTF_8));
                 } else if (req.startsWith("GET /batray/api/room/" + ROOM + "/ws?role=pub&token=" + PUB + " ")) {
@@ -562,6 +567,108 @@ public class test_share {
         final share_store.saved st = share_store.load(dir);
         assertEquals(ROOM, st.room);
         assertFalse("a new key with the new room", okey.equals(st.key));
+    }
+
+    @Test
+    public void review_p46_oc_a_saved_room_is_replaced_on_500_and_429_and_kept_when_the_relay_gives_no_answer() throws Exception {
+        assumeTrue(native_loaded());
+        use_relay();
+        final String okey = "AAECAwQFBgcICQoLDA0ODw";
+        int sockets = 0;
+        for (int st : new int[]{500, 429}) {
+            r.requests.clear();
+            r.get_status = st;
+            share_store.update(dir, (x) -> share_store.with_room(share_store.with_consent(x, true), "oOoOoOoOoOoOoOoOoOoOo3", PUB, okey));
+            assertEquals(share_sender.STARTED, share_sender.start(dir, null));
+            final int want = ++sockets;
+            assertTrue(wait_for(() -> r.sockets.get() == want, 5000));
+            assertTrue(st + ": a new room (live.js: any answer that is not OK)", r.requests.stream().anyMatch((q) -> q.startsWith("POST /batray/api/room ")));
+            assertFalse(st + ": a new key", okey.equals(share_store.load(dir).key));
+            share_sender.stop("test");
+            assertTrue(share_sender.await_end(3000));
+        }
+        // no answer (not HTTP): the saved room stays, as a fetch that throws
+        r.requests.clear();
+        r.get_status = 200;
+        r.get_garbage = true;
+        share_store.update(dir, (x) -> share_store.with_room(x, ROOM, PUB, okey));
+        assertEquals(share_sender.STARTED, share_sender.start(dir, null));
+        final int want = ++sockets;
+        assertTrue(wait_for(() -> r.sockets.get() == want, 5000));
+        assertFalse("kept: no new room", r.requests.stream().anyMatch((q) -> q.startsWith("POST")));
+        assertEquals(okey, share_store.load(dir).key);
+    }
+
+    /** A view state as big as a busy receiver's: every param the parser can hold, many satellites with signals. */
+    static String big_view() throws Exception {
+        final JSONObject p = new JSONObject().put("lat", 13.75).put("lon", 100.5).put("speed_kmh", 3.2).put("mock_location_set_accuracy", 0.8)
+                .put("n_sats", 31).put("ANY_alt", 12.5).put("hdop", 0.7).put("ANY_fix_quality", 4).put("ntrip_host", "caster.example")
+                .put("logfile_csv", "2026-12-20_x_location.csv");
+        for (int i = 0; i < 600; i++)
+            p.put("GP_param_number_" + i, "a value of some length " + i);
+        final org.json.JSONArray list = new org.json.JSONArray();
+        for (int i = 0; i < 200; i++) {
+            final org.json.JSONArray sigs = new org.json.JSONArray();
+            for (int k = 0; k < 12; k++)
+                sigs.put(new org.json.JSONArray().put(k + 1).put(30 + k));
+            list.put(new JSONObject().put("sys", "GP").put("prn", i + 1).put("el", 45).put("az", 120).put("used", i % 2 == 0)
+                    .put("cn0", 40).put("sigs", sigs).put("extra_field", "not drawn by the viewer"));
+        }
+        return new JSONObject().put("view_v", 1).put("params", p).put("sats", new JSONObject().put("list", list).put("other", "x"))
+                .put("send", new JSONObject().put("state", "sent").put("values_live", true).put("fix_word_live", true))
+                .put("mock_line", new JSONObject().put("kind", "sent").put("ago_s", 0.4)).put("position_live", true)
+                .put("pos", new JSONObject().put("marker", new org.json.JSONArray().put(13.75).put(100.5)).put("track", "long"))
+                .put("trip", new JSONObject().put("distance_m", 1234.5).put("moving_s", 600)).put("glance", "not read").toString();
+    }
+
+    @Test
+    public void review_p46_ob_a_big_view_state_is_shared_as_what_the_viewer_draws_and_a_dropped_one_is_counted() throws Exception {
+        assumeTrue(native_loaded());
+        final String big = big_view();
+        assertTrue("premise: over the engine's PLAIN_MAX 46 KB: " + big.length(), big.length() > 46 * 1024);
+        final byte[] iv = new byte[12];
+        final String key = "AAECAwQFBgcICQoLDA0ODw";
+        assertNull("premise: the engine refuses to seal it", NativeParser.share_seal(key, iv, share_logic.KIND, share_logic.PACK_ID, "n", big, 1.0));
+        final String sh = share_logic.view_for_share(big);
+        assertNotNull(sh);
+        assertTrue("shared form fits: " + sh.length(), sh.length() < 46 * 1024);
+        assertNotNull("and seals", NativeParser.share_seal(key, iv, share_logic.KIND, share_logic.PACK_ID, "n", sh, 1.0));
+        final JSONObject o = new JSONObject(sh);
+        assertEquals(1, o.getInt("view_v"));
+        assertEquals("sent", o.getJSONObject("send").getString("state"));
+        assertEquals("sent", o.getJSONObject("mock_line").getString("kind"));
+        assertTrue(o.getBoolean("position_live"));
+        assertEquals(13.75, o.getJSONObject("pos").getJSONArray("marker").getDouble(0), 0);
+        assertFalse("only the marker of pos", o.getJSONObject("pos").has("track"));
+        assertEquals(1234.5, o.getJSONObject("trip").getDouble("distance_m"), 0);
+        assertFalse(o.getJSONObject("trip").has("moving_s"));
+        assertFalse(o.has("glance"));
+        final JSONObject p = o.getJSONObject("params");
+        for (String k : share_logic.VIEW_PARAMS)
+            if (!k.equals("fix_quality"))
+                assertTrue(k, p.has(k));
+        assertFalse(p.has("ntrip_host"));
+        assertFalse(p.has("logfile_csv"));
+        assertFalse(p.has("GP_param_number_0"));
+        final org.json.JSONArray list = o.getJSONObject("sats").getJSONArray("list");
+        assertEquals(share_logic.SATS_MAX, list.length());
+        assertEquals(share_logic.SIGS_MAX, list.getJSONObject(0).getJSONArray("sigs").length());
+        assertFalse(list.getJSONObject(0).has("extra_field"));
+        assertEquals(45, list.getJSONObject(0).getInt("el"));
+        // a message that still does not seal is counted, and share_status carries the count
+        final share_sender.job j = new share_sender.job(dir, "n");
+        share_sender.current.set(j);
+        try {
+            share_sender.send_d(j, new ByteArrayOutputStream(), key, share_logic.KIND, share_logic.PACK_ID, "n", big, share_logic.SLOT_DATA);
+            assertEquals(1, j.dropped.get());
+            assertEquals(0, j.sent.get());
+            assertEquals(1, share_sender.status(dir).getInt("dropped"));
+            assertTrue(trace_text().contains("share: a view state over the share's size was not sent"));
+        } finally {
+            j.stop.countDown();
+            j.ended.countDown();
+            share_sender.current.compareAndSet(j, null);
+        }
     }
 
     @Test

@@ -6,7 +6,7 @@ import { call, callOr } from '../bridge.js';
 import { tr } from '../lang.js';
 import { button, card, dialog, el, notice } from '../ui.js';
 import { every, select, sleep } from '../sync.js';
-import { CONSENT, NAME_MAX, POLL_MS, WARNING, cleanName, shareModel, startRefusal, stateText } from '../share-logic.js';
+import { CONSENT, NAME_MAX, POLL_MS, UNTICKED, WARNING, cleanName, consentOutcome, droppedText, shareModel, startRefusal, stateText } from '../share-logic.js';
 
 const COPY_MS = 3000;
 
@@ -18,7 +18,10 @@ async function askConsent(signal) {
 		el('label', { class: 'tickrow', for: 'share_tick' }, tick, ' ', tr(CONSENT)),
 	];
 	const v = await dialog(tr('Before you share'), body, [[false, tr('Cancel')], [true, tr('Agree and share'), { main: true }]], { signal });
-	return v === true && tick.checked;
+	const o = consentOutcome(v, tick.checked);
+	if (o === 'untick' && !signal.aborted)
+		notice(tr(UNTICKED), 6000); // Agree without the tick does nothing: say why
+	return o === 'agree';
 }
 
 /** The link as a QR code (vendor/qrcode.js, Kazuhiko Arase, MIT), black on white with its quiet zone. */
@@ -65,6 +68,9 @@ function paint(S) {
 	const m = S.model, e = S.els;
 	const [t, a] = stateText(m);
 	e.state.textContent = tr(t, a);
+	const d = droppedText(m);
+	e.dropped.hidden = d === null;
+	e.dropped.textContent = d === null ? '' : tr(d[0], d[1]);
 	e.start.hidden = !m.canStart;
 	e.stop.hidden = !m.canStop;
 	e.linkBox.hidden = m.link === '';
@@ -152,6 +158,7 @@ export const page = {
 		const S = shareState(signal);
 		const e = S.els;
 		e.state = el('p', { id: 'share_state', role: 'status' });
+		e.dropped = el('p', { id: 'share_dropped', class: 'err', hidden: true });
 		e.name = /** @type {HTMLInputElement} */ (el('input', { id: 'share_name', type: 'text', maxlength: String(NAME_MAX * 2), autocomplete: 'off' }));
 		e.link = el('p', { id: 'share_link', class: 'linktext' });
 		e.qr = /** @type {HTMLCanvasElement} */ (el('canvas', { id: 'share_qr', class: 'qr', 'aria-label': tr('QR code of the share link'), hidden: true }));
@@ -165,7 +172,7 @@ export const page = {
 		root.append(card(tr('Share live'),
 			el('p', null, tr('Show this screen, your position included, live to anyone you send a link.')),
 			el('p', { class: 'dim' }, tr('End-to-end encrypted: the relay at clearevo.com passes it on but cannot read it.')),
-			e.state,
+			e.state, e.dropped,
 			el('label', { for: 'share_name' }, tr('Name the viewers see')), e.name,
 			el('div', { class: 'brow' }, e.start, e.stop),
 			e.linkBox),

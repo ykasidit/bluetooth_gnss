@@ -452,10 +452,10 @@ public class test_shell_calls {
         assertEquals(true, ((Map<?, ?>) a.value).get("shared"));
         assertEquals(2, h.shared_files.size());
         assertEquals(Arrays.asList("application/gzip", "application/octet-stream"), h.shared_mimes);
-        assertEquals(shell_logic.E_NOT_FOUND, call(h, "share_file", args("dir", "log", "name", "none")).code);
+        assertEquals(shell_logic.E_NOT_FOUND, call(h, "share_file", args("dir", "log", "name", "none_track.gpx")).code);
         assertEquals(shell_logic.E_BAD_NAME, call(h, "share_file", args("dir", "log", "name", "../share_tmp/t.txt.gz")).code);
         assertEquals("one bad file refuses the whole share", shell_logic.E_NOT_FOUND, call(h, "share_files", args("files",
-                Arrays.asList(args("dir", "log", "name", "a_track.gpx"), args("dir", "log", "name", "gone")))).code);
+                Arrays.asList(args("dir", "log", "name", "a_track.gpx"), args("dir", "log", "name", "gone_track.gpx")))).code);
         assertEquals(shell_logic.E_BAD_ARGS, call(h, "share_files", args("files", new ArrayList<>())).code);
         assertEquals(shell_logic.E_BAD_ARGS, call(h, "share_files", args("files", Arrays.asList("x"))).code);
         assertEquals(shell_logic.E_BAD_DIR, call(h, "share_file", args("dir", "x", "name", "a")).code);

@@ -47,6 +47,7 @@ export function shareModel(st) {
 		viewers,
 		link,
 		name: typeof s.name === 'string' ? s.name : '',
+		dropped: Number.isInteger(s.dropped) && s.dropped > 0 && on ? s.dropped : 0,
 		canStart: state === 'off',
 		canStop: on && state !== 'stopping',
 	};
@@ -64,6 +65,24 @@ export function stateText(m) {
 		default: return ['Share state not known', null];
 	}
 }
+
+/** The line under the status when updates were not sent (over the share's size, review P46-O-b): [English, args]
+ *  for tr(), or null when none was dropped. */
+export function droppedText(m) {
+	if (!m || !(m.dropped > 0))
+		return null;
+	return m.dropped === 1 ? ['1 update was too big to share and was not sent.', null] : ['{n} updates were too big to share and were not sent.', { n: m.dropped }];
+}
+
+/** The consent dialog's answer: 'agree' (ticked and Agree), 'untick' (Agree without the tick: the page says why,
+ *  P46-O-d), 'cancel'. */
+export function consentOutcome(pressed, ticked) {
+	if (pressed !== true)
+		return 'cancel';
+	return ticked ? 'agree' : 'untick';
+}
+
+export const UNTICKED = 'Not started: tick the box above Agree and share first.';
 
 /** What share_start answered: null when started, else the English reason. */
 export function startRefusal(v) {

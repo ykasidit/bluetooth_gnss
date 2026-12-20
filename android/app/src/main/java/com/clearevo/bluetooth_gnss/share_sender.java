@@ -219,7 +219,7 @@ public final class share_sender {
             } catch (stopped_exception e) {
                 throw e;
             } catch (IOException e) {
-                status = -1; // no answer: keep it, only a 404 says it is gone (live.js)
+                status = -1; // no answer: keep it (live.js: a fetch that throws keeps the room; any non-OK answer does not)
             }
             if (share_logic.room_reuse(status)) {
                 Log.d(TAG, "share: room reused");
@@ -469,7 +469,8 @@ public final class share_sender {
         RNG.nextBytes(iv);
         final String b = NativeParser.share_seal(key, iv, kind, id, name, v_json, (double) System.currentTimeMillis());
         if (b == null) {
-            j.dropped.incrementAndGet();
+            j.dropped.incrementAndGet(); // over the engine's PLAIN_MAX: the page shows the count (P46-O-b)
+            Log.repeat(TAG, "share too big", "share: a view state over the share's size was not sent");
             return;
         }
         final String m = "{\"type\":\"d\",\"b\":\"" + b + "\",\"slot\":\"" + slot + "\"}"; // b: base64, slot: ours

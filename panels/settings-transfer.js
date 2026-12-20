@@ -4,7 +4,7 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { CallError, call, callOr } from './bridge.js';
 import { langName, tr } from './lang.js';
-import { pref, setPref } from './prefs.js';
+import { pref, setPref, storedPref } from './prefs.js';
 import { isAbort, select, sleep, deadline } from './sync.js';
 import { dialog, el, notice } from './ui.js';
 import { clearShareTmp } from './track-files.js';
@@ -32,14 +32,37 @@ const SHARE_MS = 30 * 60 * 1000; // the share sheet too
 /** Store checked values, keep the corrections profile and the NTRIP switch pair in step, and tell Java what Settings
  *  tells it at each change (R13-B1): setLiveArgs, set_alarms, set_experimental, set_app_lang.
  *  @param {Record<string, any>} values */
+/** Store k, keeping what it was before (stored value, or null = not stored) the first time this import writes it. */
+async function putTracked(before, k, v) {
+	if (!before.has(k))
+		before.set(k, storedPref(k));
+	await setPref(k, v);
+}
+
 export async function storeSettings(values, signal) {
 	const activeBefore = pref(ACTIVE_KEY, null);
-	for (const [k, v] of Object.entries(values))
-		await setPref(k, v);
-	for (const [k, v] of Object.entries(profileFixes(values, (x) => pref(x, null), activeBefore)))
-		await setPref(k, v);
-	for (const [k, v] of Object.entries(ntripSwitchFix(values)))
-		await setPref(k, v);
+	// all or nothing (review P46): a write Java refuses puts back every key this import already stored, then throws
+	const before = new Map();
+	try {
+		for (const [k, v] of Object.entries(values))
+			await putTracked(before, k, v);
+		for (const [k, v] of Object.entries(profileFixes(values, (x) => pref(x, null), activeBefore)))
+			await putTracked(before, k, v);
+		for (const [k, v] of Object.entries(ntripSwitchFix(values)))
+			await putTracked(before, k, v);
+	} catch (e) {
+		let back = 0;
+		for (const [k, v] of [...before].reverse()) {
+			try {
+				await setPref(k, v);
+				back++;
+			} catch {
+				// still the import's value: counted in the line below
+			}
+		}
+		dlog(`settings: storing refused (${e && (e.code || e.name)}), ${back} of ${before.size} put back`);
+		throw e;
+	}
 	const p = pushesFor(Object.keys(values));
 	if (p.lang)
 		await pushLang(signal);
@@ -83,7 +106,14 @@ export async function offerSettings(r, source, signal) {
 	const ok = await dialog(tr('Import these settings?'), body, [[false, tr('Cancel')], [true, tr('Import'), { main: true }]], { signal });
 	if (ok !== true || signal.aborted)
 		return false;
-	await storeSettings(r.values, signal);
+	try {
+		await storeSettings(r.values, signal);
+	} catch (e) {
+		if (isAbort(e))
+			throw e;
+		notice(tr('The settings could not be stored. Nothing was changed.'), 6000);
+		return false;
+	}
 	dlog(`settings: imported ${Object.keys(r.values).length} settings from a ${source} (${r.privateCount} private, ${changes.length} changed, ${r.expLeftOut.length} experimental switches left off)`);
 	notice(tr('Settings imported.'), 6000);
 	return true;

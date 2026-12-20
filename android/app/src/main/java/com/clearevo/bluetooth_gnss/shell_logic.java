@@ -85,6 +85,28 @@ public final class shell_logic {
         return null;
     }
 
+    /** The trace's file names (app_trace.txt and its siblings Log writes). */
+    public static final String TRACE_PREFIX = "app_trace";
+
+    /**
+     * Why `name` (a name_error-clean one) is not a file a page may reach in folder `kind`, or null: the log
+     * folder can be the app's private files folder (getLogsDir without external storage), beside
+     * share.json, last_connect_dev.json and the rest, so "log" takes only recording names (a name ending in
+     * one of track_rules.SUFFIXES, what Recorded files and Receiver data use) and "trace" only app_trace*.
+     * The other folders are the page's own.
+     */
+    public static @Nullable String page_name_error(String kind, String name) {
+        if (kind.equals(DIR_LOG)) {
+            for (String suf : com.clearevo.libbluetooth_gnss_service.track_rules.SUFFIXES)
+                if (name.length() > suf.length() && name.endsWith(suf))
+                    return null;
+            return "not_recording";
+        }
+        if (kind.equals(DIR_TRACE))
+            return name.startsWith(TRACE_PREFIX) ? null : "not_trace";
+        return null;
+    }
+
     static final Pattern SCHEME = Pattern.compile("([A-Za-z][A-Za-z0-9+.-]*):.+", Pattern.DOTALL);
     public static final Set<String> URL_SCHEMES = Set.of("https", "http", "mailto", "tel", "geo");
 
