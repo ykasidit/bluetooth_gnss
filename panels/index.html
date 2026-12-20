@@ -80,6 +80,14 @@ dialog h2 { font-size: 17px; margin: 0 0 8px; }
 #notice { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--fg);
 	color: var(--bg); padding: 10px 16px; border-radius: 8px; max-width: 90vw; z-index: 30; }
 [hidden] { display: none !important; }
+/* recordings (WP-P4): the recording card and Recorded files */
+.recdot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--dim); vertical-align: middle; }
+.recdot.on { background: var(--warn); border-color: var(--warn); }
+.recname { overflow-wrap: anywhere; }
+.recbar { justify-content: flex-start; margin: 8px; }
+.recn { align-self: center; flex: 1 1 100%; }
+.recprog { width: 100%; }
+.recfmt dt { margin-top: 6px; } .recfmt dd { margin: 0; }
 </style>
 </head>
 <body>
