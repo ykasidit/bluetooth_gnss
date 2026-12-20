@@ -351,7 +351,7 @@ public final class offline_map_logic {
     /** HTML character references: the few named ones a credit uses, and numeric ones; anything else is left as written. */
     static String decode_refs(String s) {
         final java.util.regex.Matcher m = Pattern.compile("&(#[xX][0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z]{2,8});").matcher(s);
-        final StringBuilder out = new StringBuilder();
+        final StringBuffer out = new StringBuffer(); // appendReplacement(StringBuilder) is API 34; minSdk is 26
         while (m.find()) {
             final String r = m.group(1);
             String rep = null;
