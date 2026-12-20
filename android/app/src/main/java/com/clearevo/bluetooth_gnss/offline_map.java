@@ -1,0 +1,353 @@
+package com.clearevo.bluetooth_gnss;
+
+import com.clearevo.libbluetooth_gnss_service.Log;
+import com.clearevo.libbluetooth_gnss_service.NativeParser;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.jspecify.annotations.Nullable;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.RandomAccessFile;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.channels.FileChannel;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+
+// Offline maps (batray_merge phase 7): one download = one loop on its own thread. It reads only the parts of a
+// PMTiles file a region needs (HTTP Range): the header and root, the leaf directories, the metadata, then the tile
+// data in the ranges the engine merged; then writes a new PMTiles file of that region (the engine's layout) and
+// renames it into place. Every read has a timeout and ends at Cancel; a failed read is tried 3 times. The address
+// and the area never reach the trace (a position, and a host that can be the person's own): counts only.
+public final class offline_map {
+    private offline_map() {
+    }
+
+    static final String TAG = "btgnss_offline";
+    static final int TIMEOUT_MS = 20_000;
+    static final int TRIES = 3;
+    static final long TRY_GAP_MS = 2_000;
+    static final int FIRST_READ = 16384;
+    static final long PROGRESS_NS = 250_000_000L;
+    static final int DATA_BATCH = 4096;
+
+    /** The running download: start() refuses a second, cancel() stops it. */
+    static final class job {
+        final CountDownLatch stop = new CountDownLatch(1);
+        final AtomicReference<@Nullable HttpURLConnection> conn = new AtomicReference<>(null);
+        final Consumer<JSONObject> tell;
+        long progress_ns;
+
+        job(Consumer<JSONObject> tell) {
+            this.tell = tell;
+        }
+
+        boolean stopped() {
+            return stop.getCount() == 0;
+        }
+    }
+
+    static final AtomicReference<@Nullable job> current = new AtomicReference<>(null);
+
+    /** JVM tests serve the file over plain http on 127.0.0.1 (no TLS server in a unit test); never set in the app. */
+    static volatile boolean loopback_http_test = false;
+
+    static final class stopped_exception extends IOException {
+        stopped_exception() {
+            super("cancelled");
+        }
+    }
+
+    static final class refused_exception extends IOException {
+        final String why;
+
+        refused_exception(String why) {
+            super(why);
+            this.why = why;
+        }
+    }
+
+    /** Start a download into dir; tell gets {"phase", "done", "total", "tiles", "error"} on the download's thread. */
+    public static boolean start(File dir, String url, double[] region, Consumer<JSONObject> tell) {
+        final job j = new job(tell);
+        if (!current.compareAndSet(null, j))
+            return false;
+        final Thread t = new Thread(() -> {
+            try {
+                run(j, dir, url, region);
+            } finally {
+                current.compareAndSet(j, null);
+            }
+        }, "offline_map");
+        t.start();
+        return true;
+    }
+
+    public static boolean running() {
+        return current.get() != null;
+    }
+
+    public static void cancel() {
+        final job j = current.get();
+        if (j == null)
+            return;
+        j.stop.countDown();
+        final HttpURLConnection c = j.conn.get();
+        if (c != null)
+            c.disconnect(); // ends a blocked read at once
+    }
+
+    static void tell(job j, String phase, long done, long total, long tiles, @Nullable String error, boolean force) {
+        final long now = System.nanoTime(); // monotonic; the gap between reports only
+        if (!force && now - j.progress_ns < PROGRESS_NS)
+            return;
+        j.progress_ns = now;
+        try {
+            final JSONObject o = new JSONObject().put("phase", phase).put("done", done).put("total", total).put("tiles", tiles);
+            if (error != null)
+                o.put("error", error);
+            j.tell.accept(o);
+        } catch (JSONException e) {
+            // numbers and plain strings always go into a JSONObject
+        } catch (RuntimeException e) {
+            // a report that could not be posted: the download goes on and its end is still reported
+            Log.d(TAG, "offline map: a report failed: " + e.getClass().getSimpleName());
+        }
+    }
+
+    static void run(job j, File dir, String url, double[] region) {
+        long h = 0;
+        File tmp = null, part = null;
+        try {
+            final String bad = offline_map_logic.url_error(url);
+            if (bad != null && !(loopback_http_test && url.startsWith("http://127.0.0.1:")))
+                throw new refused_exception(bad);
+            if (!dir.isDirectory() && !dir.mkdirs())
+                throw new refused_exception("no_folder");
+            final long[] ids = offline_tiles.ids(dir);
+            if (ids.length >= offline_map_logic.FILES_MAX)
+                throw new refused_exception("too_many_maps");
+            final long id = offline_map_logic.next_id(ids);
+            tell(j, "index", 0, 0, 0, null, true);
+            final byte[] first = fetch_bytes(j, url, 0, FIRST_READ);
+            final JSONObject open = answer(NativeParser.pm_open(first, region_json(region)));
+            h = open.getLong("h");
+            int leaves = 0;
+            // each answer names every leaf still missing; one pass reads a level, the engine stops at 4 levels and
+            // 100000 leaves, so this ends
+            for (JSONArray need = open.getJSONArray("leaves"); need.length() > 0; ) {
+                JSONArray next = need;
+                for (int i = 0; i < need.length(); i++) {
+                    final JSONArray r = need.getJSONArray(i);
+                    final long off = r.getLong(0), len = r.getLong(1);
+                    if (len <= 0 || len > 64L << 20)
+                        throw new refused_exception("bad_directory");
+                    next = answer(NativeParser.pm_leaf(h, off, fetch_bytes(j, url, off, (int) len))).getJSONArray("leaves");
+                    leaves++;
+                    tell(j, "index", leaves, 0, 0, null, false);
+                }
+                need = next;
+            }
+            final JSONArray meta = open.getJSONArray("meta");
+            final long meta_len = meta.getLong(1);
+            if (meta_len < 0 || meta_len > 16L << 20)
+                throw new refused_exception("bad_metadata");
+            final byte[] metadata = meta_len == 0 ? new byte[0] : fetch_bytes(j, url, meta.getLong(0), (int) meta_len);
+            final JSONArray rj = answer(NativeParser.pm_ranges(h)).getJSONArray("ranges");
+            final long[][] ranges = new long[rj.length()][];
+            for (int i = 0; i < rj.length(); i++)
+                ranges[i] = new long[]{rj.getJSONArray(i).getLong(0), rj.getJSONArray(i).getLong(1)};
+            final long total = offline_map_logic.ranges_bytes(ranges);
+            if (total < 0)
+                throw new refused_exception("too_large");
+            if (!offline_map_logic.room_for(total, dir.getUsableSpace()))
+                throw new refused_exception("no_space");
+            tmp = new File(dir, "tmp_" + id + ".ranges");
+            long done = 0;
+            try (OutputStream o = new FileOutputStream(tmp)) {
+                for (long[] r : ranges) {
+                    fetch(j, url, r[0], r[1], o);
+                    done += r[1];
+                    tell(j, "tiles", done, total, 0, null, false);
+                }
+            }
+            tell(j, "write", total, total, 0, null, true);
+            final byte[] head = NativeParser.pm_head(h, metadata);
+            if (head == null)
+                throw new refused_exception("cannot_write");
+            part = new File(dir, offline_map_logic.file_name(id) + ".part");
+            final long tiles = write(j, h, head, ranges, tmp, part);
+            final File out = new File(dir, offline_map_logic.file_name(id));
+            if (!part.renameTo(out))
+                throw new refused_exception("cannot_write");
+            part = null;
+            Log.d(TAG, "offline map: saved, " + tiles + " tile blobs, " + out.length() + " bytes, " + leaves + " leaf directories read");
+            tell(j, "done", total, total, tiles, null, true);
+        } catch (stopped_exception e) {
+            Log.d(TAG, "offline map: download cancelled");
+            tell(j, "cancelled", 0, 0, 0, null, true);
+        } catch (refused_exception e) {
+            Log.d(TAG, "offline map: download failed: " + e.why);
+            tell(j, "error", 0, 0, 0, e.why, true);
+        } catch (Throwable t) {
+            if (j.stopped()) { // a cancel that ended a read shows up as an IOException of the read
+                Log.d(TAG, "offline map: download cancelled");
+                tell(j, "cancelled", 0, 0, 0, null, true);
+            } else {
+                Log.d(TAG, "offline map: download failed: " + t.getClass().getSimpleName());
+                tell(j, "error", 0, 0, 0, "network", true);
+            }
+        } finally {
+            if (h != 0)
+                NativeParser.pm_close(h);
+            if (tmp != null && tmp.exists() && !tmp.delete())
+                Log.d(TAG, "offline map: a temp file could not be removed");
+            if (part != null && part.exists() && !part.delete())
+                Log.d(TAG, "offline map: a part file could not be removed");
+        }
+    }
+
+    static String region_json(double[] r) throws JSONException {
+        return new JSONObject().put("min_lon", r[0]).put("min_lat", r[1]).put("max_lon", r[2]).put("max_lat", r[3])
+                .put("min_zoom", (int) r[4]).put("max_zoom", (int) r[5]).toString();
+    }
+
+    /** An engine answer; its "error" becomes a refusal (the engine's words name a format, never a place). */
+    static JSONObject answer(@Nullable String s) throws refused_exception {
+        if (s == null)
+            throw new refused_exception("engine");
+        try {
+            final JSONObject o = new JSONObject(s);
+            if (o.has("error"))
+                throw new refused_exception("file: " + o.optString("error"));
+            return o;
+        } catch (JSONException e) {
+            throw new refused_exception("engine");
+        }
+    }
+
+    /** head, then each tile blob the engine names, copied from the fetched ranges. Returns the blob count. */
+    static long write(job j, long h, byte[] head, long[][] ranges, File tmp, File part) throws IOException {
+        final long[] starts = offline_map_logic.starts(ranges);
+        long n = 0;
+        try (RandomAccessFile in = new RandomAccessFile(tmp, "r");
+             FileOutputStream os = new FileOutputStream(part)) {
+            final FileChannel ic = in.getChannel(), oc = os.getChannel();
+            os.write(head);
+            for (int from = 0; ; from += DATA_BATCH) {
+                if (j.stopped())
+                    throw new stopped_exception();
+                final long[] d = NativeParser.pm_data(h, from, DATA_BATCH);
+                if (d == null)
+                    throw new refused_exception("cannot_write");
+                if (d.length == 0)
+                    break;
+                for (int i = 0; i + 1 < d.length; i += 2) {
+                    final long pos = offline_map_logic.locate(ranges, starts, d[i], d[i + 1]);
+                    if (pos < 0)
+                        throw new refused_exception("cannot_write");
+                    for (long left = d[i + 1], at = pos; left > 0; ) {
+                        final long k = ic.transferTo(at, left, oc);
+                        if (k <= 0)
+                            throw new refused_exception("cannot_write");
+                        at += k;
+                        left -= k;
+                    }
+                    n++;
+                }
+            }
+            os.getFD().sync();
+        }
+        return n;
+    }
+
+    static byte[] fetch_bytes(job j, String url, long start, int len) throws IOException {
+        final ByteArrayOutputStream b = new ByteArrayOutputStream(Math.min(len, 1 << 20));
+        fetch(j, url, start, len, b);
+        return b.toByteArray();
+    }
+
+    /** Bytes [start, start + len) of the file into sink, tried TRIES times; a part that is not that range is refused.
+     *  A retry that already wrote some bytes into sink goes on from where it stopped. */
+    static void fetch(job j, String url, long start, long len, OutputStream sink) throws IOException {
+        long got = 0;
+        IOException last = null;
+        for (int t = 0; t < TRIES; t++) {
+            if (t > 0) {
+                try {
+                    if (j.stop.await(TRY_GAP_MS, TimeUnit.MILLISECONDS))
+                        throw new stopped_exception();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new stopped_exception();
+                }
+            }
+            try {
+                got += fetch_once(j, url, start + got, len - got, sink);
+                if (got == len || len == FIRST_READ && got > 0)
+                    return;
+            } catch (refused_exception | stopped_exception e) {
+                throw e;
+            } catch (IOException e) {
+                if (j.stopped())
+                    throw new stopped_exception();
+                last = e;
+            }
+        }
+        if (last != null)
+            throw last;
+        throw new refused_exception("short_answer");
+    }
+
+    static long fetch_once(job j, String url, long start, long len, OutputStream sink) throws IOException {
+        if (j.stopped())
+            throw new stopped_exception();
+        final HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        j.conn.set(c);
+        try {
+            c.setConnectTimeout(TIMEOUT_MS);
+            c.setReadTimeout(TIMEOUT_MS);
+            c.setInstanceFollowRedirects(true); // never across schemes (HttpURLConnection does not follow https -> http)
+            c.setRequestProperty("Range", "bytes=" + start + "-" + (start + len - 1));
+            c.setRequestProperty("Accept-Encoding", "identity");
+            if (j.stopped())
+                throw new stopped_exception();
+            final int status = c.getResponseCode();
+            if (status == 200)
+                throw new refused_exception("no_range_support");
+            if (status == 404 || status == 410)
+                throw new refused_exception("not_found");
+            if (status == 401 || status == 403)
+                throw new refused_exception("refused_by_server");
+            final long want = offline_map_logic.part_len(status, c.getHeaderField("Content-Range"), start, len);
+            if (want < 0)
+                throw status >= 500 ? new IOException("server " + status) : new refused_exception("bad_answer");
+            long n = 0;
+            final byte[] buf = new byte[65536];
+            try (InputStream in = c.getInputStream()) {
+                while (n < want) {
+                    if (j.stopped())
+                        throw new stopped_exception();
+                    final int k = in.read(buf, 0, (int) Math.min(buf.length, want - n));
+                    if (k < 0)
+                        break;
+                    sink.write(buf, 0, k);
+                    n += k;
+                }
+            }
+            return n;
+        } finally {
+            j.conn.set(null);
+            c.disconnect();
+        }
+    }
+}

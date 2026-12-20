@@ -34,4 +34,26 @@ public class NativeParser {
     public static native String view_json();
 
     public static native long view_version();
+
+    // Offline map download (phase 7): one PMTiles extract per handle; JSON answers ({"error": ...} on a failure).
+    public static native String pm_open(byte[] first, String region_json);
+
+    public static native String pm_leaf(long h, long offset, byte[] stored);
+
+    public static native String pm_ranges(long h);
+
+    public static native byte[] pm_head(long h, byte[] metadata);
+
+    public static native long[] pm_data(long h, int from, int n);
+
+    public static native void pm_close(long h);
+
+    // A downloaded map file on the phone, read tile by tile (pm_rstep: [kind, offset, length]).
+    public static native String pm_ropen(byte[] first);
+
+    public static native long[] pm_rstep(long h, int z, int x, int y);
+
+    public static native int pm_rleaf(long h, long offset, byte[] stored);
+
+    public static native void pm_rclose(long h);
 }

@@ -78,4 +78,33 @@ public class test_review_r2_view_close {
         assertEquals("the send state shown beside \"Not connected\"", "waiting", v.getJSONObject("send").getString("state"));
         assertEquals("waiting", v.getJSONObject("mock_line").getString("kind"));
     }
+
+    // the fix (view_feed.feed_lock): events and closes from several threads end, and a close is never undone
+    @Test
+    public void r2_j1_fix_liveness_events_and_closes_from_threads_end() throws Exception {
+        final java.util.HashMap<String, Object> ev = new java.util.HashMap<>();
+        ev.put("lat", 13.75);
+        ev.put("lon", 100.5);
+        final boolean[] open = {true};
+        final Thread[] t = new Thread[6];
+        for (int k = 0; k < t.length; k++) {
+            final int kk = k;
+            t[k] = new Thread(() -> {
+                for (int i = 0; i < 2000; i++) {
+                    if (kk % 3 == 0)
+                        view_feed.closed(() -> open[0] = false);
+                    else
+                        view_feed.event(ev, () -> open[0]);
+                }
+            });
+            t[k].start();
+        }
+        for (Thread x : t) {
+            x.join(20000);
+            assertTrue("a feeding thread is stuck", !x.isAlive());
+        }
+        view_feed.closed(() -> open[0] = false);
+        view_feed.event(ev, () -> open[0]);
+        assertTrue("nothing is fed after the last close", view().getJSONObject("pos").isNull("marker"));
+    }
 }

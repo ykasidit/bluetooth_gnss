@@ -1,0 +1,206 @@
+package com.clearevo.bluetooth_gnss;
+
+import android.webkit.WebResourceResponse;
+
+import com.clearevo.libbluetooth_gnss_service.Log;
+import com.clearevo.libbluetooth_gnss_service.NativeParser;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.jspecify.annotations.Nullable;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.zip.GZIPInputStream;
+
+// Offline maps (batray_merge phase 7): the saved PMTiles files, served to the page as
+// https://appassets.androidplatform.net/offline/<id>/<z>/<x>/<y> by the web screen's asset loader (WebView's
+// worker threads). One engine reader and one file channel per open file; positional reads, so requests in parallel
+// share them. A tile the file lacks answers 204 (MapLibre draws nothing there).
+public final class offline_tiles {
+    private offline_tiles() {
+    }
+
+    static final String TAG = "btgnss_offline";
+
+    static final class open_file {
+        final long h;
+        final FileChannel ch;
+        final RandomAccessFile raf;
+        final JSONObject info;
+        final int compression;
+
+        open_file(long h, RandomAccessFile raf, JSONObject info) {
+            this.h = h;
+            this.raf = raf;
+            this.ch = raf.getChannel();
+            this.info = info;
+            this.compression = info.optInt("tile_compression");
+        }
+    }
+
+    // Guards `open` only: held for a file's open or close, never while a tile is read. Order: open_lock, then the
+    // engine's reader mutex (inside NativeParser.pm_ropen / pm_rclose); nothing takes them the other way.
+    private static final Object open_lock = new Object();
+    private static final Map<Long, open_file> open = new HashMap<>();
+
+    public static File dir(File files_dir) {
+        return new File(files_dir, "maps");
+    }
+
+    /** The ids of the saved maps (finished files only). */
+    public static long[] ids(File dir) {
+        final File[] f = dir.listFiles();
+        if (f == null)
+            return new long[0];
+        final ArrayList<Long> l = new ArrayList<>();
+        for (File x : f) {
+            final long id = offline_map_logic.id_of(x.getName());
+            if (id > 0 && x.isFile())
+                l.add(id);
+        }
+        final long[] out = new long[l.size()];
+        for (int i = 0; i < out.length; i++)
+            out[i] = l.get(i);
+        java.util.Arrays.sort(out);
+        return out;
+    }
+
+    static @Nullable open_file get(File dir, long id) {
+        synchronized (open_lock) {
+            final open_file have = open.get(id);
+            if (have != null)
+                return have;
+            final File f = new File(dir, offline_map_logic.file_name(id));
+            if (!f.isFile())
+                return null;
+            RandomAccessFile raf = null;
+            try {
+                raf = new RandomAccessFile(f, "r");
+                final byte[] first = read(raf.getChannel(), 0, (int) Math.min(f.length(), offline_map.FIRST_READ));
+                final JSONObject info = new JSONObject(NativeParser.pm_ropen(first));
+                if (info.has("error")) {
+                    Log.d(TAG, "offline map " + id + ": not readable: " + info.optString("error"));
+                    raf.close();
+                    return null;
+                }
+                final open_file o = new open_file(info.getLong("h"), raf, info);
+                open.put(id, o);
+                return o;
+            } catch (IOException | JSONException | RuntimeException e) {
+                Log.d(TAG, "offline map " + id + ": not readable: " + e.getClass().getSimpleName());
+                if (raf != null) {
+                    try {
+                        raf.close();
+                    } catch (IOException ignored) {
+                        // nothing more to release
+                    }
+                }
+                return null;
+            }
+        }
+    }
+
+    static byte[] read(FileChannel ch, long pos, int len) throws IOException {
+        final ByteBuffer b = ByteBuffer.allocate(len);
+        while (b.hasRemaining()) {
+            if (ch.read(b, pos + b.position()) < 0)
+                throw new IOException("the file ends early");
+        }
+        return b.array();
+    }
+
+    /** The page's list: [{id, bytes, tile_type, min_zoom, max_zoom, bounds}], newest first. */
+    public static JSONArray list(File dir) {
+        final JSONArray a = new JSONArray();
+        final long[] ids = ids(dir);
+        for (int i = ids.length - 1; i >= 0; i--) {
+            final open_file o = get(dir, ids[i]);
+            if (o == null)
+                continue;
+            try {
+                a.put(new JSONObject().put("id", ids[i]).put("bytes", new File(dir, offline_map_logic.file_name(ids[i])).length())
+                        .put("tile_type", o.info.optInt("tile_type")).put("min_zoom", o.info.optInt("min_zoom"))
+                        .put("max_zoom", o.info.optInt("max_zoom")).put("bounds", o.info.optJSONArray("bounds")));
+            } catch (JSONException e) {
+                // numbers always go into a JSONObject
+            }
+        }
+        return a;
+    }
+
+    public static boolean delete(File dir, long id) {
+        synchronized (open_lock) {
+            final open_file o = open.remove(id);
+            if (o != null) {
+                NativeParser.pm_rclose(o.h);
+                try {
+                    o.raf.close(); // a read in flight fails and answers 404
+                } catch (IOException ignored) {
+                    // the file goes anyway
+                }
+            }
+        }
+        final boolean ok = new File(dir, offline_map_logic.file_name(id)).delete();
+        Log.d(TAG, "offline map " + id + (ok ? ": deleted" : ": could not be deleted"));
+        return ok;
+    }
+
+    /** One tile for the asset loader; path is the part after "/offline/". Null = not ours (404). */
+    public static @Nullable WebResourceResponse serve(File dir, String path) {
+        final long[] p = offline_map_logic.tile_path(path);
+        if (p == null)
+            return null;
+        final open_file o = get(dir, p[0]);
+        if (o == null)
+            return null;
+        final String mime = offline_map_logic.mime_of(o.info.optInt("tile_type"));
+        if (mime == null)
+            return null;
+        final Map<String, String> head = new HashMap<>();
+        head.put("Access-Control-Allow-Origin", "*");
+        head.put("Cache-Control", "no-cache");
+        try {
+            for (int s = 0; s < offline_map_logic.STEPS_MAX; s++) {
+                final long[] st = NativeParser.pm_rstep(o.h, (int) p[1], (int) p[2], (int) p[3]);
+                if (st == null || st.length != 3 || st[0] == 0)
+                    return new WebResourceResponse(mime, null, 204, "No Content", head, new ByteArrayInputStream(new byte[0]));
+                if (st[2] < 0 || st[2] > offline_map_logic.TILE_BYTES_MAX)
+                    return null;
+                final byte[] b = read(o.ch, st[1], (int) st[2]);
+                if (st[0] == 2) {
+                    if (NativeParser.pm_rleaf(o.h, st[1], b) != 0)
+                        return null;
+                    continue;
+                }
+                return new WebResourceResponse(mime, null, 200, "OK", head, new ByteArrayInputStream(o.compression == 2 ? gunzip(b) : b));
+            }
+        } catch (IOException e) {
+            return null;
+        }
+        return null;
+    }
+
+    static byte[] gunzip(byte[] b) throws IOException {
+        try (InputStream in = new GZIPInputStream(new ByteArrayInputStream(b))) {
+            final ByteArrayOutputStream out = new ByteArrayOutputStream(b.length * 3);
+            final byte[] buf = new byte[16384];
+            for (int k; (k = in.read(buf)) > 0; ) {
+                out.write(buf, 0, k);
+                if (out.size() > offline_map_logic.TILE_BYTES_MAX)
+                    throw new IOException("tile too large");
+            }
+            return out.toByteArray();
+        }
+    }
+}

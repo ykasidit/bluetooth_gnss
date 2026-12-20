@@ -2257,8 +2257,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
     //return true if was connected
     public boolean close() {
-        closing = true;
-        view_feed.reset(1); // closed: the view says waiting, never "sending" (P4-2; the watch loop that ticks it ends)
+        // closed: the view says waiting, never "sending" (P4-2; the watch loop that ticks it ends); a fix on its way
+        // that passed onPositionUpdate's closing test before this is not fed after it (R2-J1)
+        view_feed.closed(() -> closing = true);
         final boolean wait_ended = m_reconnect_wait_ended && !is_trying_bt_connect();
         m_reconnect_wait_ended = false;
         log(TAG, "close()0"); // the only breadcrumb of a close (L23: 4 lines per drop before)
@@ -2663,7 +2664,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 m_alarm_vals = alarm_rules.vals_from(qstarz_param_map, object.optInt("satellite_count_used", -1), System.nanoTime());
                 put_log_files(qstarz_param_map);
 
-                view_feed.event(qstarz_param_map); // the view state the web screen shows (phase 4)
+                view_feed.event(qstarz_param_map, () -> !closing); // the view state the web screen shows (phase 4)
                 try {
                     if (mainActivity != null) {
                         mainActivity.onPositionUpdate(qstarz_param_map);
@@ -5033,7 +5034,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
         if (Boolean.TRUE.equals(params_map.get("gga_only"))) {
             // counts only: no position broadcast, nothing to mock
-            view_feed.event(params_map);
+            view_feed.event(params_map, () -> !closing);
             try {
                 if (mainActivity != null)
                     mainActivity.onPositionUpdate(params_map);
@@ -5078,7 +5079,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         //log(TAG, "service: on_updated_nmea_params() act");
 
         //report params to activity
-        view_feed.event(params_map); // the view state the web screen shows (phase 4)
+        view_feed.event(params_map, () -> !closing); // the view state the web screen shows (phase 4)
         try {
             if (mainActivity != null) {
                 mainActivity.onPositionUpdate(params_map);

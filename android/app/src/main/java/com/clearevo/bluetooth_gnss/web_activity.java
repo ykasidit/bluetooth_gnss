@@ -25,7 +25,9 @@ import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
 
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.jspecify.annotations.Nullable;
 
+import java.io.File;
 import java.util.HashMap;
 import java.util.Set;
 
@@ -46,6 +48,7 @@ public class web_activity extends Activity {
     String link_now = "idle";
     long link_ns;
     static final long LINK_ASK_NS = 250_000_000L;
+    File maps_dir = new File("");
 
     final Choreographer.FrameCallback pump = new Choreographer.FrameCallback() {
         @Override
@@ -60,6 +63,7 @@ public class web_activity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        maps_dir = offline_tiles.dir(getFilesDir());
         make_web();
     }
 
@@ -75,6 +79,7 @@ public class web_activity extends Activity {
         w.getSettings().setAllowContentAccess(false);
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .addPathHandler("/offline/", path -> offline_tiles.serve(maps_dir, path))
                 .build();
         w.setWebViewClient(new WebViewClientCompat() {
             @Override
@@ -221,9 +226,12 @@ public class web_activity extends Activity {
 
     void on_msg(String raw, JavaScriptReplyProxy proxy) {
         String k;
+        JSONObject o;
         try {
-            k = web_logic.command_of(new JSONObject(raw == null ? "" : raw).optString("k"));
+            o = new JSONObject(raw == null ? "" : raw);
+            k = web_logic.command_of(o.optString("k"));
         } catch (JSONException e) {
+            o = new JSONObject();
             k = "";
         }
         switch (k) {
@@ -232,6 +240,16 @@ public class web_activity extends Activity {
                     reply = proxy;
                 page_ready = true;
                 sent_version = -1;
+                send_maps(null);
+                break;
+            case "offline_get":
+                offline_get(o);
+                break;
+            case "offline_cancel":
+                offline_map.cancel();
+                break;
+            case "offline_delete":
+                offline_delete(o.optLong("id", -1));
                 break;
             case "connect":
                 connect_saved();
@@ -295,4 +313,67 @@ public class web_activity extends Activity {
         }
         stopService(new Intent(getApplicationContext(), bluetooth_gnss_service.class));
     }
+
+    /** The saved maps and, while one runs or just ended, the download's progress. File IO: off the main thread. */
+    void send_maps(@Nullable JSONObject job) {
+        final File dir = maps_dir;
+        main_work.run(maps_live, "map_list", () -> offline_tiles.list(dir), new org.json.JSONArray(), (files) -> {
+            runOnUiThread(() -> {
+                try {
+                    final JSONObject m = new JSONObject().put("k", "offline").put("files", files).put("running", offline_map.running());
+                    if (job != null)
+                        m.put("job", job);
+                    send(m.toString());
+                } catch (JSONException e) {
+                    // a list and numbers always go into a JSONObject
+                }
+            });
+        });
+    }
+
+    void offline_get(JSONObject o) {
+        final String url = o.optString("url");
+        final String bad = offline_map_logic.url_error(url);
+        final JSONObject r = o.optJSONObject("region");
+        final double[] region = r == null ? null : offline_map_logic.region(r.optDouble("min_lon"), r.optDouble("min_lat"),
+                r.optDouble("max_lon"), r.optDouble("max_lat"), r.optInt("min_zoom", -1), r.optInt("max_zoom", -1));
+        if (bad != null || region == null) {
+            send_job("error", bad != null ? bad : "bad_area");
+            return;
+        }
+        Log.d(TAG, "offline map: download asked for, zoom " + (int) region[4] + " to " + (int) region[5]);
+        if (!offline_map.start(maps_dir, url, region, (job) -> runOnUiThread(() -> {
+            if ("done".equals(job.optString("phase")) || "error".equals(job.optString("phase")) || "cancelled".equals(job.optString("phase")))
+                send_maps(job);
+            else
+                send_job(job);
+        })))
+            send_job("error", "already_running");
+    }
+
+    void send_job(String phase, String error) {
+        try {
+            send_job(new JSONObject().put("phase", phase).put("error", error));
+        } catch (JSONException e) {
+            // plain strings always go into a JSONObject
+        }
+    }
+
+    void send_job(JSONObject job) {
+        try {
+            send(new JSONObject().put("k", "offline_job").put("job", job).toString());
+        } catch (JSONException e) {
+            // an object always goes into a JSONObject
+        }
+    }
+
+    void offline_delete(long id) {
+        if (id <= 0)
+            return;
+        final File dir = maps_dir;
+        main_work.run(maps_live, "map_delete", () -> offline_tiles.delete(dir, id), false, (ok) -> runOnUiThread(() -> send_maps(null)));
+    }
+
+    /** The map files' IO jobs alive (list, delete), at most main_work.LIVE_MAX. */
+    static final java.util.concurrent.atomic.AtomicInteger maps_live = new java.util.concurrent.atomic.AtomicInteger(0);
 }

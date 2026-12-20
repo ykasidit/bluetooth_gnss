@@ -242,6 +242,9 @@ function render(view, link) {
 	if (m && Number.isFinite(m[0]) && Number.isFinite(m[1]) && Math.abs(m[0]) <= 90 && Math.abs(m[1]) <= 180) {
 		lastPos = [m[1], m[0]];
 		posDirty = true;
+	} else if (m === null && lastPos !== null) { // no marker in the view (a reset, a new session): none on the map (R2-W1)
+		lastPos = null;
+		posDirty = true;
 	}
 	const live = view.position_live === true;
 	if (marker)
@@ -255,13 +258,24 @@ function render(view, link) {
 // ---- frames: the rAF tick (the hot path stays synchronous); the marker moves at most once a frame ----
 function frame() {
 	requestAnimationFrame(frame); // first: nothing below can stop the frame loop (R4-W1)
+	if (posDirty && map && !lastPos) {
+		posDirty = false;
+		try {
+			if (marker)
+				marker.getElement().hidden = true; // shown again with the next position
+		} catch {
+			// a map being removed: its markers go with it
+		}
+	}
 	if (posDirty && map && lastPos) {
 		posDirty = false;
 		try {
 			if (!marker)
 				marker = new maplibregl.Marker({ color: '#c77d10' }).setLngLat(lastPos).addTo(map);
-			else
+			else {
 				marker.setLngLat(lastPos);
+				marker.getElement().hidden = false;
+			}
 			if (!lastView)
 				map.jumpTo({ center: lastPos, zoom: 15 });
 		} catch {

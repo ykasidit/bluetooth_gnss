@@ -110,7 +110,17 @@ public final class view_feed {
 
     // ---- the shell: called by the service
 
+    // A fix on its way when close() runs must not land after close()'s reset (R2-J1): the session's live check
+    // and the feed of the event happen under feed_lock, as close()'s mark and reset do. The body reads a field
+    // and makes one native call (the Rust view's own mutex: order feed_lock, then that; never the other way).
+    private static final Object feed_lock = new Object();
+
     public static void event(Map<?, ?> ev) {
+        event(ev, () -> true);
+    }
+
+    /** As event(ev), fed only while live() holds, judged under the same lock as closed(). */
+    public static void event(Map<?, ?> ev, java.util.function.BooleanSupplier live) {
         if (!native_ok)
             return;
         final String j;
@@ -121,10 +131,22 @@ public final class view_feed {
             Log.repeat("btgnss_view", "view json " + e.getClass().getSimpleName(), "view state: an event could not be written: " + e.getClass().getSimpleName());
             return;
         }
-        try {
-            NativeParser.view_event(j, System.currentTimeMillis()); // the phone's clock, as Dart's clockMs
-        } catch (UnsatisfiedLinkError | NoClassDefFoundError | ExceptionInInitializerError t) {
-            native_ok = false; // no library (a JVM test): never tried again
+        synchronized (feed_lock) {
+            if (!live.getAsBoolean())
+                return;
+            try {
+                NativeParser.view_event(j, System.currentTimeMillis()); // the phone's clock, as Dart's clockMs
+            } catch (UnsatisfiedLinkError | NoClassDefFoundError | ExceptionInInitializerError t) {
+                native_ok = false; // no library (a JVM test): never tried again
+            }
+        }
+    }
+
+    /** close(): mark the session closed (mark sets what live() reads) and reset the status, as one step. */
+    public static void closed(Runnable mark) {
+        synchronized (feed_lock) {
+            mark.run();
+            reset(1);
         }
     }
 

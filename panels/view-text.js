@@ -60,16 +60,31 @@ export function fixQualityOf(p) {
 export function fixQualityText(q) {
 	let v = null;
 	if (Number.isInteger(q))
-		v = q;
-	else if (typeof q === 'string' && /^[+-]?\d+$/.test(q.trim()))
-		v = parseInt(q.trim(), 10);
+		v = BigInt(q);
+	else if (typeof q === 'string')
+		v = dartIntParse(q);
 	if (v !== null)
-		return v >= 0 && v < FIX_BY_NUM.length ? FIX_BY_NUM[v] : '-';
+		return v >= 0n && v < BigInt(FIX_BY_NUM.length) ? FIX_BY_NUM[Number(v)] : '-';
 	if (typeof q === 'string' && q.length > 0) {
-		const i = Object.prototype.hasOwnProperty.call(FIX_BY_NAME, q.toLowerCase()) ? FIX_BY_NAME[q.toLowerCase()] : undefined;
+		const low = q.replace(/\u0130/g, 'i').toLowerCase(); // Dart lowers U+0130 to "i" (JS adds U+0307)
+		const i = Object.prototype.hasOwnProperty.call(FIX_BY_NAME, low) ? FIX_BY_NAME[low] : undefined;
 		return i === undefined ? q : FIX_BY_NUM[i];
 	}
 	return '-';
+}
+
+const I64_MIN = -(2n ** 63n), I64_MAX = 2n ** 63n - 1n;
+
+/** Dart's int.tryParse: blanks around (JS trim has Dart's set, U+FEFF included), a sign, decimal or 0x hex,
+ *  within 64 bits; else null (R2-W3). A BigInt, so a value past 2^53 is not rounded. */
+export function dartIntParse(s) {
+	const t = s.trim();
+	const m = /^([+-]?)(?:0[xX]([0-9a-fA-F]+)|(\d+))$/.exec(t);
+	if (!m)
+		return null;
+	const mag = m[2] !== undefined ? BigInt('0x' + m[2]) : BigInt(m[3]);
+	const v = m[1] === '-' ? -mag : mag;
+	return v < I64_MIN || v > I64_MAX ? null : v;
 }
 
 /** A fixed number of decimals, "-" when unknown (gnss_view.dart fixed). */
@@ -81,7 +96,9 @@ export function fixed(v, d) {
 export function lenGlance(m) {
 	if (!num(m))
 		return ['-', ''];
-	const d = m >= 1 ? 1 : m >= 0.1 ? 2 : 3;
+	// coord_format.dart: by the value as it reads after rounding; 0 has one decimal (R2-W2)
+	const a = Math.abs(m);
+	const d = a === 0 || a >= 0.995 ? 1 : a >= 0.095 ? 2 : 3;
 	return [m.toFixed(d), 'm'];
 }
 

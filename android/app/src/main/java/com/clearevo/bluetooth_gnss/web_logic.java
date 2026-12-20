@@ -25,7 +25,8 @@ public final class web_logic {
     }
 
     /** The page's commands; anything else is ignored. */
-    public static final java.util.Set<String> COMMANDS = java.util.Set.of("ready", "connect", "disconnect", "classic");
+    public static final java.util.Set<String> COMMANDS = java.util.Set.of("ready", "connect", "disconnect", "classic",
+            "offline_get", "offline_cancel", "offline_delete");
 
     public static String command_of(String k) {
         return k != null && COMMANDS.contains(k) ? k : "";
