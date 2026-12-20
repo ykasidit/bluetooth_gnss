@@ -46,7 +46,14 @@ public final class offline_map_logic {
             return "url_not_https";
         if (u.getRawUserInfo() != null)
             return "url_has_password";
-        if (u.getHost() == null || u.getHost().isEmpty())
+        // the host as the download's java.net.URL reads it: URI has none for a name with "_" (R10S-3)
+        String host;
+        try {
+            host = new java.net.URL(url).getHost();
+        } catch (java.net.MalformedURLException e) {
+            return "url_bad";
+        }
+        if (host == null || host.isEmpty())
             return "url_bad";
         return null;
     }

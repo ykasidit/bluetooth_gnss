@@ -308,6 +308,7 @@ function render(view, link) {
 // ---- frames: the rAF tick (the hot path stays synchronous); the marker moves at most once a frame ----
 function frame() {
 	requestAnimationFrame(frame); // first: nothing below can stop the frame loop (R4-W1)
+	renderPlan(); // the map moves without a view message (no receiver): the plan follows it; a no-op when unchanged (R10S-2)
 	if (posDirty && map && !lastPos) {
 		posDirty = false;
 		try {

@@ -94,7 +94,11 @@ public class web_activity extends Activity {
         w.setWebViewClient(new WebViewClientCompat() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                return loader.shouldInterceptRequest(r.getUrl());
+                final WebResourceResponse a = loader.shouldInterceptRequest(r.getUrl());
+                // nothing on the page's own host goes to the network: what no handler serves is a 404 (R10S-1)
+                if (a == null && "appassets.androidplatform.net".equals(r.getUrl().getHost()))
+                    return offline_tiles.not_found();
+                return a;
             }
 
             @Override

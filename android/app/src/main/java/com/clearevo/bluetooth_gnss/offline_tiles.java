@@ -200,8 +200,21 @@ public final class offline_tiles {
         return ok;
     }
 
-    /** One tile for the asset loader; path is the part after "/offline/". Null = not ours (404). */
-    public static @Nullable WebResourceResponse serve(File dir, String path) {
+    /** One tile for the asset loader; path is the part after "/offline/". Never null: a null answer makes the asset
+     *  loader pass the request on, and WebView would load it from the network with its z/x/y, a position (R10S-1). */
+    public static WebResourceResponse serve(File dir, String path) {
+        final WebResourceResponse r = serve_tile(dir, path);
+        return r != null ? r : not_found();
+    }
+
+    /** The answer for anything on the page's own host that nothing serves. */
+    public static WebResourceResponse not_found() {
+        final Map<String, String> head = new HashMap<>();
+        head.put("Cache-Control", "no-cache");
+        return new WebResourceResponse("application/octet-stream", null, 404, "Not Found", head, new ByteArrayInputStream(new byte[0]));
+    }
+
+    static @Nullable WebResourceResponse serve_tile(File dir, String path) {
         final long[] p = offline_map_logic.tile_path(path);
         if (p == null)
             return null;

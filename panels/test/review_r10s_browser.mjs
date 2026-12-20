@@ -62,8 +62,9 @@ try {
 		sats: { list: [], stale: false, used_prns: [], no_gsv: false }, pos: { marker: null, antenna: null, by_sys: {} }, params: {},
 		track: { n: 0, segments: 0, last: null }, trip: { distance_m: 0 }, samples: { n: 0 } } });
 	const control = await plan();
-	if (control === after)
-		fail('control: a view message did not change the plan either (the map did not move): "' + control + '"');
+	// (with the fix the plan is already current, so the view message changes nothing; the premise is that the map moved)
+	if (control === before)
+		fail('control: the plan after a view message is the one before the zoom (the map did not move): "' + control + '"');
 	if (before === after)
 		fail('R10S-2: the map was zoomed out with no view message coming; #offplan still says "' + after + '"');
 	await page.close();
