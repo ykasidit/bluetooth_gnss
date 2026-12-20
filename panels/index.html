@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-Bluetooth GNSS - the new screen (batray_merge phase 4, beta). A web page over the service's view state.
+Bluetooth GNSS - the app's screen (batray_merge phases 4 and 8). A web page over the service's view state.
 Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 -->
 <html lang="en">
@@ -28,7 +28,6 @@ button, input, select, textarea { font-family: inherit; }
 body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 header { padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 header h1 { font-size: 17px; margin: 0; flex: 1 1 auto; }
-.beta { background: var(--free); color: var(--fg); font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 4px; }
 #link { color: var(--dim); width: 100%; }
 button { min-height: 48px; min-width: 48px; background: var(--card); color: var(--fg); border: 1px solid var(--free);
 	border-radius: 6px; padding: 0 14px; font: inherit; }
@@ -194,11 +193,10 @@ button.tile.pick:disabled { opacity: 0.5; }
 <body>
 <header>
 	<button id="menubtn" type="button" aria-label="Menu" aria-controls="menu" aria-expanded="false">&#9776;</button>
-	<h1>Bluetooth GNSS <span class="beta">BETA</span></h1>
+	<h1>Bluetooth GNSS</h1>
 	<span id="fixbadge" class="fix none" role="img" hidden></span>
 	<button id="disconnect" type="button" hidden>Disconnect</button>
 	<button id="style" type="button">Map: Streets</button>
-	<button id="classic" type="button">Classic screen</button>
 	<div id="link">Not connected</div>
 </header>
 <div id="page-main">

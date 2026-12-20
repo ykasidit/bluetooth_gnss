@@ -1,6 +1,7 @@
 // The web screen's words against the Dart screen's (batray_merge phase 4): every (view state, text)
 // pair the Dart-recorded vectors hold (test/vectors/view_text.json, written by rust/src/view_vectors_tests.rs),
-// and the headline per send state as lib/ui_logic.dart sendStateTitle writes it.
+// and the headline per send state as lib/ui_logic.dart sendStateTitle wrote it (frozen into support/frozen_dart.json
+// when the Dart code was deleted, phase 8).
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,22 +26,7 @@ test('the "Location sent" line is the Dart text for every recorded view state', 
 });
 
 test('the headline is sendStateTitle for every send state', () => {
-	const dart = fs.readFileSync(path.join(ROOT, 'lib/ui_logic.dart'), 'utf8');
-	const body = dart.slice(dart.indexOf('String sendStateTitle(SendState s)'));
-	const fn = body.slice(0, body.indexOf('\n}\n'));
-	const want = {};
-	let pending = [];
-	for (const line of fn.split('\n')) {
-		const c = line.match(/case SendState\.(\w+):/);
-		if (c)
-			pending.push(c[1]);
-		const r = line.match(/return tr\("([^"]+)"\)/);
-		if (r) {
-			for (const s of pending)
-				want[s] = r[1];
-			pending = [];
-		}
-	}
+	const want = JSON.parse(fs.readFileSync(path.join(ROOT, 'panels/test/support/frozen_dart.json'), 'utf8')).send_state_titles;
 	assert.equal(Object.keys(want).length, 9, JSON.stringify(want));
 	for (const [s, t] of Object.entries(want))
 		assert.equal(sendTitle(s), t, s);
