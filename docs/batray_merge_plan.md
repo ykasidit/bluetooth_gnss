@@ -77,11 +77,19 @@ tests, then fixes, then the next phase. Status: clearevo_online_tools `CLAUDE.md
    both ways need a relay change (TODO.md "Sharing").
 7. **Offline map download** (PMTiles region extract) and the map sources. Started 2026-12-20: engine `pmtiles` (extract step by step, reader, review round 2 bounds), Java `offline_map` / `offline_tiles`, the web screen's "Offline maps" section from an address the person types; MBTiles and the source list (Protomaps, R2) still to do.
 8. **Delete Flutter**, flutter_rust_bridge, all Dart; Dart widget tests replaced by JS logic tests (`node --test`) and
-   headless-Chrome checks in BatRay's style.
+   headless-Chrome checks in BatRay's style. Done 2026-12-20 (branch wp-p8, not yet reviewed, not run on a phone):
+   `lib/`, the Dart tests, `pubspec.*`, `rust_builder/`, `rust/src/api` + `frb_generated.rs`, the platform folders
+   (ios, linux, macos, web) and the batray flavor are gone. `MainActivity` (still the launcher and the Tasker / tile /
+   widget / notification target) is the WebView host (`web_activity` merged into it; Back goes to the page first);
+   gradle builds the Rust .so with the NDK (`buildRust`, `tool/build_rust_android.sh`); the version is `VERSION`;
+   Error Prone + NullAway run on the app with a legacy list (`android/app/errorprone_legacy.txt`). The tables JS
+   tests had read from Dart files are frozen in `panels/test/support/frozen_dart.json`; `panels/strings-ja.js`,
+   `settings-tables.js` and `oem-guides-logic.js` are the sources now.
 
 ## Open
 
 - Protomaps builds terms of use for app downloads; R2 copies and their cost.
 - The relay's retention: read in its code 2026-12-20 (no expiry for a room's kept messages); the owner's question is in TODO.md.
 - Upgrade from 2.1.5 (Play): stored settings live in Flutter's SharedPreferences file; the Java shell must read them
-  (pinned by Phase 0 tests).
+  (pinned by Phase 0 tests). The web screen reads and writes that same file (`flutter_prefs.java`) since phase 4, so
+  phase 8 keeps every stored setting; unverified on a phone upgraded from a Flutter build.

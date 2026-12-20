@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * The map file the web screen shows (map_file_open / close_map_file): one at a time, an MBTiles file through
  * Android's SQLite (read only, behind the `db` seam) or a PMTiles file through the engine's reader, served by
- * web_activity's asset loader at /mapfile/<gen>/<z>/<x>/<y> (204 for a tile the file lacks, 404 for another gen
+ * MainActivity's asset loader at /mapfile/<gen>/<z>/<x>/<y> (204 for a tile the file lacks, 404 for another gen
  * or a failure). Tile requests come on WebView's threads: the open file is one AtomicReference swap; a read that
  * meets a close fails quietly. Never logs the file's name or a tile's address.
  */

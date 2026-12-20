@@ -4921,7 +4921,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     // Binder given to clients
     private final IBinder m_binder = new LocalBinder();
-    // the screen host bound last (MainActivity or web_activity); swapped atomically (tests build the
+    // the screen host bound last (MainActivity); swapped atomically (tests build the
     // service without its constructor: no field initializer, a static updater)
     volatile app_calls mainActivity;
     static final java.util.concurrent.atomic.AtomicReferenceFieldUpdater<bluetooth_gnss_service, app_calls> UI_HOST =

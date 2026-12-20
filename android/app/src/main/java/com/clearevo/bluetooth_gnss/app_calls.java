@@ -57,13 +57,13 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Everything the app's screen asks of Java, for any host (batray_merge phase 4/8): the method calls
- * (`handle`, the body MainActivity's MethodChannel had), the event streams (engine, settings,
- * compass), the file pickers' activity results, permission answers and the service binding. A host
- * (MainActivity under Flutter, web_activity under the WebView) makes one, calls create() once, passes
- * its lifecycle on (on_start / on_stop / on_pause / on_resume / on_destroy, onActivityResult,
- * onRequestPermissionsResult) and adapts its channel to app_call / app_result / app_sink.
- * Main thread only, as the Flutter channel was: answers that come later are posted to it.
+ * Everything the app's screen asks of Java (batray_merge phases 4 and 8): the method calls (`handle`,
+ * the body Flutter's MethodChannel had until phase 8; the names are unchanged), the event streams
+ * (engine, settings, compass), the file pickers' activity results, permission answers and the service
+ * binding. The host (MainActivity, the WebView) makes one, calls create() once, passes its lifecycle on
+ * (on_start / on_stop / on_pause / on_resume / on_destroy, onActivityResult, onRequestPermissionsResult)
+ * and adapts its message channel to app_call / app_result / app_sink.
+ * Main thread only: answers that come later are posted to it.
  */
 public final class app_calls {
     public static final String APPLICATION_ID = "com.clearevo.bluetooth_gnss";
@@ -224,10 +224,6 @@ public final class app_calls {
                 }.start();
                 int ret = 0;
                 Log.d(TAG, "connect() ret: " + ret);
-                return_success_val = true;
-            } else if (call.method.equals("open_web_ui")) {
-                // the new screen (phase 4, beta)
-                startActivity(new Intent(act, web_activity.class));
                 return_success_val = true;
             } else if (call.method.equals("get_mountpoint_list")) {
                 // host, port, user, password, TLS and request version of the profile shown

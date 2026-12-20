@@ -1,5 +1,5 @@
-// Bluetooth GNSS, the new screen (batray_merge phase 4, beta): the shell of the page. It draws the
-// service's view state (clearevo_engine view.rs v1, sent by web_activity.java at display rate) and
+// Bluetooth GNSS, the app's screen (batray_merge phases 4 and 8): the shell of the page. It draws the
+// service's view state (clearevo_engine view.rs v1, sent by MainActivity.java at display rate) and
 // sends the person's few commands back. Words and numbers come from view-text.js (pure); the map's
 // life is the pilot's, reviewed in 12 rounds (docs/pilot_spec.md): one supervised loop, callbacks
 // only set a Flag or push a Channel.
@@ -609,6 +609,5 @@ $('offzoom').addEventListener('change', () => renderPlan());
 
 $('style').addEventListener('click', () => mapCmd.push({ k: 'pick' }));
 
-$('classic').addEventListener('click', () => post({ k: 'classic' }));
 void mapSupervise(life.signal);
 post({ k: 'ready' });

@@ -44,8 +44,8 @@
     <!-- arm64-v8a only, by decision (CLAUDE.md "Target ABI"). -->
     <issue id="ChromeOsAbiSupport" severity="ignore" />
 
-    <!-- The launcher icon files are the published app's icon (flutter_launcher_icons output and
-         the launch screen's res/drawable copy); their shape and folders are not changed here. -->
+    <!-- The launcher icon files are the published app's icon (made once by flutter_launcher_icons
+         from assets/icons/ic_launcher.png); their shape and folders are not changed here. -->
     <issue id="IconLauncherShape" severity="ignore" />
     <issue id="IconLocation" severity="ignore" />
     <issue id="IconDuplicatesConfig" severity="ignore" />
@@ -57,7 +57,7 @@
     </issue>
 
     <!-- Managed configurations (WP19): each restriction's title is its setting key, which a device
-         manager's admin types and which the settings file uses; generated from lib/settings_file.dart. -->
+         manager's admin types and which the settings file uses; one per panels/settings-tables.js SETTING_SPECS entry. -->
     <issue id="HardcodedText">
         <ignore path="src/main/res/xml/app_restrictions.xml" />
     </issue>

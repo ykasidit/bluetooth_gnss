@@ -1,26 +1,31 @@
 #!/bin/bash
+# Release build (APK + AAB), signed with ../key.properties (read by android/app/build.gradle only).
+# The web screen's suites first; gradle builds the Rust .so (tool/build_rust_android.sh, pinned engine).
 set -e
-"$(dirname "$0")/tool/engine_pinned.sh" # the APK and the tests must run the pinned engine
+cd "$(dirname "$0")"
+tool/engine_pinned.sh # the APK and the tests must run the pinned engine
 set -o pipefail
 set -u
-flutter analyze --fatal-warnings
-flutter clean
-# arm64-v8a only: Flutter 3.50 packages every ABI unless told, whatever abiFilters says
-flutter build apk --flavor btgnss -t lib/main.dart --target-platform android-arm64
-ls -l build/app/outputs/flutter-apk/app-btgnss-release.apk
-# cargokit silently skips the Rust build when it cannot find Flutter's Gradle plugin
-apk_files=$(unzip -l build/app/outputs/flutter-apk/app-btgnss-release.apk)
-if [[ $apk_files != *lib/arm64-v8a/librust_lib_bluetooth_gnss.so* ]]; then
-	echo "BUILD FAILED: librust_lib_bluetooth_gnss.so missing from the APK"
+(cd panels && npm ci && node --test test/*.test.mjs)
+(cd android && ./gradlew clean :app:lintBtgnssDebug :app:assembleBtgnssRelease :app:bundleBtgnssRelease)
+apk=build/app/outputs/apk/btgnss/release/app-btgnss-release.apk
+aab=build/app/outputs/bundle/btgnssRelease/app-btgnss-release.aab
+ls -l "$apk" "$aab"
+apk_files=$(unzip -l "$apk")
+if [[ $apk_files != *lib/arm64-v8a/librust_lib_bluetooth_gnss.so* || $apk_files != *assets/web/index.html* ]]; then
+	echo "BUILD FAILED: the APK lacks librust_lib_bluetooth_gnss.so or the web screen"
 	exit 1
 fi
-flutter build appbundle --flavor btgnss -t lib/main.dart
-aab_files=$(unzip -l build/app/outputs/bundle/btgnssRelease/app-btgnss-release.aab)
+if [[ $apk_files == *armeabi-v7a* || $apk_files == *x86* || $apk_files == *libflutter.so* ]]; then
+	echo "BUILD FAILED: the APK carries a non-arm64 ABI or Flutter"
+	exit 1
+fi
+aab_files=$(unzip -l "$aab")
 if [[ $aab_files != *base/lib/arm64-v8a/librust_lib_bluetooth_gnss.so* || $aab_files == *armeabi-v7a* || $aab_files == *x86* ]]; then
 	echo "BUILD FAILED: AAB lacks the Rust .so or carries a non-arm64 ABI"
 	exit 1
 fi
-cp build/app/outputs/bundle/btgnssRelease/app-btgnss-release.aab app-release.aab
-cp build/app/outputs/flutter-apk/app-btgnss-release.apk app-release.apk
+cp "$aab" app-release.aab
+cp "$apk" app-release.apk
 ls -l app-release.apk app-release.aab
 echo "BUILD SUCCESS"

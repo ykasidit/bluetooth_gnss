@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 /**
  * Review round 10 (Opus) of batray_merge phase 7, offline maps, at 9fb3884 (engine a4730b5).
  *
- * R10-J1 (web_activity.offline_get, R9-J1) start() answers false, then running() is read to tell "another runs" from
+ * R10-J1 (MainActivity.offline_get, R9-J1) start() answers false, then running() is read to tell "another runs" from
  * "no thread". The two reads are not one: a download that ends between them (its finally frees the slot) makes a
  * refusal for "already running" come out as "cannot_start", which the page words as "The download could not start
  * (the phone had no room for it)" - untrue, no thread failed (CLAUDE.md "Content and honesty"). The test replays
@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
  * them is that race.
  *
  * R10-J2 (offline_map.cancel) The thread that disconnects the connection is started bare on the caller's thread,
- * which is the main thread (web_activity on_msg "offline_cancel"). Where R8S-2 / R9-J1 hold that a thread may not be
+ * which is the main thread (MainActivity on_msg "offline_cancel"). Where R8S-2 / R9-J1 hold that a thread may not be
  * had (OutOfMemoryError "pthread_create failed"), start() and main_work.run catch it; cancel() does not, so a Cancel
  * tap under the same memory pressure throws out of on_msg on the main thread and ends the app. A JVM cannot make
  * Thread.start() fail on demand, so this reads the source (as test_review_r9opus_offline).
@@ -53,7 +53,7 @@ public class test_review_r10opus_offline {
 
     @Test
     public void r10_j1_a_download_that_ends_between_the_two_reads_is_not_told_as_cannot_start() throws Exception {
-        final String wa = src("web_activity.java");
+        final String wa = src("MainActivity.java");
         // fixed (R10-J1): offline_get takes start_why()'s answer and reads no running() after it
         assertTrue("offline_get tells the reason start_why() decided",
                 wa.contains("offline_map.start_why(maps_dir, url, region)") && !wa.contains("offline_map.running() ? \"already_running\""));
@@ -100,7 +100,7 @@ public class test_review_r10opus_offline {
         assertTrue("premise: offline_map.cancel()", m.find());
         final String body = m.group(1);
         assertTrue("premise: cancel() starts a thread to disconnect", body.contains("new Thread(c::disconnect"));
-        assertTrue("cancel() starts its disconnect thread with no catch: on the main thread (web_activity on_msg "
+        assertTrue("cancel() starts its disconnect thread with no catch: on the main thread (MainActivity on_msg "
                         + "\"offline_cancel\") a Thread.start() that fails (R8S-2) ends the app; start() and main_work.run catch it",
                 Pattern.compile("try \\{[^}]*new Thread\\(c::disconnect[^}]*\\}\\s*catch \\((Throwable|OutOfMemoryError|Error)", Pattern.DOTALL)
                         .matcher(body).find());

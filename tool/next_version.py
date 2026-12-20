@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 # Date versions: name YYYY.MM.DDN (N = release of that day, 0-9), code YYYYMMDDN.
-# Usage: tool/next_version.py [--write] [YYYY-MM-DD]   (prints the next pubspec version)
+# Usage: tool/next_version.py [--write] [YYYY-MM-DD]   (prints the next version; --write puts it in VERSION,
+# which android/app/build.gradle reads: versionName = the name, versionCode = the code)
 import datetime
 import re
 import sys
 
-PUBSPEC = 'pubspec.yaml'
-VERSION_RE = re.compile(r'^version: (\S+)$', re.M)
+import os
+
+VERSION_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'VERSION')
 
 
 def parse_code(version):
@@ -34,17 +36,26 @@ def next_version(current, today):
 	return '%s+%d' % (name, code)
 
 
+def read_version(text):
+	"""The VERSION file's text -> its one name+code line; anything else is refused."""
+	lines = [l for l in text.splitlines() if l.strip()]
+	if len(lines) != 1:
+		raise ValueError('VERSION must hold one line, name+code')
+	v = lines[0].strip()
+	parse_code(v)
+	return v
+
+
 def main(argv):
 	write = '--write' in argv
 	args = [a for a in argv if a != '--write']
 	today = datetime.date.fromisoformat(args[0]) if args else datetime.date.today()
-	text = open(PUBSPEC).read()
-	m = VERSION_RE.search(text)
-	if not m:
-		sys.exit('no version: line in ' + PUBSPEC)
-	new = next_version(m.group(1), today)
+	with open(VERSION_FILE) as f:
+		current = read_version(f.read())
+	new = next_version(current, today)
 	if write:
-		open(PUBSPEC, 'w').write(VERSION_RE.sub('version: ' + new, text, count=1))
+		with open(VERSION_FILE, 'w') as f:
+			f.write(new + '\n')
 	print(new)
 
 

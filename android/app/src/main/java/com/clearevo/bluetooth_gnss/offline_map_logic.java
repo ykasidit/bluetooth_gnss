@@ -70,7 +70,7 @@ public final class offline_map_logic {
     }
 
     /** A region the engine is asked for, from the page's numbers; null when one is not a finite number in range. */
-    public static @Nullable double[] region(double min_lon, double min_lat, double max_lon, double max_lat, int min_zoom, int max_zoom) {
+    public static double @Nullable [] region(double min_lon, double min_lat, double max_lon, double max_lat, int min_zoom, int max_zoom) {
         final double[] v = {min_lon, min_lat, max_lon, max_lat};
         for (double d : v)
             if (!Double.isFinite(d))

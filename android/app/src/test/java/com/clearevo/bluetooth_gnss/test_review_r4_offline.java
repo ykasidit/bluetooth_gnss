@@ -37,7 +37,7 @@ import java.util.regex.Matcher;
  *
  * R4-J1  offline_tiles.list() sweeps "only while no download runs": `if (!offline_map.running()) sweep(dir)` is a
  * check and then an act, with nothing between them and offline_map.start(). list() runs on a main_work thread
- * (web_activity.send_maps: at the page's "ready", after a Delete, at a download's end), start() on the main thread.
+ * (MainActivity.send_maps: at the page's "ready", after a Delete, at a download's end), start() on the main thread.
  * A list that read running() == false just before a start deletes the new download's tmp_<id>.ranges (and its
  * .part) when it reaches the files: the download then ends as "network" (the temp file is gone when write() opens
  * it) after everything was fetched. The test holds the list between its check and its listing.
@@ -280,7 +280,7 @@ public class test_review_r4_offline {
                 data_go.await(60, TimeUnit.SECONDS);
             }
         });
-        // the page's list (web_activity.send_maps on a main_work thread): no download runs, so it goes on to sweep
+        // the page's list (MainActivity.send_maps on a main_work thread): no download runs, so it goes on to sweep
         assertFalse(offline_map.running());
         final Thread list = new Thread(() -> offline_tiles.list(d), "r4_list");
         list.start();

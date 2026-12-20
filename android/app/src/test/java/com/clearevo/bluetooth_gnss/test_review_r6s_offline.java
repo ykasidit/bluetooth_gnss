@@ -25,7 +25,7 @@ import java.util.regex.Matcher;
  *
  * R6S-1  (offline_map.sweep_idle, added by 1c2a978) The sweep a screen runs at its list holds the job slot with a
  * marker job, and running() / start() cannot tell that marker from a download: while a list sweeps, running() is true
- * (web_activity.send_maps then tells the page "running" with no job, the page shows "Reading the map file's index..."
+ * (MainActivity.send_maps then tells the page "running" with no job, the page shows "Reading the map file's index..."
  * with a Cancel that cancels nothing and a disabled Download, until the next list), and a Download tapped at that
  * moment is answered "A download is already running." although none runs.
  *

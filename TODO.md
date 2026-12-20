@@ -29,6 +29,16 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
   tablets have been held on the release before it since then. Adding armeabi-v7a means building the
   Rust .so for it too (and a 32-bit Play upload). Owner's call; details in docs/pilot_spec.md "Fire tablets".
 
+## No Flutter (batray_merge phase 8, branch wp-p8; built 2026-12-20, not yet reviewed, nothing run on a phone)
+
+- [ ] **Test on a phone:** install over a Flutter build (2026.12.x from GitHub) and check every setting is still
+      there (the page reads Flutter's `FlutterSharedPreferences` file, `flutter_prefs.java`); the launcher icon;
+      Tasker `bluetooth.CONNECT` / `DISCONNECT` to the running and to a closed app; the tile and the widget open the
+      screen; Back closes the menu, a dialog, a page, then the app (gesture on Android 13+, key below); the launcher
+      shows "Bluetooth GNSS".
+- [ ] The idle screen line `lib/connect_screen_idle.dart:124` named above is now `panels/main-connect.js` (the same
+      words, with its Japanese in `strings-ja.js`): your wording is still asked for there.
+
 ## Sharing (batray_merge phase 6, branch wp-share; built 2026-12-20, not yet reviewed, nothing tested on a phone)
 
 - [ ] **Messages both ways (the plan) are not possible with the relay as it is.** The relay
@@ -56,7 +66,7 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
       clearevo_online_tools commit 532b4bb1e228684aaf496f4ed3a51bc05eecb738 (branch wp-share): push it, bump both
       `rev` lines and `cargo update -p clearevo_engine`.
 - [ ] The page's link "Share link" uses the shell service `share_text` (docs/web_pages.md), answered by `app_calls`
-      once that lands; until then it says "copy the link instead". web_activity answers `share_*` calls itself
+      once that lands; until then it says "copy the link instead". MainActivity (web_activity until phase 8) answers `share_*` calls itself
       (`share_calls`); the call bridge's other methods must join that switch at the merge.
 - [ ] Viewer in English only (the app's Share page has Japanese); the viewer's freeze / resume handling is
       BatRay's simpler form (a frozen tab reconnects at its next tick). Japanese wording not read by a native speaker.

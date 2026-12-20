@@ -12,7 +12,7 @@ import java.nio.file.Files;
 /**
  * Review round 10 (Sonnet) of batray_merge phase 7, offline maps, at 9fb3884 (engine a4730b5).
  *
- * R10S-1 (offline_tiles.serve, web_activity's "/offline/" path handler) serve() answers null for "not ours / cannot be
+ * R10S-1 (offline_tiles.serve, MainActivity's "/offline/" path handler) serve() answers null for "not ours / cannot be
  * served" (a deleted map the page still asks for, a damaged or truncated file, a tile past the size limit, a gzip
  * error), and the tests read null as "404". It is not a 404: androidx.webkit 1.18 WebViewAssetLoader.
  * shouldInterceptRequest skips a handler that returns null and, with none left, returns null, which makes WebView load

@@ -12,8 +12,6 @@ fn glue_writes_nothing_itself() {
     for (name, src) in [
         ("lib.rs", include_str!("lib.rs")),
         ("serial_port.rs", include_str!("serial_port.rs")),
-        ("api/simple.rs", include_str!("api/simple.rs")),
-        ("api/mod.rs", include_str!("api/mod.rs")),
     ] {
         let code = shipped(src);
         for bad in [
@@ -36,7 +34,6 @@ fn only_glue_files_in_src() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
     let allowed = [
         "lib.rs",
-        "frb_generated.rs",
         "serial_port.rs",
         "serial_port_tests.rs",
         "serial_port_path_tests.rs",
@@ -44,7 +41,6 @@ fn only_glue_files_in_src() {
         "glue_tests.rs",
         "view_vectors_tests.rs",
         "review_p3_view_tests.rs",
-        "api",
     ];
     for e in std::fs::read_dir(dir).unwrap() {
         let n = e.unwrap().file_name().into_string().unwrap();

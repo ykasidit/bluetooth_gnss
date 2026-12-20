@@ -16,7 +16,7 @@ const java = (f) => readFileSync(new URL('android/app/src/main/java/com/clearevo
 // with a reason on the web screen, or the shell lets those tiles through.
 test('p46_o3 an http:// tile address the map accepts can be loaded by the WebView', () => {
 	const accepted = customUrlError('http://tiles.example.org/{z}/{x}/{y}.png') === null;
-	const mixedAllowed = /setMixedContentMode\s*\(/.test(java('web_activity.java'));
+	const mixedAllowed = /setMixedContentMode\s*\(/.test(java('MainActivity.java'));
 	assert.ok(!accepted || mixedAllowed, 'http:// tile address accepted, but the https page blocks http tiles (mixed content never allowed)');
 });
 

@@ -1,3 +1,0 @@
-Unmodified font files, SIL Open Font License 1.1 (see *-OFL.txt):
-B612: github.com/google/fonts ofl/b612 (The B612 Project Authors)
-IBM Plex Sans: IBM/plex release v6.4.0 TrueType.zip (static Regular/Medium/Bold)

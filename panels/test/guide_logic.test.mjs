@@ -1,6 +1,6 @@
-// The mock location guide's rules (guide-logic.js), with the Flutter tests' own tables read from their files:
-// test/ux_logic_test.dart's phone families and test/review_ux2_test.dart's link research (UX2-3, UX2-4 and the "ok"
-// link rules), so the web page and the Dart page are checked against the same truth.
+// The mock location guide's rules (guide-logic.js), with the Flutter tests' own tables: test/ux_logic_test.dart's
+// phone families and test/review_ux2_test.dart's link research (UX2-3, UX2-4 and the "ok" link rules), frozen into
+// support/frozen_dart.json when the Dart code was deleted (phase 8), so the page is still checked against that truth.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,14 +11,12 @@ import * as G from '../guide-logic.js';
 import { trIn, menuIn, LANG_EN, LANG_JA } from '../i18n-logic.js';
 import { JA_MENU } from '../strings-ja.js';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const dart = (f) => fs.readFileSync(path.join(ROOT, 'test', f), 'utf8');
+const FROZEN = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'support', 'frozen_dart.json'), 'utf8'));
 
-test('phone families: every case of test/ux_logic_test.dart', () => {
-	const src = dart('ux_logic_test.dart');
-	const cases = [...src.matchAll(/^\s*f\((.*)\): "(\w+)",$/gm)];
+test('phone families: every case of test/ux_logic_test.dart (frozen)', () => {
+	const cases = FROZEN.phone_families;
 	assert.ok(cases.length >= 25, 'cases found: ' + cases.length);
-	for (const [, args, id] of cases) {
+	for (const [args, id] of cases) {
 		const [mk, br = '', props = {}, model = ''] = JSON.parse('[' + args + ']');
 		assert.equal(G.detectFamilyId({ manufacturer: mk, brand: br, props, model, release: '', sdk: 0 }), id, args);
 	}
@@ -65,10 +63,7 @@ test('the mock row hint follows the Android version', () => {
 });
 
 test('UX2-3 / ok: every link is https, in the research, with its own title and publisher, on its step', () => {
-	const src = dart('review_ux2_test.dart');
-	const research = {};
-	for (const m of src.matchAll(/^\s*"(https:[^"]+)": \(\s*"((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)",?\s*\),/gm))
-		research[m[1]] = [JSON.parse('"' + m[2] + '"'), JSON.parse('"' + m[3] + '"')];
+	const research = FROZEN.link_research; // test/review_ux2_test.dart's table
 	assert.ok(Object.keys(research).length >= 20, String(Object.keys(research).length));
 	const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 	for (const g of G.OEM_GUIDES) {

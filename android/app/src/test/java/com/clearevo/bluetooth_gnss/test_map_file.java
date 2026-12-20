@@ -282,11 +282,11 @@ public class test_map_file {
 
     @Test
     public void the_web_screen_serves_and_closes_it() throws Exception {
-        File s = new File("src/main/java/com/clearevo/bluetooth_gnss/web_activity.java");
+        File s = new File("src/main/java/com/clearevo/bluetooth_gnss/MainActivity.java");
         if (!s.isFile())
-            s = new File("app/src/main/java/com/clearevo/bluetooth_gnss/web_activity.java");
+            s = new File("app/src/main/java/com/clearevo/bluetooth_gnss/MainActivity.java");
         final String w = new String(Files.readAllBytes(s.toPath()), StandardCharsets.UTF_8);
-        assertTrue(w.contains(".addPathHandler(\"/mapfile/\", web_activity::map_tile)"));
+        assertTrue(w.contains(".addPathHandler(\"/mapfile/\", MainActivity::map_tile)"));
         assertTrue(w.contains("map_file.close(); // the file this screen showed"));
         assertTrue("never the network for a missing tile", w.contains("return offline_tiles.not_found();"));
     }
