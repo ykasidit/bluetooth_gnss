@@ -10,8 +10,21 @@ Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 <title>Bluetooth GNSS</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <style>
-:root { --bg: #0b1626; --card: #13233a; --fg: #e6edf5; --dim: #8aa0b8; --used: #4ec4e0; --free: #3b5470; --ok: #4ec98a; --warn: #e0a84e; }
-html, body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.35 system-ui, sans-serif; }
+/* the two looks of lib/app_theme.dart (Settings > Look, look.js): navy = the BatRay / DICOM viewer palette (default),
+   light = the earlier teal one; the fonts are the unmodified OFL files in fonts/ (Roboto = the platform font) */
+@font-face { font-family: "B612"; src: url("fonts/B612-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "B612"; src: url("fonts/B612-Bold.ttf"); font-weight: 700; }
+@font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Medium.ttf"); font-weight: 500 600; }
+@font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Bold.ttf"); font-weight: 700; }
+:root { --bg: #070f18; --card: #0a1626; --fg: #cdd9e5; --dim: #a7bccf; --used: #2aa9e0; --free: #3b5470; --ok: #5fd39a; --warn: #ffb74d;
+	--err: #ff8a80; --line: #1c3550; --font: "B612", system-ui, sans-serif; }
+html[data-theme=light] { --bg: #f4fbf8; --card: #e3ebe8; --fg: #161d1c; --dim: #3f4947; --used: #006a60; --free: #6f7977; --ok: #2e7d32;
+	--warn: #b45309; --err: #ba1a1a; --line: #bec9c6; }
+html[data-font=plex] { --font: "IBM Plex Sans", system-ui, sans-serif; }
+html[data-font=roboto] { --font: Roboto, system-ui, sans-serif; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.35 var(--font); }
+button, input, select, textarea { font-family: inherit; }
 body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 header { padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 header h1 { font-size: 17px; margin: 0; flex: 1 1 auto; }
@@ -68,7 +81,7 @@ section h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 6
 .row.col { flex-direction: column; align-items: stretch; }
 .row .grow { flex: 1 1 auto; }
 .rt { font-size: 15px; }
-.rs { color: var(--dim); font-size: 13px; }
+.rs { color: var(--dim); font-size: 13px; white-space: pre-line; }
 .row input[type=checkbox] { width: 28px; height: 28px; flex: 0 0 auto; }
 .row select, .row input[type=text], .row input[type=password], .row input[type=url], .row input[type=number], .row textarea {
 	min-height: 44px; background: var(--bg); color: var(--fg); border: 1px solid var(--free); border-radius: 6px; padding: 0 8px; font: inherit; width: 100%; box-sizing: border-box; }
@@ -79,6 +92,22 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 dialog h2 { font-size: 17px; margin: 0 0 8px; }
 #notice { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--fg);
 	color: var(--bg); padding: 10px 16px; border-radius: 8px; max-width: 90vw; z-index: 30; }
+/* settings pages (WP-P1a) */
+.ph { display: inline-block; }
+.sh { font-size: 14px; color: var(--used); font-weight: 700; margin: 14px 12px 2px; letter-spacing: .04em; }
+.link { display: flex; align-items: center; gap: 10px; min-height: 48px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line);
+	border-radius: 0; padding: 4px 0; color: var(--fg); }
+.link::after { content: ">"; color: var(--dim); flex: 0 0 auto; }
+.row.off { opacity: .55; }
+.row.sub { padding-left: 24px; }
+.warnline { color: var(--warn); }
+.row .grow, .link .grow, details.fold > summary > .grow { flex: 1 1 auto; min-width: 0; }
+.row > button { flex: 0 0 auto; }
+.card > .link:first-child, .sect:first-child > .link:first-child { border-top: 0; }
+details.fold > summary { min-height: 48px; display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after { content: "+"; color: var(--dim); font-size: 20px; flex: 0 0 auto; }
+details.fold[open] > summary::after { content: "-"; }
 [hidden] { display: none !important; }
 </style>
 </head>

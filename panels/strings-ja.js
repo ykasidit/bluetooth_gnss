@@ -1724,7 +1724,9 @@ export const JA_TEXT = {
 	"Send a u-center file": "u-center のファイルを送る",
 	"Setting without a page ({key})": "画面のない設定 ({key})",
 	"Not shared: {result}": "共有しませんでした: {result}",
-	"{n} epochs": "{n} エポック"
+	"{n} epochs": "{n} エポック",
+	"This page could not be opened.": "このページを開けませんでした。",
+	"The setting could not be saved.": "設定を保存できませんでした。"
 };
 export const JA_PHRASES = {
 	"Turn off all experimental features": [

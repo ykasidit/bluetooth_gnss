@@ -1754,4 +1754,7 @@ const Map<String, String> jaText = {
   "Setting without a page ({key})": "画面のない設定 ({key})",
   "Not shared: {result}": "共有しませんでした: {result}",
   "{n} epochs": "{n} エポック",
+  // web screen: WP-P1a (Settings pages; the page frame's two notices they show)
+  "This page could not be opened.": "このページを開けませんでした。",
+  "The setting could not be saved.": "設定を保存できませんでした。",
 };

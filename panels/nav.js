@@ -6,6 +6,8 @@
 import { on, post, inApp } from './bridge.js';
 import { applyLang, onLang, tr } from './lang.js';
 import { loadPrefs } from './prefs.js';
+import { applyLook } from './look.js';
+import { followSettings } from './saved-args.js';
 import { MAIN, backAction, hashOf, routeOf } from './router-logic.js';
 import { PAGES } from './pages/registry.js';
 import { closeTopDialog, el, isDialogOpen } from './ui.js';
@@ -111,6 +113,9 @@ async function start() {
 	}
 	// eslint-disable-next-line house/ui-after-await -- start() runs once at load: nothing else owns the page yet
 	applyLang();
+	applyLook();
+	if (inApp())
+		followSettings(); // the saved connect settings follow Settings (lib/saved_args.dart, R15-B1)
 	buildMenu();
 	await show();
 }
