@@ -193,7 +193,7 @@ public class test_review_log13 {
         final Intent boot = (Intent) test_review_round1.alloc(boot_intent.class);
         final java.io.PrintStream out = System.out;
         final java.io.ByteArrayOutputStream console = new java.io.ByteArrayOutputStream();
-        System.setOut(new java.io.PrintStream(console, true, "UTF-8"));
+        System.setOut(new java.io.PrintStream(console, true, StandardCharsets.UTF_8));
         Throwable thrown = null;
         try {
             ((Autostart) test_review_round1.alloc(Autostart.class)).onReceive(ctx, boot);
@@ -211,7 +211,7 @@ public class test_review_log13 {
         Log.traceFile = trace;
         Log.m_log_operations_fos = new FileOutputStream(trace, true);
         trace_shell.m_started = started_before;
-        final String said = console.toString("UTF-8");
+        final String said = console.toString(StandardCharsets.UTF_8);
         assertTrue("premise: the receiver ran and decided (console, where logcat is on a phone): " + said + " thrown=" + thrown,
                 said.contains("onReceive start action: android.intent.action.BOOT_COMPLETED") && said.contains("pref autostart: false"));
         assertTrue("the boot receiver decided not to start (autostart off in the saved settings) and nothing of it is in the trace:"

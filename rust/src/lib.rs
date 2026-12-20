@@ -2,8 +2,6 @@
 // Bluetooth GNSS's native glue: the JNI entry points of NativeParser and the serial-port
 // syscalls. Every parser lives in clearevo_engine (clearevo_online_tools, rust/engine), pinned
 // by git revision in Cargo.toml; this crate holds no parsing.
-pub mod api;
-mod frb_generated;
 pub mod serial_port;
 
 extern crate jni;

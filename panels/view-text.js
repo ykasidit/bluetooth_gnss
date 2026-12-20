@@ -129,10 +129,10 @@ export function linkText(link) {
 	}
 }
 
-/** A note from the shell (web_activity say()). */
+/** A note from the shell (MainActivity say()). */
 export function noteText(k) {
 	switch (k) {
-		case 'no_saved_receiver': return 'No receiver chosen yet: connect once from the classic screen, then this screen can connect to it.';
+		case 'no_saved_receiver': return 'No receiver chosen yet: choose your receiver first, then this screen can connect to it.';
 		case 'connect_failed': return 'Could not start the connection.';
 		default: return '';
 	}

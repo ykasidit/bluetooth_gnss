@@ -17,6 +17,9 @@ fn shipped(src: &str) -> String {
 fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
 	for e in std::fs::read_dir(dir).unwrap() {
 		let p = e.unwrap().path();
+		if p.ends_with("node_modules") {
+			continue;
+		}
 		if p.is_dir() {
 			walk(&p, out);
 		} else {
@@ -46,16 +49,17 @@ fn p2_1_jni_entry_points_hold_nothing_that_can_panic() {
 	assert!(code.contains("feed_guarded(&mut ctx, data, hint, feed_and_parse)"), "feed_bytes parses outside feed_guarded");
 }
 
-// P2-2. CLAUDE.md ("Rust glue"): serial_port.rs is "the only `unsafe`". frb_generated.rs has
-// unsafe blocks too.
+// P2-2. CLAUDE.md ("Rust glue"): serial_port.rs is "the only `unsafe`". frb_generated.rs had
+// unsafe blocks too (phase 8 deleted flutter_rust_bridge: the claim is plain again, and true).
 #[test]
 fn p2_2_claude_md_only_unsafe_is_serial_port() {
-	assert!(read("../clearevo_online_tools/CLAUDE.md").contains("`serial_port.rs` = the serial syscalls (the only hand-written `unsafe`; flutter_rust_bridge's generated `frb_generated.rs`"), "the claim in CLAUDE.md names the generated code");
+	assert!(read("../clearevo_online_tools/CLAUDE.md").contains("`serial_port.rs` = the serial syscalls (the only `unsafe`"), "CLAUDE.md names serial_port.rs as the one file with unsafe");
+	assert!(!std::path::Path::new(&format!("{ROOT}/rust/src/frb_generated.rs")).exists(), "no generated bridge code (phase 8)");
 	let mut files = Vec::new();
 	walk(Path::new(&format!("{ROOT}/rust/src")), &mut files);
 	let with_unsafe: Vec<String> = files
 		.iter()
-		.filter(|p| !p.ends_with("serial_port.rs") && !p.ends_with("frb_generated.rs") && !p.to_string_lossy().ends_with("_tests.rs"))
+		.filter(|p| !p.ends_with("serial_port.rs") && !p.to_string_lossy().ends_with("_tests.rs"))
 		.filter(|p| shipped(&std::fs::read_to_string(p).unwrap()).contains("unsafe"))
 		.map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
 		.collect();
@@ -81,11 +85,12 @@ fn p2_4_readme_does_not_place_the_parser_in_this_repo() {
 	assert!(!read("README.md").contains("The Rust GNSS parser in this repo (`rust/` crate"), "README still says the parser is this repo's rust/ crate");
 }
 
-// P2-5. Shipped Java / Dart sources point at Rust files that left this repository.
+// P2-5. Shipped Java / Dart sources point at Rust files that left this repository (the Dart screen went
+// in phase 8: its port, panels/, is read instead).
 #[test]
 fn p2_5_sources_name_only_rust_files_that_exist() {
 	let mut files = Vec::new();
-	for d in ["android/app/src/main/java/com", "lib"] {
+	for d in ["android/app/src/main/java/com", "panels"] {
 		walk(Path::new(&format!("{ROOT}/{d}")), &mut files);
 	}
 	let mut gone = Vec::new();

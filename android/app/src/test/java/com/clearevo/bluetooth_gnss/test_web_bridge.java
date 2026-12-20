@@ -287,14 +287,17 @@ public class test_web_bridge {
             g = new File("app/src/test/resources/bm_golden/method_channel.txt");
         final TreeSet<String> before = new TreeSet<>(Files.readAllLines(g.toPath(), StandardCharsets.UTF_8));
         before.remove("");
-        assertEquals("premise: master's 74 methods", 74, before.size());
+        // master's 74 methods; phase 8 dropped open_web_ui (it opened the web screen beside Flutter's)
+        assertEquals("premise: master's 74 methods less open_web_ui", 73, before.size());
+        assertFalse(before.contains("open_web_ui"));
         final String calls = src("app_calls.java");
         final int from = calls.indexOf("public void handle(final app_call call");
         final int to = calls.indexOf("// the end of handle()", from);
         assertTrue("the handler", from > 0 && to > from);
         assertEquals("app_calls.handle answers exactly those", before, methods(calls.substring(from, to)));
+        // phase 8: no Flutter channel; MainActivity (the WebView host) answers none itself either, it hands every call on
         assertTrue("MainActivity answers none itself: it hands every call to app_calls",
-                methods(src("MainActivity.java")).isEmpty() && src("MainActivity.java").contains("app.handle(new app_call(call.method, call.arguments)"));
+                methods(src("MainActivity.java")).isEmpty() && src("MainActivity.java").contains("app.handle_web(new app_call(c.method, c.args), r);"));
         // the web screen's own methods are its settings and the shell services (test_shell_calls), then the rest falls through to handle()
         final String web = calls.substring(calls.indexOf("public void handle_web("));
         final String body = web.substring(0, web.indexOf("\n    }\n"));
@@ -307,23 +310,21 @@ public class test_web_bridge {
 
     @Test
     public void the_web_screen_routes_calls_and_listens_through_app_calls() throws Exception {
-        final String w = src("web_activity.java");
-        assertTrue(w.contains("case \"call\":\n                on_call(raw == null ? \"\" : raw);"));
+        final String w = src("MainActivity.java"); // the WebView host (MainActivity until phase 8)
+        assertTrue(w.contains("case \"call\" -> on_call(raw == null ? \"\" : raw);"));
         assertTrue(w.contains("app.handle_web(new app_call(c.method, c.args), r);"));
         assertTrue("answers come back on the main thread", w.contains("runOnUiThread(() -> {\n                    if (same(page, web))"));
         for (String hook : new String[] {"app.create();", "app.on_start();", "app.on_stop();", "app.on_pause();", "app.on_resume();",
                 "app.on_destroy();", "app.onActivityResult(requestCode, resultCode, data);",
                 "app.onRequestPermissionsResult(requestCode, permissions, grantResults);"})
-            assertTrue("web_activity hands on " + hook, w.contains(hook));
-        final String m = src("MainActivity.java");
-        for (String hook : new String[] {"app.create();", "app.on_start();", "app.on_stop();", "app.on_pause();", "app.on_resume();",
-                "app.on_destroy();", "app.onActivityResult(", "app.onRequestPermissionsResult(", "app.handleExternalIntent(getIntent());",
+            assertTrue("MainActivity hands on " + hook, w.contains(hook));
+        for (String hook : new String[] {"app.handleExternalIntent(getIntent());",
                 "app.handleExternalIntent(intent);", "app.engine_listen(", "app.settings_listen(", "app.compass_listen("})
-            assertTrue("MainActivity hands on " + hook, m.contains(hook));
+            assertTrue("MainActivity hands on " + hook, w.contains(hook));
         // privacy: a call is logged by its method name or a reason, never its arguments
         for (String l : w.split("\n"))
             if (l.contains("Log.") && !l.trim().startsWith("//"))
-                assertFalse("web_activity logs a call's arguments: " + l.trim(), l.contains("c.args") || l.contains("raw"));
+                assertFalse("MainActivity logs a call's arguments: " + l.trim(), l.contains("c.args") || l.contains("raw"));
         // a host leaving takes only its own callback from the service
         final String c = src("app_calls.java");
         assertTrue(c.contains("m_service.drop_callback(this);"));

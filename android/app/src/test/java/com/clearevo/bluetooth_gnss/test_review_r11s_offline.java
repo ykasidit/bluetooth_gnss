@@ -16,7 +16,7 @@ import java.util.ArrayList;
 /**
  * Review round 11 (Sonnet) of batray_merge phase 7, offline maps, at 1712f12 (engine a4730b5).
  *
- * R11S-1 (web_activity.shouldOverrideUrlLoading) "no navigation away" is `!url.startsWith(ORIGIN)`. ORIGIN has no
+ * R11S-1 (MainActivity.shouldOverrideUrlLoading) "no navigation away" is `!url.startsWith(ORIGIN)`. ORIGIN has no
  * trailing "/", so "https://appassets.androidplatform.net.attacker.example/" and
  * "https://appassets.androidplatform.net@attacker.example/" both start with it and the navigation is allowed. The
  * page the WebView then shows is not ours and, on the fallback bridge (addJavascriptInterface, which exposes
@@ -34,9 +34,9 @@ import java.util.ArrayList;
 public class test_review_r11s_offline {
     @Test
     public void r11s_1_a_host_that_only_starts_with_the_origin_is_not_the_origin() throws Exception {
-        File f = new File("src/main/java/com/clearevo/bluetooth_gnss/web_activity.java");
+        File f = new File("src/main/java/com/clearevo/bluetooth_gnss/MainActivity.java");
         if (!f.isFile())
-            f = new File("app/src/main/java/com/clearevo/bluetooth_gnss/web_activity.java");
+            f = new File("app/src/main/java/com/clearevo/bluetooth_gnss/MainActivity.java");
         final String src = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
         final String origin = "https://appassets.androidplatform.net";
         // the shipped check, replayed

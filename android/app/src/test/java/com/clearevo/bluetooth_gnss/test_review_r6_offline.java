@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * Review round 6 (Opus) of batray_merge phase 7, offline maps, at 1c2a978 (engine aa23467).
  *
- * R6-W1  (web_activity.send_maps, R5-J2's busy fallback) A list that main_work refuses (LIVE_MAX map IO jobs alive)
+ * R6-W1  (MainActivity.send_maps, R5-J2's busy fallback) A list that main_work refuses (LIVE_MAX map IO jobs alive)
  * or that fails returns an empty array, and send_maps then sends nothing at all. The download's end report rides
  * the same message (send_maps(job) for done / error / cancelled: maps_listener sends no offline_job for those
  * phases), so it is lost with the list: the page keeps the last progress report ("Saving the map..."), its Download
@@ -52,7 +52,7 @@ public class test_review_r6_offline {
         offline_map.cancel();
         for (int i = 0; i < 100 && offline_map.running(); i++)
             Thread.sleep(50);
-        web_activity.maps_live.set(0);
+        MainActivity.maps_live.set(0);
         offline_map.last_report.set(null);
         if (dir != null) {
             for (long id : offline_tiles.ids(dir))
@@ -69,7 +69,7 @@ public class test_review_r6_offline {
     static final List<String> sent = Collections.synchronizedList(new ArrayList<>());
     static volatile CountDownLatch got = new CountDownLatch(1);
 
-    public static class act extends web_activity {
+    public static class act extends MainActivity {
         @Override
         boolean send(String s) {
             sent.add(s);
@@ -86,7 +86,7 @@ public class test_review_r6_offline {
     static Class<?> ui_class; // a class is defined once per JVM
 
     /** The web screen with runOnUiThread overridden (final in android.jar at compile time, not in the test jar). */
-    static synchronized web_activity screen(File maps) throws Exception {
+    static synchronized MainActivity screen(File maps) throws Exception {
         sent.clear();
         got = new CountDownLatch(1);
         if (ui_class == null) {
@@ -125,7 +125,7 @@ public class test_review_r6_offline {
             ui_class = (Class<?>) java.lang.invoke.MethodHandles.Lookup.class.getMethod("defineClass", byte[].class)
                     .invoke(java.lang.invoke.MethodHandles.lookup(), (Object) bo.toByteArray());
         }
-        final web_activity a = (web_activity) com.clearevo.libbluetooth_gnss_service.test_review_round1.alloc(ui_class);
+        final MainActivity a = (MainActivity) com.clearevo.libbluetooth_gnss_service.test_review_round1.alloc(ui_class);
         a.maps_dir = maps;
         return a;
     }
@@ -143,7 +143,7 @@ public class test_review_r6_offline {
     public void r6_w1_premise_a_list_carries_the_download_end_report() throws Exception {
         assumeTrue("cargo build --release in rust/ first", test_offline_map.native_loaded());
         dir = Files.createTempDirectory("r6_offline").toFile();
-        final web_activity a = screen(dir);
+        final MainActivity a = screen(dir);
         a.send_maps(report("done", null));
         assertTrue("premise: the list was sent", got.await(10, TimeUnit.SECONDS));
         final JSONObject m = new JSONObject(sent.get(0));
@@ -154,8 +154,8 @@ public class test_review_r6_offline {
     public void r6_w1_a_download_end_report_is_not_lost_when_the_list_is_busy() throws Exception {
         assumeTrue("cargo build --release in rust/ first", test_offline_map.native_loaded());
         dir = Files.createTempDirectory("r6_offline").toFile();
-        final web_activity a = screen(dir);
-        web_activity.maps_live.set(main_work.LIVE_MAX); // four map IO jobs (lists, deletes) still run
+        final MainActivity a = screen(dir);
+        MainActivity.maps_live.set(main_work.LIVE_MAX); // four map IO jobs (lists, deletes) still run
         a.send_maps(report("done", null)); // the download's end (maps_listener: done -> send_maps(job), no offline_job)
         got.await(2, TimeUnit.SECONDS);
         boolean told = false;
@@ -192,7 +192,7 @@ public class test_review_r6_offline {
         sweeper.start();
         try {
             assertTrue("premise: a sweep holds the job slot", in_sweep.await(10, TimeUnit.SECONDS));
-            final web_activity a = screen(dir);
+            final MainActivity a = screen(dir);
             a.send_maps(null); // a second list (a Delete, a page reload) answers meanwhile
             assertTrue("premise: the list was sent", got.await(10, TimeUnit.SECONDS));
             final JSONObject m = new JSONObject(sent.get(0));
@@ -216,7 +216,7 @@ public class test_review_r6_offline {
         dir = Files.createTempDirectory("r6_offline").toFile();
         Files.write(new File(dir, offline_map_logic.file_name(1)).toPath(), new byte[4096]); // a header the reader refuses
         Log.logObserver = (d, level, tag, msg) -> lines.add(msg);
-        for (int k = 0; k < 5; k++) { // five lists: web_activity.send_maps runs list() then unreadable()
+        for (int k = 0; k < 5; k++) { // five lists: MainActivity.send_maps runs list() then unreadable()
             offline_tiles.list(dir);
             assertEquals("premise: it is listed apart as damaged", 1, offline_tiles.unreadable(dir).length());
         }

@@ -1,11 +1,10 @@
 # The web screen's bridge to Java (batray_merge phase 4/8)
 
-The web screen (`web_activity`, a WebView over `panels/`) can make every call the Flutter screen makes and
-listen to the same event streams. Both screens go through one Java class, `app_calls`
+The web screen (`MainActivity`, a WebView over `panels/`; `web_activity` until phase 8) can make every call the
+Flutter screen made and listen to the same event streams. They go through one Java class, `app_calls`
 (`android/app/src/main/java/com/clearevo/bluetooth_gnss/app_calls.java`): the method handler that was
 MainActivity's MethodChannel, the engine / settings / compass streams, the file pickers' activity results,
-permission answers and the service binding. MainActivity only adapts Flutter's channels to it; once Flutter
-is gone (phase 8) the WebView host keeps the same class.
+permission answers and the service binding. Since phase 8 (no Flutter) the WebView host is the only one.
 
 Messages are JSON strings over the page's message channel (`btgnss.postMessage(...)`; answers arrive through
 the same listener as `{"k":"view"}`). Every message has a key `"k"`; an unknown `"k"` is dropped quietly.
@@ -16,6 +15,8 @@ the same listener as `{"k":"view"}`). Every message has a key `"k"`; an unknown 
 |---|---|
 | `{"k":"call","id":<int>,"method":"<name>","args":<json or null>}` | one call; `id` is any 32-bit integer the page picks (not `-2147483648`), `method` is `[A-Za-z0-9_]{1,64}`, the whole message at most 4 M characters |
 | `{"k":"listen","channel":"engine"\|"settings"\|"compass","on":true\|false}` | start / stop forwarding that stream |
+| `{"k":"loop_error","loop":"map"\|"fullmap","error":"..."}` | a supervised page loop threw: one counted trace line per loop (`Log.repeat`), addresses cut out (`web_logic.loop_error_text`: a tile's z/x/y is a position), at most 120 characters (P46-O2) |
+| `{"k":"back_done","leave":true\|false}` | the page's answer to Android's Back (`{"k":"back"}` below): `leave` closes the screen (phase 8) |
 
 The method names and their arguments are the Flutter screen's (`lib/*.dart`, the `MethodChannel`
 `com.clearevo.bluetooth_gnss/engine` calls; the full list is
@@ -31,6 +32,7 @@ A call without arguments sends `"args": null` (or leaves it out).
 | `{"k":"answer","id":N,"ok":true,"value":<json>}` | the call's answer |
 | `{"k":"answer","id":N,"ok":false,"code":"...","message":"..."}` | refused or failed; `code` `not_implemented` (unknown method), `bad_json`, `bad_id`, `bad_method`, `too_big`, `bad_pref`, `encode_failed`, `call_failed`, or a handler's own error code |
 | `{"k":"event","channel":"engine"\|"settings"\|"compass","data":<json>}` | one event of a stream the page listens to |
+| `{"k":"back"}` | Android's Back (key or gesture); the page closes a menu or dialog, goes back a page, or answers `leave` (nav.js). Without a page, or after 1 s without an answer to an earlier one, Back closes the screen at once |
 
 - Each call is answered exactly once, by its `id`. Answers can come late (file pickers wait for the person,
   `ble_scan` up to 15 s, `request_usb_permission` up to 60 s) and in any order; a call whose message could

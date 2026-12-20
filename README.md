@@ -5,10 +5,9 @@ Bluetooth GNSS / BatRay
 >
 > The receiver parsers live in a shared Rust crate, `clearevo_engine` ([clearevo_online_tools](https://github.com/ykasidit/clearevo_online_tools), `rust/engine`), since December 2026; this repo's `rust/` crate is the app's JNI glue to it. An earlier copy of the parsers (branch [`wasm`](https://github.com/ykasidit/bluetooth_gnss/tree/wasm)) runs, compiled to WebAssembly, in [GNSS Monitor online](https://www.clearevo.com/gnss/), a browser-based GPS/NMEA/UBX viewer.
 
-This repo builds two Android apps from one codebase using Flutter flavors:
+This repo builds the Android app **Bluetooth GNSS** — Connect your Android phone to external Bluetooth GPS, GLONASS, Galileo and BeiDou receivers and use the received location via the mock location provider. Available on Google Play as [Bluetooth GNSS](https://play.google.com/store/apps/details?id=com.clearevo.bluetooth_gnss&hl=en&gl=US).
 
-- **Bluetooth GNSS** — Connect your Android phone to external Bluetooth GPS, GLONASS, Galileo and BeiDou receivers and use the received location via the mock location provider. Available on Google Play as [Bluetooth GNSS](https://play.google.com/store/apps/details?id=com.clearevo.bluetooth_gnss&hl=en&gl=US).
-- **BatRay** — not built or published from this repo.
+Since December 2026 (batray_merge phase 8) the app has no Flutter: a Java shell (the Android service, Bluetooth / USB / network links, mock location, notifications, the WebView host) runs the screen as a web page bundled in the APK (`panels/`), over the Rust engine (JNI, `rust/`).
 
 Thank you to everyone who used, contributed to, tested, and reported issues on this project over the years. 🌞
 
@@ -38,17 +37,16 @@ Versions this repo is built and tested with (Dec 2026):
 
 | Tool | Version |
 |------|---------|
-| Flutter | 3.50.1 (stable; `environment: flutter:` in `pubspec.yaml`) |
 | Rust | 1.100.1 (stable) |
-| flutter_rust_bridge / codegen | 2.13.0 (same in `pubspec.yaml` and `rust/Cargo.toml`) |
 | Java | 17 |
+| Node.js | 22+ (the web screen's tests and static analysis, `panels/`) |
 | Android Gradle Plugin / Gradle | 9.3.1 / 9.5.0 (wrapper) |
 | Android SDK | compileSdk 37 (minor 2), targetSdk 36, minSdk 26 |
 | Android NDK | 28.2.13676358 (r28c; links native code for 16 KB pages) |
 
 The app is built for arm64-v8a only.
 
-1. Install the [Flutter SDK](https://docs.flutter.dev/get-started/install) version above, with its Android setup (Android SDK + command-line tools, Java 17). Then install the SDK parts:
+1. Install the Android SDK (command-line tools) and Java 17, then the SDK parts:
    ```
    sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "ndk;28.2.13676358"
    ```
@@ -57,9 +55,9 @@ The app is built for arm64-v8a only.
    rustup default stable
    rustup target add aarch64-linux-android
    ```
-   The Rust library is built during the Flutter build by cargokit (`rust_builder/`). You do not run cargo yourself.
-3. Fetch the Dart packages: `flutter pub get`
-4. Signing: create an upload keystore if you have none (<https://docs.flutter.dev/deployment/android#create-an-upload-keystore>). Then put `key.properties` in the **parent** of this folder:
+   The Rust library is built by gradle (task `buildRust`: `tool/build_rust_android.sh`, the NDK's clang) before the APK's native libraries are merged. Put `sdk.dir=/path/to/android/sdk` in `android/local.properties` (or set `ANDROID_HOME`).
+3. Fetch the web screen's test tools: `(cd panels && npm ci)` (ESLint, TypeScript; nothing of them ships in the APK)
+4. Signing: create an upload keystore if you have none (`keytool -genkeypair -v -keystore upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias bluetooth_gnss`). Then put `key.properties` in the **parent** of this folder:
    ```
    storeFile=/path/to/keystore.jks
    storePassword=*********
@@ -68,33 +66,27 @@ The app is built for arm64-v8a only.
    ```
 5. Run the tests:
    ```
-   (cd rust && cargo test)                                   # Rust glue + the parser goldens (parsers: clearevo_online_tools rust/engine)
+   (cd rust && cargo build --release && cargo test --release) # Rust glue + the parser goldens (parsers: clearevo_online_tools rust/engine); the Java tests load this host build
    (cd android && ./gradlew :app:testBtgnssDebugUnitTest)    # Java (the NTRIP test needs internet, or a ~/test_ntrip_conn_mgr.properties caster)
+   (cd android && ./gradlew :app:lintBtgnssDebug)            # Android lint, every warning an error
+   (cd panels && node --test test/*.test.mjs)                # the web screen: logic, ESLint, tsc; browser checks: node test/<name>_browser.mjs
    (cd tool && python3 -m unittest test_next_version)        # version tool
-   flutter test                                              # Dart (status line, log viewer)
-   flutter analyze --fatal-warnings
    ```
+   Every Java compile runs Error Prone and NullAway with warnings as errors (`android/app/errorprone_legacy.txt` lists the older files they skip).
 6. Set the version for a release. Versions are dates: `YYYY.MM.DDN`, where `N` is the release number of that day (0-9). The version code is `YYYYMMDDN`.
    ```
-   python3 tool/next_version.py --write      # e.g. 2026.12.031+202612031
+   python3 tool/next_version.py --write      # e.g. 2026.12.031+202612031, written to VERSION
    ```
 7. Build the release APK and AAB:
    ```
-   ./build.sh       # analyze, clean, build; fails if the Rust library or arm64-only check fails
+   ./build.sh       # web tests, lint, clean, build; fails if the Rust library, the web screen or the arm64-only check fails
    ```
    This writes `app-release.apk` (for GitHub releases) and `app-release.aab` (for Google Play).
-8. Debug run on a phone with adb: `flutter run --flavor btgnss -t lib/main.dart`
+8. Debug build and install on a phone with adb: `(cd android && ./gradlew :app:installBtgnssDebug)` (signed with the same `key.properties`).
 
-Only if you change the Rust API in `rust/src/api/`: regenerate the bindings with `cargo install flutter_rust_bridge_codegen --version 2.13.0`, then `flutter_rust_bridge_codegen generate`. The parsing path that Java uses (`NativeParser`, JNI in `rust/src/lib.rs`) does not go through these bindings.
+To edit or debug the app in Android Studio, open the `android` subfolder as its own project.
 
-To edit or debug the Java service in Android Studio, open the `android` subfolder as its own project.
-
-The `batray` flavor in this repo is not built or published.
-
-Regen icons
-------------
-
-`dart run flutter_launcher_icons`
+The launcher icon files under `android/app/src/main/res/mipmap-*` are kept as they are (made once from `assets/icons/ic_launcher.png`).
 
 Initiate connection using external intent
 -----------------------------------------

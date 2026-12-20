@@ -343,15 +343,12 @@ test('alarm labels and the status from the service', () => {
 	assert.match(A.alarmDetail(tr, { sinceMs: 0, flaps: 4, flapping: true }, 0, 'utc'), /comes and goes \(4 times\)/);
 });
 
-const dartEntries = () => [...fs.readFileSync(path.join(ROOT, 'lib/experimental.dart'), 'utf8')
-	.matchAll(/ExpFeature\("([^"]+)", "([^"]+)", "((?:[^"\\]|\\.)*)", tested: (\w+), built: (\w+)\)/g)].map((m) => [m[1], m[2], m[3].replace(/\\'/g, '\''), m[4] === 'true', m[5] === 'true']);
 const javaEntries = () => [...fs.readFileSync(path.join(ROOT, 'android/app/src/main/java/com/clearevo/libbluetooth_gnss_service/experimental.java'), 'utf8')
 	.matchAll(/new feature\("([^"]+)", "([^"]+)", "((?:[^"\\]|\\.)*)", (\w+), (\w+)\)/g)].map((m) => [m[1], m[2], m[3], m[4] === 'true', m[5] === 'true']);
 
-test('experimental: the registry is the same here, in Dart and in Java (a promotion flips all three)', () => {
+test('experimental: the registry is the same here and in Java (a promotion flips both; Dart\'s copy went in phase 8)', () => {
 	const js = E.EXP_FEATURES.map((f) => [f.id, f.name, f.why, f.tested, f.built]);
 	assert.ok(js.length >= 10);
-	assert.deepEqual(dartEntries(), js);
 	assert.deepEqual(javaEntries(), js);
 	assert.deepEqual(E.EXP_SHOWN.map((f) => f.id), ['ble', 'usb', 'tcp', 'ublox', 'racebox', 'ubx_only', 'usb_radio', 'serial_port', 'out_udp_bt', 'ntrip_server', 'ublox_base', 'septentrio']);
 	assert.equal(E.expFeature('pointperfect').built, false);
@@ -408,12 +405,12 @@ test('R15-B1: the settings part of the connect args; a radio not allowed is said
 // names that are the same in every language (makers, formats)
 const SAME = new Set(['Bluetooth', 'USB', 'GPX 1.1', 'GeoJSON', 'KML 2.2', ...S.ASK_GSV_FAMILIES.map((f) => f[1])]);
 
-test('settings labels: the same titles as Dart, each with its Japanese; values worded as Settings shows them', () => {
-	const dart = fs.readFileSync(path.join(ROOT, 'lib/settings_labels.dart'), 'utf8');
-	const n = (dart.slice(dart.indexOf('settingTitles = {'), dart.indexOf('};', dart.indexOf('settingTitles = {'))).match(/'\w+': \(/g) || []).length;
-	assert.equal(Object.keys(L.SETTING_TITLES).length, n);
+test('settings labels: the same titles as Dart had, each with its Japanese; values worded as Settings shows them', () => {
+	// lib/settings_labels.dart settingTitles' keys, frozen when the Dart code was deleted (phase 8)
+	const dartKeys = JSON.parse(fs.readFileSync(path.join(ROOT, 'panels/test/support/frozen_dart.json'), 'utf8')).setting_title_keys;
+	assert.equal(Object.keys(L.SETTING_TITLES).length, dartKeys.length);
 	for (const [k, [part, title]] of Object.entries(L.SETTING_TITLES)) {
-		assert.ok(dart.includes(`'${k}':`), k);
+		assert.ok(dartKeys.includes(k), k);
 		for (const t of [part, title])
 			if (t !== '' && !SAME.has(t))
 				assert.ok(JA_TEXT[t], `Japanese for ${k}: ${t}`);

@@ -4,13 +4,13 @@ version = "0.1.0"
 edition = "2021"
 
 [lib]
-crate-type = ["cdylib", "staticlib"]
+# cdylib: the .so the app loads (arm64 Android) and the JVM tests load (host, target/release)
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 # every parser: clearevo_online_tools rust/engine. Side by side work: rust/.cargo/config.toml
 # (gitignored, see clearevo_online_tools CLAUDE.md "Rust glue") patches it to the local checkout; Cargo.toml keeps the revision.
 clearevo_engine = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "907f38f586b43beeeb2fd43d6e482da7002c18b5", features = ["share"] }
-flutter_rust_bridge = "=2.13.0"
 jni = "0.8.1"
 libc = "0.2"
 serde_json = { version = "1.0.109", features = ["float_roundtrip"] } # view events from Java

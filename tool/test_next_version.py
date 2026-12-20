@@ -1,7 +1,7 @@
 import datetime
 import unittest
 
-from next_version import next_version, parse_code
+from next_version import VERSION_FILE, next_version, parse_code, read_version
 
 D = datetime.date
 
@@ -31,6 +31,17 @@ class NextVersion(unittest.TestCase):
 		for bad in ('', '3.0.8', 'v3+x', '2026.12.020+'):
 			with self.assertRaises(ValueError):
 				parse_code(bad)
+
+	def test_version_file(self):
+		self.assertEqual(read_version('2026.12.200+202612200\n'), '2026.12.200+202612200')
+		for bad in ('', '\n', 'version: 2026.12.200+202612200', '2026.12.200+202612200\n2026.12.201+202612201', '2026.12.200'):
+			with self.assertRaises(ValueError):
+				read_version(bad)
+
+	def test_the_repo_version_file_is_valid(self):
+		with open(VERSION_FILE) as f:
+			v = read_version(f.read())
+		self.assertRegex(v, r'^[0-9]{4}\.[0-9]{2}\.[0-9]{3}\+[0-9]{9}$')
 
 	def test_code_fits_play_limit(self):
 		self.assertLess(parse_code(next_version('3.0.8+308', D(2099, 12, 31))), 2100000000)

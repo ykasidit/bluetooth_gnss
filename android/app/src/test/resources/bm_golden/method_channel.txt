@@ -44,7 +44,6 @@ open_phone_blueooth_settings
 open_phone_developer_settings
 open_phone_location_settings
 open_phone_settings
-open_web_ui
 permissions_state
 pick_demo_file
 pick_geoid_file

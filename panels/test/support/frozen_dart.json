@@ -1,0 +1,351 @@
+{
+	"_note": "Frozen at batray_merge phase 8 (2026-12-20) from the Dart code and its tests, deleted then: the tables the panels tests had read from lib/ and test/*.dart. Not regenerated; the JS modules are the source now.",
+	"phone_families": [
+		[
+			"\"samsung\"",
+			"samsung"
+		],
+		[
+			"\"Google\"",
+			"google"
+		],
+		[
+			"\"Xiaomi\", \"Redmi\", {\"ro.mi.os.version.name\": \"OS2.0\"}",
+			"xiaomi"
+		],
+		[
+			"\"Xiaomi\", \"POCO\", {\"ro.miui.ui.version.name\": \"V140\"}",
+			"xiaomi_miui"
+		],
+		[
+			"\"Xiaomi\", \"xiaomi\", {\"ro.miui.ui.version.name\": \"V816\", \"ro.mi.os.version.name\": \"OS1.0\"}",
+			"xiaomi"
+		],
+		[
+			"\"OnePlus\"",
+			"oppo"
+		],
+		[
+			"\"realme\"",
+			"oppo"
+		],
+		[
+			"\"unknown\", \"\", {\"ro.build.version.oplusrom\": \"V15\"}",
+			"oppo"
+		],
+		[
+			"\"vivo\"",
+			"vivo"
+		],
+		[
+			"\"vivo\", \"iQOO\"",
+			"iqoo"
+		],
+		[
+			"\"vivo\", \"vivo\", {\"ro.vivo.os.build.display.id\": \"Funtouch OS_14\"}",
+			"vivo"
+		],
+		[
+			"\"motorola\"",
+			"motorola"
+		],
+		[
+			"\"Amazon\"",
+			"amazon"
+		],
+		[
+			"\"\", \"\", {}, \"KFRASWI\"",
+			"amazon"
+		],
+		[
+			"\"Sony\"",
+			"sony"
+		],
+		[
+			"\"SHARP\"",
+			"sharp"
+		],
+		[
+			"\"HUAWEI\"",
+			"honor_huawei"
+		],
+		[
+			"\"HONOR\"",
+			"honor_huawei"
+		],
+		[
+			"\"LENOVO\"",
+			"lenovo"
+		],
+		[
+			"\"KYOCERA\"",
+			"kyocera"
+		],
+		[
+			"\"FCNT\"",
+			"fcnt"
+		],
+		[
+			"\"Nothing\"",
+			"nothing"
+		],
+		[
+			"\"TECNO MOBILE LIMITED\"",
+			"transsion"
+		],
+		[
+			"\"INFINIX MOBILITY LIMITED\", \"Infinix\"",
+			"transsion"
+		],
+		[
+			"\"HMD Global\", \"Nokia\"",
+			"hmd"
+		],
+		[
+			"\"Fairphone\"",
+			"generic"
+		],
+		[
+			"\"\"",
+			"generic"
+		]
+	],
+	"link_research": {
+		"https://www.samsung.com/us/support/answer/ANS10003430/": [
+			"Turn on the Developer options menu on your Galaxy phone",
+			"Samsung"
+		],
+		"https://www.youtube.com/watch?v=7817x7VsK1Y": [
+			"How to turn on Developer Options menu on your Galaxy Smartphone",
+			"Samsung UK"
+		],
+		"https://www.youtube.com/watch?v=Wp3BkAoaKBs": [
+			"How to Enable Developer Options on Samsung Galaxy Phone",
+			"Gauging Gadgets"
+		],
+		"https://www.mi.com/global/support/faq/details/KA-168765": [
+			"How to enable/disable the developer options on the Xiaomi smartphone/pad?",
+			"Xiaomi"
+		],
+		"https://www.mi.com/global/support/faq/details/KA-503358/": [
+			"How to turn on Developer options on the Xiaomi 14T Pro?",
+			"Xiaomi"
+		],
+		"https://www.youtube.com/watch?v=2cmfAQZ1IJM": [
+			"Xiaomi 14T: How to enable and disable the Developer Options at HyperOS 2.0?",
+			"phonesandmore"
+		],
+		"https://www.youtube.com/watch?v=T1CviU1riRg": [
+			"REDMI Note 15 Pro+ 5G - How to Enable Developer Options",
+			"HardReset.Info"
+		],
+		"https://support.oppo.com/en/self-service/#/articleDetail/?aid=neu9332": [
+			"How to Enable USB Debugging on OPPO Phone",
+			"OPPO"
+		],
+		"https://www.realme.com/in/support/kw/doc/2060712": [
+			"How to check your phone version number? | Official realme Support",
+			"realme"
+		],
+		"https://www.youtube.com/watch?v=GV_WwAFCnpE": [
+			"OPPO Reno 15 - How to Enable Developer Options",
+			"HardReset.Info"
+		],
+		"https://www.youtube.com/watch?v=OWqmKeeuL9w": [
+			"OnePlus 15 - How to Enable Developer Options",
+			"HardReset.Info"
+		],
+		"https://asia-exstatic-vivofs.vivo.com/PSee2l50xoirPK7y/1709715366998/f9532f1c8e2f58c1c7f9b8a7cfeba7bc.pdf": [
+			"vivo user manual PDF on vivo's own CDN (model not named in the text; PDF created 2024-03-06)",
+			"vivo"
+		],
+		"https://www.youtube.com/watch?v=e7MMzc6Noc8": [
+			"How to Enable Developer Options on vivo X300 FE",
+			"HardReset.Info"
+		],
+		"https://www.youtube.com/watch?v=35m4q9aBsoU": [
+			"VIVO Y31 - How to Enable Developer Options",
+			"HardReset.Info"
+		],
+		"https://developer.android.com/studio/debug/dev-options": [
+			"Configure on-device developer options | Android Studio | Android Developers",
+			"Android Developers"
+		],
+		"https://www.android.com/intl/en_uk/articles/enable-android-developer-settings/": [
+			"How to Enable Developer Mode Settings on Your Device | Android",
+			"Android"
+		],
+		"https://www.youtube.com/watch?v=wsDVNk-U_jo": [
+			"GOOGLE Pixel 10a - How to Enable Developer Options",
+			"HardReset.Info"
+		],
+		"https://www.youtube.com/watch?v=1gqLqvnYUYI": [
+			"Android 16: How to Enable Developer Options",
+			"HardReset.Info"
+		],
+		"https://developer.amazon.com/docs/fire-tablets/connecting-adb-to-device.html": [
+			"Connect to Fire Tablet through ADB (Fire Tablets) | Fire Tablets",
+			"Amazon"
+		],
+		"https://www.youtube.com/watch?v=xpyKu92bBCE": [
+			"How to Enable USB Debugging on your Amazon Tablet? Open Secret Settings & Turn ON Debugging USB Tool",
+			"HardReset.Info"
+		]
+	},
+	"setting_title_keys": [
+		"source",
+		"target_bdaddr",
+		"reconnect",
+		"reconnect_interval_secs",
+		"reconnect_max_tries",
+		"demo_mock",
+		"ask_gsv",
+		"ask_gsv_ublox",
+		"ask_gsv_hemisphere",
+		"ask_gsv_quectel",
+		"ask_gsv_unicore",
+		"ask_gsv_mtk",
+		"ask_gsv_sirf",
+		"ask_gsv_garmin",
+		"ask_gsv_airoha",
+		"ask_gsv_skytraq",
+		"ask_gsv_casic",
+		"ask_gsv_st",
+		"secure",
+		"autostart",
+		"tcp_host",
+		"tcp_port",
+		"usb_baud",
+		"usb_vendor_id",
+		"usb_product_id",
+		"usb_product_name",
+		"usb_port",
+		"open_app",
+		"open_app_label",
+		"serial_path",
+		"serial_baud",
+		"log_bt_rx",
+		"rec_interval_s",
+		"rec_min_speed_kmh",
+		"rec_max_file_mb",
+		"rec_space_mb",
+		"rec_csv",
+		"rec_raw",
+		"rec_gpx",
+		"rec_geojson",
+		"rec_kml",
+		"rec_nmea",
+		"track_speed",
+		"track_accuracy",
+		"rec_gate_acc_cm",
+		"rec_gate_fix",
+		"rec_gate_age_s",
+		"ntrip_rec",
+		"use_ntrip",
+		"disable_ntrip",
+		"list_nearest_streams_first",
+		"ntrip_host",
+		"ntrip_port",
+		"ntrip_user",
+		"ntrip_pass",
+		"ntrip_mountpoint",
+		"ntrip_type",
+		"ntrip_tls",
+		"ntrip_version",
+		"ntrip_gga",
+		"ntrip_gga_src",
+		"ntrip_gga_pos",
+		"ntrip_gga_every",
+		"ntrip_profiles",
+		"ntrip_profile_active",
+		"ref_lat_lon",
+		"corr_src",
+		"usb_radio_vid",
+		"usb_radio_pid",
+		"usb_radio_product",
+		"usb_radio_baud",
+		"usb_radio_port",
+		"device_cep",
+		"mock_timestamp_use_system_time",
+		"mock_timestamp_offset_secs",
+		"mock_lat_offset_meters",
+		"mock_lon_offset_meters",
+		"mock_alt_offset_meters",
+		"mock_send",
+		"mock_alt_ref",
+		"mock_datum",
+		"mock_datum_custom",
+		"mock_antenna_height_m",
+		"mock_hold_kmh",
+		"mock_compass_bearing",
+		"mock_course_filter",
+		"speed_unit",
+		"app_theme",
+		"app_font",
+		"app_lang",
+		"keep_screen_on",
+		"sky_compass",
+		"map_compass",
+		"coord_format",
+		"len_unit",
+		"time_ref",
+		"nmea_out_server",
+		"nmea_out_lan",
+		"nmea_out_port",
+		"nmea_out_client",
+		"nmea_out_client_host",
+		"nmea_out_client_port",
+		"nmea_out_s_gga",
+		"nmea_out_s_rmc",
+		"nmea_out_s_vtg",
+		"nmea_out_s_gsa",
+		"nmea_out_s_gsv",
+		"nmea_out_s_gll",
+		"nmea_out_s_other",
+		"ntrip_srv_on",
+		"ntrip_srv_host",
+		"ntrip_srv_port",
+		"ntrip_srv_mount",
+		"ntrip_srv_user",
+		"ntrip_srv_pass",
+		"ntrip_srv_version",
+		"ntrip_srv_tls",
+		"caster_on",
+		"caster_port",
+		"caster_lan",
+		"caster_mount",
+		"udp_out_on",
+		"udp_out_host",
+		"udp_out_port",
+		"bt_out_on",
+		"alarm_link",
+		"alarm_nofix_s",
+		"alarm_rtk_lost",
+		"alarm_rtk_notfixed_s",
+		"alarm_ntrip_down_s",
+		"alarm_corr_age_s",
+		"alarm_acc_cm",
+		"alarm_pdop",
+		"alarm_sats_min",
+		"alarm_sound",
+		"alarm_vibrate",
+		"alarm_notify",
+		"alarm_repeat",
+		"exp_on",
+		"map_base",
+		"map_custom_url",
+		"map_custom_credit",
+		"stored_points"
+	],
+	"send_state_titles": {
+		"sending": "Sending location to your apps",
+		"noFix": "Receiver has no fix - nothing is sent",
+		"stale": "No new position from the receiver",
+		"shownStale": "No new position from the receiver",
+		"notSent": "Android did not take the position - nothing is sent",
+		"waiting": "Waiting for data from the receiver",
+		"noRmc": "The receiver sends no RMC sentence - nothing is sent",
+		"demoLocal": "DEMO - shown here only, nothing is sent",
+		"off": "Not sending to Android - turned off in Settings"
+	}
+}

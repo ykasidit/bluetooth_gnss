@@ -64,10 +64,8 @@ public class test_web_settings_channel {
         final int h = c.indexOf("inputMessage.what == MESSAGE_SETTINGS_MAP");
         final String hb = c.substring(h, c.indexOf("} catch", h));
         assertTrue(hb, hb.contains("Object params_map = inputMessage.obj;\n                            m_settings_events_sink.success(params_map);"));
-        final String w = src("web_activity.java");
-        assertTrue(w.contains("app.settings_listen(on ? (ev) -> send_event(\"settings\", ev) : null);"));
+        final String w = src("MainActivity.java"); // the WebView host (MainActivity until phase 8, Flutter's gone)
+        assertTrue(w.contains("case \"settings\" -> app.settings_listen(on ? (ev) -> send_event(\"settings\", ev) : null);"));
         assertTrue(w.contains("send(web_logic.event(channel, data));"));
-        final String m = src("MainActivity.java");
-        assertTrue("the Flutter screen is unchanged", m.contains("app.settings_listen("));
     }
 }

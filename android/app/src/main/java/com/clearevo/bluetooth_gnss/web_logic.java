@@ -1,6 +1,6 @@
 package com.clearevo.bluetooth_gnss;
 
-// The web screen's decisions (batray_merge phase 4), pure: no Android, clock or IO.
+// The web screen's decisions (MainActivity, batray_merge phases 4 and 8), pure: no Android, clock or IO.
 public final class web_logic {
     private web_logic() {
     }
@@ -25,11 +25,36 @@ public final class web_logic {
     }
 
     /** The page's commands; anything else is ignored. */
-    public static final java.util.Set<String> COMMANDS = java.util.Set.of("ready", "connect", "disconnect", "classic",
-            "offline_get", "offline_cancel", "offline_delete", "call", "listen");
+    public static final java.util.Set<String> COMMANDS = java.util.Set.of("ready", "connect", "disconnect", "back_done",
+            "loop_error", "offline_get", "offline_cancel", "offline_delete", "call", "listen");
 
     public static String command_of(String k) {
         return k != null && COMMANDS.contains(k) ? k : "";
+    }
+
+    static final java.util.regex.Pattern LOOP_NAME = java.util.regex.Pattern.compile("[a-z_]{1,32}");
+    static final java.util.regex.Pattern URL = java.util.regex.Pattern.compile("(?i)\\b(?:https?|wss?|ntrip|ftp|blob|data)://[^\\s\"'<>]*");
+
+    /** A page loop's name as logged: its own if plain, else "other" (the page is not trusted with the trace). */
+    public static String loop_name(@org.jspecify.annotations.Nullable String loop) {
+        return loop != null && LOOP_NAME.matcher(loop).matches() ? loop : "other";
+    }
+
+    /**
+     * A page loop's error as logged (P46-O2): every address cut out (a map error can carry a tile's z/x/y, which is
+     * a position), one line, at most 120 characters. Log.scrub runs on top when it is written.
+     */
+    public static String loop_error_text(@org.jspecify.annotations.Nullable String error) {
+        final String one = URL.matcher(error == null ? "" : error).replaceAll("<url>").replaceAll("[\\r\\n\\t]+", " ").trim();
+        return one.length() > 120 ? one.substring(0, 120) : one;
+    }
+
+    /**
+     * Android's Back closes the screen at once (instead of asking the page) while the page is not up, or
+     * when the page left an earlier Back unanswered for wait_ns: a page that hangs never traps the person.
+     */
+    public static boolean back_leaves(boolean page_ready, long asked_ns, long now_ns, long wait_ns) {
+        return !page_ready || (asked_ns != 0 && now_ns - asked_ns >= wait_ns);
     }
 
     // ---- the bridge to app_calls (docs/web_bridge.md)
@@ -46,7 +71,7 @@ public final class web_logic {
     static final java.util.regex.Pattern METHOD = java.util.regex.Pattern.compile("[A-Za-z0-9_]{1,64}");
 
     public static String channel_of(@org.jspecify.annotations.Nullable Object c) {
-        return c instanceof String && CHANNELS.contains(c) ? (String) c : "";
+        return c instanceof String s && CHANNELS.contains(s) ? s : "";
     }
 
     /** Engine events go out at most once per MIN_GAP_NS (the newest one waiting wins). */
@@ -82,16 +107,13 @@ public final class web_logic {
         } catch (IllegalArgumentException e) {
             return new call_msg(NO_ID, "", null, "bad_json");
         }
-        if (!(o instanceof java.util.Map))
+        if (!(o instanceof java.util.Map<?, ?> m))
             return new call_msg(NO_ID, "", null, "bad_json");
-        final java.util.Map<?, ?> m = (java.util.Map<?, ?>) o;
-        final Object id = m.get("id");
-        if (!(id instanceof Integer) || (Integer) id == NO_ID)
+        if (!(m.get("id") instanceof Integer id) || id == NO_ID)
             return new call_msg(NO_ID, "", null, "bad_id");
-        final Object method = m.get("method");
-        if (!(method instanceof String) || !METHOD.matcher((String) method).matches())
-            return new call_msg((Integer) id, "", null, "bad_method");
-        return new call_msg((Integer) id, (String) method, m.get("args"), "");
+        if (!(m.get("method") instanceof String method) || !METHOD.matcher(method).matches())
+            return new call_msg(id, "", null, "bad_method");
+        return new call_msg(id, method, m.get("args"), "");
     }
 
     /** {"k":"answer","id":N,"ok":true,"value":...}; a value with no JSON form is an error answer instead. */

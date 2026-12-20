@@ -31,9 +31,20 @@ public class test_web_logic {
 
     @Test
     public void only_the_page_commands_are_taken() {
-        for (String k : new String[] {"ready", "connect", "disconnect", "classic"})
+        for (String k : new String[] {"ready", "connect", "disconnect", "back_done"})
             assertEquals(k, web_logic.command_of(k));
-        for (String k : new String[] {"", "Connect", "close", "javascript:", null})
+        // "classic" (back to the Flutter screen) went with Flutter in phase 8
+        for (String k : new String[] {"", "Connect", "close", "javascript:", "classic", "back", null})
             assertEquals("", web_logic.command_of(k));
+    }
+
+    @Test
+    public void back_asks_the_page_unless_it_is_not_up_or_left_a_back_unanswered() {
+        final long w = 2_000_000_000L;
+        assertTrue("no page yet: leave at once", web_logic.back_leaves(false, 0, 5, w));
+        assertFalse("the page is up and nothing is waiting: ask it", web_logic.back_leaves(true, 0, 5, w));
+        assertFalse("asked just now: ask again, keep the first time", web_logic.back_leaves(true, 10, 10 + w - 1, w));
+        assertTrue("the page did not answer for the wait: leave", web_logic.back_leaves(true, 10, 10 + w, w));
+        assertTrue("an unanswered Back and no page: leave", web_logic.back_leaves(false, 10, 11, w));
     }
 }
