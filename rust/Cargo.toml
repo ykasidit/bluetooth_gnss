@@ -8,7 +8,7 @@ crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
 # every parser: clearevo_online_tools rust/engine. Side by side work: rust/.cargo/config.toml
-# (gitignored, see CLAUDE.md "Rust glue") patches it to the local checkout; Cargo.toml keeps the revision.
+# (gitignored, see clearevo_online_tools CLAUDE.md "Rust glue") patches it to the local checkout; Cargo.toml keeps the revision.
 clearevo_engine = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "43bac0c7deebec93adc2828641af4509ac0e5457" }
 flutter_rust_bridge = "=2.13.0"
 jni = "0.8.1"

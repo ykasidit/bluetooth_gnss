@@ -285,7 +285,7 @@ public class test_review4 {
         final String bench = new String(Files.readAllBytes(new File(nmea_t.pilot_dir(), "app/src/test/java/com/clearevo/btgnss_pilot/test_boundary_bench.java").toPath()), StandardCharsets.UTF_8);
         assertTrue("the bench has paced rows for each carrier, the polled ConcurrentLinkedQueue included",
                 bench.contains("paced_10hz_consumer_cpu_per_carrier") && bench.contains("clq()") && bench.contains("os_pipe()"));
-        final String md = new String(Files.readAllBytes(new File(nmea_t.pilot_dir(), "../CLAUDE.md").toPath()), StandardCharsets.UTF_8);
+        final String md = new String(Files.readAllBytes(new File(nmea_t.pilot_dir(), "../../clearevo_online_tools/CLAUDE.md").toPath()), StandardCharsets.UTF_8);
         final String b = md.substring(md.indexOf("one byte stream each way"));
         assertTrue("CLAUDE.md states the burst numbers as a burst and gives the paced 10 Hz ones",
                 b.contains("burst") && b.contains("paced"));

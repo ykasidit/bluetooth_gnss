@@ -50,7 +50,7 @@ fn p2_1_jni_entry_points_hold_nothing_that_can_panic() {
 // unsafe blocks too.
 #[test]
 fn p2_2_claude_md_only_unsafe_is_serial_port() {
-	assert!(read("CLAUDE.md").contains("`serial_port.rs` = the serial syscalls (the only hand-written `unsafe`; flutter_rust_bridge's generated `frb_generated.rs`"), "the claim in CLAUDE.md names the generated code");
+	assert!(read("../clearevo_online_tools/CLAUDE.md").contains("`serial_port.rs` = the serial syscalls (the only hand-written `unsafe`; flutter_rust_bridge's generated `frb_generated.rs`"), "the claim in CLAUDE.md names the generated code");
 	let mut files = Vec::new();
 	walk(Path::new(&format!("{ROOT}/rust/src")), &mut files);
 	let with_unsafe: Vec<String> = files
@@ -66,8 +66,9 @@ fn p2_2_claude_md_only_unsafe_is_serial_port() {
 // not mention it (only CLAUDE.md does).
 #[test]
 fn p2_3_cargo_toml_pointer_to_readme_leads_somewhere() {
-	assert!(read("rust/Cargo.toml").contains("(gitignored, see CLAUDE.md \"Rust glue\")"), "Cargo.toml points to CLAUDE.md");
-	let md = read("CLAUDE.md");
+	assert!(read("rust/Cargo.toml").contains("(gitignored, see clearevo_online_tools CLAUDE.md \"Rust glue\")"), "Cargo.toml points to the rulebook");
+	// the rules moved to clearevo_online_tools/CLAUDE.md (2026-12-20; bluetooth_gnss/CLAUDE.md imports it)
+	let md = read("../clearevo_online_tools/CLAUDE.md");
 	let glue = &md[md.find("**Rust glue**").expect("CLAUDE.md has the Rust glue part")..];
 	assert!(glue[..glue.find("### ").unwrap_or(glue.len())].contains("rust/.cargo/config.toml"), "CLAUDE.md's Rust glue part describes rust/.cargo/config.toml");
 }
