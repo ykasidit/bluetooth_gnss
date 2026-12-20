@@ -16,7 +16,9 @@ function finite(v) {
 export function regionOf(b, zoom, extra) {
 	if (!b || ![b.w, b.s, b.e, b.n, zoom, extra].every(finite))
 		return null;
-	const w = Math.max(-180, b.w), e = Math.min(180, b.e);
+	if (b.w < -180 || b.e > 180)
+		return null; // a view across the 180 degree line: refused, never silently cut in half (R7S-3)
+	const w = b.w, e = b.e;
 	const s = Math.max(-LAT_MAX, b.s), n = Math.min(LAT_MAX, b.n);
 	if (!(w < e && s < n))
 		return null;
@@ -94,8 +96,10 @@ export function offlineStyle(files, origin) {
 			s.minzoom = f.min_zoom;
 		if (Number.isInteger(f.max_zoom))
 			s.maxzoom = f.max_zoom;
-		if (Array.isArray(f.bounds) && f.bounds.length === 4 && f.bounds.every(finite))
-			s.bounds = f.bounds;
+		const bb = f.bounds;
+		if (Array.isArray(bb) && bb.length === 4 && bb.every(finite) && bb[0] < bb[2] && bb[1] < bb[3]
+			&& bb[0] >= -180 && bb[2] <= 180 && bb[1] >= -90 && bb[3] <= 90)
+			s.bounds = bb; // an empty or impossible box would hide every tile (R7S-1)
 		if (s.type === 'raster')
 			s.tileSize = 256;
 		sources[id] = s;
@@ -127,6 +131,11 @@ const ERRORS = {
 	tile_type: 'This map file holds a kind of tile the app cannot show.',
 	tile_compression: 'This map file\'s tiles are packed in a way the app cannot show (only gzip or none).',
 	no_tiles: 'The map file has nothing in this area or at these zoom levels.',
+	server_busy: 'The server answered that it is busy, every time it was asked. Try again later.',
+	bad_directory: 'The map file\'s index is damaged or too large.',
+	bad_metadata: 'The map file\'s description is damaged or too large.',
+	short_answer: 'The server sent less than was asked for.',
+	engine: 'The app could not read the map file\'s index.',
 	file_changed: 'The file on the server changed during the download. Download it again.',
 	file_cut: 'The file on the server is shorter than its own index says (maybe still being uploaded).',
 	cannot_write: 'The map could not be written on the phone.',

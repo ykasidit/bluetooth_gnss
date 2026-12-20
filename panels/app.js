@@ -29,7 +29,7 @@ let styleId = /** @type {string} */ (DEFAULT_MAP); // the style asked for; writt
 let pickedId = /** @type {string} */ (DEFAULT_MAP); // the style the person last picked: the Map button cycles from here, not from a fallback (R8-W2)
 const styleFailed = [];
 let offStyle = null; // the saved maps' style (offline-logic.js), null while none is saved
-let offFiles = [], offBroken = [], offJob = null, offPlanKey = '', offSeq = 0;
+let offFiles = [], offBroken = [], offJob = null, offPlanKey = '', offSeq = 0, offJobN = 0;
 const mapCmd = new Channel(); // map callbacks and the Map button push here; mapRun is the one reader
 const life = new AbortController(); // the page's lifetime: every loop below waits on it
 
@@ -38,6 +38,17 @@ const br = window.btgnss;
 function post(o) {
 	if (br && typeof br.postMessage === 'function')
 		br.postMessage(JSON.stringify(o));
+}
+
+/** A report of the download shown now or a newer one; an older download's late report is dropped (R7-W1). A report
+ *  without a number (a refusal before any download started) is always current. */
+function jobIsCurrent(job) {
+	if (!Number.isInteger(job.n))
+		return true;
+	if (job.n < offJobN)
+		return false;
+	offJobN = job.n;
+	return true;
 }
 
 function onData(data) {
@@ -55,7 +66,7 @@ function onData(data) {
 	}
 	if (o.k === 'offline') {
 		if (typeof o.seq === 'number' && o.seq < offSeq) { // an older list that finished late: its job still counts
-			if (o.job && typeof o.job === 'object' && !running(o.job)) {
+			if (o.job && typeof o.job === 'object' && !running(o.job) && jobIsCurrent(o.job)) {
 				offJob = o.job; // a download's end (R6S-3)
 				renderOffline();
 			}
@@ -66,7 +77,7 @@ function onData(data) {
 		offFiles = listable(o.files);
 		offBroken = listable(o.broken);
 		offStyle = offlineStyle(offFiles, location.origin); // only the drawable ones
-		if (o.job && typeof o.job === 'object')
+		if (o.job && typeof o.job === 'object' && jobIsCurrent(o.job))
 			offJob = o.job;
 		else if (o.running === true && !running(offJob))
 			offJob = { phase: 'index' }; // a download runs that this page did not see start (R3-W1)
@@ -76,7 +87,11 @@ function onData(data) {
 		mapCmd.push({ k: 'offline' }); // the loop shows the new set (or leaves Offline when none is left)
 		return;
 	}
-	if (o.k === 'offline_job' && o.job && typeof o.job === 'object') {
+	if (o.k === 'offline_job' && o.job && typeof o.job === 'object' && o.job.error === 'already_running' && running(offJob)) {
+		showNote('A download is already running.'); // the running one keeps its bar and Cancel (R7S-4)
+		return;
+	}
+	if (o.k === 'offline_job' && o.job && typeof o.job === 'object' && jobIsCurrent(o.job)) {
 		offJob = o.job;
 		renderOffline();
 		return;

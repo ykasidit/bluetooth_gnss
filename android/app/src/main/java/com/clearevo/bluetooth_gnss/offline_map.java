@@ -51,6 +51,9 @@ public final class offline_map {
         @Nullable String etag, modified;
         long total = -1;
 
+        /** This download's number: the page ignores a report of an older one (R7-W1). */
+        final long n = NEXT_N.incrementAndGet();
+
         job(Consumer<JSONObject> tell) {
             this.tell = tell;
         }
@@ -61,6 +64,9 @@ public final class offline_map {
     }
 
     static final AtomicReference<@Nullable job> current = new AtomicReference<>(null);
+    static final java.util.concurrent.atomic.AtomicLong NEXT_N = new java.util.concurrent.atomic.AtomicLong(0);
+    /** A try counts as progress (the try count starts again) only when it brought this much, or the rest (R7-J1). */
+    static final long PROGRESS_MIN = 4096;
 
     /** JVM tests serve the file over plain http on 127.0.0.1 (no TLS server in a unit test); never set in the app. */
     static volatile boolean loopback_http_test = false;
@@ -184,7 +190,8 @@ public final class offline_map {
             return;
         j.progress_ns = now;
         try {
-            final JSONObject o = new JSONObject().put("phase", phase).put("done", done).put("total", total).put("tiles", tiles);
+            final JSONObject o = new JSONObject().put("phase", phase).put("done", done).put("total", total).put("tiles", tiles)
+                    .put("n", j.n);
             if (error != null)
                 o.put("error", error);
             last_report.set(o);
@@ -291,6 +298,9 @@ public final class offline_map {
         } catch (refused_exception e) {
             Log.d(TAG, "offline map: download failed: " + e.why);
             tell(j, "error", 0, 0, 0, e.why, true);
+        } catch (retry_exception e) {
+            Log.d(TAG, "offline map: download failed: the server stayed busy"); // it answered: not "no answer" (R7S-2)
+            tell(j, "error", 0, 0, 0, "server_busy", true);
         } catch (Throwable t) {
             if (j.stopped()) { // a cancel that ended a read shows up as an IOException of the read
                 Log.d(TAG, "offline map: download cancelled");
@@ -403,8 +413,10 @@ public final class offline_map {
                 if (j.stopped())
                     throw new stopped_exception();
                 last = e;
-                if (got[0] > before && !(e instanceof retry_exception))
-                    t = -1; // this try got further: no gap, and TRIES counts tries without progress (R6S-2); ends at len
+                if (got[0] - before >= PROGRESS_MIN && !(e instanceof retry_exception))
+                    t = -1; // a real step forward (at least 4 KB): try again at once, TRIES counts tries without one
+                // (R6S-2); such requests are at most len / 4 KB, and a server that cuts every answer shorter gets the
+                // 2 s gap and three tries (R7-J1)
             }
         }
         if (last != null)

@@ -96,6 +96,7 @@ public final class offline_tiles {
                     return null;
                 }
                 final open_file o = new open_file(info.getLong("h"), raf, info);
+                Log.repeat_reset("unreadable " + id); // a later refusal of this id is told again (R7-J2)
                 open.put(id, o);
                 return o;
             } catch (IOException | JSONException | RuntimeException e) {
@@ -194,6 +195,7 @@ public final class offline_tiles {
             }
             ok = new File(dir, offline_map_logic.file_name(id)).delete();
         }
+        Log.repeat_reset("unreadable " + id); // a new file with this id gets its own line (R7-J2)
         Log.d(TAG, "offline map " + id + (ok ? ": deleted" : ": could not be deleted"));
         return ok;
     }
