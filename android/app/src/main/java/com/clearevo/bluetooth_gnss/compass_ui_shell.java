@@ -17,18 +17,16 @@ import com.clearevo.libbluetooth_gnss_service.compass_view;
 import java.util.HashMap;
 import java.util.Map;
 
-import io.flutter.plugin.common.EventChannel;
-
 /**
  * The phone's compass for the screen (WP15: compass-oriented sky plot, heading-up map; both off
  * by default). The rotation vector sensor runs only while the app listens and the activity is in
- * front (MainActivity calls pause / resume). The callback only decides (compass_view, pure) and
+ * front (app_calls calls pause / resume). The callback only decides (compass_view, pure) and
  * posts; nothing is logged per reading.
  */
-final class compass_ui_shell implements EventChannel.StreamHandler, SensorEventListener {
+final class compass_ui_shell implements SensorEventListener {
     private final Activity act;
     private final SensorManager sm;
-    private EventChannel.EventSink sink;
+    private app_sink sink;
     private boolean registered;
     private double last_az = Double.NaN;
     private long last_ns;
@@ -38,14 +36,12 @@ final class compass_ui_shell implements EventChannel.StreamHandler, SensorEventL
         this.sm = (SensorManager) act.getSystemService(Context.SENSOR_SERVICE);
     }
 
-    @Override
-    public void onListen(Object args, EventChannel.EventSink events) {
+    void listen(app_sink events) {
         sink = events;
         start();
     }
 
-    @Override
-    public void onCancel(Object args) {
+    void cancel() {
         sink = null;
         stop();
     }
@@ -100,7 +96,7 @@ final class compass_ui_shell implements EventChannel.StreamHandler, SensorEventL
 
     @Override
     public void onSensorChanged(SensorEvent e) {
-        final EventChannel.EventSink s = sink;
+        final app_sink s = sink;
         if (s == null)
             return;
         final double az = compass_view.screen_azimuth(e.values, rotation_deg());

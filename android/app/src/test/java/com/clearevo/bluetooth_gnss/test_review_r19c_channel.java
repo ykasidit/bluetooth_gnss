@@ -23,9 +23,9 @@ import org.junit.Test;
  */
 public class test_review_r19c_channel {
     static String tail() throws Exception {
-        final String main = test_review_r14c_surface.src("MainActivity.java");
+        final String main = test_review_r14c_surface.src("app_calls.java");
         final int from = main.indexOf("result.notImplemented();");
-        final int to = main.indexOf("create();", from);
+        final int to = main.indexOf("// the end of handle()", from);
         assertTrue("the handler's end", from > 0 && to > from);
         return main.substring(from, to);
     }
@@ -43,7 +43,7 @@ public class test_review_r19c_channel {
 
     @Test
     public void r19_c1_the_methods_asked_every_2_s_may_answer_nothing() throws Exception {
-        final String main = test_review_r14c_surface.src("MainActivity.java");
+        final String main = test_review_r14c_surface.src("app_calls.java");
         for (String m : new String[] {"take_ntrip_import", "take_track_import", "session_info", "geoid_info"}) {
             assertTrue("premise: " + m + " is a handler", main.contains("call.method.equals(\"" + m + "\")"));
             assertTrue(m + " answers nothing as a matter of course", main.contains("NULL_IS_AN_ANSWER") && null_ok_list(main).contains("\"" + m + "\""));

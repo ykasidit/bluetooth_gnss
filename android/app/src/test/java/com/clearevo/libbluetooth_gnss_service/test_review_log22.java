@@ -150,8 +150,8 @@ public class test_review_log22 {
         assertTrue("_write scrubs first, then the Log page, logcat and the file get the line",
                 w > 0 && scrub > w && scrub < observer && observer < print && print < file);
         // MainActivity's handler: a throw inside it would be logged by Flutter's engine with the exception's text
-        final String act = read(new File("src/main/java/com/clearevo/bluetooth_gnss/MainActivity.java"));
-        final int handler = act.indexOf(".setMethodCallHandler("), caught = act.indexOf("} catch (Throwable tr) {", handler),
+        final String act = read(new File("src/main/java/com/clearevo/bluetooth_gnss/app_calls.java"));
+        final int handler = act.indexOf("public void handle(final app_call call"), caught = act.indexOf("} catch (Throwable tr) {", handler),
                 answered = act.indexOf("result.success(return_success_val);", handler);
         assertTrue("the method handler catches every Throwable before it answers", handler > 0 && caught > handler && answered > caught);
     }

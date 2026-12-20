@@ -174,9 +174,10 @@ public class test_bm_contract {
     // ---- the method channel
 
     static String main_activity_src() throws Exception {
-        File f = new File("src/main/java/com/clearevo/bluetooth_gnss/MainActivity.java");
+        // the handler moved from MainActivity to app_calls (phase 4/8: one handler for the Flutter and web screens)
+        File f = new File("src/main/java/com/clearevo/bluetooth_gnss/app_calls.java");
         if (!f.isFile())
-            f = new File("app/src/main/java/com/clearevo/bluetooth_gnss/MainActivity.java");
+            f = new File("app/src/main/java/com/clearevo/bluetooth_gnss/app_calls.java");
         return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
     }
 

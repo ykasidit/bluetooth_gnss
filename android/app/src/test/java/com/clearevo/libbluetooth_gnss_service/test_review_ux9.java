@@ -344,7 +344,7 @@ public class test_review_ux9 {
     // real service: a live session, the activity restarted and not yet bound.
     @Test
     public void notification_disconnect_with_the_app_in_the_background_disconnects() throws Exception {
-        final String src = new String(Files.readAllBytes(Paths.get("src/main/java/com/clearevo/bluetooth_gnss/MainActivity.java")), StandardCharsets.UTF_8);
+        final String src = new String(Files.readAllBytes(Paths.get("src/main/java/com/clearevo/bluetooth_gnss/app_calls.java")), StandardCharsets.UTF_8);
         final int at = src.indexOf("\"bluetooth.DISCONNECT\".equals(action)");
         assertTrue("the DISCONNECT branch of handleExternalIntent", at > 0);
         final String branch = src.substring(at, src.indexOf("intent.setAction(null)", at));

@@ -34,7 +34,8 @@ import java.util.Set;
 // The new screen (batray_merge phase 4, beta): one WebView over the service's Rust view state.
 // A thin shell: the page (assets/web) draws everything; this sends it the view state at display
 // rate (web_logic.send_due, on the Choreographer) and runs its few commands. The Flutter screen
-// stays the app's main screen until the web panels reach it.
+// stays the app's main screen until the web panels reach it. Every call the Flutter screen makes is
+// open to the page too ({"k":"call"} -> app_calls, docs/web_bridge.md), with its event streams.
 public class web_activity extends Activity {
     static final String TAG = "btgnss_web";
     static final String ORIGIN = "https://appassets.androidplatform.net";
@@ -49,6 +50,11 @@ public class web_activity extends Activity {
     long link_ns;
     static final long LINK_ASK_NS = 250_000_000L;
     File maps_dir = new File("");
+    /** The app's calls, streams, pickers and service binding (the same class MainActivity hosts). */
+    final app_calls app = new app_calls(this);
+    /** The newest engine event not yet sent (main thread only; at most one every web_logic.MIN_GAP_NS). */
+    @Nullable String event_pending;
+    long event_sent_ns;
     long maps_seq; // main thread only
     /** This screen's share of the download's reports (offline_map.listen): whichever screen is live gets them. */
     final java.util.function.Consumer<JSONObject> maps_listener = (job) -> runOnUiThread(() -> {
@@ -74,6 +80,7 @@ public class web_activity extends Activity {
         super.onCreate(b);
         maps_dir = offline_tiles.dir(getFilesDir());
         offline_map.listen(maps_listener);
+        app.create();
         make_web();
     }
 
@@ -82,6 +89,7 @@ public class web_activity extends Activity {
         page_ready = false;
         reply = null;
         sent_version = -1;
+        listen_none(); // a new page asks again for what it wants
         final WebView w = new WebView(this);
         w.getSettings().setJavaScriptEnabled(true);
         w.getSettings().setDomStorageEnabled(true);
@@ -160,17 +168,45 @@ public class web_activity extends Activity {
             make_web(); // its renderer went while hidden
         Choreographer.getInstance().removeFrameCallback(pump);
         Choreographer.getInstance().postFrameCallback(pump);
+        app.on_start();
     }
 
     @Override
     protected void onStop() {
         visible = false;
         Choreographer.getInstance().removeFrameCallback(pump);
+        app.on_stop();
         super.onStop();
     }
 
     @Override
+    protected void onPause() {
+        app.on_pause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        app.on_resume();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        app.onActivityResult(requestCode, resultCode, data);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        app.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
+    @Override
     protected void onDestroy() {
+        app.on_destroy(); // every pick in flight is answered, the map file closed
+        listen_none();
         offline_map.unlisten(maps_listener);
         final WebView w = web;
         web = null;
@@ -195,6 +231,7 @@ public class web_activity extends Activity {
     }
 
     void pump_once() {
+        flush_event(SystemClock.elapsedRealtimeNanos());
         final long v;
         try {
             v = NativeParser.view_version();
@@ -228,8 +265,8 @@ public class web_activity extends Activity {
             return true;
         }
         final JavaScriptReplyProxy p = reply;
-        if (p == null)
-            return false;
+        if (p == null || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+            return false; // a reply proxy is only made with the feature; lint wants it checked at the call
         p.postMessage(s);
         return true;
     }
@@ -278,9 +315,125 @@ public class web_activity extends Activity {
             case "classic":
                 finish();
                 break;
+            case "call":
+                on_call(raw == null ? "" : raw);
+                break;
+            case "listen":
+                on_listen(web_logic.channel_of(o.opt("channel")), o.optBoolean("on", false));
+                break;
             default:
                 break;
         }
+    }
+
+    // ---- the bridge to app_calls (docs/web_bridge.md)
+
+    /** A call from the page, answered once by id; an answer can come later and from any thread. */
+    void on_call(String raw) {
+        final web_logic.call_msg c = web_logic.call_of(raw);
+        if (!c.error.isEmpty()) {
+            Log.repeat(TAG, "call refused " + c.error, "web screen: a call refused: " + c.error); // never its text
+            if (c.id != web_logic.NO_ID)
+                send(web_logic.answer_error(c.id, c.error, null));
+            return;
+        }
+        final int id = c.id;
+        final java.util.concurrent.atomic.AtomicBoolean answered = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final WebView page = web;
+        final app_result r = new app_result() {
+            void answer(String json) {
+                if (!answered.compareAndSet(false, true)) {
+                    Log.repeat(TAG, "answered twice " + c.method, "web screen: " + c.method + " answered twice, the second dropped");
+                    return;
+                }
+                runOnUiThread(() -> {
+                    if (same(page, web)) // a page made again never had this call
+                        send(json);
+                });
+            }
+
+            @Override
+            public void success(@Nullable Object value) {
+                answer(web_logic.answer_ok(id, value));
+            }
+
+            @Override
+            public void error(String code, @Nullable String message, @Nullable Object details) {
+                answer(web_logic.answer_error(id, code, message));
+            }
+
+            @Override
+            public void notImplemented() {
+                answer(web_logic.answer_error(id, web_logic.NOT_IMPLEMENTED, null));
+            }
+        };
+        try {
+            app.handle_web(new app_call(c.method, c.args), r);
+        } catch (Throwable t) {
+            // the handler catches its own; a throw here is an argument of the wrong shape (argument() on a list)
+            Log.repeat(TAG, "call threw " + c.method + " " + t.getClass().getSimpleName(), "web screen: " + c.method + " failed: " + t.getClass().getSimpleName());
+            r.error("call_failed", t.getClass().getSimpleName(), null);
+        }
+    }
+
+    /** Starts or stops forwarding one event stream to the page. */
+    void on_listen(String channel, boolean on) {
+        switch (channel) {
+            case "engine":
+                event_pending = null;
+                app.engine_listen(on ? (ev) -> engine_event(ev) : null);
+                break;
+            case "settings":
+                app.settings_listen(on ? (ev) -> send_event("settings", ev) : null);
+                break;
+            case "compass":
+                app.compass_listen(on ? (ev) -> send_event("compass", ev) : null);
+                break;
+            default:
+                break; // an unknown stream: nothing to start
+        }
+    }
+
+    void listen_none() {
+        event_pending = null;
+        app.engine_listen(null);
+        app.settings_listen(null);
+        app.compass_listen(null);
+    }
+
+    void send_event(String channel, @Nullable Object data) {
+        try {
+            send(web_logic.event(channel, data));
+        } catch (IllegalArgumentException e) {
+            bluetooth_gnss_service.event_fail(TAG, "web " + channel + " event", e);
+        }
+    }
+
+    /** Main thread (app_calls' handler): device messages go at once, positions newest-wins at the display rate. */
+    void engine_event(@Nullable Object ev) {
+        final String json;
+        try {
+            json = web_logic.event("engine", ev);
+        } catch (RuntimeException e) { // no JSON form, or the map changed under the walk
+            bluetooth_gnss_service.event_fail(TAG, "web engine event", e);
+            return;
+        }
+        if (ev instanceof java.util.Map && Boolean.TRUE.equals(((java.util.Map<?, ?>) ev).get("is_dev_msg_map"))) {
+            send(json);
+            return;
+        }
+        event_pending = json;
+        flush_event(SystemClock.elapsedRealtimeNanos());
+    }
+
+    void flush_event(long now) {
+        final String p = event_pending;
+        if (p == null || !page_ready || !web_logic.event_due(now, event_sent_ns))
+            return; // the frame pump sends it once the gap has passed
+        if (!send(p))
+            return;
+        event_pending = null;
+        event_sent_ns = now;
     }
 
     /** The receiver and settings of the last Connect from the app (the tile and Tasker use the same). */

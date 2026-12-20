@@ -26,9 +26,102 @@ public final class web_logic {
 
     /** The page's commands; anything else is ignored. */
     public static final java.util.Set<String> COMMANDS = java.util.Set.of("ready", "connect", "disconnect", "classic",
-            "offline_get", "offline_cancel", "offline_delete");
+            "offline_get", "offline_cancel", "offline_delete", "call", "listen");
 
     public static String command_of(String k) {
         return k != null && COMMANDS.contains(k) ? k : "";
+    }
+
+    // ---- the bridge to app_calls (docs/web_bridge.md)
+
+    /** The web screen's own methods (its settings store); every other name goes to app_calls.handle. */
+    public static final String PREFS_ALL = "prefs_all";
+    public static final String PREFS_SET = "prefs_set";
+
+    /** The event streams a page can listen to. */
+    public static final java.util.Set<String> CHANNELS = java.util.Set.of("engine", "settings", "compass");
+
+    /** A call message larger than this is refused (a u-center file is at most 256 KB, base64 4/3 of it). */
+    public static final int CALL_MAX_CHARS = 4 * 1024 * 1024;
+    static final java.util.regex.Pattern METHOD = java.util.regex.Pattern.compile("[A-Za-z0-9_]{1,64}");
+
+    public static String channel_of(@org.jspecify.annotations.Nullable Object c) {
+        return c instanceof String && CHANNELS.contains(c) ? (String) c : "";
+    }
+
+    /** Engine events go out at most once per MIN_GAP_NS (the newest one waiting wins). */
+    public static boolean event_due(long now_ns, long sent_ns) {
+        return sent_ns == 0 || now_ns - sent_ns >= MIN_GAP_NS;
+    }
+
+    /** One call from the page: {"k":"call","id":<int>,"method":"...","args":<json or null>}. */
+    public static final class call_msg {
+        public final int id;
+        public final String method;
+        public final @org.jspecify.annotations.Nullable Object args;
+        /** Why it is refused ("" = taken): bad_json, bad_id, bad_method, too_big. */
+        public final String error;
+
+        call_msg(int id, String method, @org.jspecify.annotations.Nullable Object args, String error) {
+            this.id = id;
+            this.method = method;
+            this.args = args;
+            this.error = error;
+        }
+    }
+
+    /** NO_ID: the page gave no usable id, so no answer can name the call. */
+    public static final int NO_ID = Integer.MIN_VALUE;
+
+    public static call_msg call_of(String raw) {
+        if (raw.length() > CALL_MAX_CHARS)
+            return new call_msg(NO_ID, "", null, "too_big");
+        final Object o;
+        try {
+            o = com.clearevo.libbluetooth_gnss_service.json_value.parse(raw);
+        } catch (IllegalArgumentException e) {
+            return new call_msg(NO_ID, "", null, "bad_json");
+        }
+        if (!(o instanceof java.util.Map))
+            return new call_msg(NO_ID, "", null, "bad_json");
+        final java.util.Map<?, ?> m = (java.util.Map<?, ?>) o;
+        final Object id = m.get("id");
+        if (!(id instanceof Integer) || (Integer) id == NO_ID)
+            return new call_msg(NO_ID, "", null, "bad_id");
+        final Object method = m.get("method");
+        if (!(method instanceof String) || !METHOD.matcher((String) method).matches())
+            return new call_msg((Integer) id, "", null, "bad_method");
+        return new call_msg((Integer) id, (String) method, m.get("args"), "");
+    }
+
+    /** {"k":"answer","id":N,"ok":true,"value":...}; a value with no JSON form is an error answer instead. */
+    public static String answer_ok(int id, @org.jspecify.annotations.Nullable Object value) {
+        final StringBuilder b = new StringBuilder("{\"k\":\"answer\",\"id\":").append(id).append(",\"ok\":true,\"value\":");
+        try {
+            com.clearevo.libbluetooth_gnss_service.json_value.write(b, value, 0);
+        } catch (IllegalArgumentException e) {
+            return answer_error(id, "encode_failed", e.getMessage());
+        }
+        return b.append('}').toString();
+    }
+
+    /** {"k":"answer","id":N,"ok":false,"code":"...","message":"..."}; not implemented is code "not_implemented". */
+    public static String answer_error(int id, String code, @org.jspecify.annotations.Nullable String message) {
+        final StringBuilder b = new StringBuilder("{\"k\":\"answer\",\"id\":").append(id).append(",\"ok\":false,\"code\":");
+        com.clearevo.libbluetooth_gnss_service.json_value.quote(b, code);
+        b.append(",\"message\":");
+        com.clearevo.libbluetooth_gnss_service.json_value.quote(b, message == null ? "" : message);
+        return b.append('}').toString();
+    }
+
+    public static final String NOT_IMPLEMENTED = "not_implemented";
+
+    /** {"k":"event","channel":"...","data":...}; throws IllegalArgumentException for data with no JSON form. */
+    public static String event(String channel, @org.jspecify.annotations.Nullable Object data) {
+        final StringBuilder b = new StringBuilder("{\"k\":\"event\",\"channel\":");
+        com.clearevo.libbluetooth_gnss_service.json_value.quote(b, channel);
+        b.append(",\"data\":");
+        com.clearevo.libbluetooth_gnss_service.json_value.write(b, data, 0);
+        return b.append('}').toString();
     }
 }

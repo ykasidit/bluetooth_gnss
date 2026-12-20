@@ -39,13 +39,13 @@ import java.util.regex.Pattern;
  */
 public class test_review_r20c {
     static String main() throws Exception {
-        return test_review_r14c_surface.src("MainActivity.java");
+        return test_review_r14c_surface.src("app_calls.java"); // the handler (phase 4/8)
     }
 
     static String handler() throws Exception {
         final String m = main();
-        final int from = m.indexOf(".setMethodCallHandler(");
-        final int to = m.indexOf("create();", from);
+        final int from = m.indexOf("public void handle(final app_call call");
+        final int to = m.indexOf("// the end of handle()", from);
         assertTrue("the handler", from > 0 && to > from);
         return m.substring(from, to);
     }
@@ -197,16 +197,22 @@ public class test_review_r20c {
     public void r20_c2_every_pick_in_flight_is_answered_when_the_activity_is_destroyed() throws Exception {
         final String m = main();
         final String drop = body("void answer_pending_picks(");
-        final Matcher f = Pattern.compile("MethodChannel\\.Result (m_\\w+) = null;").matcher(m);
+        final Matcher f = Pattern.compile("app_result (m_\\w+) = null;").matcher(m);
         int n = 0;
         while (f.find()) {
             n++;
             assertTrue("the pick kept in " + f.group(1) + " is answered:\n" + drop, drop.contains(f.group(1)));
         }
         assertTrue("premise: the six picks' fields were found, got " + n, n >= 6);
-        final String destroy = body("public void onDestroy()");
+        final String destroy = body("public void on_destroy()");
         assertTrue(destroy, destroy.contains("answer_pending_picks();"));
-        assertTrue("before the engine goes", destroy.indexOf("answer_pending_picks();") < destroy.indexOf("super.onDestroy()"));
+        // each host hands its onDestroy on before its own super.onDestroy() (Flutter's engine goes there)
+        for (String host : new String[] {"MainActivity.java", "web_activity.java"}) {
+            final String h = test_review_r14c_surface.src(host);
+            final String d = h.substring(h.indexOf("void onDestroy()"));
+            assertTrue(host + " calls app.on_destroy()", d.contains("app.on_destroy();"));
+            assertTrue(host + ": before the engine goes", d.indexOf("app.on_destroy();") < d.indexOf("super.onDestroy()"));
+        }
     }
 
     // ---- R20-C3 ----
