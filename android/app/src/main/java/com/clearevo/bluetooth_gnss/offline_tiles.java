@@ -191,7 +191,7 @@ public final class offline_tiles {
                 final long[] st = NativeParser.pm_rstep(o.h, (int) p[1], (int) p[2], (int) p[3]);
                 if (st == null || st.length != 3 || st[0] == 0)
                     return new WebResourceResponse(mime, null, 204, "No Content", head, new ByteArrayInputStream(new byte[0]));
-                if (st[1] < 0 || st[2] < 0 || st[2] > offline_map_logic.TILE_BYTES_MAX)
+                if (st[1] < 0 || st[2] < 0 || st[2] > (st[0] == 2 ? offline_map_logic.DIR_BYTES_MAX : offline_map_logic.SERVE_TILE_MAX))
                     return null; // an offset past 2^63 (a damaged file: R3-T3)
                 final byte[] b = read(o.ch, st[1], (int) st[2]);
                 if (st[0] == 2) {
@@ -201,7 +201,7 @@ public final class offline_tiles {
                 }
                 return new WebResourceResponse(mime, null, 200, "OK", head, new ByteArrayInputStream(o.compression == 2 ? gunzip(b) : b));
             }
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException | OutOfMemoryError e) {
             return null; // this runs under WebView's request handling: nothing may leave it (R3-T3)
         }
         return null;
@@ -209,11 +209,11 @@ public final class offline_tiles {
 
     static byte[] gunzip(byte[] b) throws IOException {
         try (InputStream in = new GZIPInputStream(new ByteArrayInputStream(b))) {
-            final ByteArrayOutputStream out = new ByteArrayOutputStream(b.length * 3);
+            final ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(b.length * 3, 1 << 20));
             final byte[] buf = new byte[16384];
             for (int k; (k = in.read(buf)) > 0; ) {
                 out.write(buf, 0, k);
-                if (out.size() > offline_map_logic.TILE_BYTES_MAX)
+                if (out.size() > offline_map_logic.SERVE_TILE_MAX)
                     throw new IOException("tile too large");
             }
             return out.toByteArray();

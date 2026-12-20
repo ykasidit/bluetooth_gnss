@@ -71,6 +71,25 @@ public final class offline_map {
         }
     }
 
+    /** A busy answer (5xx, 429, 408): tried again after wait_ms (Retry-After, capped). */
+    static final class retry_exception extends IOException {
+        final long wait_ms;
+
+        retry_exception(long wait_ms) {
+            super("busy");
+            this.wait_ms = wait_ms;
+        }
+    }
+
+    /** A local file to write; failing to open it is the phone's storage (R5S-J2). */
+    static OutputStream local_out(File f) throws refused_exception {
+        try {
+            return new FileOutputStream(f);
+        } catch (IOException e) {
+            throw new refused_exception("cannot_write");
+        }
+    }
+
     static final class refused_exception extends IOException {
         final String why;
 
@@ -179,6 +198,7 @@ public final class offline_map {
             if (!offline_map_logic.served_compression(open.optInt("tile_compression")))
                 throw new refused_exception("tile_compression"); // brotli / zstd tiles cannot be served as they are
             int leaves = 0;
+            long leaf_bytes = 0;
             // each answer names every leaf still missing; one pass reads a level, the engine stops at 4 levels and
             // 100000 leaves, so this ends
             for (JSONArray need = open.getJSONArray("leaves"); need.length() > 0; ) {
@@ -188,6 +208,9 @@ public final class offline_map {
                     final long off = r.getLong(0), len = r.getLong(1);
                     if (len <= 0 || len > offline_map_logic.DIR_BYTES_MAX)
                         throw new refused_exception("bad_directory"); // the engine's DIR_MAX: not fetched at all (R4-P1)
+                    leaf_bytes += len;
+                    if (leaf_bytes > offline_map_logic.LEAF_BYTES_TOTAL_MAX)
+                        throw new refused_exception("too_large"); // the index alone is too big: bounded before it is fetched (R5S-J4)
                     next = answer(NativeParser.pm_leaf(h, off, fetch_bytes(j, url, off, (int) len))).getJSONArray("leaves");
                     leaves++;
                     tell(j, "index", leaves, 0, 0, null, false);
@@ -212,7 +235,7 @@ public final class offline_map {
                 throw new refused_exception("no_space");
             tmp = new File(dir, "tmp_" + id + ".ranges");
             long done = 0;
-            try (OutputStream o = new FileOutputStream(tmp)) {
+            try (OutputStream o = local_out(tmp)) {
                 for (long[] r : ranges) {
                     fetch(j, url, r[0], r[1], o);
                     done += r[1];
@@ -224,7 +247,14 @@ public final class offline_map {
             if (head == null)
                 throw new refused_exception("cannot_write");
             part = new File(dir, offline_map_logic.file_name(id) + ".part");
-            final long tiles = write(j, h, head, ranges, tmp, part);
+            final long tiles;
+            try {
+                tiles = write(j, h, head, ranges, tmp, part);
+            } catch (refused_exception | stopped_exception e) {
+                throw e;
+            } catch (IOException e) {
+                throw new refused_exception("cannot_write"); // the phone's storage, not the server (R5S-J2)
+            }
             final File out = new File(dir, offline_map_logic.file_name(id));
             if (!part.renameTo(out))
                 throw new refused_exception("cannot_write");
@@ -324,8 +354,9 @@ public final class offline_map {
         IOException last = null;
         for (int t = 0; t < TRIES; t++) {
             if (t > 0) {
+                final long gap = last instanceof retry_exception ? Math.max(TRY_GAP_MS, ((retry_exception) last).wait_ms) : TRY_GAP_MS;
                 try {
-                    if (j.stop.await(TRY_GAP_MS, TimeUnit.MILLISECONDS))
+                    if (j.stop.await(gap, TimeUnit.MILLISECONDS))
                         throw new stopped_exception();
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
@@ -366,7 +397,7 @@ public final class offline_map {
             c.setInstanceFollowRedirects(true); // never across schemes (HttpURLConnection does not follow https -> http)
             c.setRequestProperty("Range", "bytes=" + start + "-" + (start + len - 1));
             c.setRequestProperty("Accept-Encoding", "identity");
-            if (j.etag != null)
+            if (j.etag != null && !j.etag.startsWith("W/")) // If-Match compares strongly: a weak tag never matches (R5S-J1)
                 c.setRequestProperty("If-Match", j.etag);
             if (j.stopped())
                 throw new stopped_exception();
@@ -383,8 +414,11 @@ public final class offline_map {
                     offline_map_logic.range_total(c.getHeaderField("Content-Range"))))
                 throw new refused_exception("file_changed");
             final long want = offline_map_logic.part_len(status, c.getHeaderField("Content-Range"), start, len);
-            if (want < 0)
-                throw status >= 500 ? new IOException("server " + status) : new refused_exception("bad_answer");
+            if (want < 0) {
+                if (offline_map_logic.retryable(status)) // 5xx, 429, 408: busy, not refused (R5S-J3)
+                    throw new retry_exception(offline_map_logic.retry_after_ms(c.getHeaderField("Retry-After")));
+                throw new refused_exception("bad_answer");
+            }
             at_end[0] = want < len; // part_len takes a short part only when it ends at the file's end
             long n = 0;
             final byte[] buf = new byte[65536];
@@ -395,7 +429,11 @@ public final class offline_map {
                     final int k = in.read(buf, 0, (int) Math.min(buf.length, want - n));
                     if (k < 0)
                         break;
-                    sink.write(buf, 0, k);
+                    try {
+                        sink.write(buf, 0, k);
+                    } catch (IOException e) {
+                        throw new refused_exception("cannot_write"); // the phone's storage: never retried as a read (R5S-J2)
+                    }
                     n += k;
                     got[0] += k;
                 }

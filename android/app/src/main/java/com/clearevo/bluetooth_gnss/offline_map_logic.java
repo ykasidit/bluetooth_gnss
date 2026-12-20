@@ -209,6 +209,9 @@ public final class offline_map_logic {
         return "file: " + e;
     }
 
+    /** A tile served to the page, stored or inflated: map tiles are well under 1 MB; a larger one is a damaged file. */
+    public static final long SERVE_TILE_MAX = 8L << 20;
+
     /** A leaf directory larger than this is not fetched (the engine's DIR_MAX: R4-P1). */
     public static final long DIR_BYTES_MAX = 16L << 20;
 
@@ -239,5 +242,27 @@ public final class offline_map_logic {
         if (j.etag != null && etag != null)
             return j.etag.equals(etag);
         return j.modified == null || modified == null || j.modified.equals(modified);
+    }
+
+    /** Bytes of leaf directories one download may fetch in all (R5S-J4). */
+    public static final long LEAF_BYTES_TOTAL_MAX = 256L << 20;
+    /** The longest wait a server's Retry-After may ask for. */
+    public static final long RETRY_AFTER_MAX_MS = 30_000;
+
+    /** An answer that means "busy, try again": server errors, too many requests, request timeout. */
+    public static boolean retryable(int status) {
+        return status >= 500 && status <= 599 || status == 429 || status == 408;
+    }
+
+    /** Retry-After in seconds (the HTTP-date form is taken as no wait), capped at RETRY_AFTER_MAX_MS. */
+    public static long retry_after_ms(@Nullable String v) {
+        if (v == null)
+            return 0;
+        try {
+            final long sec = Long.parseLong(v.trim());
+            return sec <= 0 ? 0 : Math.min(RETRY_AFTER_MAX_MS, sec * 1000);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 }
