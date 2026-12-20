@@ -19,9 +19,9 @@ import { uiAfterAwait } from './lint/ui_after_await.mjs';
 import { RULES, OFF, TYPED_RULES } from './lint/eslint_rules.mjs';
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FILES = ['app.js', 'sky-logic.js', 'view-text.js', 'sync.js'];
+const FILES = ['app.js', 'sky-logic.js', 'view-text.js', 'offline-logic.js', 'sync.js'];
 const SHELLS = ['app.js'];
-const LOGIC = ['sky-logic.js', 'view-text.js'];
+const LOGIC = ['sky-logic.js', 'view-text.js', 'offline-logic.js'];
 // the pilot's own paint functions, beyond BatRay's names, for house/ui-after-await (R4-G1)
 const PAINTS = ['noMap', 'setStyleLabel', 'renderSky', 'renderBars', 'render', 'renderGlance', 'showNote', 'setText'];
 const read = (f) => fs.readFileSync(path.join(WEB, f), 'utf8');

@@ -1,0 +1,191 @@
+// Bluetooth GNSS web screen - offline maps (batray_merge phase 7), pure: the area to download, its tile count,
+// the style that draws the saved files and the words for the download. No browser API.
+// Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
+
+export const ZOOM_MAX = 18; // as offline_map_logic.ZOOM_MAX
+export const EXTRA_ZOOMS_MAX = 6;
+export const TILES_MAX = 500000; // the engine's TILES_MAX
+const LAT_MAX = 85.0511287798; // Web Mercator's edge
+
+function finite(v) {
+	return typeof v === 'number' && Number.isFinite(v);
+}
+
+/** The region the app is asked for: the map's bounds {w, s, e, n} from its zoom down to `extra` levels more.
+ *  Null when a number is missing or the box is empty. */
+export function regionOf(b, zoom, extra) {
+	if (!b || ![b.w, b.s, b.e, b.n, zoom, extra].every(finite))
+		return null;
+	const w = Math.max(-180, b.w), e = Math.min(180, b.e);
+	const s = Math.max(-LAT_MAX, b.s), n = Math.min(LAT_MAX, b.n);
+	if (!(w < e && s < n))
+		return null;
+	const z0 = Math.min(ZOOM_MAX, Math.max(0, Math.floor(zoom)));
+	const z1 = Math.min(ZOOM_MAX, z0 + Math.min(EXTRA_ZOOMS_MAX, Math.max(0, Math.floor(extra))));
+	return { min_lon: w, min_lat: s, max_lon: e, max_lat: n, min_zoom: z0, max_zoom: z1 };
+}
+
+/** Tile x / y of a position at zoom z (as the engine's tile_of). */
+export function tileOf(lon, lat, z) {
+	const side = 2 ** z;
+	const l = Math.max(-LAT_MAX, Math.min(LAT_MAX, lat)) * Math.PI / 180;
+	const x = Math.floor((lon + 180) / 360 * side);
+	const y = Math.floor((1 - Math.log(Math.tan(l) + 1 / Math.cos(l)) / Math.PI) / 2 * side);
+	return [Math.min(side - 1, Math.max(0, x)), Math.min(side - 1, Math.max(0, y))];
+}
+
+/** Tiles in the region (the most the download can hold). */
+export function tileCount(r) {
+	let n = 0;
+	for (let z = r.min_zoom; z <= r.max_zoom; z++) {
+		const [x0, y0] = tileOf(r.min_lon, r.max_lat, z);
+		const [x1, y1] = tileOf(r.max_lon, r.min_lat, z);
+		n += (x1 - x0 + 1) * (y1 - y0 + 1);
+	}
+	return n;
+}
+
+const TILE_KINDS = { 1: 'vector', 2: 'raster', 3: 'raster', 4: 'raster' };
+
+/** The saved maps the page can draw. */
+export function drawable(files) {
+	return Array.isArray(files) ? files.filter((f) => f && Number.isInteger(f.id) && f.id > 0 && TILE_KINDS[f.tile_type] !== undefined) : [];
+}
+
+const BG = '#0b1626', LAND = '#16283f', WATER = '#1d4a6b', ROAD = '#8aa0b8', MINOR = '#4a6380', BUILDING = '#2a3c55', LINE = '#3b5470';
+
+/** Line and fill layers for a vector file, by both common schemas' layer names (Protomaps basemap and
+ *  OpenMapTiles); a layer the file lacks draws nothing. No labels: they need glyphs from the network. */
+function vectorLayers(src) {
+	const L = [];
+	const fill = (id, layer, color, filter) => L.push({ id: src + '_' + id, type: 'fill', source: src, 'source-layer': layer, paint: { 'fill-color': color }, ...(filter ? { filter } : {}) });
+	const line = (id, layer, color, width, filter) => L.push({ id: src + '_' + id, type: 'line', source: src, 'source-layer': layer,
+		paint: { 'line-color': color, 'line-width': width }, ...(filter ? { filter } : {}) });
+	fill('earth', 'earth', LAND);
+	fill('landcover', 'landcover', LAND);
+	fill('water', 'water', WATER);
+	fill('buildings', 'buildings', BUILDING);
+	fill('building', 'building', BUILDING);
+	line('boundaries', 'boundaries', LINE, 1);
+	line('boundary', 'boundary', LINE, 1);
+	line('roads_minor', 'roads', MINOR, 1);
+	line('roads_major', 'roads', ROAD, 2, ['in', ['get', 'kind'], ['literal', ['highway', 'major_road']]]);
+	line('transportation', 'transportation', MINOR, 1);
+	line('transportation_major', 'transportation', ROAD, 2, ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary']]]);
+	return L;
+}
+
+/** One MapLibre style holding every drawable saved map, newest on top; null when there is none. */
+export function offlineStyle(files, origin) {
+	const d = drawable(files);
+	if (d.length === 0)
+		return null;
+	const sources = {};
+	const layers = [{ id: 'bg', type: 'background', paint: { 'background-color': BG } }];
+	for (const f of d.slice().reverse()) { // the list comes newest first: draw it last
+		const id = 'm' + f.id;
+		const s = { type: TILE_KINDS[f.tile_type], tiles: [origin + '/offline/' + f.id + '/{z}/{x}/{y}'], attribution: 'Offline map' };
+		if (Number.isInteger(f.min_zoom))
+			s.minzoom = f.min_zoom;
+		if (Number.isInteger(f.max_zoom))
+			s.maxzoom = f.max_zoom;
+		if (Array.isArray(f.bounds) && f.bounds.length === 4 && f.bounds.every(finite))
+			s.bounds = f.bounds;
+		if (s.type === 'raster')
+			s.tileSize = 256;
+		sources[id] = s;
+		if (s.type === 'raster')
+			layers.push({ id, type: 'raster', source: id });
+		else
+			layers.push(...vectorLayers(id));
+	}
+	return { version: 8, sources, layers };
+}
+
+const ERRORS = {
+	no_url: 'Type the address of a PMTiles map file first.',
+	url_too_long: 'The address is too long.',
+	url_bad_char: 'The address has a character that cannot be in an address.',
+	url_bad: 'That is not an address.',
+	url_not_https: 'Only https addresses can be downloaded.',
+	url_has_password: 'An address with a user name and password is not taken.',
+	bad_area: 'Move the map to the area first.',
+	too_many_maps: 'Ten maps are saved: delete one first.',
+	no_space: 'Not enough free space on the phone for this area.',
+	too_large: 'This area is too large: zoom in or ask for fewer levels.',
+	no_range_support: 'That server sends only the whole file, not parts of it: it cannot be downloaded by area.',
+	not_found: 'The server says there is no file at that address.',
+	refused_by_server: 'The server refused the download.',
+	bad_answer: 'The server answered with something other than the part asked for.',
+	network: 'The download stopped: no answer from the server. Check the connection and try again.',
+	already_running: 'A download is already running.',
+	cannot_write: 'The map could not be written on the phone.',
+	no_folder: 'The map could not be written on the phone.',
+};
+
+/** One line for the download's state. */
+export function jobText(job) {
+	if (!job || typeof job !== 'object')
+		return '';
+	const err = typeof job.error === 'string' ? job.error : '';
+	switch (job.phase) {
+	case 'index':
+		return 'Reading the map file\'s index...';
+	case 'tiles':
+		return 'Downloading: ' + sizeText(job.done) + ' of ' + sizeText(job.total);
+	case 'write':
+		return 'Saving the map...';
+	case 'done':
+		return 'Saved. Choose "Map: Offline" to show it.';
+	case 'cancelled':
+		return 'Download cancelled.';
+	case 'error':
+		if (err.startsWith('file: '))
+			return 'That address is not a PMTiles map file the app can read (' + err.slice(6, 80) + ').';
+		return Object.prototype.hasOwnProperty.call(ERRORS, err) ? ERRORS[err] : 'The download failed.';
+	default:
+		return '';
+	}
+}
+
+/** The share of the download done, 0..1, or null when it cannot be told. */
+export function jobShare(job) {
+	if (!job || job.phase !== 'tiles' || !finite(job.done) || !finite(job.total) || job.total <= 0)
+		return null;
+	return Math.max(0, Math.min(1, job.done / job.total));
+}
+
+export function running(job) {
+	return !!job && (job.phase === 'index' || job.phase === 'tiles' || job.phase === 'write');
+}
+
+export function sizeText(b) {
+	if (!finite(b) || b < 0)
+		return '-';
+	if (b < 1024 * 1024)
+		return (b / 1024).toFixed(0) + ' KB';
+	if (b < 1024 * 1024 * 1024)
+		return (b / 1024 / 1024).toFixed(1) + ' MB';
+	return (b / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+}
+
+/** A saved map's line in the list. */
+export function fileText(f) {
+	const kind = TILE_KINDS[f.tile_type] === 'vector' ? 'vector' : 'image';
+	const z = Number.isInteger(f.min_zoom) && Number.isInteger(f.max_zoom) ? ', zoom ' + f.min_zoom + '-' + f.max_zoom : '';
+	return 'Map ' + f.id + ': ' + sizeText(f.bytes) + ', ' + kind + z;
+}
+
+/** Before a download: how many tiles, or why not. */
+export function planText(r) {
+	if (r === null)
+		return ERRORS.bad_area;
+	const n = tileCount(r);
+	if (n > TILES_MAX)
+		return 'About ' + n + ' tiles: more than ' + TILES_MAX + '. Zoom in or ask for fewer levels.';
+	return 'Zoom ' + r.min_zoom + ' to ' + r.max_zoom + ', at most ' + n + ' tiles.';
+}
+
+export function planOk(r) {
+	return r !== null && tileCount(r) <= TILES_MAX;
+}

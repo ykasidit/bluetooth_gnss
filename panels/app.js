@@ -5,7 +5,8 @@
 // only set a Flag or push a Channel.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { Channel, Flag, select, sleep } from './sync.js';
-import { bars, mapFallback, mapStyle, mapStyleName, nextMapStyle, skyPoint, sysName, DEFAULT_MAP } from './sky-logic.js';
+import { bars, mapFallback, mapStyle, mapStyleName, nextMapStyle, skyPoint, sysName, DEFAULT_MAP, OFFLINE } from './sky-logic.js';
+import { drawable, fileText, jobShare, jobText, offlineStyle, planOk, planText, regionOf, running } from './offline-logic.js';
 import { fixed, glance, hemi, linkText, mockLineText, noteText, sendTitle } from './view-text.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -24,9 +25,11 @@ const satEls = new Map(); // sys+prn -> circle
 const barEls = new Map(); // bar label -> row
 let lastLabel = null;
 let map = null, marker = null, lastPos = null, posDirty = false, lastView = null;
-let styleId = DEFAULT_MAP; // the style asked for; written by mapCommand only
-let pickedId = DEFAULT_MAP; // the style the person last picked: the Map button cycles from here, not from a fallback (R8-W2)
+let styleId = /** @type {string} */ (DEFAULT_MAP); // the style asked for; written by mapCommand only
+let pickedId = /** @type {string} */ (DEFAULT_MAP); // the style the person last picked: the Map button cycles from here, not from a fallback (R8-W2)
 const styleFailed = [];
+let offStyle = null; // the saved maps' style (offline-logic.js), null while none is saved
+let offFiles = [], offJob = null, offPlanKey = '';
 const mapCmd = new Channel(); // map callbacks and the Map button push here; mapRun is the one reader
 const life = new AbortController(); // the page's lifetime: every loop below waits on it
 
@@ -48,6 +51,22 @@ function onData(data) {
 		return;
 	if (o.k === 'note') {
 		showNote(noteText(o.text));
+		return;
+	}
+	if (o.k === 'offline') {
+		offFiles = drawable(o.files);
+		offStyle = offlineStyle(offFiles, location.origin);
+		if (o.job && typeof o.job === 'object')
+			offJob = o.job;
+		else if (o.running !== true && running(offJob))
+			offJob = null;
+		renderOffline();
+		mapCmd.push({ k: 'offline' }); // the loop shows the new set (or leaves Offline when none is left)
+		return;
+	}
+	if (o.k === 'offline_job' && o.job && typeof o.job === 'object') {
+		offJob = o.job;
+		renderOffline();
 		return;
 	}
 	if (o.k === 'view' && o.view && typeof o.view === 'object' && o.view.view_v === 1)
@@ -246,6 +265,7 @@ function render(view, link) {
 		lastPos = null;
 		posDirty = true;
 	}
+	renderPlan();
 	const live = view.position_live === true;
 	if (marker)
 		try {
@@ -295,7 +315,7 @@ function noMap(text) {
 }
 
 function setStyleLabel() {
-	$('style').textContent = 'Map: ' + mapStyleName(styleId);
+	$('style').textContent = 'Map: ' + mapStyleName(styleId, offStyle !== null);
 }
 
 /** One map and its boundary: callbacks set its own Flags (so a removed map's late events touch nothing: A2) or push
@@ -308,11 +328,11 @@ function makeMap() {
 	// inline OSM style). picked: a setStyle was asked; byData: this request's read comes by styledata.
 	// an inline style (OSM tiles) has nothing to fetch: read at once and never timed (MapLibre loads it on a frame,
 	// which a hidden page does not draw: R9-W1)
-	const f = { lost: new Flag(), restored: new Flag(), read: new Flag(typeof mapStyle(styleId) !== 'string'), picked: false,
+	const f = { lost: new Flag(), restored: new Flag(), read: new Flag(typeof mapStyle(styleId, offStyle) !== 'string'), picked: false,
 		byData: false, since: performance.now(), gaveUp: false };
 	let m;
 	try {
-		m = new maplibregl.Map({ container: 'map', style: mapStyle(styleId),
+		m = new maplibregl.Map({ container: 'map', style: mapStyle(styleId, offStyle),
 			center: lastView ? lastView.center : lastPos || [100.5018, 13.7563], zoom: lastView ? lastView.zoom : 15,
 			attributionControl: { compact: false } });
 	} catch {
@@ -341,7 +361,7 @@ function makeMap() {
  *  had been taken as read (R7-W1). An inline style (OSM tiles) has nothing to fetch and is read at once. */
 function askStyle(cur) {
 	cur.f.picked = true;
-	const st = mapStyle(styleId);
+	const st = mapStyle(styleId, offStyle);
 	const inline = typeof st !== 'string';
 	cur.f.byData = !inline;
 	cur.f.since = performance.now();
@@ -368,8 +388,20 @@ function dropDead(m) {
 
 /** A command from mapCmd, decided in the loop (the one writer of styleId and of the map's style). */
 function mapCommand(c, cur) {
+	if (c.k === 'offline') { // the saved maps changed: redraw them, or leave Offline when none is left
+		if (styleId !== OFFLINE)
+			return;
+		if (offStyle === null) {
+			styleId = DEFAULT_MAP;
+			pickedId = DEFAULT_MAP;
+		}
+		setStyleLabel();
+		if (cur)
+			askStyle(cur);
+		return;
+	}
 	if (c.k === 'pick') {
-		pickedId = nextMapStyle(pickedId);
+		pickedId = nextMapStyle(pickedId, offStyle !== null);
 		styleId = pickedId;
 		setStyleLabel();
 		if (cur)
@@ -382,7 +414,7 @@ function mapCommand(c, cur) {
 	// (what came was no style: a sign-in page, R2-W3) falls back only while nothing was read.
 	if (!cur || c.m !== cur.m)
 		return;
-	if (c.url !== null ? c.url !== mapStyle(styleId) : cur.f.read.v)
+	if (c.url !== null ? c.url !== mapStyle(styleId, offStyle) : cur.f.read.v)
 		return;
 	if (!styleFailed.includes(styleId))
 		styleFailed.push(styleId);
@@ -426,7 +458,7 @@ async function mapRun(signal) {
 				break;
 			if (r.key === 'slow') {
 				if (!cur.f.read.v) // never answered: the same as its own fetch failing
-					mapCommand({ k: 'err', m: cur.m, url: typeof mapStyle(styleId) === 'string' ? mapStyle(styleId) : null }, cur);
+					mapCommand({ k: 'err', m: cur.m, url: typeof mapStyle(styleId, offStyle) === 'string' ? mapStyle(styleId, offStyle) : null }, cur);
 				if (!cur.f.read.v)
 					cur.f.gaveUp = true; // nothing left to try: stop timing (never a sleep past 2^31 - 1 ms: R9-W1)
 				continue;
@@ -473,6 +505,66 @@ async function mapSupervise(signal) {
 		}
 	}
 }
+
+// ---- offline maps (phase 7): the app downloads and serves; the page asks and shows ----
+function areaNow() {
+	const m = map;
+	if (!m)
+		return null;
+	try {
+		const b = m.getBounds();
+		return regionOf({ w: b.getWest(), s: b.getSouth(), e: b.getEast(), n: b.getNorth() }, m.getZoom(), Number($('offzoom').value));
+	} catch {
+		return null; // a map being removed
+	}
+}
+
+/** The "at most N tiles" line, written only when the area or the levels changed. */
+function renderPlan() {
+	const r = areaNow();
+	const key = r === null ? '' : [r.min_lon, r.min_lat, r.max_lon, r.max_lat, r.min_zoom, r.max_zoom].map((v) => v.toFixed(4)).join(',');
+	if (key === offPlanKey)
+		return;
+	offPlanKey = key;
+	$('offplan').textContent = planText(r);
+	$('offget').disabled = running(offJob) || !planOk(r);
+}
+
+function renderOffline() {
+	const busy = running(offJob);
+	$('offjob').textContent = jobText(offJob);
+	const share = jobShare(offJob);
+	$('offprog').hidden = !busy;
+	if (share === null)
+		$('offprog').removeAttribute('value'); // a bar with no value moves: the app is reading the index
+	else
+		$('offprog').value = share;
+	$('offcancel').hidden = !busy;
+	offPlanKey = ''; // the button's state follows the job too
+	renderPlan();
+	const list = $('offlist');
+	list.replaceChildren(...offFiles.map((f) => {
+		const li = document.createElement('li');
+		const t = document.createElement('span');
+		t.textContent = fileText(f) + ' ';
+		const del = document.createElement('button');
+		del.type = 'button';
+		del.textContent = 'Delete';
+		del.setAttribute('aria-label', 'Delete map ' + f.id);
+		del.addEventListener('click', () => post({ k: 'offline_delete', id: f.id }));
+		li.append(t, del);
+		return li;
+	}));
+}
+
+$('offget').addEventListener('click', () => {
+	const r = areaNow();
+	if (!planOk(r))
+		return;
+	post({ k: 'offline_get', url: $('offurl').value.trim(), region: r });
+});
+$('offcancel').addEventListener('click', () => post({ k: 'offline_cancel' }));
+$('offzoom').addEventListener('change', () => renderPlan());
 
 $('style').addEventListener('click', () => mapCmd.push({ k: 'pick' }));
 

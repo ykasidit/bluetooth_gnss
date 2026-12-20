@@ -87,24 +87,34 @@ export const MAP_STYLES = Object.freeze([
 ]);
 export const DEFAULT_MAP = MAP_STYLES[0].id;
 
-// The style an id shows: the alias resolved, an unknown id is the default.
-function resolve(id) {
+// 'offline' (phase 7): the maps saved on the phone, one choice after the others while there is one.
+export const OFFLINE = 'offline';
+
+// The style an id shows: the alias resolved, an unknown id is the default; 'offline' only while a map is saved.
+function resolve(id, offline = false) {
 	if (id === 'ofm')
 		return 'liberty';
+	if (id === OFFLINE)
+		return offline ? OFFLINE : DEFAULT_MAP;
 	return MAP_STYLES.some((m) => m.id === id) ? id : DEFAULT_MAP;
 }
 
-export function nextMapStyle(id) {
-	const i = MAP_STYLES.findIndex((m) => m.id === resolve(id));
-	return MAP_STYLES[(i + 1) % MAP_STYLES.length].id;
+export function nextMapStyle(id, offline = false) {
+	const ids = MAP_STYLES.map((m) => m.id).concat(offline ? [OFFLINE] : []);
+	const i = ids.indexOf(resolve(id, offline));
+	return ids[(i + 1) % ids.length];
 }
 
-export function mapStyleName(id) {
-	return MAP_STYLES.find((m) => m.id === resolve(id)).name;
+export function mapStyleName(id, offline = false) {
+	const r = resolve(id, offline);
+	return r === OFFLINE ? 'Offline' : MAP_STYLES.find((m) => m.id === r).name;
 }
 
-export function mapStyle(id) {
-	const r = resolve(id);
+/** The style for id; `offline` is the saved maps' style object (offline-logic.js offlineStyle) or null. */
+export function mapStyle(id, offline = null) {
+	const r = resolve(id, offline !== null);
+	if (r === OFFLINE)
+		return offline;
 	if (r !== 'osm')
 		return 'https://tiles.openfreemap.org/styles/' + r;
 	return {

@@ -5,5 +5,5 @@
     "lib": ["es2022", "dom", "dom.iterable"],
     "strict": false, "noImplicitAny": false, "skipLibCheck": true, "types": []
   },
-  "include": ["app.js", "sky-logic.js", "view-text.js", "sync.js", "test/types/*.d.ts"]
+  "include": ["app.js", "sky-logic.js", "view-text.js", "offline-logic.js", "sync.js", "test/types/*.d.ts"]
 }

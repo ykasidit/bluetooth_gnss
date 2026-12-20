@@ -45,6 +45,14 @@ section h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 6
 #bars .v { text-align: right; }
 #map { height: 320px; border-radius: 6px; }
 #mapmsg { color: var(--dim); }
+#offline label { display: block; color: var(--dim); font-size: 13px; margin-top: 6px; }
+#offline input, #offline select { width: 100%; box-sizing: border-box; min-height: 44px; background: var(--bg); color: var(--fg);
+	border: 1px solid var(--free); border-radius: 6px; padding: 0 8px; font: inherit; }
+#offline .row { margin: 8px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+#offline progress { width: 100%; }
+#offline ul { padding-left: 18px; }
+#offline li { margin: 4px 0; }
+.dim { color: var(--dim); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -74,6 +82,18 @@ section h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 6
 	<div id="bars" role="list" aria-label="Signal level per satellite and signal"></div>
 </section>
 <section aria-labelledby="hmap"><h2 id="hmap">Map</h2><div id="map"></div><div id="mapmsg" hidden></div></section>
+<section id="offline" aria-labelledby="hoff"><h2 id="hoff">Offline maps</h2>
+	<label for="offurl">Address of a PMTiles map file (https)</label>
+	<input id="offurl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://example.org/map.pmtiles">
+	<label for="offzoom">Zoom levels to add below the map's</label>
+	<select id="offzoom"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
+	<div id="offplan"></div>
+	<div class="row"><button id="offget" type="button">Download the area on the map</button> <button id="offcancel" type="button" hidden>Cancel</button></div>
+	<progress id="offprog" max="1" hidden></progress>
+	<div id="offjob" role="status"></div>
+	<ul id="offlist"></ul>
+	<div class="dim">Only the parts of the file for this area are downloaded. The app downloads from the address you type and from nowhere else: check that the map's licence allows keeping it offline.</div>
+</section>
 <script src="vendor/maplibre-gl.js"></script>
 <script type="module" src="app.js"></script>
 </body>
