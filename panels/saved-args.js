@@ -2,32 +2,15 @@
 // A Tasker CONNECT, the tile, the widget, a boot start and the web screen's Connect start with what was saved: a
 // setting changed since must reach them too. One loop: every stored change pushes into a Channel, the loop gives
 // Java the settings' connect args (settings_args) when they differ from the last ones given. No value is logged.
-// Other settings pages add their part of the args (the NTRIP profile, the outputs) with addArgsPart().
+// The args are connect-args-logic.js settingsConnectArgs (the golden-tested builder, NTRIP profile and outputs
+// included).
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { callOr } from './bridge.js';
 import { pref, watchPrefs } from './prefs.js';
-import { settingsConnectArgsCore } from './settings-logic.js';
-import { expAllowed } from './experimental-logic.js';
+import { settingsConnectArgs } from './connect-args-logic.js';
 import { Channel, isAbort } from './sync.js';
 
-/** @type {((get: (k: string) => any) => Record<string, any>)[]} */
-const parts = [];
 let logDir = null;
-
-/** A part of the connect args another page owns (lib/saved_args.dart: ntripArgs, outputArgs): a pure function of the
- *  stored settings. @param {(get: (k: string) => any) => Record<string, any>} fn */
-export function addArgsPart(fn) {
-	parts.push(fn);
-}
-
-/** The connect args from Settings alone, as Connect sends them (lib/saved_args.dart settingsConnectArgs). */
-export function settingsConnectArgs(get, dir) {
-	const a = settingsConnectArgsCore(get, dir, expAllowed('usb_radio', get));
-	for (const p of parts)
-		Object.assign(a, p(get));
-	delete a.open_app;
-	return a;
-}
 
 const changes = new Channel();
 let started = false;

@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../rx-data-logic.js';
+import * as E from '../experimental-logic.js';
 
 const GGA = '$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47';
 const RMC = '$GNRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*7B';
@@ -212,10 +213,10 @@ test('event keys: kept between events, cleared by a fix event that leaves them o
 
 test('experimental: both switches on, anything else off', () => {
 	const g = (m) => (k) => m[k];
-	assert.equal(L.expAllowed(g({ exp_on: true, exp_ublox: true }), 'ublox'), true);
-	assert.equal(L.expAllowed(g({ exp_on: true }), 'ublox'), false);
-	assert.equal(L.expAllowed(g({ exp_ublox: true }), 'ublox'), false);
-	assert.equal(L.expAllowed(g({ exp_on: 'true', exp_ublox: true }), 'ublox'), false);
+	assert.equal(E.expAllowed('ublox', g({ exp_on: true, exp_ublox: true })), true);
+	assert.equal(E.expAllowed('ublox', g({ exp_on: true })), false);
+	assert.equal(E.expAllowed('ublox', g({ exp_ublox: true })), false);
+	assert.equal(E.expAllowed('ublox', g({ exp_on: 'true', exp_ublox: true })), false);
 });
 
 test('base64 both ways, refusals', () => {

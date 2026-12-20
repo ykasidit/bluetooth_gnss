@@ -7,7 +7,7 @@ import { tr } from '../lang.js';
 import { pref, watchPrefs } from '../prefs.js';
 import { isAbort } from '../sync.js';
 import { card, dialog, el } from '../ui.js';
-import { expAllowed } from '../rx-data-logic.js';
+import { expAllowed } from '../experimental-logic.js';
 import { dlog, tapIoFor } from '../rx-tap.js';
 import { numField, ubxStyle } from '../ublox-card.js';
 import { septRun } from '../ublox-run.js';
@@ -25,7 +25,7 @@ export const page = {
 	title: 'Septentrio receiver',
 	menu: 22,
 	/** In the menu only while the experimental switch is on (lib/home.dart). */
-	visible: () => expAllowed(get, 'septentrio'),
+	visible: () => expAllowed('septentrio', get),
 	async mount(root, { signal }) {
 		ubxStyle();
 		const st = { port: 'COM1', interval: 'sec1', busy: false, result: '' };
@@ -84,7 +84,7 @@ export const page = {
 		}
 
 		function renderPage() {
-			const on = expAllowed(get, 'septentrio');
+			const on = expAllowed('septentrio', get);
 			const off = !on || st.busy;
 			const btn = (label, plan, key) => el('button', { type: 'button', 'data-key': key, disabled: off, onclick: () => void apply(plan()) }, label);
 			const section = (title, sub, ...buttons) => [el('h3', null, title), sub ? el('p', { class: 'dim' }, sub) : null, el('div', { class: 'btns' }, ...buttons)];

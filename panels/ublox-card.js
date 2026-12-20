@@ -12,7 +12,8 @@ import { tr } from './lang.js';
 import { pref, watchPrefs } from './prefs.js';
 import { isAbort } from './sync.js';
 import { card, dialog, el } from './ui.js';
-import { expAllowed, paramsStep, rxSendStatusText } from './rx-data-logic.js';
+import { paramsStep, rxSendStatusText } from './rx-data-logic.js';
+import { expAllowed } from './experimental-logic.js';
 import { dlog, tapIoFor } from './rx-tap.js';
 import { ubxReadbackRun, ubxRun, ubxSvinRun } from './ublox-run.js';
 import * as U from './ublox-logic.js';
@@ -103,7 +104,7 @@ export function mountUbloxCard(host, signal) {
 			renderCard(true);
 			return;
 		}
-		if (!expAllowed(get, base ? 'ublox_base' : 'ublox'))
+		if (!expAllowed(base ? 'ublox_base' : 'ublox', get))
 			return; // writes are experimental: the buttons are not offered while it is off
 		const ok = await confirmPlan(plan, signal);
 		if (!ok || signal.aborted)
@@ -128,7 +129,7 @@ export function mountUbloxCard(host, signal) {
 	}
 
 	async function sendFile() {
-		if (st.busy || !expAllowed(get, 'ublox'))
+		if (st.busy || !expAllowed('ublox', get))
 			return;
 		const r = await callOr('pick_settings_file', { what: 'ublox' }, null, { ms: PICK_MS, signal });
 		if (signal.aborted || !r || typeof r !== 'object')
@@ -230,7 +231,7 @@ export function mountUbloxCard(host, signal) {
 		const port = portOf();
 		const out = [el('hr'), el('h3', null, tr('Base station')),
 			el('p', { class: 'dim' }, tr('Turns this receiver into a base that sends RTCM corrections. Not yet tested by the developer on a real u-blox receiver.'))];
-		if (!expAllowed(get, 'ublox_base')) {
+		if (!expAllowed('ublox_base', get)) {
 			out.push(el('p', { class: 'dim', id: 'exp_ublox_base_off' }, tr('Experimental, turned off. Turn it on in Settings > Experimental features.')));
 			return out;
 		}
@@ -314,8 +315,8 @@ export function mountUbloxCard(host, signal) {
 		const v = st.v;
 		const visible = U.ubxCardVisible(v);
 		const gen = U.ubxGenOf(v.rx_protver);
-		const writes = expAllowed(get, 'ublox');
-		const key = JSON.stringify([visible, gen, v.rx_model, v.rx_protver, writes, expAllowed(get, 'ublox_base'), portOf(), document.documentElement.lang]);
+		const writes = expAllowed('ublox', get);
+		const key = JSON.stringify([visible, gen, v.rx_model, v.rx_protver, writes, expAllowed('ublox_base', get), portOf(), document.documentElement.lang]);
 		if (force || key !== shape) {
 			shape = key;
 			host.replaceChildren(...(visible ? [card(tr('u-blox receiver'), ...body(gen, writes))] : []));

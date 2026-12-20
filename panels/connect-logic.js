@@ -6,6 +6,7 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { DEMO_SOURCE, mockSendOf, scannedNameFor, sourceOf, sourcePrefs, streamName } from './connect-args-logic.js';
 import { fixQualityText } from './view-text.js';
+import * as M from './mock-options-logic.js';
 
 export const LOADING = 'Loading', PENDING = 'PendingRequirements', READY = 'ReadyToConnect', CONNECTING = 'Connecting', CONNECTED = 'Connected';
 const ORDER = [LOADING, PENDING, READY, CONNECTING, CONNECTED];
@@ -482,60 +483,16 @@ export function offsetsActive(getv) {
 	return false;
 }
 
-export function offsetNotice(send, demo, T) {
-	if (demo === 'local')
-		return T('A test offset is set. It does not move a DEMO replay shown here only');
-	return mockSendOf(send) ? T('A test offset moves the position sent to other apps') : T('A test offset moves the position shown and recorded here');
-}
+// The banner words are mock-options-logic.js's (lib/mock_options_logic.dart); here in the main screen's argument order.
 
-function datumLabel(id, T) {
-	switch (id) {
-		case 'etrf2020': return 'ETRF2020';
-		case 'etrf2014': return 'ETRF2014';
-		case 'etrf2000': return 'ETRF2000';
-		case 'osgb36': return T('OSGB36 (Great Britain, Helmert only)');
-		case 'custom': return T('Custom parameters');
-		default: return T('Off: WGS84 as received');
-	}
-}
+export const offsetNotice = (send, demo, T) => M.offsetNotice(T, send, demo);
 
 /** The mock options banner's lines (mockShiftNotices); getv = the session's value else the setting's; `datum` the
  *  datum id the session or the args say (connect-args-logic mockOptArgs().mock_datum). */
-export function mockShiftNotices(getv, demo, datum, T) {
-	const out = [];
-	const send = mockSendOf(getv('mock_send'));
-	const hv = getv('mock_antenna_height_m');
-	let h = typeof hv === 'number' ? hv : Number(String(hv ?? '').trim() === '' ? NaN : String(hv).trim());
-	if (!Number.isFinite(h) || h < 0 || h > 100)
-		h = 0;
-	if (h > 0) {
-		const a = { h: h.toFixed(2) };
-		out.push(demo === 'local' ? T('Antenna height {h} m is set. It is not subtracted in a DEMO replay shown here only', a)
-			: send ? T('Antenna height {h} m is subtracted from the altitude sent to other apps', a) : T('Antenna height {h} m is subtracted from the altitude shown and recorded here', a));
-	}
-	const kv = Number(getv('mock_hold_kmh'));
-	const k = [1, 2, 3, 5].includes(kv) ? kv : 0;
-	if (k > 0)
-		out.push(demo === 'local' ? T('Hold below {k} km/h is set. A DEMO replay shown here only is not held', { k })
-			: send ? T('The position sent to other apps is held while slower than {k} km/h', { k }) : T('The position shown and recorded here is held while slower than {k} km/h', { k }));
-	if (typeof datum === 'string' && ['etrf2020', 'etrf2014', 'etrf2000', 'osgb36', 'custom'].includes(datum)) {
-		const a = { datum: datumLabel(datum, T) };
-		out.push(demo === 'local' ? T('Datum transformation to {datum} is set. A DEMO replay shown here only is not transformed', a)
-			: send ? T('The position sent to other apps is transformed to {datum}: it is not WGS84. This app shows and records WGS84', a)
-				: T('Datum transformation to {datum} is set. Nothing is sent: Send positions to Android is off', a));
-	}
-	return out;
-}
+export const mockShiftNotices = (getv, demo, datum, T) => M.mockShiftNotices(T, getv, { demo, datumId: typeof datum === 'string' ? datum : 'off' });
 
 /** The held line while the service holds the position (mock_held_kmh), or null. */
-export function heldText(kmh, send, T) {
-	const k = [1, 2, 3, 5].includes(kmh) ? kmh : 0;
-	if (!(Number(kmh) > 0))
-		return null;
-	const h = k > 0 ? T(' (below {k} km/h)', { k }) : '';
-	return mockSendOf(send) ? T('Held while stopped{h}: other apps get the stop position, not the live one.', { h })
-		: T('Held while stopped{h}: the stop position is shown and recorded, not the live one.', { h });
-}
+export const heldText = (kmh, send, T) => (Number(kmh) > 0 ? M.heldText(T, kmh, send) : null);
 
 /** The status block's detail under the headline (ui_logic.dart sendStateDetail). */
 export function sendStateDetail(state, age, source, T) {

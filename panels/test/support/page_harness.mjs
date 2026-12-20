@@ -89,6 +89,7 @@ export async function harness() {
 			}, { prefs, values, fns });
 			await page.goto(base + hash);
 			await page.waitForFunction(() => window.__posted.some((m) => m.k === 'ready'));
+			await page.waitForFunction(() => document.documentElement.dataset.navStarted === '1'); // app-start.js's steps ran
 			const p = {
 				page, errors,
 				send: (o) => page.evaluate((s) => window.btgnss.onmessage({ data: s }), JSON.stringify(o)),

@@ -7,6 +7,8 @@
 // `get(key)` is the stored setting (null when none).
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { dartIntParse } from './view-text.js';
+import { expAllowed, expFeatureOfSource, expRefusalText, expTell } from './experimental-logic.js';
+import { datumArgs } from './datum-logic.js';
 
 // ---- Dart semantics the args depend on ----
 
@@ -231,42 +233,11 @@ export function findRadioDevice(devs, get, receiverDev) {
 	return others.find((d) => sd(d) === name) || null;
 }
 
-// ---- experimental features (experimental.dart; the same table as experimental.java) ----
+// ---- experimental features: the one registry is experimental-logic.js ----
 
-/** [id, built, tested] of every registered feature. */
-const EXP = Object.freeze([['ble', true, false], ['usb', true, false], ['tcp', true, false], ['ublox', true, false], ['racebox', true, false],
-	['ubx_only', true, false], ['usb_radio', true, false], ['serial_port', true, false], ['pointperfect', false, false], ['out_udp_bt', true, false],
-	['ntrip_server', true, false], ['ublox_base', true, false], ['septentrio', true, false]]);
-const EXP_NAMES = Object.freeze({ ble: 'Bluetooth LE receivers', usb: 'USB receivers', tcp: 'Network (TCP) receivers', ublox: 'u-blox receiver settings',
-	racebox: 'RaceBox receivers', ubx_only: 'u-blox receivers without NMEA', usb_radio: 'Corrections from a USB serial radio',
-	serial_port: 'Device serial ports', pointperfect: 'u-blox PointPerfect corrections', out_udp_bt: 'UDP and Bluetooth output',
-	ntrip_server: 'NTRIP server and local caster', ublox_base: 'u-blox base station setup', septentrio: 'Septentrio receiver setup' });
-
-/** A feature may be used: not registered, confirmed, or both switches on (anything but true is off). */
-export function expAllowed(id, get) {
-	const f = EXP.find((x) => x[0] === id);
-	if (!f || f[2])
-		return true;
-	return get('exp_on') === true && get('exp_' + id) === true;
-}
-
-/** The ids switched on (what set_experimental tells the service). */
-export function expOnIds(get) {
-	if (get('exp_on') !== true)
-		return [];
-	return EXP.filter((f) => f[1] && !f[2] && get('exp_' + f[0]) === true).map((f) => f[0]);
-}
-
-/** The experimental feature a non-Bluetooth source needs (experimental.dart expFeatureOfSource). */
-export function expFeatureOfSource(source, ble = false) {
-	switch (source) {
-		case 'usb': return 'usb';
-		case 'tcp': return 'tcp';
-		case 'serial': return 'serial_port';
-		case 'bt': return ble ? 'ble' : null;
-		default: return null;
-	}
-}
+export { expAllowed, expFeatureOfSource, expRefusalText };
+/** The ids switched on (what set_experimental tells the service). @param {(k: string) => any} get */
+export const expOnIds = (get) => expTell(get).ids;
 
 export const usesBle = (name, btType, scanned) => scanned || btType === 2 || name.startsWith('QSTARZ');
 export const isRaceBoxName = (name) => dartTrim(name).toLowerCase().startsWith('racebox');
@@ -279,9 +250,6 @@ export function expOffForBt(name, ble, allowed) {
 		return 'racebox';
 	return null;
 }
-
-/** Why the service did not connect: the words of experimental.java refusal_text (English: shown through trFrom). */
-export const expRefusalText = (id) => `Not connected: this receiver needs an experimental feature that is turned off (${EXP_NAMES[id] || id}). Turn it on in Settings > Experimental features.`;
 
 // ---- the Bluetooth LE scan's receiver (connection_reach.dart) ----
 
@@ -344,10 +312,14 @@ export function recArgs(get) {
 		o[k] = typeof get(k) === 'boolean' ? get(k) : d;
 	o.track_speed = get('track_speed') !== false;
 	o.track_accuracy = get('track_accuracy') !== false;
-	o.rec_gate_acc_cm = pick(get('rec_gate_acc_cm'), [0, 2, 5, 10, 50, 100, 200, 500, 1000]);
-	o.rec_gate_fix = typeof get('rec_gate_fix') === 'string' && GATE_FIXES.includes(get('rec_gate_fix')) ? get('rec_gate_fix') : 'any';
-	o.rec_gate_age_s = pick(get('rec_gate_age_s'), [0, 1, 2, 5, 10, 30, 60]);
-	return o;
+	return { ...o, ...recGateArgs(get) };
+}
+
+/** "Record only good positions" (recording_logic.dart recGateArgs); anything not offered is off. */
+export function recGateArgs(get) {
+	return { rec_gate_acc_cm: pick(get('rec_gate_acc_cm'), [0, 2, 5, 10, 50, 100, 200, 500, 1000]),
+		rec_gate_fix: typeof get('rec_gate_fix') === 'string' && GATE_FIXES.includes(get('rec_gate_fix')) ? get('rec_gate_fix') : 'any',
+		rec_gate_age_s: pick(get('rec_gate_age_s'), [0, 1, 2, 5, 10, 30, 60]) };
 }
 
 const NMEA_KINDS = Object.freeze(['GGA', 'RMC', 'VTG', 'GSA', 'GSV', 'GLL', 'OTHER']);
@@ -425,41 +397,6 @@ export function ntripArgs(get) {
 		ntrip_gga_every: String(every !== null && [1, 5, 10, 29].includes(every) ? every : 29) };
 }
 
-const DATUM_PRESETS = Object.freeze(['etrf2020', 'etrf2014', 'etrf2000', 'osgb36']);
-const DATUM_ELLIPSOIDS = Object.freeze(['grs80', 'wgs84', 'airy', 'bessel', 'clarke1866', 'intl1924', 'krassowsky']);
-
-/** Java's String.trim: only characters up to U+0020. @param {string} t */
-export function javaTrim(t) {
-	let a = 0, b = t.length;
-	while (a < b && t.charCodeAt(a) <= 0x20)
-		a++;
-	while (b > a && t.charCodeAt(b - 1) <= 0x20)
-		b--;
-	return t.substring(a, b);
-}
-
-/** The custom datum text parses with Java's rules (datum_logic.dart datumCustomOf). */
-export function datumCustomOk(v) {
-	if (typeof v !== 'string')
-		return false;
-	const f = v.split(',');
-	if (f.length !== 9)
-		return false;
-	const n = [];
-	for (const x of f.slice(0, 7)) {
-		const t = javaTrim(x);
-		if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t) || !Number.isFinite(Number(t)))
-			return false;
-		n.push(Number(t));
-	}
-	for (let i = 0; i < 3; i++)
-		if (Math.abs(n[i]) > 10000 || Math.abs(n[3 + i]) > 100)
-			return false;
-	if (Math.abs(n[6]) > 1000)
-		return false;
-	return ['pv', 'cf'].includes(javaTrim(f[7])) && DATUM_ELLIPSOIDS.includes(javaTrim(f[8]));
-}
-
 export const mockSendOf = (v) => (typeof v === 'boolean' ? v : true);
 
 /** mock_options_logic.dart mockOptArgs (with datumArgs). */
@@ -473,14 +410,10 @@ export function mockOptArgs(get) {
 	const hn = typeof hk === 'number' ? hk : doubleTryParse(dartStr(or(hk, '')));
 	const cf = get('mock_course_filter');
 	const cn = typeof cf === 'number' ? cf : doubleTryParse(dartStr(or(cf, '')));
-	let datum = typeof get('mock_datum') === 'string' && (DATUM_PRESETS.includes(get('mock_datum')) || get('mock_datum') === 'custom') ? get('mock_datum') : 'off';
-	const custom = get('mock_datum_custom');
-	if (datum === 'custom' && !datumCustomOk(custom))
-		datum = 'off';
 	const st = get('mock_timestamp_use_system_time');
 	return { mock_send: mockSendOf(get('mock_send')), mock_alt_ref: alt === 'msl' || alt === 'geoid_model' ? alt : 'ellipsoidal', mock_antenna_height_m: h,
 		mock_hold_kmh: hn !== null && [0, 1, 2, 3, 5].includes(hn) ? Math.trunc(hn) : 0, mock_compass_bearing: get('mock_compass_bearing') === true,
-		mock_timestamp_use_system_time: typeof st === 'boolean' ? st : true, mock_datum: datum, mock_datum_custom: typeof custom === 'string' ? custom : '',
+		mock_timestamp_use_system_time: typeof st === 'boolean' ? st : true, ...datumArgs(get),
 		mock_course_filter: cn !== null && Number.isInteger(cn) && [0, 1, 2, 3, 4, 5].includes(cn) ? cn : 0 };
 }
 
@@ -496,7 +429,18 @@ export function offsetArgs(get) {
 export const liveArgs = (get) => ({ ...mockOptArgs(get), ...offsetArgs(get) });
 
 /** set_experimental. */
-export const experimentalArgs = (get) => ({ on: get('exp_on') === true, ids: expOnIds(get) });
+export const experimentalArgs = expTell;
+
+/** Which of Java's live pushes a set of stored keys needs (storeSettings, R13-B1): live args for mock_*, set_alarms
+ *  for alarm_* or len_unit, set_experimental for exp_*, set_app_lang for app_lang. @param {string[]} keys */
+export function pushesFor(keys) {
+	return {
+		live: keys.some((k) => k.startsWith('mock_')),
+		alarms: keys.some((k) => k.startsWith('alarm_') || k === 'len_unit'),
+		exp: keys.some((k) => k.startsWith('exp_')),
+		lang: keys.includes('app_lang'),
+	};
+}
 
 /** The whole connect() call's args, in Dart's order (later keys win). `bdaddr` the stored target_bdaddr, `btScan` from
  *  btScanArgs for a Bluetooth source ({} otherwise), `logDir` get_log_dir's answer. Throws when an offset is no

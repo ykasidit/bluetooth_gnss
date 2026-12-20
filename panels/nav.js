@@ -5,9 +5,9 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { on, post, inApp } from './bridge.js';
 import { applyLang, onLang, tr } from './lang.js';
-import { loadPrefs } from './prefs.js';
+import { loadPrefs, watchPrefs } from './prefs.js';
 import { applyLook } from './look.js';
-import { followSettings } from './saved-args.js';
+import { appReady, startHooks } from './app-start.js';
 import { MAIN, backAction, hashOf, routeOf } from './router-logic.js';
 import { PAGES } from './pages/registry.js';
 import { closeTopDialog, el, isDialogOpen } from './ui.js';
@@ -26,15 +26,29 @@ function setMenu(open) {
 		/** @type {HTMLElement} */ ($('menu').querySelector('a,button')).focus();
 }
 
+/** A page in the menu now: its visible() says so (Septentrio only while its experimental switch is on, lib/home.dart).
+ *  Opened by its address while not, the page itself says it is turned off and offers nothing (lib/septentrio_view.dart). */
+const shownNow = (p) => typeof p.visible !== 'function' || p.visible() === true;
+let menuKey = '';
+
 function buildMenu() {
 	const m = $('menu');
+	const rows = PAGES.filter((x) => x.menu !== null && x.menu !== undefined && shownNow(x)).sort((a, b) => a.menu - b.menu);
+	menuKey = rows.map((p) => p.id).join(',');
 	m.replaceChildren();
 	const list = el('nav', { 'aria-label': tr('Menu') });
 	list.append(el('a', { href: hashOf(MAIN), onclick: () => setMenu(false) }, tr('Main screen')));
-	for (const p of PAGES.filter((x) => x.menu !== null && x.menu !== undefined).sort((a, b) => a.menu - b.menu))
-		list.append(el('a', { href: hashOf(p.id), onclick: () => setMenu(false) }, tr(p.title)));
+	for (const p of rows)
+		list.append(el('a', { href: hashOf(p.id), onclick: () => setMenu(false), 'data-page': p.id }, tr(p.title)));
 	m.append(list);
 }
+
+// a stored change can show or hide a page (an experimental switch): the menu follows, built again only on a change
+watchPrefs(() => {
+	const now = PAGES.filter((x) => x.menu !== null && x.menu !== undefined && shownNow(x)).map((p) => p.id).join(',');
+	if (now !== menuKey)
+		buildMenu();
+});
 
 async function show() {
 	const r = routeOf(location.hash, ids);
@@ -69,6 +83,10 @@ async function show() {
 /** Open a page (pushes it on the browser history, so Back returns). @param {string} page @param {string[]} [sub]
  *  @param {Record<string,string>} [params] */
 export function go(page, sub, params) {
+	if (page !== MAIN && !ids.includes(page)) {
+		console.error(`go: no page "${page}"`); // a link to a page that does not exist (test/page_links.test.mjs reads them)
+		return;
+	}
 	const h = hashOf(page, sub, params);
 	if (h === location.hash)
 		return;
@@ -90,11 +108,16 @@ function goBack() {
 	return a === 'leave';
 }
 
-window.addEventListener('hashchange', () => void show());
+let started = false; // until start() shows the first page, an address change is shown by it (one mount, not two)
+window.addEventListener('hashchange', () => {
+	if (started)
+		void show();
+});
 on('back', () => post({ k: 'back_done', leave: goBack() }));
 onLang(() => {
 	buildMenu();
-	void show();
+	if (started)
+		void show();
 });
 
 $('menubtn').addEventListener('click', () => setMenu(!menuOpen));
@@ -110,13 +133,15 @@ async function start() {
 		} catch {
 			// no settings yet (an old shell without prefs_all): the defaults apply
 		}
-	}
+		await startHooks(new AbortController().signal); // lib/main.dart's start: switch pair, profiles, managed config
+	} else
+		appReady.set(true);
 	// eslint-disable-next-line house/ui-after-await -- start() runs once at load: nothing else owns the page yet
 	applyLang();
 	applyLook();
-	if (inApp())
-		followSettings(); // the saved connect settings follow Settings (lib/saved_args.dart, R15-B1)
 	buildMenu();
+	started = true;
+	document.documentElement.dataset.navStarted = '1'; // the start steps ran (test/support/page_harness.mjs waits for it)
 	await show();
 }
 void start();

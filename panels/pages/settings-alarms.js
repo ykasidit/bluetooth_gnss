@@ -9,8 +9,9 @@ import {
 	ACC_CMS, ALARM_KEYS, CORR_AGE_SECS, NOFIX_SECS, NTRIP_DOWN_SECS, PDOPS, RTK_NOTFIXED_SECS, SATS_MIN, accLabel, alarmArgs, alarmPresetsFor,
 	alarmsOn, alarmsOnText, countLabel, presetMatching, secsLabel,
 } from '../alarm-logic.js';
-import { lenUnitOf } from '../settings-logic.js';
-import { followSections, get, pushAlarms, renderSection, section } from './settings-ui.js';
+import { lenUnitOf } from '../coord-format-logic.js';
+import { followSections, get, renderSection, section } from './settings-ui.js';
+import { pushAlarms } from '../live-push.js';
 
 const state = { inPreset: false };
 

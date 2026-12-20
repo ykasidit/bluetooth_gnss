@@ -7,11 +7,11 @@ import { tr } from '../lang.js';
 import { card, choiceRow, el, switchRow } from '../ui.js';
 import {
 	REC_FILE_TYPES, REC_GATE_ACC_CMS, REC_GATE_AGE_SS, REC_GATE_FIXES, REC_INTERVALS, REC_MAX_FILE_MBS, REC_MIN_SPEEDS, REC_SPACE_MBS, displayDir,
-	gateAccLabel, gateAgeLabel, gateFixLabel, intervalLabel, lenUnitOf, maxFileLabel, minSpeedLabel, recTypeLabel, recTypeSub, recTypes,
+	gateAccLabel, gateAgeLabel, gateFixLabel, intervalLabel, maxFileLabel, minSpeedLabel, recTypeLabel, recTypeSub, recTypes,
 	recTypesWarning, spaceLabel,
 } from '../settings-logic.js';
+import { lenUnitOf } from '../coord-format-logic.js';
 import { followSections, get, linkRow, phraseText, renderSection, runQuiet, section } from './settings-ui.js';
-import { PAGES } from './registry.js';
 
 const TYPE_KEYS = Object.keys(REC_FILE_TYPES);
 
@@ -42,13 +42,6 @@ function gateRows() {
 	];
 }
 
-/** The Recorded files page: its id is another worker's (lib/recording_view.dart RecordedFilesScreen). */
-function openRecorded(ctx) {
-	const p = PAGES.find((x) => ['recorded', 'recorded_files', 'files'].includes(x.id));
-	if (p)
-		ctx.go(p.id, []);
-}
-
 async function readDir(dir, sect, signal) {
 	dir.v = String(await callOr('get_log_dir', null, '', { signal }) || '');
 	if (signal.aborted)
@@ -70,7 +63,7 @@ export async function mountRecording(root, ctx) {
 		el('div', { class: 'row rs' }, tr('These apply from the next connection or the next Record. The receiver data and NMEA files are not filtered by the position interval, speed or quality.')),
 		switchRow('track_speed', tr('GPX: include speed and course')),
 		switchRow('track_accuracy', tr('GPX: include satellites, DOP and accuracy')),
-		linkRow(tr('Recorded files'), tr('Share, show on the map, or delete'), () => openRecorded(ctx), { id: 'go_recorded' }),
+		linkRow(tr('Recorded files'), tr('Share, show on the map, or delete'), () => ctx.go('recorded'), { id: 'go_recorded' }),
 	));
 	void runQuiet(() => readDir(dir, types, signal), signal);
 	await followSections([types, gate], signal);

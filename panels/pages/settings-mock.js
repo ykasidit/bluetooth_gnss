@@ -1,19 +1,19 @@
 // Settings > Sent to Android (WP-P1a; lib/mock_options.dart, lib/datum_settings.dart): the send switch, the altitude
 // sent, the antenna height and the stationary hold (each applied only after a confirmation), the phone's clock, the
 // compass bearing, course smoothing, the geoid model and the datum. Every change goes to the running service at once
-// (setLiveArgs). Typed values never reach a log line.
+// (setLiveArgs). The geoid model and the datum are position_out.js's mounts (one copy). Typed values never reach a
+// log line.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
-import { callOr } from '../bridge.js';
 import { tr } from '../lang.js';
 import { setPref } from '../prefs.js';
-import { card, choiceRow, confirmDialog, dialog, el, notice, switchRow } from '../ui.js';
+import { card, choiceRow, confirmDialog, dialog, el, switchRow } from '../ui.js';
 import {
-	ALT_GEOID_MODEL, COURSE_FILTER_CHOICES, DATUM_CUSTOM, DATUM_ELLIPSOIDS, DATUM_MAX_R, DATUM_MAX_S, DATUM_MAX_T, DATUM_OFF, DATUM_PRESETS,
-	HOLD_KMH_CHOICES, P_ALT_REF, P_ANTENNA, P_COMPASS, P_COURSE, P_DATUM, P_DATUM_CUSTOM, P_HOLD, P_SEND, P_SYS_TIME, altRefHelp, altRefLabels,
-	altRefOf, antennaHError, antennaHOf, antennaStored, courseFilterLabel, courseFilterOf, datumArgs, datumCustomOf, datumCustomText, datumHelp,
-	datumLabel, datumNumber, geoidErrorText, geoidInfoText, holdKmhOf, mockSendOf,
+	COURSE_FILTER_CHOICES, HOLD_KMH_CHOICES, P_ALT_REF, P_ANTENNA, P_COMPASS, P_COURSE, P_HOLD, P_SEND, P_SYS_TIME, altRefHelp, altRefLabels,
+	altRefOf, antennaHError, antennaHOf, antennaStored, courseFilterLabel, courseFilterOf, holdKmhOf, mockSendOf,
 } from '../mock-options-logic.js';
-import { actionRow, flowChoiceRow, followSections, get, mockOptionsChanged, phraseText, pickDialog, renderSection, runQuiet, section } from './settings-ui.js';
+import { actionRow, followSections, get, phraseText, pickDialog, runQuiet, section } from './settings-ui.js';
+import { pushLiveArgs } from '../live-push.js';
+import { mountDatum, mountGeoid } from './position_out.js';
 
 async function antennaDialog({ signal }) {
 	const now = antennaHOf(get(P_ANTENNA));
@@ -40,7 +40,7 @@ async function antennaDialog({ signal }) {
 			return;
 	}
 	await setPref(P_ANTENNA, antennaStored(inp.value.trim()));
-	await mockOptionsChanged(signal);
+	await pushLiveArgs(signal);
 }
 
 async function holdDialog({ signal }) {
@@ -53,109 +53,7 @@ async function holdDialog({ signal }) {
 		tr('Hold'), null, { signal })))
 		return;
 	await setPref(P_HOLD, k);
-	await mockOptionsChanged(signal);
-}
-
-const LABELS = () => [tr('X shift (m)'), tr('Y shift (m)'), tr('Z shift (m)'), tr('X rotation (arc seconds)'), tr('Y rotation (arc seconds)'), tr('Z rotation (arc seconds)'), tr('Scale (ppm)')];
-
-/** The custom Helmert parameters (lib/datum_settings.dart DatumCustomDialog); the stored text, or null. */
-async function datumCustomDialog({ signal }) {
-	const c = datumCustomOf(get(P_DATUM_CUSTOM));
-	const v = c ? [...c.t, ...c.r, c.s] : [0, 0, 0, 0, 0, 0, 0];
-	const labels = LABELS();
-	const inputs = labels.map((l, i) => {
-		const inp = el('input', { type: 'text', inputmode: 'decimal', id: `datum_param_${i}`, autocomplete: 'off' });
-		inp.value = v[i] === 0 ? '' : String(v[i]);
-		return inp;
-	});
-	const conv = el('select', { id: 'datum_conv' }, el('option', { value: 'pv' }, tr('Position vector rotations')), el('option', { value: 'cf' }, tr('Coordinate frame rotations')));
-	conv.value = c && c.cf ? 'cf' : 'pv';
-	const ell = el('select', { id: 'datum_ellipsoid' }, ...Object.entries(DATUM_ELLIPSOIDS).map(([k, n]) => el('option', { value: k }, n)));
-	ell.value = c ? c.ellipsoid : 'grs80';
-	const err = el('div', { class: 'err', role: 'alert' });
-	const body = [el('p', null, tr('From WGS84 to your datum. Copy the values and the rotation convention from the source that publishes them.')),
-		...inputs.flatMap((inp, i) => [el('label', { for: inp.id }, labels[i]), inp]), conv, ell, err];
-	for (;;) {
-		const r = await dialog(tr('Custom Helmert parameters'), body, [[null, tr('Cancel')], ['ok', tr('Use'), { main: true }]], { signal });
-		if (r !== 'ok')
-			return null;
-		const n = [];
-		let bad = -1;
-		inputs.forEach((inp, i) => {
-			const t = inp.value.trim();
-			const d = t === '' ? 0 : datumNumber(t);
-			if (d === null && bad < 0)
-				bad = i;
-			n.push(d);
-		});
-		if (bad >= 0) {
-			err.textContent = tr('{field}: a number, for example -446.448', { field: labels[bad] });
-			continue;
-		}
-		const text = datumCustomText({ t: n.slice(0, 3), r: n.slice(3, 6), s: n[6], cf: conv.value === 'cf', ellipsoid: ell.value });
-		if (datumCustomOf(text) !== null)
-			return text;
-		err.textContent = tr('Shifts up to {t} m, rotations up to {r} arc seconds, scale up to {s} ppm.', { t: DATUM_MAX_T.toFixed(0), r: DATUM_MAX_R.toFixed(0), s: DATUM_MAX_S.toFixed(0) });
-	}
-}
-
-async function chooseDatum(ctx, id) {
-	const { signal } = ctx;
-	if (id === DATUM_CUSTOM) {
-		const text = await datumCustomDialog(ctx);
-		if (text === null)
-			return false;
-		await setPref(P_DATUM_CUSTOM, text);
-	}
-	const d = datumLabel(tr, id);
-	if (id !== DATUM_OFF && !(await confirmDialog(tr('Transform positions to {datum}?', { datum: d }),
-		tr('Other apps will get positions in {datum}, not WGS84. Android documents a location as WGS84: use this only for an app that expects {datum}. The difference can be from centimetres to over 100 m. A banner says so while it is on.', { datum: d }),
-		tr('Transform'), null, { signal })))
-		return false;
-	await setPref(P_DATUM, id);
-	await mockOptionsChanged(signal);
-	return true;
-}
-
-/** geo = { info, sect }: the model's extent from geoid_info and the section that shows it. */
-async function geoidRead(geo, signal) {
-	geo.info = await callOr('geoid_info', null, null, { signal });
-	if (signal.aborted || !geo.sect)
-		return;
-	renderSection(geo.sect);
-}
-
-async function geoidImport(geo, { signal }) {
-	const r = await callOr('pick_geoid_file', null, null, { signal, ms: 600000 });
-	if (r && typeof r === 'object' && r.error !== undefined && r.error !== null) {
-		notice(geoidErrorText(tr, r.error));
-		return;
-	}
-	if (r && typeof r === 'object') {
-		await mockOptionsChanged(signal); // the service opens the new file at the next fix
-		notice(tr('Geoid model imported: {info}', { info: geoidInfoText(tr, r) }));
-	}
-	await geoidRead(geo, signal);
-}
-
-async function geoidRemove(geo, { signal }) {
-	if (!(await confirmDialog(tr('Remove the geoid model?'), tr('The altitude sent falls back to the receiver\'s mean-sea-level height.'), tr('Remove'), null, { signal })))
-		return;
-	await callOr('geoid_remove', null, null, { signal });
-	await mockOptionsChanged(signal);
-	await geoidRead(geo, signal);
-}
-
-function geoidRows(ctx, geo) {
-	const has = !!geo.info && typeof geo.info === 'object';
-	const chosen = altRefOf(get(P_ALT_REF)) === ALT_GEOID_MODEL;
-	const lines = [geoidInfoText(tr, geo.info), tr('A GTX grid (the NOAA VDatum format PROJ uses), for example EGM96 or EGM2008 from PROJ\'s datum grids; at most 1 GB.')];
-	if (has && !chosen)
-		lines.push(tr('Used when Altitude sent is set to the geoid model.'));
-	const rows = [actionRow(tr('Geoid model'), lines.join('\n'), has ? tr('Replace') : tr('Import'), () => geoidImport(geo, ctx), { key: 'geoid_import', signal: ctx.signal })];
-	if (has)
-		rows.push(actionRow('', null, tr('Remove'), () => geoidRemove(geo, ctx), { key: 'geoid_remove', signal: ctx.signal }));
-	return rows;
+	await pushLiveArgs(signal);
 }
 
 function mockRows(ctx) {
@@ -166,9 +64,7 @@ function mockRows(ctx) {
 	const st = get(P_SYS_TIME);
 	const sysTime = typeof st === 'boolean' ? st : true;
 	const cf = courseFilterOf(get(P_COURSE));
-	const changed = () => mockOptionsChanged(ctx.signal);
-	const datum = datumArgs(get)[P_DATUM];
-	const c = datumCustomOf(get(P_DATUM_CUSTOM));
+	const changed = () => pushLiveArgs(ctx.signal);
 	const alt = altRefLabels(tr);
 	return [
 		switchRow(P_SEND, phraseText('Send positions to Android'), send
@@ -187,17 +83,15 @@ function mockRows(ctx) {
 			sub: cf === 0 ? tr('Off: the receiver\'s course is sent as it reports it') : tr('{level}: higher levels smooth more but follow a turn later. Starts again after a stop or a 5 s gap.', { level: courseFilterLabel(tr, cf) }),
 			onChange: changed,
 		}),
-		flowChoiceRow(tr('Datum of the position sent'), [datumLabel(tr, datum), datumHelp(tr, datum), datum === DATUM_CUSTOM && c ? datumCustomText(c) : null].filter((x) => x !== null).join('\n'),
-			[DATUM_OFF, ...DATUM_PRESETS, DATUM_CUSTOM].map((d) => [d, datumLabel(tr, d)]), datum, (v) => chooseDatum(ctx, v), { key: P_DATUM, signal: ctx.signal }),
 	];
 }
 
 export async function mountMock(root, ctx) {
 	const main = section((k) => k.startsWith('mock_'), () => mockRows(ctx));
-	const geo = { info: null, sect: null };
-	const g = section([P_ALT_REF], () => geoidRows(ctx, geo));
-	geo.sect = g;
-	root.append(card(null, main.node, g.node));
-	void runQuiet(() => geoidRead(geo, ctx.signal), ctx.signal);
-	await followSections([main, g], ctx.signal);
+	const geoid = el('div');
+	const datum = el('div');
+	root.append(card(null, main.node, geoid, datum)); // lib/mock_options.dart: GeoidSettings, then DatumSettings
+	mountDatum(datum, ctx.signal);
+	void runQuiet(() => mountGeoid(geoid, ctx.signal), ctx.signal);
+	await followSections([main], ctx.signal);
 }

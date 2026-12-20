@@ -4,7 +4,9 @@
 // (lib/utils_ui.dart) and the saved connect args (lib/saved_args.dart). Texts through the caller's tr (passed in),
 // keyed by the same English as Dart. Pure: no DOM, clock, IO.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
+import { isFeetUnit, lenPerMetre, lenText } from './coord-format-logic.js';
 import { dartIntParse } from './view-text.js';
+import { DEMO_SOURCE, GIVE_UP_CHOICES, RECONNECT_INTERVALS, SOURCE_IDS, USB_BAUDS, demoName, giveUpOf, reconnectSecsOf, sourceOf } from './connect-args-logic.js';
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const str = (v) => (v === null || v === undefined ? '' : String(v));
@@ -78,35 +80,6 @@ export const coordFormatLabels = (tr) => ({
 export const lenUnitLabels = (tr) => ({ metric: tr('Metres'), feet: tr('Feet'), ft_in: tr('Feet and inches'), us_ft: tr('US survey feet') });
 export const timeRefLabels = (tr) => ({ utc: 'UTC', local: tr('This device\'s time zone') });
 
-/** The stored length unit: anything unknown is metric (coord_format.dart lenUnitOf; the pref values). */
-export const lenUnitOf = (v) => (['feet', 'ft_in', 'us_ft'].includes(v) ? v : 'metric');
-export const isFeetUnit = (u) => u !== 'metric';
-const M_FOOT = 0.3048, M_US_FOOT = 1200 / 3937, M_INCH = 0.0254;
-export const lenPerMetre = (u) => (u === 'metric' ? 1 : u === 'us_ft' ? 1 / M_US_FOOT : 1 / M_FOOT);
-export const lenSym = (u) => (u === 'metric' ? 'm' : u === 'us_ft' ? 'ftUS' : 'ft');
-
-/** Feet and inches: 5' 3.2" (coord_format.dart feetInchesText). @param {number} metres @param {number} digits */
-export function feetInchesText(metres, digits) {
-	const d = digits <= 1 ? 0 : Math.min(3, Math.max(0, digits - 1));
-	const scale = 10 ** d;
-	const total = Math.round(Math.abs(metres) / M_INCH * scale);
-	const perFoot = 12 * scale;
-	const ft = Math.floor(total / perFoot);
-	const inch = (total % perFoot) / scale;
-	const sign = metres < 0 && total > 0 ? '-' : '';
-	return `${sign}${ft}' ${inch.toFixed(d)}"`;
-}
-
-/** A length from metres in unit u, [value, unit] (coord_format.dart lenText). */
-export function lenText(metres, u, digits) {
-	const unit = u === 'ft_in' ? '' : lenSym(u);
-	if (typeof metres !== 'number' || !Number.isFinite(metres))
-		return ['-', unit];
-	if (u === 'ft_in')
-		return [feetInchesText(metres, digits), unit];
-	return [(metres * lenPerMetre(u)).toFixed(digits), unit];
-}
-
 /** The saved language choice, anything else "auto" (lib/lang_settings.dart langPrefOf). */
 export const langPrefOf = (v) => (['auto', 'en', 'ja'].includes(v) ? v : 'auto');
 
@@ -115,19 +88,9 @@ export const screenOnWanted = (connected, p) => !!connected && p !== false;
 
 // ---- the receiver's reach (lib/connection_reach.dart) ----
 
-export const RECONNECT_INTERVALS = [5, 15, 30, 60];
+// the reach choices and their parsing are connect-args-logic.js's (one copy)
+export { GIVE_UP_CHOICES, RECONNECT_INTERVALS, giveUpOf, reconnectSecsOf };
 export const DEFAULT_RECONNECT_SECS = 15;
-export const GIVE_UP_CHOICES = [0, 3, 10, 30, 100];
-
-const reachInt = (v) => (typeof v === 'number' ? Math.trunc(v) : (intOf(trimS(v)) ?? -1));
-export function reconnectSecsOf(v) {
-	const n = reachInt(v);
-	return RECONNECT_INTERVALS.includes(n) ? n : DEFAULT_RECONNECT_SECS;
-}
-export function giveUpOf(v) {
-	const n = reachInt(v);
-	return GIVE_UP_CHOICES.includes(n) ? n : 0;
-}
 export const reconnectSubtitle = (tr, secs, giveUp) => (giveUp === 0
 	? tr('Tries again every {secs} seconds until you disconnect', { secs })
 	: tr('Tries again every {secs} seconds, gives up after {giveUp} tries in a row', { secs, giveUp }));
@@ -155,35 +118,11 @@ export const askGsvFamilyPref = (id) => `ask_gsv_${id}`;
 /** How many families are ticked (on unless false). @param {(k: string) => any} get */
 export const askGsvFamiliesOn = (get) => ASK_GSV_FAMILIES.filter(([id]) => get(askGsvFamilyPref(id)) !== false).length;
 
-/** The reach part of the connect args. @param {(k: string) => any} get */
-export function reachArgs(get) {
-	const app = trimS(get('open_app'));
-	const a = {
-		reconnect_interval_secs: reconnectSecsOf(get('reconnect_interval_secs')),
-		reconnect_max_tries: giveUpOf(get('reconnect_max_tries')),
-		[ASK_GSV_PREF]: get(ASK_GSV_PREF) !== false,
-	};
-	for (const [id] of ASK_GSV_FAMILIES)
-		a[askGsvFamilyPref(id)] = get(askGsvFamilyPref(id)) !== false;
-	if (app !== '')
-		a.open_app = app;
-	return a;
-}
-
-export const DEMO_SOURCE = 'demo';
-/** What the DEMO is called on every screen (lib/ui_logic.dart demoName). */
-export function demoName(tr, uri, name) {
-	if (trimS(uri) === '')
-		return tr('DEMO replay (bundled track)');
-	const n = trimS(name);
-	return n === '' ? tr('DEMO replay (a file you chose)') : tr('DEMO replay ({n})', { n });
-}
+export { DEMO_SOURCE, SOURCE_IDS, USB_BAUDS, demoName, sourceOf };
 export const demoMockWarning = (tr) => tr('Other apps (maps, navigation, Tasker) will get the recorded positions as if they were your real location, until you disconnect. Use this only to test those apps.');
 
 // ---- the chosen receiver (lib/ui_logic.dart / connect.dart) ----
 
-export const SOURCE_IDS = ['bt', 'usb', 'tcp', 'serial'];
-export const sourceOf = (v) => (typeof v === 'string' && (SOURCE_IDS.includes(v) || v === DEMO_SOURCE) ? v : 'bt');
 export const shortAddr = (a) => (a.length <= 5 ? a : '...' + a.slice(-5));
 
 function tcpOk(host, port) {
@@ -260,29 +199,6 @@ export function recTypes(get) {
 export const recAnyType = (t) => Object.values(t).some((v) => v);
 export const recNoShareable = (t) => t.rec_csv !== true && t.rec_gpx !== true && t.rec_kml !== true;
 
-export function recGateArgs(get) {
-	const f = get('rec_gate_fix');
-	return {
-		rec_gate_acc_cm: pick(get('rec_gate_acc_cm'), REC_GATE_ACC_CMS),
-		rec_gate_fix: typeof f === 'string' && REC_GATE_FIXES.includes(f) ? f : 'any',
-		rec_gate_age_s: pick(get('rec_gate_age_s'), REC_GATE_AGE_SS),
-	};
-}
-
-/** The connect args of the recording options; anything not offered is 0 (off). */
-export function recArgs(get) {
-	return {
-		rec_interval_s: pick(get('rec_interval_s'), REC_INTERVALS),
-		rec_min_speed_kmh: pick(get('rec_min_speed_kmh'), REC_MIN_SPEEDS),
-		rec_max_file_mb: pick(get('rec_max_file_mb'), REC_MAX_FILE_MBS),
-		rec_space_mb: pick(get('rec_space_mb'), REC_SPACE_MBS),
-		...recTypes(get),
-		track_speed: get('track_speed') !== false,
-		track_accuracy: get('track_accuracy') !== false,
-		...recGateArgs(get),
-	};
-}
-
 export const intervalLabel = (tr, s) => (s === 0 ? tr('Every fix') : tr('Every {s} s', { s }));
 export const minSpeedLabel = (tr, k) => (k === 0 ? tr('Off') : `${k} km/h`);
 export const maxFileLabel = (tr, mb) => (mb === 0 ? tr('No limit') : tr('{mb} MB, then a new file', { mb }));
@@ -343,27 +259,6 @@ export const CORR_SRC = 'corr_src';
 export const CORR_RADIO = 'usb_radio';
 export const RADIO_KEYS = { name: 'usb_radio_name', vid: 'usb_radio_vid', pid: 'usb_radio_pid', baud: 'usb_radio_baud', port: 'usb_radio_port', product: 'usb_radio_product' };
 export const DEFAULT_RADIO_BAUD = 9600;
-/** Java usb_in.BAUDS (lib/ui_logic.dart usbBauds). */
-export const USB_BAUDS = [4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
-
-export function radioChosen(get) {
-	return trimS(get(CORR_SRC)) === CORR_RADIO && (trimS(get(RADIO_KEYS.name)) !== '' || trimS(get(RADIO_KEYS.vid)) !== '');
-}
-
-/** The corrections-source part of the connect args: nothing unless the radio is chosen. */
-export function corrArgs(get) {
-	if (trimS(get(CORR_SRC)) !== CORR_RADIO)
-		return {};
-	const s = (k) => trimS(get(k));
-	return {
-		[CORR_SRC]: CORR_RADIO,
-		[RADIO_KEYS.name]: s(RADIO_KEYS.name),
-		[RADIO_KEYS.vid]: s(RADIO_KEYS.vid),
-		[RADIO_KEYS.pid]: s(RADIO_KEYS.pid),
-		[RADIO_KEYS.baud]: s(RADIO_KEYS.baud) === '' ? String(DEFAULT_RADIO_BAUD) : s(RADIO_KEYS.baud),
-		[RADIO_KEYS.port]: s(RADIO_KEYS.port) === '' ? '0' : s(RADIO_KEYS.port),
-	};
-}
 
 /** What the settings call the chosen radio ("" = none chosen). */
 export function radioLabel(tr, get) {
@@ -382,32 +277,4 @@ export function usbDeviceSubtitle(tr, d) {
 	if (name === null)
 		return ports === 0 ? tr('Not a USB serial device Bluetooth GNSS can drive') : tr('USB serial, may not work: not a standard CDC device or a known chip');
 	return tr('USB serial ({name}){ports}', { name, ports: ports > 1 ? tr(', {n} ports', { n: ports }) : '' });
-}
-
-// ---- the saved connect args (lib/saved_args.dart settingsConnectArgs) ----
-
-/** The connect args that come from Settings alone (the parts this page owns); other pages add theirs (NTRIP profile,
- *  outputs) as parts. radioAllowed: the experimental usb_radio switch. @param {(k: string) => any} get
- *  @param {string} logDir @param {boolean} radioAllowed */
-export function settingsConnectArgsCore(get, logDir, radioAllowed) {
-	const corr = radioAllowed ? corrArgs(get) : {};
-	const or = (k, d) => {
-		const v = get(k);
-		return v === null || v === undefined ? d : v;
-	};
-	const a = {
-		...reachArgs(get),
-		...recArgs(get),
-		ntrip_rec: get('ntrip_rec') === true,
-		secure: or('secure', true),
-		device_cep: or('device_cep', '5.0'),
-		reconnect: or('reconnect', false),
-		log_bt_rx_log_uri: get('log_bt_rx') === true ? logDir : '',
-		disable_ntrip: or('disable_ntrip', false),
-		...(Object.keys(corr).length === 0 ? { [CORR_SRC]: 'ntrip' } : corr),
-		autostart: or('autostart', false),
-		demo_mock: get('demo_mock') === true,
-	};
-	delete a.open_app;
-	return a;
 }

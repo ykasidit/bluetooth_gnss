@@ -14,6 +14,10 @@ import * as C from './connect-logic.js';
 import * as A from './connect-args-logic.js';
 import { fixQualityOf } from './view-text.js';
 import { mountCorrections } from './corrections.js';
+import { onLiveArgs, pushLiveArgs } from './live-push.js';
+import { screenOnWanted } from './settings-logic.js';
+import { hashOf } from './router-logic.js';
+import { appReady } from './app-start.js';
 
 const CHECK_MS = 2000;
 const FRESH_WAIT_MS = 20000;
@@ -84,6 +88,21 @@ async function summaryNow(signal) {
 	s.receiverName = sel.name;
 }
 
+/** A track file another app opened us with or shared to us (lib/map_layers.dart TrackImportListener): the full-screen
+ *  map opens with it as a layer. The name is the person's: on screen only. @param {any} imp take_track_import's answer */
+function trackImport(imp) {
+	if (!imp || typeof imp !== 'object')
+		return;
+	if (imp.error === 'too_big') {
+		notice(tr('The file is larger than 200 MB.'));
+		return;
+	}
+	if (typeof imp.path !== 'string')
+		return;
+	const name = imp.path.split('/').pop() || '';
+	location.hash = hashOf('fullmap', [], { layer: name, dir: 'track_layers', label: typeof imp.name === 'string' && imp.name !== '' ? imp.name : tr('A file you chose') });
+}
+
 async function checkOnce(signal) {
 	const gen = C.checkBegin(s);
 	alarms = C.parseAlarmStatus(await callOr('alarm_status', null, null, { signal }));
@@ -92,7 +111,8 @@ async function checkOnce(signal) {
 	const ans = { connected: (await callOr('is_bt_connected', null, false, { signal })) === true };
 	s.btConnected = ans.connected;
 	ntripStatus = await callOr('ntrip_status', null, {}, { signal }) || {};
-	const want = ans.connected && get('keep_screen_on') !== false;
+	trackImport(await callOr('take_track_import', null, null, { signal })); // lib/connect.dart _pollNtrip: pollTrackImport
+	const want = screenOnWanted(ans.connected, get('keep_screen_on'));
 	if (want !== screenOn) {
 		screenOn = want;
 		await callOr('keep_screen_on', { on: want }, null, { signal });
@@ -439,16 +459,15 @@ async function removeOffsets() {
 }
 
 async function liveArgsNow() {
-	try {
-		await call('setLiveArgs', A.liveArgs(get));
-		s.sessionMock = null; // the session now runs as the settings say
-		dlog('live settings sent to the service');
-	} catch {
-		dlog('remove offsets: setLiveArgs failed');
-	}
+	await pushLiveArgs(life.signal);
 	life.signal.throwIfAborted();
 	render();
 }
+
+// any page's setLiveArgs: the session now runs as the settings say (lib/connect.dart setLiveArgs sessionMock = null)
+onLiveArgs(() => {
+	s.sessionMock = null;
+});
 
 async function turnOffMockOptions() {
 	await setPref('mock_antenna_height_m', '0.0');
@@ -603,8 +622,8 @@ onLang(() => {
 watchPrefs(() => render());
 
 async function start(signal) {
-	// the settings arrive with the page frame (nav.js); the first check waits for them a moment
-	await sleep(50, signal);
+	// the settings and the start steps come with the page frame (nav.js, app-start.js): the first check waits for them
+	await appReady.wait(true, { ms: 10000, signal });
 	signal.throwIfAborted();
 	staticWords();
 	render();

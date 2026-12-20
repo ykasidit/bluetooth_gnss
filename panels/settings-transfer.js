@@ -14,7 +14,10 @@ import {
 	settingsUrlOf, utf8Len,
 } from './settings-file-logic.js';
 import { settingLabel, settingValueShown } from './settings-labels-logic.js';
-import { alarmArgs, expOnIds, liveArgs, pushesFor } from './settings-push-logic.js';
+import { pushesFor } from './connect-args-logic.js';
+import { pushAlarms, pushExperimental, pushLang, pushLiveArgs } from './live-push.js';
+
+export { pushLiveArgs };
 
 /** A line in the trace (Java's Log, through the scrubber); never throws, never awaited by the caller.
  *  @param {string} msg */
@@ -24,23 +27,6 @@ export function dlog(msg) {
 
 const PICK_MS = 30 * 60 * 1000; // a picker waits for the person
 const SHARE_MS = 30 * 60 * 1000; // the share sheet too
-
-/** setLiveArgs as the Dart screen sends it (mockOptionsChanged): the running session follows the settings. */
-export async function pushLiveArgs(signal) {
-	const a = liveArgs(pref);
-	if (!a) {
-		dlog('mock options: setLiveArgs failed: FormatException');
-		return;
-	}
-	try {
-		await call('setLiveArgs', a, { signal });
-		dlog('live settings sent to the service');
-	} catch (e) {
-		if (isAbort(e))
-			throw e;
-		dlog(`mock options: setLiveArgs failed: ${e && e.code}`);
-	}
-}
 
 /** Store checked values, keep the corrections profile and the NTRIP switch pair in step, and tell Java what Settings
  *  tells it at each change (R13-B1): setLiveArgs, set_alarms, set_experimental, set_app_lang.
@@ -55,13 +41,13 @@ export async function storeSettings(values, signal) {
 		await setPref(k, v);
 	const p = pushesFor(Object.keys(values));
 	if (p.lang)
-		await callOr('set_app_lang', { lang: pref('app_lang', 'auto') }, null, { signal });
+		await pushLang(signal);
 	if (p.exp)
-		await callOr('set_experimental', { on: pref('exp_on') === true, ids: expOnIds(pref) }, null, { signal });
+		await pushExperimental(signal);
 	if (p.live)
 		await pushLiveArgs(signal);
 	if (p.alarms)
-		await callOr('set_alarms', alarmArgs(pref), null, { signal });
+		await pushAlarms(undefined, signal);
 }
 
 const shown = (k, v) => settingValueShown(k, v, (x) => pref(x, null), tr, langName);

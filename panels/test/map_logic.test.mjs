@@ -4,6 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../map-logic.js';
+import * as CA from '../connect-args-logic.js';
+import * as D from '../datum-logic.js';
 
 const DAY = 86400000;
 const utc = (y, m, d, h = 0) => Date.UTC(y, m - 1, d, h);
@@ -128,18 +130,19 @@ test('a long press: true metres at the receiver\'s latitude; offsets; the live a
 	assert.equal(M.offsetsActive(() => '0.0'), false);
 	assert.equal(M.offsetsActive((k) => (k === 'mock_lon_offset_meters' ? '3.5' : '0')), true);
 	assert.equal(M.offsetsActive(() => 'garbage'), false);
-	const a = M.liveArgs((k) => ({ mock_lat_offset_meters: '12.5', mock_lon_offset_meters: 'x', mock_hold_kmh: 4, mock_datum: 'custom', mock_datum_custom: 'bad', mock_antenna_height_m: '1.8' })[k]);
+	// the map's long press sends through the one builder (connect-args-logic.js liveArgs)
+	assert.throws(() => CA.liveArgs((k) => ({ mock_lon_offset_meters: 'x' })[k] ?? null), /FormatException/, 'an offset Dart cannot parse: nothing is sent');
+	const a = CA.liveArgs((k) => ({ mock_lat_offset_meters: '12.5', mock_hold_kmh: 4, mock_datum: 'custom', mock_datum_custom: 'bad', mock_antenna_height_m: '1.8' })[k] ?? null);
 	assert.equal(a.mock_lat_offset_meters, 12.5);
-	assert.equal(a.mock_lon_offset_meters, 0, 'a stored offset that is no number is sent as 0');
 	assert.equal(a.mock_hold_kmh, 0, '4 km/h is not offered');
 	assert.equal(a.mock_datum, 'off', 'a custom datum Java would refuse is sent as off');
 	assert.equal(a.mock_antenna_height_m, 1.8);
 	assert.equal(a.mock_send, true);
 	assert.equal(a.mock_timestamp_use_system_time, true);
 	assert.equal(a.mock_alt_ref, 'ellipsoidal');
-	assert.equal(M.datumCustomOk('1,2,3,0.1,0.2,0.3,1.5,cf,grs80'), true);
-	assert.equal(M.datumCustomOk('1,2,3,0.1,0.2,0.3,1.5,cf,mars'), false);
-	assert.equal(M.datumCustomOk('1,2,3,0.1,0.2,\u00a00.3,1.5,cf,grs80'), false, 'a no-break space: Java refuses it');
+	assert.equal(D.datumCustomOf('1,2,3,0.1,0.2,0.3,1.5,cf,grs80') !== null, true);
+	assert.equal(D.datumCustomOf('1,2,3,0.1,0.2,0.3,1.5,cf,mars'), null);
+	assert.equal(D.datumCustomOf('1,2,3,0.1,0.2,\u00a00.3,1.5,cf,grs80'), null, 'a no-break space: Java refuses it');
 	assert.equal(M.demoSessionOf('demo', true), 'sent');
 	assert.equal(M.demoSessionOf('demo', null), 'local');
 	assert.equal(M.demoSessionOf('bt', true), '');
@@ -198,4 +201,14 @@ test('map file refusals have their own words', () => {
 	for (const w of ['notMapFile', 'vector', 'unsupported', 'noIndex', 'corrupt', 'whatever'])
 		assert.ok(M.mapFileRefusalText(w).endsWith('.'), w);
 	assert.match(M.mapFileRefusalText('vector'), /vector tiles/);
+});
+
+test('the layers a page asks the map to show: Recorded files\' list and one imported file; bad names refused', () => {
+	assert.deepEqual(M.layersParam({ layers: 'log:a_location.csv|log:b_track.gpx' }, 10).map((l) => [l.dir, l.name]), [['log', 'a_location.csv'], ['log', 'b_track.gpx']]);
+	assert.deepEqual(M.layersParam({ layer: 'x.gpx', dir: 'track_layers', label: 'My walk' }, 10), [{ dir: 'track_layers', name: 'x.gpx', label: 'My walk' }]);
+	assert.deepEqual(M.layersParam({ layer: 'y.csv' }, 10), [{ dir: 'log', name: 'y.csv', label: 'y.csv' }]);
+	assert.deepEqual(M.layersParam({ layers: 'etc:passwd|log:../x|log:a/b|:x|log:|log:a|log:a' }, 10).map((l) => l.name), ['a'], 'other folders, paths, empties and repeats are left out');
+	assert.equal(M.layersParam({ layers: Array.from({ length: 12 }, (_, i) => `log:f${i}.gpx`).join('|') }, 10).length, 10);
+	assert.deepEqual(M.layersParam({}, 10), []);
+	assert.deepEqual(M.layersParam(null, 10), []);
 });

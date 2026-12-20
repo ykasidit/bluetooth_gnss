@@ -18,11 +18,12 @@ import { BASE_CUSTOM, BASE_FILE, BASE_IDS, BASE_OFFLINE, BASE_OSM, BASE_SAT, CUS
 	LAYERS_MAX, LAYER_COLORS, LAYER_POINTS_MAX, OFFSET_KEYS, PREF_MAP_BASE, PREF_MAP_CUSTOM_CREDIT, PREF_MAP_CUSTOM_URL,
 	PREF_MAP_FILE_NAME, PREF_MAP_FILE_URI, PREF_MAP_LAST_VIEW, TRACK_COLOR, accuracyCircleNote, accuracyRadius, baseCredit, baseStyle,
 	baseLabel, baseNeedsNetwork, baseNote, baseOf, baseStored, boundsOf, creditLink, customTemplate, customUrlError, dayText,
-	demoSessionOf, freeColor, hasKeyPlaceholder, headingOf, lastViewOf, lastViewText, layerGeo, layerInfoText, liveArgs, mapFileRefusalText,
+	demoSessionOf, freeColor, hasKeyPlaceholder, headingOf, lastViewOf, lastViewText, layerGeo, layerInfoText, layersParam, mapFileRefusalText,
 	mapHint, mapOffsetQuestion, offsetNotice, offsetText, offsetsActive, pressOffset, recLayerKind, ringOf, satLatest, satStep, systemsNote,
 	trackLines } from '../map-logic.js';
 import { compassEventOf, compassNote, compassStep, declDue, mapBearingFor, mapTurnDue } from '../compass-logic.js';
 import { storedParse } from '../plot-logic.js';
+import { pushLiveArgs } from '../live-push.js';
 
 /** A call whose answer may be lost: the fallback on any failure, a stop included (a background step of the page
  *  must not reject when the page is left; it checks signal.aborted before it paints). */
@@ -43,7 +44,6 @@ const TRACK_MAX = 3600; // plot_logic.dart trackMax
 const SHEET_RECORDINGS_MAX = 12;
 const LAYER_FILE_MAX = 200 * 1024 * 1024; // as Java's import cap
 const READ_CHUNK = 1024 * 1024;
-const LIVE_ARGS_MS = 10000;
 const ORIGIN = 'https://appassets.androidplatform.net'; // the WebView's asset loader serves the saved maps here
 const LABEL_SIDE = { GP: 'r', GL: 'l', GA: 'b', GB: 't', GQ: 'tr', GI: 'bl' };
 
@@ -568,7 +568,7 @@ async function longPress(S, ui, at, signal) {
 	try {
 		await setPref('mock_lat_offset_meters', String(o.latM));
 		await setPref('mock_lon_offset_meters', String(o.lonM));
-		await sendLiveArgs(signal);
+		await pushLiveArgs(signal);
 	} catch {
 		notice(tr('The setting could not be saved.'));
 	}
@@ -576,15 +576,12 @@ async function longPress(S, ui, at, signal) {
 		renderBanners(S, ui);
 }
 
-async function sendLiveArgs(signal) {
-	await call('setLiveArgs', liveArgs((k) => pref(k)), { ms: LIVE_ARGS_MS, signal });
-}
 
 async function removeOffsets(S, ui, signal) {
 	try {
 		for (const k of OFFSET_KEYS)
 			await setPref(k, '0.0');
-		await sendLiveArgs(signal);
+		await pushLiveArgs(signal);
 	} catch {
 		notice(tr('The setting could not be saved.'));
 	}
@@ -1152,11 +1149,11 @@ export const page = {
 			void openFile(S, cmd, pref(PREF_MAP_FILE_URI), String(pref(PREF_MAP_FILE_NAME, '') || ''), signal);
 		void trackLoad(S, cmd, signal);
 		void sessionLoad(S, cmd, signal);
-		if (typeof ctx.params.layer === 'string' && ctx.params.layer !== '') { // opened from Recorded files "Show on map"
+		const asked = layersParam(ctx.params, LAYERS_MAX); // Recorded files "Show on map", a track file opened with the app
+		if (asked.length)
 			S.follow = false;
-			const dir = ctx.params.dir === 'track_layers' ? 'track_layers' : 'log';
-			void addLayerShown(S, cmd, dir, ctx.params.layer, ctx.params.layer, dir === 'log', signal);
-		}
+		for (const L of asked)
+			void addLayerShown(S, cmd, L.dir, L.name, L.label, L.dir === 'log', signal);
 		const imp = await ask('take_track_import', null, null, signal); // a file opened with or shared to this app
 		if (imp && typeof imp === 'object')
 			void addPicked(S, cmd, imp, signal);

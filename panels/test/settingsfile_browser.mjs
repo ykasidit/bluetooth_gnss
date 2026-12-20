@@ -228,8 +228,17 @@ try {
 	const mt = await j.text('#managed_set');
 	if (!mt.includes('2') || mt.includes('fleet.example') || /device manager/.test(mt))
 		fail('the managed line (Japanese, names not values): ' + mt);
-	if ((await j.calls('prefs_set')).length)
-		fail('the Settings page stored a managed configuration (only the app start does)');
+	// the app start (app-start.js, lib/main.dart applyManagedConfig) stored the set whole, once; the page only lists it
+	const ms = (await j.calls('prefs_set')).filter((c) => (c.args.key === 'reconnect' && c.args.value === true) || c.args.value === 'fleet.example');
+	if (ms.length !== 2 || (await j.prefs()).reconnect !== true || (await j.prefs()).ntrip_host !== 'fleet.example')
+		fail('the app start did not store the managed configuration once: ' + JSON.stringify(ms));
+	const before = (await j.calls('prefs_set')).length;
+	await j.go('#/');
+	await j.page.waitForTimeout(100);
+	await j.go('#/settingsfile');
+	await j.page.waitForSelector('#managed_set:not([hidden])');
+	if ((await j.calls('prefs_set')).length !== before)
+		fail('the Settings file page stored a managed configuration (only the app start does)');
 	await j.page.click('#settings_export');
 	const jd = await dialogText(j);
 	if (jd.includes('Include private settings'))

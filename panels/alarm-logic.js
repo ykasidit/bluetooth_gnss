@@ -2,7 +2,8 @@
 // alarm_rules reads them), the presets, and the active-alarm words from the service's alarm_status. The service decides
 // every alarm in its 1 s watch loop. Texts through the caller's tr. Pure.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
-import { feetInchesText, intOf, isFeetUnit, lenPerMetre, lenSym, lenUnitOf } from './settings-logic.js';
+import { alarmArgs } from './connect-args-logic.js';
+import { feetInchesText, isFeetUnit, lenPerMetre, lenSym } from './coord-format-logic.js';
 
 export const NOFIX_SECS = [0, 5, 10, 30, 60, 120];
 export const RTK_NOTFIXED_SECS = [0, 30, 60, 120, 300, 600];
@@ -19,34 +20,8 @@ export const ALARM_DEFAULTS = {
 };
 export const ALARM_KEYS = Object.keys(ALARM_DEFAULTS);
 
-const pick = (v, offered) => {
-	const n = intOf(v);
-	return n !== null && offered.includes(n) ? n : 0;
-};
-const on = (v, d) => (typeof v === 'boolean' ? v : d);
-
-/** The args for connect and set_alarms (Java alarm_rules.from_args); anything not offered is off.
- *  @param {(k: string) => any} get */
-export function alarmArgs(get) {
-	const u = lenUnitOf(get('len_unit'));
-	return {
-		alarm_link: on(get('alarm_link'), false),
-		alarm_nofix_s: pick(get('alarm_nofix_s'), NOFIX_SECS),
-		alarm_rtk_lost: on(get('alarm_rtk_lost'), false),
-		alarm_rtk_notfixed_s: pick(get('alarm_rtk_notfixed_s'), RTK_NOTFIXED_SECS),
-		alarm_ntrip_down_s: pick(get('alarm_ntrip_down_s'), NTRIP_DOWN_SECS),
-		alarm_corr_age_s: pick(get('alarm_corr_age_s'), CORR_AGE_SECS),
-		alarm_acc_m: pick(get('alarm_acc_cm'), ACC_CMS) / 100,
-		alarm_pdop: pick(get('alarm_pdop'), PDOPS),
-		alarm_sats_min: pick(get('alarm_sats_min'), SATS_MIN),
-		alarm_sound: on(get('alarm_sound'), true),
-		alarm_vibrate: on(get('alarm_vibrate'), true),
-		alarm_notify: on(get('alarm_notify'), true),
-		alarm_repeat: on(get('alarm_repeat'), false),
-		alarm_feet: isFeetUnit(u),
-		alarm_len_unit: u,
-	};
-}
+/** The args for connect and set_alarms: connect-args-logic.js's (one builder). */
+export { alarmArgs };
 
 const NOT_RULES = new Set(['alarm_sound', 'alarm_vibrate', 'alarm_notify', 'alarm_repeat', 'alarm_feet', 'alarm_len_unit']);
 

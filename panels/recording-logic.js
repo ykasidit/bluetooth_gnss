@@ -2,6 +2,7 @@
 // track_rules reads them), which files of the logs folder are recordings, their list, a rename of a whole recording,
 // and the texts the screens show (made with the tr() the caller passes). Pure: no DOM, no IO.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
+import { recArgs, recGateArgs } from './connect-args-logic.js';
 import { trackFormatExt } from './track-export-logic.js';
 
 /** @typedef {(en: string, args?: Record<string, any>) => string} Tr */
@@ -14,19 +15,6 @@ export const REC_SPACE_MBS = [0, 200, 500, 1000, 2000, 5000, 10000]; // 0 = no c
 export const REC_GATE_ACC_CMS = [0, 2, 5, 10, 50, 100, 200, 500, 1000]; // 0 = off
 export const REC_GATE_FIXES = ['any', 'dgnss', 'float', 'fixed'];
 export const REC_GATE_AGE_SS = [0, 1, 2, 5, 10, 30, 60]; // 0 = off
-
-/** Dart's int.tryParse("$v") for a stored choice. */
-function intOf(v) {
-	if (typeof v === 'number')
-		return Number.isInteger(v) ? v : null;
-	const t = String(v ?? '').trim();
-	return /^[+-]?\d+$/.test(t) ? Number(t) : null;
-}
-
-const pick = (v, offered) => {
-	const n = intOf(v);
-	return n !== null && offered.includes(n) ? n : 0;
-};
 
 /** The files a recording writes (WP12), one switch each under 'log_bt_rx', with their defaults (Java
  *  track_files.from_args): the location CSV and the raw log as before, the rest off. */
@@ -48,31 +36,10 @@ export const recAnyType = (t) => Object.values(t).some((v) => v === true);
 /** Neither the location CSV nor a GPX / KML file: a recording cannot be shared as GPX or KML. */
 export const recNoShareable = (t) => t.rec_csv !== true && t.rec_gpx !== true && t.rec_kml !== true;
 
-const pickFix = (v) => (typeof v === 'string' && REC_GATE_FIXES.includes(v) ? v : 'any');
-
-export function recGateArgs(get) {
-	return {
-		rec_gate_acc_cm: pick(get('rec_gate_acc_cm'), REC_GATE_ACC_CMS),
-		rec_gate_fix: pickFix(get('rec_gate_fix')),
-		rec_gate_age_s: pick(get('rec_gate_age_s'), REC_GATE_AGE_SS),
-	};
-}
+/** The connect args of the recording options: connect-args-logic.js's (one builder). */
+export { recArgs, recGateArgs };
 
 export const recGateOn = (a) => a.rec_gate_acc_cm !== 0 || a.rec_gate_fix !== 'any' || a.rec_gate_age_s !== 0;
-
-/** The connect args for the recording options; anything not offered is 0 (off). */
-export function recArgs(get) {
-	return {
-		rec_interval_s: pick(get('rec_interval_s'), REC_INTERVALS),
-		rec_min_speed_kmh: pick(get('rec_min_speed_kmh'), REC_MIN_SPEEDS),
-		rec_max_file_mb: pick(get('rec_max_file_mb'), REC_MAX_FILE_MBS),
-		rec_space_mb: pick(get('rec_space_mb'), REC_SPACE_MBS),
-		...recTypes(get),
-		track_speed: get('track_speed') !== false,
-		track_accuracy: get('track_accuracy') !== false,
-		...recGateArgs(get),
-	};
-}
 
 /** The kinds of recorded file, by the end of their name. */
 const SUFFIX_KIND = {

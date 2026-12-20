@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as P from '../plot-logic.js';
+import * as F from '../coord-format-logic.js';
 
 const lat0 = 48.1173, lon0 = 11.5167;
 const mLat = 1 / (P.EARTH_RADIUS_M * Math.PI / 180);
@@ -111,9 +112,9 @@ test('plot radius: plain numbers around the 95 % circle; thin keeps the last', (
 	assert.equal(t.length, 500);
 	assert.equal(t[0], 0);
 	assert.equal(t[t.length - 1], 35999);
-	assert.equal(P.ringLabel(0.25, 'metric'), '0.25 m');
-	assert.equal(P.ringLabel(20, 'metric'), '20 m');
-	assert.equal(P.ringLabel(0.3048, 'feet'), '1 ft');
+	assert.equal(F.ringLabel(0.25, 'metric'), '0.25 m');
+	assert.equal(F.ringLabel(20, 'metric'), '20 m');
+	assert.equal(F.ringLabel(0.3048, 'feet'), '1 ft');
 });
 
 test('stored points: from the mean, through JSON and back, and the CSV', () => {
@@ -150,26 +151,26 @@ test('stored points: damaged entries are skipped, never thrown; the cap', () => 
 });
 
 test('lengths: feet and inches rounded as a whole, US survey foot, unknown is a dash', () => {
-	assert.equal(P.feetInchesText(0.3048 * 12 / 12 * 1 - 0.0001, 2), '1\' 0.0"');
-	assert.equal(P.feetInchesText(-0.01, 3), '-0\' 0.39"');
-	near(P.lenPerMetre('us_ft'), 3937 / 1200, 1e-12);
-	assert.notEqual(P.lenPerMetre('us_ft'), P.lenPerMetre('feet'));
-	assert.deepEqual(P.lenText(null, 'metric', 3), ['-', 'm']);
-	assert.deepEqual(P.lenText(1, 'ft_in', 2), ['3\' 3.4"', '']);
-	assert.deepEqual(P.lenFine(0.0123, 'metric'), ['0.012', 'm']);
-	assert.equal(P.lenUnitOf('garbage'), 'metric');
-	assert.equal(P.lenSym('us_ft'), 'ftUS');
+	assert.equal(F.feetInchesText(0.3048 * 12 / 12 * 1 - 0.0001, 2), '1\' 0.0"');
+	assert.equal(F.feetInchesText(-0.01, 3), '-0\' 0.39"');
+	near(F.lenPerMetre('us_ft'), 3937 / 1200, 1e-12);
+	assert.notEqual(F.lenPerMetre('us_ft'), F.lenPerMetre('feet'));
+	assert.deepEqual(F.lenText(null, 'metric', 3), ['-', 'm']);
+	assert.deepEqual(F.lenText(1, 'ft_in', 2), ['3\' 3.4"', '']);
+	assert.deepEqual(F.lenFine(0.0123, 'metric'), ['0.012', 'm']);
+	assert.equal(F.lenUnitOf('garbage'), 'metric');
+	assert.equal(F.lenSym('us_ft'), 'ftUS');
 });
 
 test('coordinates: the three formats carry their rounding (never 60\' or 60")', () => {
-	assert.deepEqual(P.latFmt(48.1173, 'dd'), ['48.1173000', 'N']);
-	assert.deepEqual(P.lonFmt(-11.5, 'dd'), ['11.5000000', 'W']);
-	assert.deepEqual(P.latFmt(48.1173, 'dm'), ['48\u00b0 07.03800\'', 'N']);
-	assert.deepEqual(P.latFmt(48.1173, 'dms'), ['48\u00b0 07\' 02.280"', 'N']);
-	assert.deepEqual(P.latFmt(9.99999999999, 'dm'), ['10\u00b0 00.00000\'', 'N']);
-	assert.deepEqual(P.latFmt(91, 'dd'), ['-', '']);
-	assert.equal(P.positionText(1, 2, 'dm'), '1\u00b0 00.00000\' N, 2\u00b0 00.00000\' E');
-	assert.equal(P.positionText(null, 2, 'dd'), '');
+	assert.deepEqual(F.latFmt(48.1173, 'dd'), ['48.1173000', 'N']);
+	assert.deepEqual(F.lonFmt(-11.5, 'dd'), ['11.5000000', 'W']);
+	assert.deepEqual(F.latFmt(48.1173, 'dm'), ['48\u00b0 07.03800\'', 'N']);
+	assert.deepEqual(F.latFmt(48.1173, 'dms'), ['48\u00b0 07\' 02.280"', 'N']);
+	assert.deepEqual(F.latFmt(9.99999999999, 'dm'), ['10\u00b0 00.00000\'', 'N']);
+	assert.deepEqual(F.latFmt(91, 'dd'), ['-', '']);
+	assert.equal(F.positionText(1, 2, 'dm'), '1\u00b0 00.00000\' N, 2\u00b0 00.00000\' E');
+	assert.equal(F.positionText(null, 2, 'dd'), '');
 	assert.equal(P.stampText(Date.UTC(2026, 11, 6, 14, 29, 58), 0), '2026-12-06 14:29:58');
 	assert.equal(P.stampText(Date.UTC(2026, 11, 6, 23, 0, 0), 120), '2026-12-07 01:00:00');
 	assert.equal(P.stampText(0, 0), '-');

@@ -542,3 +542,12 @@ test('the USB radio label, the RTK inputs from the session and the view, the rec
 	assert.deepEqual(R.receiverCorrRows({ diff_age_s: 1.25, diff_station: 12 }, EN), [['Age of corrections (receiver)', '1.3', 's'], ['Reference station (receiver)', '12', '']]);
 	assert.deepEqual(R.receiverCorrRows({ diff_age_s: 'x', diff_station: '' }, EN).map((r) => r[1]), ['-', '-']);
 });
+
+test('migrateNtripSwitch: on only with a stream set and corrections not disabled; once (lib/main.dart)', () => {
+	assert.deepEqual(N.ntripSwitchPlan(getOf({ ntrip_mountpoint: 'MP' })), { use_ntrip: true, disable_ntrip: false });
+	assert.deepEqual(N.ntripSwitchPlan(getOf({ ntrip_mountpoint: 'MP', disable_ntrip: true })), { use_ntrip: false, disable_ntrip: true });
+	assert.deepEqual(N.ntripSwitchPlan(getOf({})), { use_ntrip: false, disable_ntrip: true }, 'nothing set: off');
+	assert.deepEqual(N.ntripSwitchPlan(getOf({ ntrip_mountpoint: '' })), { use_ntrip: false, disable_ntrip: true });
+	assert.equal(N.ntripSwitchPlan(getOf({ use_ntrip: false, ntrip_mountpoint: 'MP' })), null, 'already chosen: never again');
+	assert.equal(N.ntripSwitchPlan(getOf({ use_ntrip: true })), null);
+});
