@@ -5,7 +5,7 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { callOr } from '../bridge.js';
 import { lang, menu, phrases, tr, trFrom } from '../lang.js';
-import { button, card, dialog, el, notice } from '../ui.js';
+import { button, card, dialog, el, notice, fill } from '../ui.js';
 import { sleep } from '../sync.js';
 import { JA_MENU } from '../strings-ja.js';
 import * as G from '../guide-logic.js';
@@ -58,7 +58,7 @@ export const page = {
 			};
 			const path = (taps) => G.pathText(guide, taps, T, menu, known);
 			const notes = [...guide.alsoTry, ...guide.notes].map((x) => el('p', { class: 'rs' }, '• ' + tr(x)));
-			root.replaceChildren(
+			fill(root,
 				el('p', null, tr('Android takes positions from another app only when you choose that app in Developer options. This is done once per phone, and only you can do it: no app can change this setting itself.')),
 				card('', el('div', { class: 'rt' }, name === '' ? tr('This phone') : name),
 					el('div', { class: 'rs' }, detected ? tr('Steps for {name}', { name: tr(guide.name) }) : tr('Steps for most Android phones')),

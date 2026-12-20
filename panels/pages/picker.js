@@ -7,7 +7,7 @@
 import { callOr } from '../bridge.js';
 import { tr } from '../lang.js';
 import { pref, setPref } from '../prefs.js';
-import { button, card, dialog, el } from '../ui.js';
+import { button, card, dialog, el, fill } from '../ui.js';
 import * as A from '../connect-args-logic.js';
 import { pairedOf, shortAddr, sortPaired } from '../connect-logic.js';
 import { bleScanResult, sourceAllowed, startSource, usbDeviceSubtitle, usbName } from './picker-logic.js';
@@ -63,7 +63,7 @@ async function btPart(box, ctx) {
 			: tr('RaceBox: experimental, turned off. Turn it on in Settings > Experimental features.');
 		return tile(d.name, bleOff || raceOff ? addr + '\n' + why : addr, () => pick(d.addr), bleOff || raceOff);
 	};
-	box.replaceChildren(
+	fill(box, 
 		all.length === 0 ? el('p', null, tr("No paired Bluetooth devices yet. Switch the receiver on, then pair it in Android's Bluetooth settings.")) : null,
 		likely.length ? el('h2', null, tr('Likely GPS receivers')) : null, ...likely.map(dev),
 		other.length ? el('h2', null, tr('Other paired devices')) : null, ...other.map(dev),
@@ -94,7 +94,7 @@ function bleScan(pairedAddrs, ctx) {
 		head.disabled = false;
 		head.firstChild.textContent = tr('Scan for Bluetooth LE receivers');
 		const raceOn = A.expAllowed('racebox', get);
-		list.replaceChildren(problem ? el('p', null, problem) : null,
+		fill(list, problem ? el('p', null, problem) : null,
 			found.length === 0 ? el('p', null, tr('No Bluetooth LE receiver found. Switch it on, keep it close, and scan again.')) : null,
 			...found.map((d) => {
 				const line = tr('Bluetooth LE{service} - {addr}', { service: d.nus ? tr(', UART service') : '', addr: shortAddr(d.addr) });
@@ -156,10 +156,10 @@ async function usbPart(box, ctx) {
 		if (ctx.signal.aborted)
 			return;
 		const devs = Array.isArray(l) ? l.filter((d) => d && typeof d === 'object') : [];
-		list.replaceChildren(devs.length === 0 ? tile(tr('No USB device found'), tr('Plug the receiver in (a USB OTG adapter may be needed), then refresh.'), () => null, true) : null,
+		fill(list, devs.length === 0 ? tile(tr('No USB device found'), tr('Plug the receiver in (a USB OTG adapter may be needed), then refresh.'), () => null, true) : null,
 			...devs.map((d) => tile(usbName(d, T), usbDeviceSubtitle(d, T), () => choose(d), false)));
 	}
-	box.replaceChildren(el('label', { class: 'row col' }, el('div', { class: 'rt' }, tr('Baud rate')), el('div', { class: 'rs' }, tr("From the receiver's manual (often 9600 or 115200)")), baud),
+	fill(box, el('label', { class: 'row col' }, el('div', { class: 'rt' }, tr('Baud rate')), el('div', { class: 'rs' }, tr("From the receiver's manual (often 9600 or 115200)")), baud),
 		list, msg, tile(tr('Refresh the list'), '', refresh, false));
 	await refresh();
 }
@@ -180,7 +180,7 @@ function tcpPart(box, ctx) {
 		await setPref('tcp_port', A.dartTrim(port.value));
 		await chosen(ctx.params);
 	}
-	box.replaceChildren(el('p', null, tr('A receiver or bridge that sends NMEA over TCP on your network.')),
+	fill(box, el('p', null, tr('A receiver or bridge that sends NMEA over TCP on your network.')),
 		el('div', { class: 'row col' }, el('label', { for: 'tcphost' }, tr('Address')), host),
 		el('div', { class: 'row col' }, el('label', { for: 'tcpport' }, tr('Port')), port, err),
 		el('div', { class: 'brow' }, button(tr('Use this receiver'), use, { main: true, id: 'tcpuse' })));
@@ -208,13 +208,13 @@ async function serialPart(box, ctx) {
 		if (ctx.signal.aborted)
 			return;
 		const ds = Array.isArray(l) ? l.filter((d) => d && typeof d === 'object') : [];
-		ports.replaceChildren(ds.length === 0 ? el('p', null, tr('No serial port found on this device.')) : null,
+		fill(ports, ds.length === 0 ? el('p', null, tr('No serial port found on this device.')) : null,
 			...ds.map((d) => tile(String(d.path ?? ''), d.open_to_apps === true ? tr('Apps may open it') : tr('Not open to apps on this device'), () => {
 				path.value = String(d.path ?? '');
 				err.textContent = '';
 			}, false)));
 	}
-	box.replaceChildren(el('p', null, tr("A receiver wired to a serial port of this device, such as a car head unit's GPS port. Most phones and tablets do not let apps open a serial port: then connecting says why.")),
+	fill(box, el('p', null, tr("A receiver wired to a serial port of this device, such as a car head unit's GPS port. Most phones and tablets do not let apps open a serial port: then connecting says why.")),
 		ports, el('div', { class: 'row col' }, el('label', { for: 'serialpath' }, tr('Serial port')), path, err),
 		el('label', { class: 'row col' }, el('div', { class: 'rt' }, tr('Baud rate')), el('div', { class: 'rs' }, tr("From the receiver's manual (often 9600 or 115200)")), baud),
 		el('div', { class: 'brow' }, button(tr('Refresh the list'), refresh), button(tr('Use this receiver'), use, { main: true, id: 'serialuse' })));
@@ -233,7 +233,7 @@ export const page = {
 			: el('p', { class: 'rs', 'data-id': 'exp_sources_off' }, tr('USB, Network and Serial port receivers are experimental. Turn them on in Settings > Experimental features.'));
 		const beta = el('p', { class: 'rs' }, tr('Beta: new in this version and not yet tested with many receivers. If it does not work with yours, please report it (Menu > Report an issue).'));
 		async function draw() {
-			chips.replaceChildren(...A.SOURCE_IDS.map((id) => {
+			fill(chips, ...A.SOURCE_IDS.map((id) => {
 				const c = el('button', { type: 'button', class: 'chip', 'data-source': id, 'aria-pressed': String(id === source), disabled: !sourceAllowed(id, get) },
 					LABELS[id](), A.BETA_SOURCES.includes(id) ? el('span', { class: 'betatag' }, tr('BETA')) : null);
 				c.addEventListener('click', () => {

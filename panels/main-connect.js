@@ -9,7 +9,7 @@ import { Channel, Flag, select, sleep } from './sync.js';
 import { call, callOr, on as onShell } from './bridge.js';
 import { onLang, phrases, tr, trFrom } from './lang.js';
 import { pref, setPref, watchPrefs } from './prefs.js';
-import { button, el, notice } from './ui.js';
+import { button, el, fill, notice } from './ui.js';
 import * as C from './connect-logic.js';
 import * as A from './connect-args-logic.js';
 import { fixQualityOf } from './view-text.js';
@@ -18,6 +18,9 @@ import { onLiveArgs, pushLiveArgs } from './live-push.js';
 import { screenOnWanted } from './settings-logic.js';
 import { hashOf } from './router-logic.js';
 import { appReady } from './app-start.js';
+import { mountRecordingCard } from './recording-card.js';
+import { mountUbloxCard } from './ublox-card.js';
+import { TRIP_NOTE, tripRows } from './trip-logic.js';
 
 const CHECK_MS = 2000;
 const FRESH_WAIT_MS = 20000;
@@ -433,7 +436,7 @@ function renderLastEnd() {
 	const r = s.lastEnd.reason;
 	show('lastend', r !== '' && C.stateIndex(s.state) <= C.stateIndex(C.READY));
 	if (r !== '')
-		$('lastend').replaceChildren(el('div', { class: 'rt' }, trFrom(r)), s.lastEnd.ts > 0 ? el('div', { class: 'rs' }, tr('at {time}', { time: clock(s.lastEnd.ts) })) : null);
+		fill($('lastend'), el('div', { class: 'rt' }, trFrom(r)), s.lastEnd.ts > 0 ? el('div', { class: 'rs' }, tr('at {time}', { time: clock(s.lastEnd.ts) })) : null);
 }
 
 function renderAlarms() {
@@ -501,6 +504,32 @@ function paramRows(rows, p, live) {
 	});
 }
 
+/** The Trip section (lib/trip_view.dart) from the view state's trip figures; rows kept, only changed text written. */
+function renderTrip(trip) {
+	const rows = tripRows(trip, { speedUnit: get('speed_unit'), lenUnit: get('len_unit'), country: phoneCountry() }, T);
+	const box = $('triprows');
+	if (box.children.length !== rows.length)
+		box.replaceChildren(...rows.map(() => el('div', { class: 'prow' }, el('span'), el('span', { class: 'pv' }))));
+	rows.forEach(([label, value, unit], i) => {
+		const r = box.children[i];
+		const text = unit ? `${value} ${unit}` : value;
+		if (r.children[0].textContent !== label)
+			r.children[0].textContent = label;
+		if (r.children[1].textContent !== text)
+			r.children[1].textContent = text;
+	});
+}
+
+/** The phone's region for the "Automatic" speed unit (lib/connect_screen_connected.dart deviceCountry). */
+function phoneCountry() {
+	for (const l of navigator.languages || [navigator.language || '']) {
+		const m = /^[a-z]{2,3}[-_]([A-Za-z]{2})\b/.exec(l);
+		if (m)
+			return m[1].toUpperCase();
+	}
+	return '';
+}
+
 function renderConnected() {
 	const v = view || {};
 	const p = v.params && typeof v.params === 'object' ? v.params : {};
@@ -516,15 +545,11 @@ function renderConnected() {
 	$('connto').textContent = s.sessionReceiverName === '' ? tr('Connected') : tr('Connected to {name}', { name: s.sessionReceiverName });
 	const qstarz = typeof p.fix_status_matched !== 'undefined' || s.selected.startsWith('QSTARZ');
 	const info = C.receiverInfoRows(p, T).map(([l, x]) => el('div', { class: 'prow' }, el('span', null, l), el('span', { class: 'pv' }, x)));
-	$('drows').replaceChildren(...(qstarz ? [] : info), ...paramRows(qstarz ? C.QSTARZ_ROWS : C.DETAIL_ROWS, p, live),
+	fill($('drows'), ...(qstarz ? [] : info), ...paramRows(qstarz ? C.QSTARZ_ROWS : C.DETAIL_ROWS, p, live),
 		qstarz ? null : el('div', { class: 'prow' }, el('span', null, tr('Packets')), el('span', { class: 'pv' }, C.packetsText(p.rx_pkts, p.rx_bad, T))));
 	$('srows').replaceChildren(...paramRows(C.SENT_ROWS, p, live));
 	show('follow', !['off', 'demoLocal', 'shownStale'].includes(send.state));
-	const loc = p.logfile_location, files = p.logfile_files;
-	const open = (typeof loc === 'string' && loc !== '') || (Array.isArray(files) && files.length > 0);
-	const rec = open ? (p.logfile_paused === true ? 'paused' : 'on') : s.linkedRecording;
-	$('rectitle').textContent = C.recTitle(rec, T);
-	$('recdetail').textContent = rec === 'off' ? tr('Positions and receiver data are saved only while recording is on.') : '';
+	renderTrip(v.trip);
 	show('autooffer', send.state === 'sending' && get('auto_offer_done') !== true);
 	const b = C.fixBadgeOf(fixQualityOf(p), send.fix_word_live === true, T);
 	const fb = $('fixbadge');
@@ -568,7 +593,14 @@ function staticWords() {
 	$('hsent').textContent = tr('Sent to Android (advanced)');
 	$('hfollow').textContent = tr('Check that your map app follows');
 	$('pfollow').textContent = tr('Open your map app. Leave this phone or tablet where it is and walk away with the receiver: the position in the map app must move with you. If it stays, that app is not using the mock location.');
-	$('recfiles').textContent = tr('Recorded files');
+	$('hpos').textContent = tr('Position');
+	$('hsky').textContent = tr('Sky view');
+	$('hbars').textContent = tr('Signal levels');
+	$('hmap').textContent = tr('Map');
+	$('hoff').textContent = tr('Offline maps');
+	$('htrip').textContent = tr('Trip');
+	$('tripnote').textContent = tr(TRIP_NOTE);
+	$('glancesec').setAttribute('aria-label', tr('At a glance'));
 	$('hauto').textContent = tr('It works. Connect automatically next time?');
 	$('autodone').textContent = tr('Done');
 	$('autoreconnect').replaceChildren(tr('Reconnect if the link drops'));
@@ -609,9 +641,6 @@ $('connect').addEventListener('click', () => void tapOnce());
 $('disconnect').addEventListener('click', () => void disconnect());
 $('sdisconnect').addEventListener('click', () => void disconnect());
 $('ccancel').addEventListener('click', () => void disconnect());
-$('recfiles').addEventListener('click', () => {
-	location.hash = '#/recorded';
-});
 $('autodone').addEventListener('click', () => void setPref('auto_offer_done', true));
 $('ar').addEventListener('change', () => void autoSwitch('reconnect', /** @type {HTMLInputElement} */ ($('ar'))));
 $('as').addEventListener('change', () => void autoSwitch('autostart', /** @type {HTMLInputElement} */ ($('as'))));
@@ -627,7 +656,11 @@ async function start(signal) {
 	signal.throwIfAborted();
 	staticWords();
 	render();
-	void mountCorrections(/** @type {HTMLElement} */ ($('corrections')), signal);
+	// the connected screen's cards in lib/connect_screen_connected.dart's order: RecordingCard after At a glance, the
+	// Corrections section (and its line in the status block), then the u-blox card
+	void mountRecordingCard(/** @type {HTMLElement} */ ($('reccard')), signal);
+	void mountCorrections(/** @type {HTMLElement} */ ($('corrections')), signal, { line: $('corrline') });
+	mountUbloxCard(/** @type {HTMLElement} */ ($('ubloxcard')), signal);
 	await checkSupervise(signal);
 }
 void start(life.signal);

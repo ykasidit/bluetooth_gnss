@@ -33,6 +33,12 @@ export function el(tag, attrs, ...kids) {
 	return e;
 }
 
+/** node.replaceChildren with the kids el() would take: null / undefined / false are left out (replaceChildren writes
+ *  them as the text "null"). @param {Element} node @param {...any} kids */
+export function fill(node, ...kids) {
+	node.replaceChildren(...kids.flat().filter((c) => c !== null && c !== undefined && c !== false));
+}
+
 /** A card with a heading. @param {string} title already translated @param {...any} kids */
 export function card(title, ...kids) {
 	return el('section', { class: 'card' }, title ? el('h2', null, title) : null, ...kids);

@@ -9,8 +9,9 @@ import { on as onShell, post } from './bridge.js';
 import './nav.js';
 import { bars, mapFallback, mapStyle, mapStyleName, nextMapStyle, skyPoint, sysName, DEFAULT_MAP, OFFLINE } from './sky-logic.js';
 import { crosses180, listable, fileText, jobShare, jobText, offlineStyle, planOk, planText, regionOf, running } from './offline-logic.js';
-import { fixed, glance, hemi, linkText, mockLineText, noteText, sendTitle } from './view-text.js';
+import { glance, hemi, linkText, mockLineText, noteText, sendTitle } from './view-text.js';
 import { feedView } from './view-feed.js';
+import { trFrom } from './lang.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 const R = 100;
@@ -244,8 +245,9 @@ function renderGlance(view) {
 	}
 	tiles.forEach(([label, value, unit, live], i) => {
 		const t = box.children[i];
-		if (t.children[0].textContent !== label)
-			t.children[0].textContent = label;
+		const shown = trFrom(label); // the Dart words, in the person's language (lang.js)
+		if (t.children[0].textContent !== shown)
+			t.children[0].textContent = shown;
 		const text = value + (unit ? ' ' + unit : '');
 		if (t.children[1].textContent !== text)
 			t.children[1].textContent = text;
@@ -255,12 +257,12 @@ function renderGlance(view) {
 
 function render(view, link) {
 	const s = view.send || {};
-	setText('link', linkText(link));
+	setText('link', trFrom(linkText(link)));
 	if (link === 'connected' && !offNote)
 		showNote(''); // an earlier "could not start" is over (never the download's own note: R8-W2)
-	setText('headline', sendTitle(s.state));
+	setText('headline', trFrom(sendTitle(s.state)));
 	$('status').classList.toggle('ok', s.live === true);
-	setText('mockline', mockLineText(view.mock_line));
+	setText('mockline', trFrom(mockLineText(view.mock_line)));
 	renderGlance(view);
 	const p = view.params && typeof view.params === 'object' ? view.params : {};
 	const [la, lh] = hemi(p.lat, 90, 'N', 'S');
@@ -268,7 +270,6 @@ function render(view, link) {
 	setText('lat', la + ' ' + lh);
 	setText('lon', lo + ' ' + oh);
 	$('position').classList.toggle('old', s.values_live !== true);
-	setText('trip', 'Trip ' + fixed(view.trip && view.trip.distance_m, 0) + ' m');
 	const sats = view.sats && Array.isArray(view.sats.list) ? view.sats.list : [];
 	renderSky(sats);
 	renderBars(sats);

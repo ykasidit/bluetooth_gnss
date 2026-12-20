@@ -1526,6 +1526,7 @@ const Map<String, String> jaText = {
   "Not an MBTiles or PMTiles file.": "MBTiles / PMTiles ファイルではありません。",
   "Not set up: the street map is shown.": "未設定のため、道路地図を表示しています。",
   "Offline map file": "オフライン地図ファイル",
+  "Offline maps": "オフライン地図",
   "Only {z}, {x} and {y} (or {-y}) may be in braces.": "波かっこに入れられるのは {z}、{x}、{y} (または {-y}) だけです。",
   "OpenStreetMap": "OpenStreetMap",
   "Opening...": "開いています...",
