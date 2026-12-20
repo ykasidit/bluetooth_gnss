@@ -305,8 +305,6 @@ export const page = {
 			} catch (e) {
 				if (!(e instanceof Cancelled) && !signal.aborted)
 					notice(tr('Could not share. See the Log page.'));
-			} finally {
-				await clearShareTmp();
 			}
 		}
 
@@ -332,8 +330,6 @@ export const page = {
 			} catch (e) {
 				if (!(e instanceof Cancelled) && !signal.aborted)
 					notice(tr('Could not share. See the Log page.'));
-			} finally {
-				await clearShareTmp();
 			}
 		}
 

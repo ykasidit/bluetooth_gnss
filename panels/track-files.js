@@ -1,7 +1,8 @@
 // Files of the recordings and the map's track layers through the Java shell (batray_merge phase 4; what dart:io and
 // share_plus did for lib/recording_view.dart, lib/map_layers.dart and lib/track_layers.dart): a file read in 1 MiB
 // pieces (file_read), the made file written into share_tmp (file_write) and shared (share_file / share_files), the
-// share folder emptied after, a track file picked or opened with the app (pick_track_file / take_track_import, copied
+// share folder emptied before the next share and at the app's start (never right after one: the app the person
+// picks reads the file after the chooser answered), a track file picked or opened with the app (pick_track_file / take_track_import, copied
 // by Java into track_layers) and read into a layer. Names, paths and positions never reach a log.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { call, callOr } from './bridge.js';
@@ -76,7 +77,8 @@ export async function shareWrite(f, text, signal, force = false) {
 	f.started = true;
 }
 
-/** Removes what an earlier share left (Dart clearShareDir); never throws. */
+/** Removes what an earlier share left; never throws. Run before a new share and at the app's start, never right after
+ *  share_file answers: it answers when the chooser is shown, and the chosen app opens the file later. */
 export async function clearShareTmp() {
 	const l = await callOr('files_list', { dir: 'share_tmp' }, [], { ms: 5000 });
 	for (const e of Array.isArray(l) ? l : [])

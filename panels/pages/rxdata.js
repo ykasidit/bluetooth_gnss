@@ -12,6 +12,7 @@ import { dialog, el, notice, switchRow } from '../ui.js';
 import * as L from '../rx-data-logic.js';
 import { rxDecode } from '../rx-decode-logic.js';
 import { dlog, rxSend, tapClose, tapOpen } from '../rx-tap.js';
+import { clearShareTmp } from '../track-files.js';
 
 const KEYS = ['logfile_rx', 'logfile_rx_n_bytes', 'logfile_paused'];
 const PICK_MS = 600000; // the system file picker waits for the person
@@ -371,6 +372,7 @@ export const page = {
 				return;
 			const name = L.rxShareName(new Date());
 			try {
+				await clearShareTmp(); // the last share's file; this one stays for the app the person picks
 				await call('file_write', { dir: 'share_tmp', name, b64: L.b64Of(new TextEncoder().encode(L.rxShareText(lines, tr))), append: false }, { signal });
 				await call('share_file', { dir: 'share_tmp', name, mime: 'text/plain', subject: tr('Receiver data ({lines} lines)', { lines: lines.length }) }, { ms: SHARE_MS, signal });
 			} catch (e) {
@@ -378,8 +380,6 @@ export const page = {
 					return;
 				dlog(`receiver data: could not share the lines: ${e && e.code ? e.code : 'failed'}`); // the code only: a message can carry a path
 				notice(tr('Could not share the lines. Copy them instead.'));
-			} finally {
-				void callOr('file_delete', { dir: 'share_tmp', name }, null);
 			}
 		}
 

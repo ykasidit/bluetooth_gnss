@@ -10,6 +10,7 @@ import { applyManagedConfig } from './settings-transfer.js';
 import { followSettings } from './saved-args.js';
 import { pushExperimental, pushLang } from './live-push.js';
 import { Flag, isAbort } from './sync.js';
+import { clearShareTmp } from './track-files.js';
 
 /** Set once the start steps ran (with the app's settings loaded). */
 export const appReady = new Flag(false);
@@ -40,6 +41,7 @@ export async function startHooks(signal) {
 	} catch (e) {
 		failed('managed configuration', e);
 	}
+	void clearShareTmp(); // what the last run shared (kept for the app the person picked; never throws)
 	followSettings(); // Tasker / tile / widget / boot starts use the settings as they are now (R15-B1)
 	void pushLang(signal); // callOr: a failure answers null
 	void pushExperimental(signal); // kept by the service for starts with the app closed; logs its own failure

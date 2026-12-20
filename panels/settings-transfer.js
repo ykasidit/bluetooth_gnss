@@ -7,6 +7,7 @@ import { langName, tr } from './lang.js';
 import { pref, setPref } from './prefs.js';
 import { isAbort, select, sleep, deadline } from './sync.js';
 import { dialog, el, notice } from './ui.js';
+import { clearShareTmp } from './track-files.js';
 import {
 	ACTIVE_KEY, CHANGES_SHOWN_MAX, RISKY, RISKY_IMPORT_TEXT, SETTINGS_FETCH_MS, SETTINGS_FILE_MAX_BYTES, SETTINGS_REDIRECTS_MAX,
 	expLeftOutText, fetchFailText, importCountText, managedCheck, managedLogText, ntripSwitchFix, privateChangedText,
@@ -119,6 +120,7 @@ export async function exportSettings(signal) {
 	const n = Object.keys(settingsExport(get, { priv }).settings).length;
 	const name = settingsFileName(new Date());
 	try {
+		await clearShareTmp(); // the last share's file; this one stays for the app the person picks
 		await call('file_write', { dir: 'share_tmp', name, b64: b64(text), append: false }, { signal });
 		dlog(`settings: exported ${n} settings (private ${priv ? 'included' : 'left out'})`);
 		await call('share_file', { dir: 'share_tmp', name, mime: 'application/json', subject: 'Bluetooth GNSS settings' }, { ms: SHARE_MS, signal });
@@ -127,8 +129,6 @@ export async function exportSettings(signal) {
 			return;
 		dlog(`settings: export failed (${e && e.code || 'error'})`);
 		notice(tr('Could not export the settings.'), 6000);
-	} finally {
-		void callOr('file_delete', { dir: 'share_tmp', name }, null);
 	}
 }
 

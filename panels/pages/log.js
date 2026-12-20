@@ -5,6 +5,7 @@
 // sheet. Decisions in log-logic.js.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { call, callOr } from '../bridge.js';
+import { clearShareTmp } from '../track-files.js';
 import { dlog, logError } from '../app-log.js';
 import { tr } from '../lang.js';
 import { Flag, every, isAbort, select, sleep } from '../sync.js';
@@ -49,15 +50,6 @@ const utf8 = (b) => new TextDecoder('utf-8').decode(b);
 export async function appVersion(signal) {
 	const i = await callOr('app_info', null, null, { signal });
 	return i && typeof i.version === 'string' ? `${i.version}+${i.build}` : '?';
-}
-
-/** Empties the share folder (a killed app's share left its file there). */
-async function clearShareDir() {
-	const list = await callOr('files_list', { dir: SHARE_DIR }, [], { ms: 5000 });
-	if (Array.isArray(list))
-		for (const f of list)
-			if (f && typeof f.name === 'string')
-				await callOr('file_delete', { dir: SHARE_DIR, name: f.name }, false, { ms: 5000 });
 }
 
 /** The trace's length now (0 when there is none yet). @param {AbortSignal} signal */
@@ -165,7 +157,7 @@ export const page = {
 			lines: /** @type {string[]} */ ([]), pos: 0, midLine: false, carry: '', dec: new TextDecoder('utf-8'), gen: 0,
 			header: /** @type {string[]} */ ([]), search: '', filterOnly: false, follow: true, packing: false,
 		};
-		void clearShareDir(); // a share the app was killed in left its file
+		void clearShareTmp(); // a share the app was killed in left its file
 
 		const view = el('pre', { class: 'logview', tabindex: '0', 'aria-label': tr('Log') });
 		const lineEl = (line) => el('span', null, ...highlightParts(line, s.search).map((p) => (p.hit ? el('mark', null, p.t) : p.t)), '\n');
@@ -321,7 +313,7 @@ export const page = {
 					return;
 				}
 				stage = 'pack';
-				await clearShareDir();
+				await clearShareTmp();
 				const t = new Date();
 				const name = gzipLogName(version, { y: t.getFullYear(), mo: t.getMonth() + 1, d: t.getDate(), h: t.getHours(), mi: t.getMinutes() });
 				const mb = (n) => Math.floor(n / (1 << 20));
@@ -354,8 +346,7 @@ export const page = {
 					fail(tr('Could not send the log file. Try Open a GitHub issue, or copy lines from the log.'));
 				}
 			} finally {
-				s.packing = false;
-				await clearShareDir();
+				s.packing = false; // the file stays for the app the person picks: cleared at the next share or start
 			}
 		}
 
