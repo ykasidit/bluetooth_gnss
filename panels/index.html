@@ -140,6 +140,40 @@ svg.qr { width: 100%; height: auto; display: block; }
 .corr .line { white-space: pre-wrap; font-variant-numeric: tabular-nums; }
 .corr .sub { margin-top: 6px; }
 .corr .hint { margin-top: 4px; }
+/* WP-P2 main screen: connect flow, checklist, banners, details */
+.headline { font-size: 18px; font-weight: 600; margin-bottom: 10px; }
+button.wide { width: 100%; min-height: 52px; }
+.checks { list-style: none; padding: 0; margin: 0; }
+.check { padding: 6px 0; border-top: 1px solid var(--free); }
+.check .mark { font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--dim); }
+.check.done .mark { border-color: var(--ok); color: var(--ok); }
+.check.todo .mark { border-color: var(--warn); color: var(--warn); }
+.brow.left { justify-content: flex-start; }
+.pre { white-space: pre-line; }
+.banner, .alarms { background: #4a2130; border-radius: 8px; margin: 8px; padding: 8px 10px; }
+.alarm { margin-bottom: 6px; }
+.why { color: var(--used); font-size: 13px; }
+.warn { color: var(--warn); }
+.spin { width: 48px; height: 48px; margin: 16px auto; border: 5px solid var(--free); border-top-color: var(--used); border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+#connecting { text-align: center; }
+.prow { display: flex; justify-content: space-between; gap: 12px; min-height: 28px; font-variant-numeric: tabular-nums; border-top: 1px solid var(--free); }
+.prow .pv { text-align: right; overflow-wrap: anywhere; }
+.pv.old { opacity: 0.5; }
+details.card summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; }
+.fix { font-size: 13px; font-weight: 700; padding: 3px 8px; border-radius: 6px; border: 1.2px solid var(--dim); color: var(--dim); }
+.fix.best { border-color: var(--ok); color: var(--ok); }
+.fix.good { border-color: var(--used); color: var(--used); }
+.fix.bad { border-color: var(--warn); color: var(--warn); }
+#loading { padding: 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.chip[aria-pressed=true] { border-color: var(--used); background: var(--free); }
+.betatag { font-size: 9px; font-weight: 700; margin-left: 4px; color: var(--warn); }
+button.tile.pick { display: block; width: 100%; text-align: left; padding: 8px 12px; margin: 4px 0; }
+button.tile.pick:disabled { opacity: 0.5; }
+.step .mark.ok { border-color: var(--ok); color: var(--ok); }
+.okline { color: var(--ok); }
 [hidden] { display: none !important; }
 /* recordings (WP-P4): the recording card and Recorded files */
 .recdot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--dim); vertical-align: middle; }
@@ -155,23 +189,45 @@ svg.qr { width: 100%; height: auto; display: block; }
 <header>
 	<button id="menubtn" type="button" aria-label="Menu" aria-controls="menu" aria-expanded="false">&#9776;</button>
 	<h1>Bluetooth GNSS <span class="beta">BETA</span></h1>
-	<button id="connect" class="main" type="button">Connect</button>
+	<span id="fixbadge" class="fix none" role="img" hidden></span>
 	<button id="disconnect" type="button" hidden>Disconnect</button>
 	<button id="style" type="button">Map: Streets</button>
 	<button id="classic" type="button">Classic screen</button>
 	<div id="link">Not connected</div>
 </header>
 <div id="page-main">
-<section id="status" aria-labelledby="headline">
+<div id="loading" class="dim" role="status">Loading status...</div>
+<section id="alarms" class="alarms" role="alert" hidden></section>
+<section id="lastend" class="banner" hidden></section>
+<div id="banners"></div>
+<section id="idle" hidden>
+	<div id="istatus" class="headline" role="status"></div>
+	<button id="connect" class="main wide" type="button">Connect</button>
+	<div id="idlesend"></div>
+</section>
+<section id="checklist" hidden><h2 id="hsetup">Setup</h2><ol id="checkrows" class="checks"></ol></section>
+<section id="glo" hidden></section>
+<section id="connecting" hidden>
+	<div class="spin" aria-hidden="true"></div>
+	<div id="cname" class="headline" role="status"></div>
+	<div id="clines"></div>
+	<button id="ccancel" type="button">Cancel</button>
+</section>
+<section id="status" class="conn" aria-labelledby="headline" hidden>
 	<div id="headline">Waiting for data from the receiver</div>
 	<div id="mockline">No data</div>
 	<div id="note" hidden></div>
+	<div id="sdetail"></div>
+	<div id="held" class="warn" hidden></div>
+	<div id="connto" class="dim"></div>
+	<button id="sdisconnect" type="button">Disconnect</button>
 </section>
-<section aria-label="At a glance"><div id="glance"></div></section>
-<section id="position" aria-labelledby="hpos"><h2 id="hpos">Position</h2>
+<section id="rec" class="conn" hidden><h2 id="rectitle">Not recording</h2><div id="recdetail" class="dim"></div><button id="recfiles" type="button">Recorded files</button></section>
+<section aria-label="At a glance" class="conn" hidden><div id="glance"></div></section>
+<section id="position" class="conn" aria-labelledby="hpos" hidden><h2 id="hpos">Position</h2>
 	<div id="lat">-</div><div id="lon">-</div><div id="trip"></div>
 </section>
-<section id="sats" aria-labelledby="hsky"><h2 id="hsky">Sky view</h2>
+<section id="sats" class="conn" aria-labelledby="hsky" hidden><h2 id="hsky">Sky view</h2>
 	<svg id="sky" viewBox="-110 -110 220 220" role="img" aria-label="No satellites.">
 		<circle class="ring" r="100"></circle><circle class="ring" r="66.7"></circle><circle class="ring" r="33.3"></circle>
 		<g id="satg"></g>
@@ -192,6 +248,15 @@ svg.qr { width: 100%; height: auto; display: block; }
 	<ul id="offlist"></ul>
 	<div class="dim">Only the parts of the file for this area are downloaded. The app downloads from the address you type and from nowhere else: check that the map's licence allows keeping it offline.</div>
 </section>
+<section id="autooffer" class="conn" hidden><h2 id="hauto"></h2>
+	<div class="row"><label for="ar" id="autoreconnect" class="grow"></label><input type="checkbox" id="ar" role="switch"></div>
+	<div class="row"><label for="as" id="autostartl" class="grow"></label><input type="checkbox" id="as" role="switch"></div>
+	<div class="brow"><button id="autodone" type="button">Done</button></div>
+</section>
+<div id="corrections" class="conn" hidden></div>
+<details id="details" class="card conn" hidden><summary id="hdetails">Receiver details</summary><div id="drows"></div></details>
+<details id="sent" class="card conn" hidden><summary id="hsent">Sent to Android (advanced)</summary><div id="srows"></div></details>
+<details id="follow" class="card conn" hidden><summary id="hfollow"></summary><p id="pfollow"></p></details>
 </div>
 <div id="page" hidden></div>
 <div id="menu" hidden></div>
@@ -199,5 +264,6 @@ svg.qr { width: 100%; height: auto; display: block; }
 <script type="module" src="app-log.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script type="module" src="app.js"></script>
+<script type="module" src="main-connect.js"></script>
 </body>
 </html>
