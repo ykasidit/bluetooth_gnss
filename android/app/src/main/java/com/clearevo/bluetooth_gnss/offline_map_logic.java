@@ -53,6 +53,8 @@ public final class offline_map_logic {
             if (parsed.getUserInfo() != null)
                 return "url_has_password"; // URI has no user info either for such a host (R11-J1)
             host = parsed.getHost();
+            if (parsed.getPort() > 65535)
+                return "url_bad"; // URI has no port either for a host with "_" (R13S-2)
         } catch (java.net.MalformedURLException e) {
             return "url_bad";
         }
@@ -282,12 +284,35 @@ public final class offline_map_logic {
             return "";
         // tags dropped, character references decoded (a file's "&copy; OpenStreetMap" is the sign: R11-J2), then
         // control characters and blank runs as one blank, cut last so a reference is never split
-        final String t = decode_refs(s.replaceAll("<[^>]*>", " ")).replaceAll("[\\p{Cntrl}\\s]+", " ").trim();
+        final String t = decode_refs(drop_tags(s)).replaceAll("[\\p{Cntrl}\\s]+", " ").trim();
         if (t.length() <= max)
             return t;
         // never half a character: a cut after a high surrogate keeps one unit less (R12-2)
         return t.substring(0, Character.isHighSurrogate(t.charAt(max - 1)) ? max - 1 : max);
     }
+
+    /** Tags as one blank each, in one pass: the regex was quadratic on a server's run of unclosed "<" (R13S-1);
+     *  an unclosed tag drops the rest. The text kept is bounded to TAGS_TEXT_MAX before any regex runs. */
+    static String drop_tags(String s) {
+        final StringBuilder out = new StringBuilder();
+        int i = 0;
+        while (i < s.length() && out.length() < TAGS_TEXT_MAX) {
+            final char c = s.charAt(i);
+            if (c != '<') {
+                out.append(c);
+                i++;
+                continue;
+            }
+            final int e = s.indexOf('>', i + 1);
+            if (e < 0)
+                break;
+            out.append(' ');
+            i = e + 1;
+        }
+        return out.toString();
+    }
+
+    static final int TAGS_TEXT_MAX = 16384;
 
     static final java.util.Map<String, String> NAMED_REFS = java.util.Map.of("copy", "\u00a9", "amp", "&", "lt", "<", "gt", ">",
             "quot", "\"", "apos", "'", "nbsp", " ", "reg", "\u00ae", "trade", "\u2122");
