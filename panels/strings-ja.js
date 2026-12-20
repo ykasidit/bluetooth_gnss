@@ -1729,7 +1729,12 @@ export const JA_TEXT = {
 	"Free software under the GNU General Public License, version 2.": "GNU 一般公衆利用許諾書 バージョン 2 のフリーソフトウェアです。",
 	"Parts of this app were written with Claude (an AI model), directed, guided and reviewed by the developer.": "このアプリの一部は Claude (AI モデル) を使って書かれ、開発者が指示・指導・レビューしました。",
 	"This page could not be opened.": "このページを開けませんでした。",
-	"The setting could not be saved.": "設定を保存できませんでした。"
+	"The setting could not be saved.": "設定を保存できませんでした。",
+	"Street map (OpenFreeMap)": "道路地図 (OpenFreeMap)",
+	"A crisp street map drawn from vector tiles by OpenFreeMap (needs a network connection).": "OpenFreeMap のベクタータイルで描く、くっきりした道路地図です (ネットワーク接続が必要)。",
+	"Offline maps saved on this phone": "このスマートフォンに保存したオフライン地図",
+	"The map areas downloaded under Offline maps on the main screen. Read on this phone, nothing is downloaded.": "メイン画面の「オフライン地図」でダウンロードした範囲です。このスマートフォン上で読み込み、何もダウンロードしません。",
+	"No offline map is saved yet: the street map is shown.": "オフライン地図はまだ保存されていません。道路地図を表示しています。"
 };
 export const JA_PHRASES = {
 	"Turn off all experimental features": [
