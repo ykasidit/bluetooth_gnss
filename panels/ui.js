@@ -44,6 +44,12 @@ export function fill(node, ...kids) {
  *  when the pressed element was replaced). Pages that redraw on data use it, never replaceChildren on the page.
  *  @param {Node} node @param {Node[]} kids */
 export function syncChildren(node, kids) {
+	// the children no longer wanted go first: a stale node at a place would make every later, unchanged child be
+	// taken out and put back (its click and focus lost: review final 3 F1)
+	const want = new Set(kids);
+	for (const c of [...node.childNodes])
+		if (!want.has(c))
+			node.removeChild(c);
 	for (let i = 0; i < kids.length; i++) {
 		const at = node.childNodes[i];
 		if (at !== kids[i])
