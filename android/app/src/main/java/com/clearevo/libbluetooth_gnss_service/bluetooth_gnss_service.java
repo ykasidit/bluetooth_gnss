@@ -356,6 +356,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             gga_only_reset();
             m_gsv_ask = new gsv_ask.state(); // one request per session (R40-5)
             rec_new_session();
+            view_feed.reset(3); // a new session: no line, track or samples from the last one (as the app's connect())
         }
         // a refusal belongs to the start it happened in; the activity keeps this instance
         // bound, so the next start must try startForeground again (else the FGS timeout crashes)
@@ -581,7 +582,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             closing = false;
             m_link_lost = false;
             gga_only_reset();
-            view_feed.reset(3); // a new session, as the app's connect(): no line or track from the last one
+            view_feed.reset(1); // also each auto-reconnect try: no "sent" line from the last link; the track stays (P4-1)
         }
         {
             m_start_connect_args = connectArgs;
@@ -2257,6 +2258,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     //return true if was connected
     public boolean close() {
         closing = true;
+        view_feed.reset(1); // closed: the view says waiting, never "sending" (P4-2; the watch loop that ticks it ends)
         final boolean wait_ended = m_reconnect_wait_ended && !is_trying_bt_connect();
         m_reconnect_wait_ended = false;
         log(TAG, "close()0"); // the only breadcrumb of a close (L23: 4 lines per drop before)
@@ -5201,6 +5203,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     @Override
     public void onDestroy() {
         log(TAG, "onDestroy()");
+        view_feed.reset(1);
         stop_watch();
         run_record(false);
         boolean was_connected = close();

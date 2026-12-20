@@ -113,9 +113,17 @@ public final class view_feed {
     public static void event(Map<?, ?> ev) {
         if (!native_ok)
             return;
+        final String j;
         try {
-            NativeParser.view_event(json_of(ev), System.currentTimeMillis()); // the phone's clock, as Dart's clockMs
-        } catch (Throwable t) {
+            j = json_of(ev);
+        } catch (RuntimeException e) {
+            // one event that cannot be written (changed under us): this one is lost, the feed goes on (P4-3)
+            Log.repeat("btgnss_view", "view json " + e.getClass().getSimpleName(), "view state: an event could not be written: " + e.getClass().getSimpleName());
+            return;
+        }
+        try {
+            NativeParser.view_event(j, System.currentTimeMillis()); // the phone's clock, as Dart's clockMs
+        } catch (UnsatisfiedLinkError | NoClassDefFoundError | ExceptionInInitializerError t) {
             native_ok = false; // no library (a JVM test): never tried again
         }
     }
@@ -125,7 +133,7 @@ public final class view_feed {
             return;
         try {
             NativeParser.view_tick(System.currentTimeMillis());
-        } catch (Throwable t) {
+        } catch (UnsatisfiedLinkError | NoClassDefFoundError | ExceptionInInitializerError t) {
             native_ok = false;
         }
     }
@@ -136,7 +144,7 @@ public final class view_feed {
             return;
         try {
             NativeParser.view_reset(what);
-        } catch (Throwable t) {
+        } catch (UnsatisfiedLinkError | NoClassDefFoundError | ExceptionInInitializerError t) {
             native_ok = false;
         }
     }

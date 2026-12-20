@@ -43,6 +43,9 @@ public class web_activity extends Activity {
     boolean fallback_bridge, page_ready, visible;
     long sent_version = -1, sent_ns;
     String sent_link = "";
+    String link_now = "idle";
+    long link_ns;
+    static final long LINK_ASK_NS = 250_000_000L;
 
     final Choreographer.FrameCallback pump = new Choreographer.FrameCallback() {
         @Override
@@ -89,8 +92,11 @@ public class web_activity extends Activity {
                 Log.d(TAG, "web screen: renderer gone, the page is made again");
                 if (same(v, web)) {
                     web = null;
+                    if (v.getParent() instanceof android.view.ViewGroup)
+                        ((android.view.ViewGroup) v.getParent()).removeView(v);
                     v.destroy();
-                    make_web();
+                    if (visible)
+                        make_web(); // else at onStart
                 }
                 return true; // without it the app dies with the renderer
             }
@@ -128,6 +134,9 @@ public class web_activity extends Activity {
         super.onStart();
         visible = true;
         sent_version = -1; // the page may have missed states while hidden
+        if (web == null)
+            make_web(); // its renderer went while hidden
+        Choreographer.getInstance().removeFrameCallback(pump);
         Choreographer.getInstance().postFrameCallback(pump);
     }
 
@@ -169,8 +178,12 @@ public class web_activity extends Activity {
         } catch (Throwable t) {
             return;
         }
-        final String l = link();
         final long now = SystemClock.elapsedRealtimeNanos();
+        if (now - link_ns >= LINK_ASK_NS) { // a binder call for a BLE link: not every frame
+            link_ns = now;
+            link_now = link();
+        }
+        final String l = link_now;
         if (!l.equals(sent_link))
             sent_version = -1; // the link changed: send now
         if (!web_logic.send_due(v, sent_version, now, sent_ns, page_ready, visible))
@@ -236,15 +249,23 @@ public class web_activity extends Activity {
 
     /** The receiver and settings of the last Connect from the app (the tile and Tasker use the same). */
     void connect_saved() {
+        // the Disconnect count at the tap, on the tapping thread as MainActivity marks it (P4-5)
+        final HashMap<String, Object> mark = new HashMap<>();
+        bluetooth_gnss_service.start_mark(mark);
         final Context ctx = getApplicationContext();
         new Thread(() -> {
             try {
-                final HashMap<String, Object> args = Util.load_last_connect_args(ctx);
+                HashMap<String, Object> args;
+                try {
+                    args = Util.load_last_connect_args(ctx);
+                } catch (Exception e) {
+                    args = null; // no file yet (a first install) or not readable: nothing saved (P4-7)
+                }
                 if (args == null || args.isEmpty()) {
                     runOnUiThread(() -> say("no_saved_receiver"));
                     return;
                 }
-                bluetooth_gnss_service.start_mark(args);
+                args.putAll(mark);
                 Log.d(TAG, "web screen: connect with the saved settings");
                 Util.connect(ctx, args);
             } catch (Throwable t) {

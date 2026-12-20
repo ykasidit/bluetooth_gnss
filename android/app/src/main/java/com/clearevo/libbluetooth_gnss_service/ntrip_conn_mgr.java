@@ -334,6 +334,7 @@ public class ntrip_conn_mgr {
                     Log.d(TAG, "ntrip reader loop " + loop + " ending with exception: " + Log.getStackTraceString(end));
                     Log.d(TAG, "m_conn_state_watcher ending with exception: " + end); // the stack is in the line above
                     m_read_timed_out = end instanceof java.net.SocketTimeoutException;
+                    release_stream(); // the stream ended on its own: its socket closes now, as the old reader's try (P5-1)
                     // written before the callback: it lifts a quiet retry's switch on this
                     // thread, and the "done" line then came once per retry (L23-J2)
                     Log.d(TAG, "ntrip m_conn_state_watcher "+hashCode()+" done");
@@ -356,6 +357,24 @@ public class ntrip_conn_mgr {
         return null;
     }
 
+
+    /** Closes the socket and the stream's threads, without marking the manager closed by its owner. */
+    void release_stream() {
+        try {
+            final Socket s = m_tcp_server_sock;
+            if (s != null)
+                s.close();
+        } catch (Exception e) {
+            // closing what already failed
+        }
+        for (Closeable c : new ArrayList<>(m_cleanup_closables)) {
+            try {
+                c.close();
+            } catch (Exception e) {
+                // as close()
+            }
+        }
+    }
 
     // the stream ended on our own read timeout (the caster sent nothing), not the caster's close
     volatile boolean m_read_timed_out = false;

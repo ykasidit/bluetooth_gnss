@@ -134,7 +134,9 @@ public class test_review_p45_view_session {
             final JSONObject off = view();
             assertEquals("the send state shown beside \"Not connected\"", "waiting", off.getJSONObject("send").getString("state"));
             assertEquals("the \"Location sent\" line shown beside \"Not connected\"", "waiting", off.getJSONObject("mock_line").getString("kind"));
-            assertTrue("no live position marker after Disconnect", !off.optBoolean("position_live", false));
+            // no marker is drawn: the reset clears it (position_live stays true at "waiting, age 0" in Dart's
+            // positionIsLive too: a session start has no marker; the view must say what Dart says)
+            assertTrue("no position marker after Disconnect", off.getJSONObject("pos").isNull("marker"));
         } finally {
             svc.stop_auto_reconnect_thread();
             svc.close();

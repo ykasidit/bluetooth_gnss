@@ -115,7 +115,8 @@ export function noteText(k) {
 export function glance(view) {
 	const p = view && view.params && typeof view.params === 'object' ? view.params : {};
 	const s = view && view.send ? view.send : {};
-	const live = s.live === true;
+	// this moment's values: being sent, or fixes Android did not take while they still arrive (Dart valuesLive)
+	const live = s.values_live === true;
 	const sp = p.speed_kmh;
 	const [acc, accU] = lenGlance(p.mock_location_set_accuracy);
 	return [

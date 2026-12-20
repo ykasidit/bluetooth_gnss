@@ -212,6 +212,8 @@ function renderGlance(view) {
 function render(view, link) {
 	const s = view.send || {};
 	setText('link', linkText(link));
+	if (link === 'connected')
+		showNote(''); // an earlier "could not start" is over
 	const on = link !== 'idle';
 	$('connect').hidden = on;
 	$('disconnect').hidden = !on;
