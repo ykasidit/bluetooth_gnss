@@ -182,7 +182,7 @@ export function sizeText(b) {
 /** A saved map's line in the list. */
 export function fileText(f) {
 	if (f.broken)
-		return 'Map ' + f.id + ': ' + sizeText(f.bytes) + ', damaged: it cannot be shown (Delete frees its space)';
+		return 'Map ' + f.id + ': ' + sizeText(f.bytes) + ', cannot be read (damaged, or made by another version of the app); Delete frees its space';
 	const k = TILE_KINDS[f.tile_type];
 	const kind = k === 'vector' ? 'vector' : k === 'raster' ? 'image' : 'cannot be shown';
 	const z = Number.isInteger(f.min_zoom) && Number.isInteger(f.max_zoom) ? ', zoom ' + f.min_zoom + '-' + f.max_zoom : '';

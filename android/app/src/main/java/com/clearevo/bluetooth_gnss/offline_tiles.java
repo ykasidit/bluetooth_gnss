@@ -90,7 +90,8 @@ public final class offline_tiles {
                 final byte[] first = read(raf.getChannel(), 0, (int) Math.min(f.length(), offline_map.FIRST_READ));
                 final JSONObject info = new JSONObject(NativeParser.pm_ropen(first));
                 if (info.has("error")) {
-                    Log.d(TAG, "offline map " + id + ": not readable: " + info.optString("error"));
+                    // one line per file, then a count: an unchanged file is asked about at every list (R6-J1)
+                    Log.repeat(TAG, "unreadable " + id, "offline map " + id + ": not readable: " + info.optString("error"));
                     raf.close();
                     return null;
                 }
@@ -98,7 +99,7 @@ public final class offline_tiles {
                 open.put(id, o);
                 return o;
             } catch (IOException | JSONException | RuntimeException e) {
-                Log.d(TAG, "offline map " + id + ": not readable: " + e.getClass().getSimpleName());
+                Log.repeat(TAG, "unreadable " + id, "offline map " + id + ": not readable: " + e.getClass().getSimpleName());
                 if (raf != null) {
                     try {
                         raf.close();

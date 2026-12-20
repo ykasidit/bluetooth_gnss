@@ -145,12 +145,20 @@ public final class offline_map {
     /** The sweep of a dead download's files when no download runs, holding the job slot so none starts meanwhile
      *  (R4-J1); a screen opening runs it, so a dead download's temp file does not stay for good. */
     public static void sweep_idle(File dir) {
-        synchronized (sweep_lock) { // never the job slot: a sweep is no download (R6S-1)
-            if (current.get() != null)
-                return; // a download sweeps for itself, inside this lock, before it writes anything
-            offline_tiles.sweep(dir);
+        if (!sweeping.compareAndSet(false, true))
+            return; // another screen's list is sweeping: this list goes on without waiting for it
+        try {
+            synchronized (sweep_lock) { // never the job slot: a sweep is no download (R6S-1)
+                if (current.get() != null)
+                    return; // a download sweeps for itself, inside this lock, before it writes anything
+                offline_tiles.sweep(dir);
+            }
+        } finally {
+            sweeping.set(false);
         }
     }
+
+    static final java.util.concurrent.atomic.AtomicBoolean sweeping = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     // Guards only the two sweeps (a screen's and a download's own): the lines inside take no other lock and call
     // out to nothing but File; a download's sweep waits for a screen's to end, so no file it writes is swept.
