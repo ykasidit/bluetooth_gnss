@@ -10,6 +10,7 @@ import './nav.js';
 import { bars, mapFallback, mapStyle, mapStyleName, nextMapStyle, skyPoint, sysName, DEFAULT_MAP, OFFLINE } from './sky-logic.js';
 import { crosses180, listable, fileText, jobShare, jobText, offlineStyle, planOk, planText, regionOf, running } from './offline-logic.js';
 import { fixed, glance, hemi, linkText, mockLineText, noteText, sendTitle } from './view-text.js';
+import { feedView } from './view-feed.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 const R = 100;
@@ -96,8 +97,10 @@ function onData(data) {
 		renderOffline();
 		return;
 	}
-	if (o.k === 'view' && o.view && typeof o.view === 'object' && o.view.view_v === 1)
+	if (o.k === 'view' && o.view && typeof o.view === 'object' && o.view.view_v === 1) {
 		render(o.view, typeof o.link === 'string' ? o.link : 'idle');
+		feedView(o.view, typeof o.link === 'string' ? o.link : 'idle'); // the pages' copy (view-feed.js)
+	}
 }
 for (const k of ['view', 'note', 'offline', 'offline_job'])
 	onShell(k, onData);

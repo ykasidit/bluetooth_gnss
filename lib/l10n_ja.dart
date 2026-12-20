@@ -1754,4 +1754,10 @@ const Map<String, String> jaText = {
   "Setting without a page ({key})": "画面のない設定 ({key})",
   "Not shared: {result}": "共有しませんでした: {result}",
   "{n} epochs": "{n} エポック",
+  // web screen: WP-P6 (full-screen map)
+  "Street map (OpenFreeMap)": "道路地図 (OpenFreeMap)",
+  "A crisp street map drawn from vector tiles by OpenFreeMap (needs a network connection).": "OpenFreeMap のベクタータイルで描く、くっきりした道路地図です (ネットワーク接続が必要)。",
+  "Offline maps saved on this phone": "このスマートフォンに保存したオフライン地図",
+  "The map areas downloaded under Offline maps on the main screen. Read on this phone, nothing is downloaded.": "メイン画面の「オフライン地図」でダウンロードした範囲です。このスマートフォン上で読み込み、何もダウンロードしません。",
+  "No offline map is saved yet: the street map is shown.": "オフライン地図はまだ保存されていません。道路地図を表示しています。",
 };
