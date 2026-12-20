@@ -29,6 +29,38 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
   tablets have been held on the release before it since then. Adding armeabi-v7a means building the
   Rust .so for it too (and a 32-bit Play upload). Owner's call; details in docs/pilot_spec.md "Fire tablets".
 
+## Sharing (batray_merge phase 6, branch wp-share; built 2026-12-20, not yet reviewed, nothing tested on a phone)
+
+- [ ] **Messages both ways (the plan) are not possible with the relay as it is.** The relay
+      (ykasidit.github.io `batray/relay/src/room.rs` `handle()`) forwards from a viewer only `hist-req` and `log-req`
+      (a nonce); a viewer cannot send anything encrypted to the phone. BatRay's live.js (0.9.110) already sends a
+      `{type:"req", b}` from viewers, which the relay source on this machine drops. Change wanted: a `("req",
+      Role::View)` arm that forwards `{type:"req", b, from}` to the publisher (b opaque, the same 64 KiB cap, a per-viewer
+      rate limit). OK to change the relay (private repo, deployed by you), or leave sharing one-way?
+- [ ] **Retention wording.** The relay's code (read 2026-12-20) keeps the newest message per slot in the room's
+      Durable Object storage with no expiry and never deletes a room; the warning says "its code sets no time limit"
+      and that Stop replaces the kept view state with "sharing stopped" (the app sends a null view at Stop and
+      Disconnect). Is there a storage expiry outside the code (Cloudflare settings)? Want a limit (an alarm that
+      deletes `retained` N hours after the publisher left)?
+- [ ] **The app says it is the site's page.** POST /room needs `Origin: https://www.clearevo.com` (`log.rs
+      origin_ok`); the app sends that header. Fine, or should the relay take an app header instead?
+- [ ] **Deploy the viewer:** add `clearevo_online_tools:btgnss:btgnss` to `TOOLS` in the site's `refresh_tools.sh`,
+      run it, check `site_checks.py` (vendored `maplibre-gl.js` must be listed as a vendored file, the sitemap rule
+      for a tool page: the viewer is `noindex` and has no how-to yet), then `./deploy.sh`. The viewer page has no
+      Google Analytics tag on purpose (its address names the room); say if you want one.
+- [ ] **Test from a phone:** Share live (menu, web screen) -> the warning, tick, Start -> open the link on a PC ->
+      the position moves; screen off for 10 min -> still live; Disconnect -> the viewer says "Sharing stopped"; a
+      second phone's link pasted into "Add another device" -> both on the map. Unverified: TLS to the relay from
+      Android (`share_sender.open`), the Origin header through Android's socket, battery cost of 1 message a second.
+- [ ] **Engine pin:** bluetooth_gnss `rust/Cargo.toml` asks for the engine feature `share`, which exists from
+      clearevo_online_tools commit 532b4bb1e228684aaf496f4ed3a51bc05eecb738 (branch wp-share): push it, bump both
+      `rev` lines and `cargo update -p clearevo_engine`.
+- [ ] The page's link "Share link" uses the shell service `share_text` (docs/web_pages.md), answered by `app_calls`
+      once that lands; until then it says "copy the link instead". web_activity answers `share_*` calls itself
+      (`share_calls`); the call bridge's other methods must join that switch at the merge.
+- [ ] Viewer in English only (the app's Share page has Japanese); the viewer's freeze / resume handling is
+      BatRay's simpler form (a frozen tab reconnects at its next tick). Japanese wording not read by a native speaker.
+
 ## Recheck at each work session (remind the owner)
 
 - [x] OpenFreeMap beta map on the GPU: dropped 2026-12-19 - `vector_map_tiles` was archived on GitHub (2026-12-15),

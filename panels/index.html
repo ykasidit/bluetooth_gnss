@@ -86,6 +86,12 @@ section h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 6
 .row select, .row input[type=text], .row input[type=password], .row input[type=url], .row input[type=number], .row textarea {
 	min-height: 44px; background: var(--bg); color: var(--fg); border: 1px solid var(--free); border-radius: 6px; padding: 0 8px; font: inherit; width: 100%; box-sizing: border-box; }
 .err { color: var(--warn); font-size: 13px; }
+#share_name { width: 100%; box-sizing: border-box; min-height: 48px; background: var(--bg); color: var(--fg);
+	border: 1px solid var(--free); border-radius: 6px; padding: 0 8px; font: inherit; }
+.linktext { overflow-wrap: anywhere; font-size: 13px; user-select: all; }
+canvas.qr { display: block; width: min(260px, 70vw); height: auto; margin: 10px auto; image-rendering: pixelated; }
+.tickrow { display: flex; gap: 10px; align-items: flex-start; min-height: 48px; }
+.tickrow input { width: 24px; height: 24px; flex: none; }
 .brow { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 10px; }
 dialog { background: var(--card); color: var(--fg); border: 1px solid var(--free); border-radius: 10px; max-width: min(520px, 92vw); max-height: 85vh; overflow-y: auto; }
 dialog::backdrop { background: rgba(0,0,0,.6); }

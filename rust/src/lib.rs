@@ -423,6 +423,50 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_pm_
     PMR.lock().unwrap_or_else(|e| e.into_inner()).remove(&h);
 }
 
+// ---- sharing (phase 6): clearevo_engine share.rs; the glue only marshals. Every entry answers a value (null on
+// bad input or a caught panic) and never panics across JNI.
+fn share_str(env: &JNIEnv, s: jni::objects::JString) -> Option<String> {
+    env.get_string(s).ok().map(|s| s.into())
+}
+
+fn share_out(env: &JNIEnv, s: Option<String>) -> jstring {
+    match s {
+        Some(s) => env.new_string(s).map(|s| s.into_inner()).unwrap_or(std::ptr::null_mut()),
+        None => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_share_1seal(
+    env: JNIEnv,
+    _class: JClass,
+    key: jni::objects::JString,
+    iv: jbyteArray,
+    kind: jni::objects::JString,
+    id: jni::objects::JString,
+    name: jni::objects::JString,
+    v_json: jni::objects::JString,
+    t_ms: jni::sys::jdouble,
+) -> jstring {
+    let args = (|| Some((share_str(&env, key)?, env.convert_byte_array(iv).ok()?, share_str(&env, kind)?, share_str(&env, id)?, share_str(&env, name)?, share_str(&env, v_json)?)))();
+    let Some((key, iv, kind, id, name, v)) = args else { return std::ptr::null_mut() };
+    let out = std::panic::catch_unwind(|| clearevo_engine::share::seal_envelope(&key, &iv, &kind, &id, &name, &v, t_ms).ok()).ok().flatten();
+    share_out(&env, out)
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_share_1open(env: JNIEnv, _class: JClass, key: jni::objects::JString, b64: jni::objects::JString) -> jstring {
+    let (Some(key), Some(b)) = (share_str(&env, key), share_str(&env, b64)) else { return std::ptr::null_mut() };
+    let out = std::panic::catch_unwind(|| clearevo_engine::share::open_wire(&key, &b).ok().map(|v| v.to_string())).ok().flatten();
+    share_out(&env, out)
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_share_1link(env: JNIEnv, _class: JClass, room: jni::objects::JString, key: jni::objects::JString) -> jstring {
+    let (Some(room), Some(key)) = (share_str(&env, room), share_str(&env, key)) else { return std::ptr::null_mut() };
+    share_out(&env, clearevo_engine::share::share_link(&room, &key))
+}
+
 #[cfg(test)]
 mod golden_tests;
 

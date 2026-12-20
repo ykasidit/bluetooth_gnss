@@ -67,7 +67,14 @@ tests, then fixes, then the next phase. Status: clearevo_online_tools `CLAUDE.md
 4. **Java shell + web panels** (started 2026-12-19: `web_activity` + `panels/` over the Rust view state, status / glance / position / sky / bars / map, Connect / Disconnect; settings and the other pages next): a second activity on the same service, panel by panel, settings included; beta track
    on Play. Flutter stays the release until parity.
 5. **NTRIP plumbing:** streams / pipes instead of the queue reader; Phase 0 NTRIP tests pass unchanged.
-6. **Sharing:** Rust share module, consent, viewer on clearevo.com with multi-device and messages.
+6. **Sharing:** Rust share module, consent, viewer on clearevo.com with multi-device and messages. Built 2026-12-20 (branch wp-share, not yet reviewed): engine `share` (clearevo_online_tools
+   `rust/engine/src/share.rs`: BatRay's format, cross-tested both ways with live-logic.js), JNI `NativeParser.share_*`,
+   Java `share_sender` (one loop: room reused while the relay knows it, our own RFC 6455 client over TLS, the view state
+   sealed as slot `data0` at most once a second, `hello` every 10 s, ping 10 s / dead 30 s, 4 s doubling to 60 s;
+   ended by Stop, the person's Disconnect and the service's end, with a null view so no last position stays),
+   `share_store` (consent only from the warning's tick, not a setting), the web screen's Share page (menu 35), the
+   viewer `https://www.clearevo.com/btgnss/?view=<room>#k=<key>` (several phones, one map, a tab each). Messages
+   both ways need a relay change (TODO.md "Sharing").
 7. **Offline map download** (PMTiles region extract) and the map sources. Started 2026-12-20: engine `pmtiles` (extract step by step, reader, review round 2 bounds), Java `offline_map` / `offline_tiles`, the web screen's "Offline maps" section from an address the person types; MBTiles and the source list (Protomaps, R2) still to do.
 8. **Delete Flutter**, flutter_rust_bridge, all Dart; Dart widget tests replaced by JS logic tests (`node --test`) and
    headless-Chrome checks in BatRay's style.
@@ -75,6 +82,6 @@ tests, then fixes, then the next phase. Status: clearevo_online_tools `CLAUDE.md
 ## Open
 
 - Protomaps builds terms of use for app downloads; R2 copies and their cost.
-- The relay's retention time (relay source is not on this machine) for the warning text.
+- The relay's retention: read in its code 2026-12-20 (no expiry for a room's kept messages); the owner's question is in TODO.md.
 - Upgrade from 2.1.5 (Play): stored settings live in Flutter's SharedPreferences file; the Java shell must read them
   (pinned by Phase 0 tests).

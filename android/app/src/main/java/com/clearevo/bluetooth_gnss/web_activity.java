@@ -367,6 +367,23 @@ public class web_activity extends Activity {
                 answer(web_logic.answer_error(id, web_logic.NOT_IMPLEMENTED, null));
             }
         };
+        if (share_calls.handles(c.method)) { // the share methods (phase 6): their own answers, off the main thread
+            JSONObject args;
+            try {
+                args = new JSONObject(raw).optJSONObject("args");
+            } catch (JSONException e) {
+                args = null;
+            }
+            final JSONObject a0 = args;
+            final File dir = getFilesDir();
+            final String method = c.method;
+            main_work.run(share_live, method, () -> share_calls.answer(dir, method, a0), share_calls.fail("busy"),
+                    (a) -> runOnUiThread(() -> {
+                        if (same(page, web) && answered.compareAndSet(false, true))
+                            send_answer(id, a);
+                    }));
+            return;
+        }
         try {
             app.handle_web(new app_call(c.method, c.args), r);
         } catch (Throwable t) {
@@ -563,4 +580,14 @@ public class web_activity extends Activity {
 
     /** The map files' IO jobs alive (list, delete), at most main_work.LIVE_MAX. */
     static final java.util.concurrent.atomic.AtomicInteger maps_live = new java.util.concurrent.atomic.AtomicInteger(0);
+    void send_answer(@Nullable Object id, JSONObject a) {
+        try {
+            send(a.put("k", "answer").put("id", id == null ? JSONObject.NULL : id).toString());
+        } catch (JSONException e) {
+            // an answer always goes into a JSONObject
+        }
+    }
+
+    /** The share calls' jobs alive, at most main_work.LIVE_MAX. */
+    static final java.util.concurrent.atomic.AtomicInteger share_live = new java.util.concurrent.atomic.AtomicInteger(0);
 }

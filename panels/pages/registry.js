@@ -18,6 +18,7 @@ import { page as scatter } from './scatter.js';
 import { page as septentrio } from './septentrio.js';
 import { page as settings } from './settings.js';
 import { page as settingsfile } from './settingsfile.js';
+import { page as share } from './share.js';
 
 /** @typedef {{ signal: AbortSignal, sub: string[], params: Record<string, string>, go: (page: string, sub?: string[], params?: Record<string, string>) => void }} PageCtx */
 /** @typedef {{ id: string, title: string, menu: number|null, mount: (root: HTMLElement, ctx: PageCtx) => Promise<void>, visible?: () => boolean }} Page */
@@ -39,4 +40,5 @@ export const PAGES = [
 	septentrio,
 	settings,
 	settingsfile,
+	share,
 ];

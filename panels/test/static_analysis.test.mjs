@@ -45,7 +45,7 @@ test('eslint: zero findings, every rule an error, type-aware promise rules on', 
 			{ files: FILES, languageOptions: { parser: tseslint.parser, parserOptions: { project: './tsconfig.json', tsconfigRootDir: WEB } },
 				plugins: { '@typescript-eslint': tseslint.plugin, house: { rules: { 'ui-after-await': uiAfterAwait } } },
 				rules: { ...TYPED_RULES, 'house/ui-after-await': ['error', { extra: PAINTS }] } },
-			{ files: FILES, ignores: LOGIC, languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.browser, maplibregl: 'readonly' } }, rules: RULES },
+			{ files: FILES, ignores: LOGIC, languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.browser, maplibregl: 'readonly', qrcode: 'readonly' } }, rules: RULES },
 			// the logic modules see NO browser global (globals merge across blocks, so they are left out above):
 			// no-undef refuses any DOM, timer, storage or network API by name, whatever it is called (R6-G3); the
 			// clock reads that are plain JavaScript are refused below

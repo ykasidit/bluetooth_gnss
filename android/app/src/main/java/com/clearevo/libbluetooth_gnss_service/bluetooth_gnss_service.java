@@ -481,6 +481,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     /** the person's (or Tasker's) Disconnect */
     public static void user_stop() {
         g_stop_gen.incrementAndGet();
+        com.clearevo.bluetooth_gnss.share_sender.stop("disconnect"); // the person's Disconnect ends a share too (phase 6)
     }
 
     public static boolean start_cancelled(Map<String, ?> args) {
@@ -5227,6 +5228,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     @Override
     public void onDestroy() {
         log(TAG, "onDestroy()");
+        com.clearevo.bluetooth_gnss.share_sender.stop("service ended"); // never blocks
         view_feed.reset(1);
         stop_watch();
         run_record(false);
