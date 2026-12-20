@@ -1754,4 +1754,8 @@ const Map<String, String> jaText = {
   "Setting without a page ({key})": "画面のない設定 ({key})",
   "Not shared: {result}": "共有しませんでした: {result}",
   "{n} epochs": "{n} エポック",
+  // web screen: WP-P3 (About)
+  "Version {v}": "バージョン {v}",
+  "Free software under the GNU General Public License, version 2.": "GNU 一般公衆利用許諾書 バージョン 2 のフリーソフトウェアです。",
+  "Parts of this app were written with Claude (an AI model), directed, guided and reviewed by the developer.": "このアプリの一部は Claude (AI モデル) を使って書かれ、開発者が指示・指導・レビューしました。",
 };
