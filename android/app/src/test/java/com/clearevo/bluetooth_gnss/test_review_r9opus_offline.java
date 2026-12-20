@@ -32,16 +32,13 @@ public class test_review_r9opus_offline {
     @Test
     public void r9_j1_a_thread_that_could_not_start_is_not_told_as_already_running() throws Exception {
         final String om = src("offline_map.java");
-        // premise: start() returns false when the thread cannot start
-        assertTrue("premise: start() frees the slot and returns false when t.start() throws",
-                Pattern.compile("t\\.start\\(\\);\\s*\\}\\s*catch \\(Throwable e\\)[^}]*current\\.compareAndSet\\(j, null\\);\\s*return false;", Pattern.DOTALL)
+        // since R10-J1 start_why() decides the reason: a thread that cannot start frees the slot and is NO_THREAD
+        assertTrue("premise: start_why() frees the slot and answers NO_THREAD when t.start() throws",
+                Pattern.compile("t\\.start\\(\\);\\s*\\}\\s*catch \\(Throwable e\\)[^}]*current\\.compareAndSet\\(j, null\\);\\s*return NO_THREAD;", Pattern.DOTALL)
                         .matcher(om).find());
         final String wa = src("web_activity.java");
-        final Matcher m = Pattern.compile("if \\(!offline_map\\.start\\(maps_dir, url, region\\)\\)\\s*(.*?);", Pattern.DOTALL).matcher(wa);
-        assertTrue("premise: offline_get calls start()", m.find());
-        final String then = m.group(1);
-        assertTrue("start()'s false is always told as \"already_running\" (`" + then.trim() + "`): a download that could not "
-                        + "start is shown as \"A download is already running.\" while none runs",
-                !then.contains("\"already_running\"") || then.contains("running()"));
+        assertTrue("offline_get tells NO_THREAD as cannot_start and BUSY as already_running, never one for the other",
+                Pattern.compile("offline_map\\.BUSY\\.equals\\(why\\)\\)\\s*send_job\\(\"error\", \"already_running\"\\);\\s*else if \\(offline_map\\.NO_THREAD\\.equals\\(why\\)\\)\\s*send_job\\(\"error\", \"cannot_start\"\\);", Pattern.DOTALL)
+                        .matcher(wa).find());
     }
 }

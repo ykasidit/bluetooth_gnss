@@ -126,9 +126,16 @@ public final class offline_map {
         return r != null && j != null && r.optLong("n", -1) == j.n ? r : null;
     }
 
-    /** A download whose reports go to the live screen's listener. */
-    public static boolean start(File dir, String url, double[] region) {
-        return start(dir, url, region, (o) -> {
+    /** start()'s answer, decided where it happens (R10-J1): never read back from running() afterwards. */
+    public static final String STARTED = "started", BUSY = "busy", NO_THREAD = "no_thread";
+
+    public static boolean start(File dir, String url, double[] region, Consumer<JSONObject> tell) {
+        return STARTED.equals(start_why(dir, url, region, tell));
+    }
+
+    /** A download whose reports go to the live screen's listener; STARTED, BUSY or NO_THREAD. */
+    public static String start_why(File dir, String url, double[] region) {
+        return start_why(dir, url, region, (o) -> {
             final Consumer<JSONObject> l = listener.get();
             if (l != null)
                 l.accept(o);
@@ -136,10 +143,10 @@ public final class offline_map {
     }
 
     /** Start a download into dir; tell gets {"phase", "done", "total", "tiles", "error"} on the download's thread. */
-    public static boolean start(File dir, String url, double[] region, Consumer<JSONObject> tell) {
+    public static String start_why(File dir, String url, double[] region, Consumer<JSONObject> tell) {
         final job j = new job(tell);
         if (!current.compareAndSet(null, j))
-            return false;
+            return BUSY;
         final Thread t = new Thread(() -> {
             try {
                 run(j, dir, url, region);
@@ -151,9 +158,9 @@ public final class offline_map {
             t.start();
         } catch (Throwable e) { // no thread to be had: the slot is free again, never "already running" for good
             current.compareAndSet(j, null);
-            return false;
+            return NO_THREAD;
         }
-        return true;
+        return STARTED;
     }
 
     /** The sweep of a dead download's files when no download runs, holding the job slot so none starts meanwhile
@@ -188,8 +195,14 @@ public final class offline_map {
             return;
         j.stop.countDown();
         final HttpURLConnection c = j.conn.get();
-        if (c != null) // ends a blocked read at once; a TLS close is network work: never on the main thread
-            new Thread(c::disconnect, "offline_map_cancel").start();
+        if (c != null) { // ends a blocked read at once; a TLS close is network work: never on the main thread
+            try {
+                new Thread(c::disconnect, "offline_map_cancel").start();
+            } catch (Throwable e) {
+                // no thread to be had (this runs on the main thread: never throw, R10-J2); the stop latch is counted
+                // down, so the download ends at its next check or its read timeout
+            }
+        }
     }
 
     static void tell(job j, String phase, long done, long total, long tiles, @Nullable String error, boolean force) {

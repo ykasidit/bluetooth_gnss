@@ -93,6 +93,10 @@ function vectorLayers(src) {
 	return L;
 }
 
+function escapeHtml(t) {
+	return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 /** One MapLibre style holding every drawable saved map, newest on top; null when there is none. */
 export function offlineStyle(files, origin) {
 	const d = drawable(files);
@@ -102,7 +106,10 @@ export function offlineStyle(files, origin) {
 	const layers = [{ id: 'bg', type: 'background', paint: { 'background-color': BG } }];
 	for (const f of d.slice().reverse()) { // the list comes newest first: draw it last
 		const id = 'm' + f.id;
-		const s = { type: TILE_KINDS[f.tile_type], tiles: [origin + '/offline/' + f.id + '/{z}/{x}/{y}'], attribution: 'Offline map' };
+		// the data's own credit (R10-W1); MapLibre renders attribution as HTML, so it goes in escaped
+		const credit = typeof f.attribution === 'string' && f.attribution.trim() !== '' ? escapeHtml(f.attribution.slice(0, 200)) : '';
+		const s = { type: TILE_KINDS[f.tile_type], tiles: [origin + '/offline/' + f.id + '/{z}/{x}/{y}'],
+			attribution: credit !== '' ? credit + ' (offline map)' : 'Offline map' };
 		if (Number.isInteger(f.min_zoom))
 			s.minzoom = f.min_zoom;
 		if (Number.isInteger(f.max_zoom))

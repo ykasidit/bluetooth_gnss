@@ -54,9 +54,9 @@ public class test_review_r10opus_offline {
     @Test
     public void r10_j1_a_download_that_ends_between_the_two_reads_is_not_told_as_cannot_start() throws Exception {
         final String wa = src("web_activity.java");
-        assertTrue("premise: offline_get reads running() after start()'s false (R9-J1)",
-                Pattern.compile("if \\(!offline_map\\.start\\(maps_dir, url, region\\)\\)[^;]*offline_map\\.running\\(\\) \\? \"already_running\" : \"cannot_start\"",
-                        Pattern.DOTALL).matcher(wa).find());
+        // fixed (R10-J1): offline_get takes start_why()'s answer and reads no running() after it
+        assertTrue("offline_get tells the reason start_why() decided",
+                wa.contains("offline_map.start_why(maps_dir, url, region)") && !wa.contains("offline_map.running() ? \"already_running\""));
         final File dir = Files.createTempDirectory("r10j1").toFile();
         final double[] region = {100, 13, 100.1, 13.1, 10, 12};
         int refused = 0, wrong = 0;
@@ -69,12 +69,12 @@ public class test_review_r10opus_offline {
             assertTrue(offline_map.start(dir, "http://example.org/a.pmtiles", region, (o) -> {
             }));
             for (;;) { // the page's second tap while it runs, read exactly as offline_get reads it
-                if (offline_map.start(dir, "http://example.org/b.pmtiles", region, (o) -> {
-                })) {
+                final String why = offline_map.start_why(dir, "http://example.org/b.pmtiles", region, (o) -> {
+                });
+                if (offline_map.STARTED.equals(why))
                     break; // the first had ended before this tap: the second runs (and ends at once)
-                }
                 refused++;
-                final String told = offline_map.running() ? "already_running" : "cannot_start";
+                final String told = offline_map.BUSY.equals(why) ? "already_running" : "cannot_start"; // as offline_get
                 if (told.equals("cannot_start")) {
                     wrong++;
                     break;

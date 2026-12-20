@@ -369,7 +369,8 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_pm_
         Ok(serde_json::json!({"h": id, "tile_type": h.tile_type, "tile_compression": h.tile_compression,
             "min_zoom": h.min_zoom, "max_zoom": h.max_zoom,
             "bounds": [d(h.min_lon_e7), d(h.min_lat_e7), d(h.max_lon_e7), d(h.max_lat_e7)],
-            "center": [d(h.center_lon_e7), d(h.center_lat_e7), h.center_zoom]}))
+            "center": [d(h.center_lon_e7), d(h.center_lat_e7), h.center_zoom],
+            "meta": [h.metadata_offset, h.metadata_length], "internal_compression": h.internal_compression}))
     });
     match out {
         Some(Ok(v)) => pm_json(&env, v),

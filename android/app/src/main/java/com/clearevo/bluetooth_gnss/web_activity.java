@@ -287,7 +287,7 @@ public class web_activity extends Activity {
         final HashMap<String, Object> mark = new HashMap<>();
         bluetooth_gnss_service.start_mark(mark);
         final Context ctx = getApplicationContext();
-        new Thread(() -> {
+        final Thread worker = new Thread(() -> {
             try {
                 HashMap<String, Object> args;
                 try {
@@ -306,7 +306,12 @@ public class web_activity extends Activity {
                 Log.d(TAG, "web screen: connect failed: " + t.getClass().getSimpleName());
                 runOnUiThread(() -> say("connect_failed"));
             }
-        }, "web_connect").start();
+        }, "web_connect");
+        try {
+            worker.start();
+        } catch (Throwable e) { // no thread to be had: say so, never throw on the main thread (R10-J2)
+            say("connect_failed");
+        }
     }
 
     /** As the app's Disconnect (MainActivity "disconnect"). */
@@ -371,8 +376,11 @@ public class web_activity extends Activity {
             return;
         }
         Log.d(TAG, "offline map: download asked for, zoom " + (int) region[4] + " to " + (int) region[5]);
-        if (!offline_map.start(maps_dir, url, region)) // false: another runs, or no thread to be had (R9-J1)
-            send_job("error", offline_map.running() ? "already_running" : "cannot_start");
+        final String why = offline_map.start_why(maps_dir, url, region); // decided at the slot (R10-J1)
+        if (offline_map.BUSY.equals(why))
+            send_job("error", "already_running");
+        else if (offline_map.NO_THREAD.equals(why))
+            send_job("error", "cannot_start");
     }
 
     void send_job(String phase, String error) {

@@ -95,6 +95,7 @@ public final class offline_tiles {
                     raf.close();
                     return null;
                 }
+                info.put("attribution", attribution_of(raf.getChannel(), info)); // the data's own credit (R10-W1)
                 final open_file o = new open_file(info.getLong("h"), raf, info);
                 Log.repeat_reset("unreadable " + id); // a later refusal of this id is told again (R7-J2)
                 open.put(id, o);
@@ -110,6 +111,28 @@ public final class offline_tiles {
                 }
                 return null;
             }
+        }
+    }
+
+    /** Metadata larger than this is not read for its attribution. */
+    static final int META_MAX = 1 << 20;
+
+    /** The metadata's "attribution" as plain text (tags dropped, one line, at most 200 characters), "" when none. */
+    static String attribution_of(FileChannel ch, JSONObject info) {
+        try {
+            final JSONArray m = info.optJSONArray("meta");
+            if (m == null || m.length() != 2)
+                return "";
+            final long off = m.getLong(0), len = m.getLong(1);
+            if (off < 0 || len <= 0 || len > META_MAX)
+                return "";
+            byte[] b = read(ch, off, (int) len);
+            if (info.optInt("internal_compression") == 2)
+                b = gunzip(b);
+            final String a = new JSONObject(new String(b, java.nio.charset.StandardCharsets.UTF_8)).optString("attribution", "");
+            return offline_map_logic.plain_text(a, 200);
+        } catch (IOException | JSONException | RuntimeException e) {
+            return ""; // no credit is read: the page names the map "Offline map"
         }
     }
 
@@ -173,7 +196,8 @@ public final class offline_tiles {
             try {
                 a.put(new JSONObject().put("id", ids[i]).put("bytes", new File(dir, offline_map_logic.file_name(ids[i])).length())
                         .put("tile_type", o.info.optInt("tile_type")).put("min_zoom", o.info.optInt("min_zoom"))
-                        .put("max_zoom", o.info.optInt("max_zoom")).put("bounds", o.info.optJSONArray("bounds")));
+                        .put("max_zoom", o.info.optInt("max_zoom")).put("bounds", o.info.optJSONArray("bounds"))
+                        .put("attribution", o.info.optString("attribution", "")));
             } catch (JSONException e) {
                 // numbers always go into a JSONObject
             }

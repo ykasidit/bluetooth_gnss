@@ -272,4 +272,12 @@ public final class offline_map_logic {
             return 0;
         }
     }
+
+    /** Text from a file shown on the page: tags dropped, control characters and runs of blanks as one blank, cut at max. */
+    public static String plain_text(@Nullable String s, int max) {
+        if (s == null)
+            return "";
+        final String t = s.replaceAll("<[^>]*>", " ").replaceAll("[\\p{Cntrl}\\s]+", " ").trim();
+        return t.length() > max ? t.substring(0, max) : t;
+    }
 }

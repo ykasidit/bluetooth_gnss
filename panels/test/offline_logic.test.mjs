@@ -88,3 +88,10 @@ test('the download in words', () => {
 	assert.equal(fileText(FILES[1]), 'Map 1: 5.0 MB, vector, zoom 0-14');
 	assert.equal(fileText({ id: 7, tile_type: 2, bytes: 2048 }), 'Map 7: 2 KB, image');
 });
+
+test('a saved map\'s own attribution is shown escaped (MapLibre renders it as HTML)', () => {
+	const st = offlineStyle([{ id: 1, tile_type: 2, attribution: '<img src=x onerror=alert(1)> (c) OSM' }], 'o');
+	assert.ok(!st.sources.m1.attribution.includes('<img'), st.sources.m1.attribution);
+	assert.ok(st.sources.m1.attribution.includes('(c) OSM'));
+	assert.equal(offlineStyle([{ id: 1, tile_type: 2, attribution: '  ' }], 'o').sources.m1.attribution, 'Offline map');
+});
