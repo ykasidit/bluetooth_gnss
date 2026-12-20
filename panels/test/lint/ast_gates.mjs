@@ -175,3 +175,53 @@ export function valueNames(sf, names) {
 	});
 	return out;
 }
+
+/** The nearest named function declaration around a node (arrows and callbacks are looked through): the redraw a
+ *  call belongs to. '(top level)' outside every declaration. */
+export function namedOwner(node) {
+	for (let p = node.parent; p; p = p.parent)
+		if (ts.isFunctionDeclaration(p) && p.name)
+			return p.name.text;
+	return '(top level)';
+}
+
+/** The declaration namedOwner names (the source file outside every declaration). */
+export function namedOwnerNode(node) {
+	for (let p = node.parent; p; p = p.parent)
+		if (ts.isFunctionDeclaration(p) && p.name)
+			return p;
+	return node.getSourceFile();
+}
+
+const PRESSABLE_TAGS = new Set(['button', 'details', 'summary', 'input', 'select', 'textarea', 'a']);
+const PRESSABLE_CALLS = new Set(['button', 'switchRow', 'choiceRow', 'textRow', 'tapAction']);
+
+/** True when the subtree makes a node the person can press or open (a button, a <details>, a field, a link): a
+ *  builder call (ui.js button / switchRow / ...), el('<tag>') or document.createElement('<tag>') of such a tag, or a
+ *  call to a function of the same file that does (followed up to `depth` levels). */
+export function makesPressable(sf, node, depth = 3) {
+	const decls = new Map();
+	walk(sf, (n) => {
+		if (ts.isFunctionDeclaration(n) && n.name)
+			decls.set(n.name.text, n);
+	});
+	const seen = new Set();
+	const visit = (root, d) => {
+		let hit = false;
+		walk(root, (n) => {
+			if (hit || !ts.isCallExpression(n))
+				return;
+			const c = callee(n);
+			const a0 = n.arguments[0];
+			const tag = a0 && ts.isStringLiteral(a0) ? a0.text : null;
+			if (PRESSABLE_CALLS.has(c) || ((c === 'el' || c === 'document.createElement') && tag !== null && PRESSABLE_TAGS.has(tag)))
+				hit = true;
+			else if (d > 0 && decls.has(c) && !seen.has(c)) {
+				seen.add(c);
+				hit = visit(decls.get(c), d - 1);
+			}
+		});
+		return hit;
+	};
+	return visit(node, depth);
+}

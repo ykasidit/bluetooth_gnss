@@ -72,7 +72,9 @@ section h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 6
 #sattable summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; }
 .usedrow { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .usedrow .chip { border: 1px solid var(--used); border-radius: 4px; padding: 1px 6px; font-size: 13px; }
-#map { height: 320px; border-radius: 6px; }
+#map { height: 320px; border-radius: 6px; cursor: pointer; }
+#mapwait { min-height: 120px; display: flex; align-items: center; justify-content: center; }
+.banner.demo { background: var(--card); border: 2px solid var(--warn); font-weight: 700; }
 #mapmsg { color: var(--dim); }
 #offline label { display: block; color: var(--dim); font-size: 13px; margin-top: 6px; }
 #offline input, #offline select { width: 100%; box-sizing: border-box; min-height: 44px; background: var(--bg); color: var(--fg);
@@ -237,6 +239,7 @@ button.tile.pick:disabled { opacity: 0.5; }
 	<button id="ccancel" type="button">Cancel</button>
 </section>
 <section id="status" class="conn" aria-labelledby="headline" hidden>
+	<div id="demobanner" class="banner demo" hidden></div>
 	<div id="headline">Waiting for data from the receiver</div>
 	<div id="mockline">No data</div>
 	<div id="note" hidden></div>
@@ -274,7 +277,10 @@ button.tile.pick:disabled { opacity: 0.5; }
 	<div id="usedprns" hidden></div>
 </section>
 <section id="tripsec" class="conn" aria-labelledby="htrip" hidden><h2 id="htrip">Trip</h2><div id="triprows"></div><p id="tripnote" class="dim"></p></section>
-<section aria-labelledby="hmap"><h2 id="hmap">Map</h2><div id="map"></div><div id="mapmsg" hidden></div></section>
+<section id="mapsec" aria-labelledby="hmap"><div class="sechead"><h2 id="hmap">Map</h2><button id="mapopen" type="button">Open map</button></div>
+	<div id="mapdemo" class="banner demo" hidden></div>
+	<div id="mapwait" class="dim" role="status">Waiting for the receiver's position</div>
+	<div id="map" hidden></div><div id="mapmsg" hidden></div></section>
 <section id="offline" aria-labelledby="hoff"><h2 id="hoff">Offline maps</h2>
 	<label for="offurl" id="offurll">Address of a PMTiles map file (https)</label>
 	<input id="offurl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://example.org/map.pmtiles">
@@ -301,10 +307,55 @@ button.tile.pick:disabled { opacity: 0.5; }
 <div id="page" hidden></div>
 <div id="menu" hidden></div>
 <script src="vendor/maplibre-gl.js"></script>
-<script type="module" src="app-log.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="app.js"></script>
-<script type="module" src="main-connect.js"></script>
-<script type="module" src="main-view.js"></script>
+<script>
+// The WebView check (final review 2 F3): a classic script that runs on any WebView. The page's modules need Chromium
+// 100 or later (AbortSignal.throwIfAborted, Chromium 100, is the newest API they call; replaceChildren 86,
+// replaceAll 85, CompressionStream 80, module scripts 61). On an older WebView they are not loaded at all and the
+// screen says what to update, instead of hanging on "Loading status..." (docs/web_pages.md).
+(function () {
+	var missing = [];
+	if (!('noModule' in HTMLScriptElement.prototype))
+		missing.push('module scripts');
+	if (typeof AbortController !== 'function' || typeof AbortSignal !== 'function' || typeof AbortSignal.prototype.throwIfAborted !== 'function')
+		missing.push('AbortSignal.throwIfAborted');
+	if (typeof Element.prototype.replaceChildren !== 'function')
+		missing.push('replaceChildren');
+	if (typeof String.prototype.replaceAll !== 'function')
+		missing.push('replaceAll');
+	if (typeof window.CompressionStream !== 'function')
+		missing.push('CompressionStream');
+	if (typeof window.HTMLDialogElement !== 'function')
+		missing.push('dialog');
+	if (missing.length === 0) {
+		// in this order, as the parser would run them (async = false keeps the order)
+		['app-log.js', 'app.js', 'main-connect.js', 'main-view.js'].forEach(function (src) {
+			var s = document.createElement('script');
+			s.type = 'module';
+			s.src = src;
+			s.async = false;
+			document.body.appendChild(s);
+		});
+		return;
+	}
+	var ja = /^ja\b/i.test(navigator.language || '');
+	var p = document.createElement('p');
+	p.id = 'oldwebview';
+	p.setAttribute('role', 'alert');
+	p.style.padding = '16px';
+	p.textContent = ja
+		? 'この画面には新しい Android System WebView が必要です。Play ストアから Android System WebView (または Chrome) を更新してから、もう一度アプリを開いてください。'
+		: 'This screen needs a newer Android System WebView. Update it from the Play Store (Android System WebView or Chrome), then open the app again.';
+	document.body.textContent = '';
+	document.body.appendChild(p);
+	try { // the trace says why the screen is empty (names of missing features only)
+		var m = JSON.stringify({ k: 'loop_error', loop: 'webview', error: 'too old, missing: ' + missing.join(', ') });
+		if (window.btgnss && typeof window.btgnss.postMessage === 'function')
+			window.btgnss.postMessage(m);
+	} catch (e) {
+		// no bridge: nothing more to say
+	}
+})();
+</script>
 </body>
 </html>

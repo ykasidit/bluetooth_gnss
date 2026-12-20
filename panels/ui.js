@@ -53,6 +53,65 @@ export function syncChildren(node, kids) {
 		node.removeChild(/** @type {Node} */ (node.lastChild));
 }
 
+/** The nodes of a redrawn list, one per key: a node is built again only when its signature (everything its content
+ *  depends on, the language included) changed; a key no longer listed is forgotten. Give the result to syncChildren:
+ *  a row that did not change keeps its node, so a press on its button, an opened <details> and TalkBack's focus stay
+ *  (review final 2 F1, P46-F1). @param {Map<string, { sig: string, node: Node }>} cache
+ *  @param {[string, string, () => Node][]} items [key, signature, build] */
+export function keyedNodes(cache, items) {
+	const seen = new Set();
+	const out = [];
+	for (const [key, sig, build] of items) {
+		seen.add(key);
+		let c = cache.get(key);
+		if (!c || c.sig !== sig) {
+			c = { sig, node: build() };
+			cache.set(key, c);
+		}
+		out.push(c.node);
+	}
+	for (const k of [...cache.keys()])
+		if (!seen.has(k))
+			cache.delete(k);
+	return out;
+}
+
+/** syncChildren(node, keyedNodes(cache, items)). @param {Node} node @param {Map<string, { sig: string, node: Node }>} cache
+ *  @param {[string, string, () => Node][]} items */
+export function syncKeyed(node, cache, items) {
+	syncChildren(node, keyedNodes(cache, items));
+}
+
+function setTextOf(n, text) {
+	if (n.textContent !== text)
+		n.textContent = text;
+}
+
+/** Label / value rows (`.prow`: a label, a value) kept one node per key: only a changed text or class is written
+ *  (the Dart rows kept their elements, review final 2 FR2-O3). @param {Element} box
+ *  @param {{ key: string, label: string, value: string, cls?: string }[]} rows */
+export function syncRows(box, rows) {
+	const have = new Map();
+	for (const c of box.children)
+		if (c instanceof HTMLElement && c.dataset.key !== undefined)
+			have.set(c.dataset.key, c);
+	const used = new Set();
+	const kids = rows.map((r) => {
+		let n = used.has(r.key) ? undefined : have.get(r.key); // a key listed twice gets a node of its own
+		used.add(r.key);
+		if (!n || n.children.length !== 2) {
+			n = el('div', { class: 'prow', 'data-key': r.key }, el('span'), el('span', { class: 'pv' }));
+		}
+		setTextOf(n.children[0], r.label);
+		setTextOf(n.children[1], r.value);
+		const cls = r.cls ? 'pv ' + r.cls : 'pv';
+		if (n.children[1].className !== cls)
+			n.children[1].className = cls;
+		return n;
+	});
+	syncChildren(box, kids);
+}
+
 /** A card with a heading. @param {string} title already translated @param {...any} kids */
 export function card(title, ...kids) {
 	return el('section', { class: 'card' }, title ? el('h2', null, title) : null, ...kids);

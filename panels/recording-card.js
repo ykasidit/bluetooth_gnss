@@ -8,7 +8,7 @@ import { tr } from './lang.js';
 import { pref, setPref } from './prefs.js';
 import { REC_OFF, REC_ON, REC_PAUSED, cardRecState, recAnyType, recDetail, recEventStep, recGateText, recOpenFiles, recTitle, recTypes, sessionRecOf } from './recording-logic.js';
 import { Flag, select, sleep } from './sync.js';
-import { button, el, notice, fill } from './ui.js';
+import { button, el, notice, syncChildren } from './ui.js';
 
 const POLL_MS = 2000;
 
@@ -38,23 +38,47 @@ export async function pauseRecording(on) {
 	return (await callOr('rec_pause', { on }, false)) === true;
 }
 
+/** The card's nodes, built once (final 2 F2: a press on Pause / Stop held over a recorded row still clicks). The
+ *  buttons read the state they act on when tapped. */
+function cardParts(root, st, ctx) {
+	const dot = el('span', { class: 'recdot', 'aria-hidden': 'true' });
+	const title = el('span', { class: 'rectitle' });
+	const detail = el('div', { class: 'recdetail' });
+	const gate = el('div', { class: 'dim recgate', hidden: true });
+	const record = button('', () => ctx.act('record'), { main: true, id: 'rec_record' });
+	const pause = button('', () => ctx.act(st.shown === REC_ON ? 'pause' : 'resume'), { id: 'rec_pause' });
+	const stop = button('', () => ctx.act('stop'), { id: 'rec_stop' });
+	const files = button('', () => ctx.open(), { id: 'rec_files' });
+	const acts = el('div', { class: 'brow recacts' });
+	root.replaceChildren(el('h2', null, dot, ' ', title), detail, gate, acts);
+	return { dot, title, detail, gate, record, pause, stop, files, acts };
+}
+
+function setText(n, t) {
+	if (n.textContent !== t)
+		n.textContent = t;
+}
+
 function paint(root, st, ctx) {
 	const s = cardRecState(st.keep.logfile_location, st.keep.logfile_paused, st.session, st.keep.logfile_files);
 	const open = recOpenFiles(st.keep.logfile_files, st.keep.logfile_files_n_bytes);
 	const gate = s !== REC_OFF ? recGateText(tr, st.keep.rec_gated, st.keep.rec_gate_why) : null;
-	const acts = el('div', { class: 'brow recacts' });
-	if (s === REC_OFF)
-		acts.append(button(tr('Record'), () => ctx.act('record'), { main: true, id: 'rec_record' }));
-	else {
-		acts.append(button(s === REC_ON ? tr('Pause') : tr('Resume'), () => ctx.act(s === REC_ON ? 'pause' : 'resume'), { id: 'rec_pause' }));
-		acts.append(button(tr('Stop'), () => ctx.act('stop'), { id: 'rec_stop' }));
-	}
-	acts.append(button(tr('Recorded files'), () => ctx.open(), { id: 'rec_files' }));
-	fill(root,
-		el('h2', null, el('span', { class: 'recdot ' + s, 'aria-hidden': 'true' }), ' ', el('span', { class: 'rectitle' }, tr(recTitle(s)))),
-		el('div', { class: 'recdetail' }, recDetail(tr, s, st.keep.logfile_location_n_bytes, st.keep.logfile_rx_n_bytes, open)),
-		gate ? el('div', { class: 'dim recgate' }, gate) : null,
-		acts);
+	if (!st.parts)
+		st.parts = cardParts(root, st, ctx);
+	const P = st.parts;
+	st.shown = s;
+	const dotCls = 'recdot ' + s;
+	if (P.dot.className !== dotCls)
+		P.dot.className = dotCls;
+	setText(P.title, tr(recTitle(s)));
+	setText(P.detail, recDetail(tr, s, st.keep.logfile_location_n_bytes, st.keep.logfile_rx_n_bytes, open));
+	setText(P.gate, gate || '');
+	P.gate.hidden = !gate;
+	setText(P.record, tr('Record'));
+	setText(P.pause, s === REC_ON ? tr('Pause') : tr('Resume'));
+	setText(P.stop, tr('Stop'));
+	setText(P.files, tr('Recorded files'));
+	syncChildren(P.acts, s === REC_OFF ? [P.record, P.files] : [P.pause, P.stop, P.files]);
 	return s;
 }
 
@@ -87,7 +111,7 @@ async function cardRun(root, st, ctx, signal) {
 /** The recording card in el, live until signal aborts. go: open a page (the frame's ctx.go); without it the address
  *  changes. @param {HTMLElement} root @param {AbortSignal} signal @param {{ go?: (page: string) => void }} [opts] */
 export async function mountRecordingCard(root, signal, opts = {}) {
-	const st = { keep: {}, session: REC_OFF, changed: new Flag(false) };
+	const st = { keep: {}, session: REC_OFF, changed: new Flag(false), parts: null, shown: REC_OFF };
 	root.classList.add('card', 'reccard');
 	root.setAttribute('aria-live', 'polite');
 	const off = listen('engine', (ev) => {

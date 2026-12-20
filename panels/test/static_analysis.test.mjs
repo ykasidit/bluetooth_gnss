@@ -218,6 +218,39 @@ test('house rules: logic modules are pure (no browser API: lint above with no br
 const ROOT_REDRAW_OK = new Set([
 	'pages/septentrio.js renderPage', // built again only when an experimental switch changes (not on this page)
 ]);
+// Final review 2 F1 / F2: the same for any part of the main screen or a page that holds a button, a <details> or a
+// field: a render* / tick* / paint* never fill()s or replaceChildren()s nodes it makes pressable (the opened "Why?"
+// closed itself at every 2 s check, Stop on the recording card took no click while recording); it keeps them
+// (ui.js syncKeyed / syncRows / syncChildren, text set in place). Listed with the reason a rebuild there is harmless.
+const MAIN_MODULES = ['app.js', 'main-connect.js', 'main-view.js', 'recording-card.js', 'corrections.js', 'ublox-card.js', 'stream-chooser.js', 'stream-map.js'];
+const PRESSABLE_REDRAW_OK = new Map([
+	['pages/septentrio.js renderPage', 'built again only when an experimental switch changes (not on this page)'],
+	['ublox-card.js renderCard', 'built again only when what it shows changes (its shape key: model, protocol, switches, port, language) or the person\'s own write ends; the rate is written in place'],
+	['pages/map.js renderSheet', 'the layers sheet: built again only after the person\'s own change in it or when a layer file they opened has been read'],
+	['pages/rxdata.js renderSendBox', 'the send box: built again only when the person opens it or picks a mode'],
+	['pages/scatter.js render', 'the stored points\' card is built again only when the points or their units change (ui.storedKey); the other parts hold no button'],
+]);
+test('house rules: a redraw never rebuilds nodes the person can press (render / tick / paint keep buttons, details and fields)', () => {
+	const bad = [];
+	const files = FILES.filter((x) => x.startsWith('pages/') || MAIN_MODULES.includes(x));
+	for (const f of files) {
+		const sf = ast(f);
+		for (const c of A.callsWhere(sf, (callee) => callee === 'fill' || /\.replaceChildren$/.test(callee))) {
+			const owner = A.namedOwner(c.node);
+			if (!/^(render|tick|paint)/i.test(owner) || PRESSABLE_REDRAW_OK.has(`${f} ${owner}`))
+				continue;
+			const args = c.node.arguments.slice(A.callee(c.node) === 'fill' ? 1 : 0);
+			// kids built beforehand (`...kids`, `out`): what the whole redraw makes counts
+			const named = args.some((a) => ts.isIdentifier(a) || (ts.isSpreadElement(a) && ts.isIdentifier(a.expression)));
+			if (args.some((a) => A.makesPressable(sf, a)) || (named && A.makesPressable(sf, A.namedOwnerNode(c.node))))
+				bad.push(`${f}:${c.line} in ${owner}: ${c.text.slice(0, 60)}`);
+		}
+	}
+	assert.deepEqual(bad, [], 'keep the pressable nodes (syncKeyed / syncRows / syncChildren, text set in place), or list the redraw with its reason');
+	for (const k of PRESSABLE_REDRAW_OK.keys())
+		assert.ok(files.includes(k.split(' ')[0]), `${k}: listed but not checked`);
+});
+
 test('house rules: a page\'s render or tick never replaces its whole root (a tap across the redraw is lost)', () => {
 	const bad = [];
 	for (const f of FILES.filter((x) => x.startsWith('pages/'))) {

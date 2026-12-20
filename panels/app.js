@@ -12,6 +12,7 @@ import { crosses180, listable, fileText, jobShare, jobText, offlineStyle, planOk
 import { linkText, mockLineText, noteText, sendTitle } from './view-text.js';
 import { feedView } from './view-feed.js';
 import { onLang, tr, trFrom } from './lang.js';
+import { syncKeyed } from './ui.js';
 
 const RESTORE_WAIT_MS = 2000;
 const NO_WEBGL = 'Map needs WebGL - not available in this WebView';
@@ -19,11 +20,15 @@ const MAP_LOST = 'Map paused: its graphics context was lost, trying again';
 const RETRY_MS = 3000;
 // a style that has not answered this long is taken as failed (R8-W1)
 const STYLE_WAIT_MS = 10000;
+// the main screen's map is lib/map_screen.dart MapPreviewSection: shown once there is a position, not interactive,
+// centred on the receiver at this zoom; a tap opens the full-screen map (final 2 F6)
+const PREVIEW_ZOOM = 16;
 
 const $ = (id) => document.getElementById(id);
 const gl = probeGl();
 let linkNow = 'idle'; // the link the last view state said (the line under the title is drawn again on a language change)
 let map = null, marker = null, lastPos = null, posDirty = false, lastView = null;
+let mapDead = false, boxShown = false, needResize = false; // noMap's message is up; #map is on screen; it came back
 let styleId = /** @type {string} */ (DEFAULT_MAP); // the style asked for; written by mapCommand only
 let pickedId = /** @type {string} */ (DEFAULT_MAP); // the style the person last picked: the Map button cycles from here, not from a fallback (R8-W2)
 const styleFailed = [];
@@ -31,6 +36,7 @@ let offStyle = null; // the saved maps' style (offline-logic.js), null while non
 let offFiles = [], offBroken = [], offJob = null, offPlanKey = null, offSeq = 0, offJobN = 0;
 let offNote = false; // #note holds the already-running note: it stays until that download ends (R8-W1, W2)
 const mapCmd = new Channel(); // map callbacks and the Map button push here; mapRun is the one reader
+const offKeep = new Map(); // the saved maps' rows, one node each
 const life = new AbortController(); // the page's lifetime: every loop below waits on it
 
 // ---- bridge (bridge.js owns the WebMessageListener / JavascriptInterface; this shell takes view, note, offline) ----
@@ -156,6 +162,7 @@ function render(view, link) {
 		lastPos = null;
 		posDirty = true;
 	}
+	mapBox();
 	renderPlan();
 	const live = view.position_live === true;
 	if (marker)
@@ -188,8 +195,11 @@ function frame() {
 				marker.setLngLat(lastPos);
 				marker.getElement().hidden = false;
 			}
-			if (!lastView)
-				map.jumpTo({ center: lastPos, zoom: 15 });
+			if (needResize) {
+				needResize = false;
+				map.resize(); // built or kept while hidden: take the box's size now
+			}
+			map.jumpTo({ center: lastPos, zoom: PREVIEW_ZOOM }); // follows the receiver, at most once a frame (final 2 F6)
 		} catch {
 			// a map being removed after a lost context; the next frame tries again
 		}
@@ -204,8 +214,19 @@ function noMap(en) {
 	mapMsgEn = en;
 	msg.textContent = trFrom(en);
 	msg.hidden = false;
-	$('map').hidden = true;
+	mapDead = true;
+	mapBox();
 	$('map').replaceChildren(); // no dead canvas left behind
+}
+
+/** The map box: "Waiting for the receiver's position" until there is one (Dart's preview), then the map. */
+function mapBox() {
+	const shown = !mapDead && lastPos !== null;
+	if (shown && !boxShown)
+		needResize = true;
+	boxShown = shown;
+	$('map').hidden = !shown;
+	$('mapwait').hidden = lastPos !== null || mapDead;
 }
 
 function setStyleLabel() {
@@ -217,7 +238,8 @@ function setStyleLabel() {
 function makeMap() {
 	if (typeof maplibregl === 'undefined' || (!gl.webgl1 && !gl.webgl2))
 		return null;
-	$('map').hidden = false;
+	mapDead = false;
+	mapBox();
 	// read: the style asked for arrived and was valid (styledata, after validation; askStyle sets it at once for the
 	// inline OSM style). picked: a setStyle was asked; byData: this request's read comes by styledata.
 	// an inline style (OSM tiles) has nothing to fetch: read at once and never timed (MapLibre loads it on a frame,
@@ -227,8 +249,8 @@ function makeMap() {
 	let m;
 	try {
 		m = new maplibregl.Map({ container: 'map', style: mapStyle(styleId, offStyle),
-			center: lastView ? lastView.center : lastPos || [100.5018, 13.7563], zoom: lastView ? lastView.zoom : 15,
-			attributionControl: { compact: false } });
+			center: lastPos || (lastView ? lastView.center : [100.5018, 13.7563]), zoom: PREVIEW_ZOOM,
+			interactive: false, attributionControl: { compact: false } }); // no drag, zoom or rotate: a finger scrolls the page
 	} catch {
 		return null;
 	}
@@ -453,19 +475,25 @@ function renderOffline() {
 	$('offcancel').hidden = !busy;
 	offPlanKey = null; // the button's state follows the job too
 	renderPlan();
-	const list = $('offlist');
-	list.replaceChildren(...offFiles.concat(offBroken.map((f) => ({ ...f, broken: true }))).map((f) => {
-		const li = document.createElement('li');
-		const t = document.createElement('span');
-		t.textContent = trFrom(fileText(f)) + ' ';
-		const del = document.createElement('button');
-		del.type = 'button';
-		del.textContent = tr('Delete');
-		del.setAttribute('aria-label', tr('Delete map {id}', { id: f.id }));
-		del.addEventListener('click', () => post({ k: 'offline_delete', id: f.id }));
-		li.append(t, del);
-		return li;
-	}));
+	// one row per saved map, kept while it reads the same (every download report redraws: a Delete pressed across
+	// one still clicks; final 2 gate)
+	const rows = offFiles.concat(offBroken.map((f) => ({ ...f, broken: true }))).map((f) => {
+		const text = trFrom(fileText(f)) + ' ';
+		const label = tr('Delete');
+		return /** @type {[string, string, () => Node]} */ ([String(f.id) + (f.broken ? 'b' : ''), JSON.stringify([text, label]), () => {
+			const li = document.createElement('li');
+			const t = document.createElement('span');
+			t.textContent = text;
+			const del = document.createElement('button');
+			del.type = 'button';
+			del.textContent = label;
+			del.setAttribute('aria-label', tr('Delete map {id}', { id: f.id }));
+			del.addEventListener('click', () => post({ k: 'offline_delete', id: f.id }));
+			li.append(t, del);
+			return li;
+		}]);
+	});
+	syncKeyed($('offlist'), offKeep, rows);
 }
 
 $('offget').addEventListener('click', () => {
@@ -478,6 +506,15 @@ $('offcancel').addEventListener('click', () => post({ k: 'offline_cancel' }));
 $('offzoom').addEventListener('change', () => renderPlan());
 
 $('style').addEventListener('click', () => mapCmd.push({ k: 'pick' }));
+// a tap on the map (its element is replaced after a lost context: listen on the section) or Open map: the full map
+$('mapsec').addEventListener('click', (e) => {
+	const t = /** @type {Element} */ (e.target);
+	if (t.closest('#map') && !t.closest('a, button'))
+		location.hash = '#/fullmap';
+});
+$('mapopen').addEventListener('click', () => {
+	location.hash = '#/fullmap';
+});
 
 /** The page's own words in the person's language (index.html carries the English); again on a change. */
 function staticWords() {
@@ -487,6 +524,8 @@ function staticWords() {
 	setText('offzooml', tr('Zoom levels to add below the map\'s'));
 	setText('offget', tr('Download the area on the map'));
 	setText('offcancel', tr('Cancel'));
+	setText('mapopen', tr('Open map'));
+	setText('mapwait', tr('Waiting for the receiver\'s position'));
 	setText('offnote', tr('Only the parts of the file for this area are downloaded. The app downloads from the address you type and from nowhere else: check that the map\'s licence allows keeping it offline.'));
 	if (mapMsgEn !== '')
 		$('mapmsg').textContent = trFrom(mapMsgEn);

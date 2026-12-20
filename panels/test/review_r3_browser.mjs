@@ -134,7 +134,8 @@ try {
 	// ---- holds: a vector map is drawn (its "water" layer fills the map with the style's water colour) ----
 	{
 		const page = await open();
-		await send(page, { k: 'view', link: 'idle', view });
+		// the main screen's map is shown once there is a position (Dart's MapPreviewSection, final review 2 F6)
+		await send(page, { k: 'view', link: 'idle', view: { ...view, pos: { marker: [13.7563, 100.5018], antenna: [13.7563, 100.5018], by_sys: {} } } });
 		await send(page, { k: 'offline', files: [{ id: 3, tile_type: 1, min_zoom: 0, max_zoom: 14, bounds: [-180, -85, 180, 85], bytes: 5000000 }], running: false });
 		if (await page.evaluate(() => document.getElementById('map').hidden))
 			throw new Error('no map in this Chromium (WebGL): the check needs one');
@@ -145,6 +146,8 @@ try {
 		let px = [0, 0, 0];
 		for (let i = 0; i < 100; i++) {
 			await page.waitForTimeout(100);
+			// the receiver's marker sits in the middle of the followed map: the pixel is the map's, not the marker's
+			await page.evaluate(() => document.querySelectorAll('#map .maplibregl-marker').forEach((m) => { m.style.visibility = 'hidden'; }));
 			px = middlePixel(await page.locator('#map canvas').first().screenshot());
 			if (Math.abs(px[0] - 0x1d) < 12 && Math.abs(px[1] - 0x4a) < 12 && Math.abs(px[2] - 0x6b) < 12)
 				break;

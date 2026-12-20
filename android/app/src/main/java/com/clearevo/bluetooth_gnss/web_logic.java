@@ -163,12 +163,24 @@ public final class web_logic {
     public static boolean track_uri_ok(@org.jspecify.annotations.Nullable String scheme, @org.jspecify.annotations.Nullable String authority, String pkg) {
         if (scheme == null || !"content".equalsIgnoreCase(scheme) || authority == null || authority.isEmpty())
             return false;
-        // ContentResolver strips a "userId@" prefix (ContentProvider.getAuthorityWithoutUserId): compare without it
-        // and take no user prefix at all (FR2-O2)
-        if (authority.indexOf('@') >= 0)
+        // ContentResolver strips a "userId@" prefix up to the last '@' (ContentProvider.getAuthorityWithoutUserId):
+        // the provider it opens is what follows, so that is what is compared (FR2-O2, FR2-F5); another app's
+        // provider behind a user id (a work-profile file the system hands over) stays allowed
+        final String a = authority.substring(authority.lastIndexOf('@') + 1).toLowerCase(java.util.Locale.ROOT);
+        if (a.isEmpty())
             return false;
-        final String a = authority.toLowerCase(java.util.Locale.ROOT);
         final String p = pkg.toLowerCase(java.util.Locale.ROOT);
         return !(a.equals(p) || a.startsWith(p + "."));
+    }
+
+    /**
+     * The WebView package's version as written once in the trace (final 2 F3): its versionName cut to the
+     * characters a version has (digits, letters, dot, dash, underscore, blank), at most 40; "unknown" without one.
+     */
+    public static String webview_version_text(@org.jspecify.annotations.Nullable String version_name) {
+        final String v = version_name == null ? "" : version_name.replaceAll("[^0-9A-Za-z._ -]", "").trim();
+        if (v.isEmpty())
+            return "unknown";
+        return v.length() > 40 ? v.substring(0, 40) : v;
     }
 }

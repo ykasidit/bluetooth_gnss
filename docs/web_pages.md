@@ -58,6 +58,23 @@ and its tests before writing the port.
   parts once and updates them in place (`ui.js` `syncChildren` keeps every child that stays, `fill` only on parts
   without buttons); a list keeps one node per item (rxdata's `lineNodes`), a page of rows keeps one node per row
   (outputs' `keeper`). Gate: `static_analysis.test.mjs` refuses `root.replaceChildren` in a `render*` / `tick*`.
+  Final review 2 (F1, F2, FR2-O3) widened it: on the main screen's modules and every page, a `render*` / `tick*` /
+  `paint*` never `fill()`s or `replaceChildren()`s nodes it makes pressable (a button, `<details>`, a field, a
+  link); lists use `ui.js` `syncKeyed` (one node per key, built again only when its signature - its texts and the
+  language - changed) and label / value rows `syncRows` (one `.prow` per key, only changed text written). A
+  rebuild that cannot run on a timer or on data is listed in `PRESSABLE_REDRAW_OK` with its reason.
+- The oldest WebView the page runs on is Chromium 100 (final review 2 F3): `AbortSignal.prototype.throwIfAborted`
+  (Chromium 100) is the newest API the modules call (`replaceChildren` 86, `replaceAll` 85, `CompressionStream`
+  80, module scripts 61). `index.html` loads the modules from a classic inline script that tests these first; on
+  an older WebView no module is loaded and the screen says, in English or Japanese by `navigator.language`, to
+  update Android System WebView (or Chrome) from the Play Store, and posts `loop_error` `webview` with the missing
+  names. MainActivity writes the WebView package's versionName once per process ("web screen: WebView ...",
+  `web_logic.webview_version_text`). A new API newer than Chromium 100 joins the test in `index.html` and this line.
+- The main screen's map is Dart's MapPreviewSection (final review 2 F6): hidden behind "Waiting for the receiver's
+  position" until there is one, not interactive (MapLibre `interactive: false`: no drag, zoom or rotate, the canvas
+  leaves `touch-action` to the page), centred on each position at zoom 16 (at most once a frame), and a tap on it or
+  "Open map" opens `#/fullmap`. The offline maps' download area is what this map shows, so it is the area around
+  the receiver at zoom 16 (TODO.md).
 - A tap's action that ends because its page was left ends quietly (P46-F2): `ui.js` `button()` and `tapAction(node,
   fn)` (the picker's tiles) swallow an `AbortError` once the tapped node is out of the document; any other error,
   and an abort while it is shown, still reaches `app-log.js`. A hand-made `onclick` with an async action uses

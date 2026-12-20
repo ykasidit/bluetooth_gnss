@@ -45,6 +45,8 @@ public class MainActivity extends Activity {
     static final String TAG = "btgnss_main";
     static final String ORIGIN = "https://appassets.androidplatform.net";
     static final String PAGE = ORIGIN + "/assets/web/index.html";
+    /** The WebView version is written once per process (final 2 F3). */
+    static final java.util.concurrent.atomic.AtomicBoolean WEBVIEW_TOLD = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     @Nullable WebView web; // one at a time; rebuilt when its renderer is gone
     @Nullable FrameLayout root; // holds the WebView, padded by the system bars and the keyboard
@@ -159,6 +161,11 @@ public class MainActivity extends Activity {
         sent_version = -1;
         listen_none(); // a new page asks again for what it wants
         final WebView w = new WebView(this);
+        if (WEBVIEW_TOLD.compareAndSet(false, true)) {
+            // once per process: the web screen needs Chromium 100 or later (docs/web_pages.md, final 2 F3)
+            final android.content.pm.PackageInfo pi = WebViewCompat.getCurrentWebViewPackage(this);
+            Log.d(TAG, "web screen: WebView " + (pi == null ? "unknown" : web_logic.webview_version_text(pi.versionName)));
+        }
         w.getSettings().setJavaScriptEnabled(true);
         w.getSettings().setDomStorageEnabled(true);
         w.getSettings().setAllowFileAccess(false);

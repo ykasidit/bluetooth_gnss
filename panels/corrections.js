@@ -8,6 +8,7 @@
 import { callOr, inApp, on } from './bridge.js';
 import { lang, tr, trFrom } from './lang.js';
 import { every } from './sync.js';
+import { prefsLoaded } from './prefs.js';
 import { correctionsLinkRows, correctionsRows, radioLabel, rtcmTypeLines, sectionHead, statusLineOf } from './ntrip-logic.js';
 import { fixIndex, fixQualityOf, floatSeconds, floatSinceStep, receiverCorrRows, rtkHints, rtkInputsOf, streamExtras, streamSystemLine,
 	streamSystems } from './rtk-logic.js';
@@ -122,6 +123,8 @@ export async function watchNtripImport(signal) {
 }
 
 async function askImport(signal) {
+	if (!prefsLoaded())
+		return; // the link stays with Java until the settings are read: storing it then could not work (final 2)
 	const link = await callOr('take_ntrip_import', null, null, { signal });
 	if (typeof link === 'string' && link !== '' && !signal.aborted)
 		await confirmImport(link, { signal });

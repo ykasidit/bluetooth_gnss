@@ -16,7 +16,7 @@ import { CSV, GPX10, GPX11, KML, TRACK_FORMATS, csvEnd, csvFeed, csvReader, expo
 import { LAYERS_MAX } from '../track-layers-logic.js';
 import { clearShareTmp, logFree, readAt, readFile, shareFile, shareFiles, shareWrite } from '../track-files.js';
 import { Flag, select, sleep } from '../sync.js';
-import { button, card, dialog, el, notice, switchRow } from '../ui.js';
+import { button, card, dialog, el, notice, switchRow, syncKeyed } from '../ui.js';
 
 const POLL_MS = 2000;
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -165,55 +165,73 @@ export const page = {
 		const open = () => openNames(st.keep, st.session);
 		const selected = () => (st.files || []).filter((f) => st.sel.has(f.name));
 
+		// the bar's buttons and one row per file are kept while they show the same (final 2 F2): render runs at every
+		// recorded row while recording, and a press on More or a tick box that spans it must still click
+		const barKeep = new Map(), rowKeep = new Map();
+		const toggle = (box, name) => {
+			if (box.checked)
+				st.sel.add(name);
+			else
+				st.sel.delete(name);
+			render();
+		};
+		function fileRow(f, sub2) {
+			const box = el('input', { type: 'checkbox', 'aria-label': f.name });
+			box.addEventListener('change', () => toggle(box, f.name));
+			return el('div', { class: 'row recrow', role: 'listitem', 'data-name': f.name }, box,
+				el('div', { class: 'grow' }, el('div', { class: 'rt recname' }, f.name),
+					el('div', { class: 'rs' }, `${tr(recKindLabel(f.kind))}, ${sizeText(f.bytes)}`, el('br'), sub2)),
+				button(tr('More'), () => menuFor(f), { id: null }));
+		}
+
 		function render() {
 			const files = st.files;
 			const sel = selected();
-			bar.replaceChildren();
+			/** @type {[string, string, () => Node][]} */
+			const items = [];
 			if (sel.length === 0) {
 				if (files && files.length)
-					bar.append(button(tr('Select all'), () => {
-						for (const f of files)
+					items.push(['selall', tr('Select all'), () => button(tr('Select all'), () => {
+						for (const f of st.files || [])
 							st.sel.add(f.name);
 						render();
-					}, { id: 'rec_selall' }));
-				bar.append(button(tr('Refresh'), () => load(), { id: 'rec_refresh' }));
+					}, { id: 'rec_selall' })]);
+				items.push(['refresh', tr('Refresh'), () => button(tr('Refresh'), () => load(), { id: 'rec_refresh' })]);
 			} else {
-				bar.append(el('span', { class: 'recn', id: 'rec_n' }, tr('{n} selected', { n: sel.length })),
-					button(tr('Show selected on map'), () => showOnMap(selected()), { id: 'rec_selmap' }),
-					button(tr('Share selected'), () => share(selected()), { id: 'rec_selshare' }),
-					button(tr('Delete selected'), () => del(selected()), { id: 'rec_seldel' }),
-					button(tr('Clear selection'), () => {
+				const n = tr('{n} selected', { n: sel.length });
+				items.push(['n', n, () => el('span', { class: 'recn', id: 'rec_n' }, n)],
+					['selmap', tr('Show selected on map'), () => button(tr('Show selected on map'), () => showOnMap(selected()), { id: 'rec_selmap' })],
+					['selshare', tr('Share selected'), () => button(tr('Share selected'), () => share(selected()), { id: 'rec_selshare' })],
+					['seldel', tr('Delete selected'), () => button(tr('Delete selected'), () => del(selected()), { id: 'rec_seldel' })],
+					['selclear', tr('Clear selection'), () => button(tr('Clear selection'), () => {
 						st.sel.clear();
 						render();
-					}, { id: 'rec_selclear' }));
+					}, { id: 'rec_selclear' })]);
 			}
+			syncKeyed(bar, barKeep, items);
 			if (files === null) {
 				head.textContent = tr('Reading...');
-				list.replaceChildren();
+				syncKeyed(list, rowKeep, []);
 				return;
 			}
 			const now = open();
 			const total = files.reduce((a, f) => a + f.bytes, 0);
-			head.textContent = files.length === 0
+			const headText = files.length === 0
 				? tr('No recordings yet. Tap Record on the main screen while connected, or switch it on in Settings > Recording.')
 				: tr('{files} file{s}, {total}.{free} Saved in {log_dir}.', { files: files.length, s: files.length === 1 ? '' : 's', total: sizeText(total),
 					free: st.free >= 0 ? tr(' Free on this device: {f}.', { f: sizeText(st.free) }) : '', log_dir: displayDir(st.logDir) });
-			list.replaceChildren(...files.map((f) => {
-				const box = el('input', { type: 'checkbox', 'aria-label': f.name });
-				box.checked = st.sel.has(f.name);
-				box.addEventListener('change', () => {
-					if (box.checked)
-						st.sel.add(f.name);
-					else
-						st.sel.delete(f.name);
-					render();
-				});
-				const busy = now.has(f.name);
-				return el('div', { class: 'row recrow', role: 'listitem', 'data-name': f.name }, box,
-					el('div', { class: 'grow' }, el('div', { class: 'rt recname' }, f.name),
-						el('div', { class: 'rs' }, `${tr(recKindLabel(f.kind))}, ${sizeText(f.bytes)}`, el('br'), localStamp(f.mtime) + (busy ? tr(', recording now') : ''))),
-					button(tr('More'), () => menuFor(f), { id: null }));
+			if (head.textContent !== headText)
+				head.textContent = headText;
+			syncKeyed(list, rowKeep, files.map((f) => {
+				const sub2 = localStamp(f.mtime) + (now.has(f.name) ? tr(', recording now') : '');
+				return /** @type {[string, string, () => Node]} */ ([f.name, JSON.stringify([f.kind, f.bytes, sub2, tr('More')]), () => fileRow(f, sub2)]);
 			}));
+			for (const r of list.children) {
+				const box = /** @type {HTMLInputElement} */ (r.querySelector('input'));
+				const on = st.sel.has(/** @type {HTMLElement} */ (r).dataset.name || '');
+				if (box && box.checked !== on)
+					box.checked = on;
+			}
 		}
 
 		async function load() {

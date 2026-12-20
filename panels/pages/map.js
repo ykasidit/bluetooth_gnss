@@ -10,7 +10,7 @@ import { Channel, Flag, select, sleep } from '../sync.js';
 import { call, callOr, listen, post } from '../bridge.js';
 import { pref, setPref } from '../prefs.js';
 import { tr } from '../lang.js';
-import { button, confirmDialog, dialog, el, notice } from '../ui.js';
+import { button, confirmDialog, dialog, el, notice, syncKeyed } from '../ui.js';
 import { onOffline, onView } from '../view-feed.js';
 import { offlineStyle, listable } from '../offline-logic.js';
 import { sysName } from '../sky-logic.js';
@@ -237,7 +237,10 @@ function puckEl(fill, hd) {
 function paint(S, ui) {
 	const m = S.map;
 	ui.hint.textContent = hintText(S);
-	ui.credit.replaceChildren(creditLink(styleOf(S).id) ? el('button', { type: 'button', onclick: () => void openLink(creditLink(styleOf(S).id)) }, creditText(S)) : creditText(S));
+	// the credit (a button when it links) is built again only when it changes: paint runs per view state (final 2 gate)
+	const link = creditLink(styleOf(S).id), ctext = creditText(S);
+	syncKeyed(ui.credit, ui.creditKeep, [[link ? 'link' : 'text', JSON.stringify([link, ctext]),
+		() => (link ? el('button', { type: 'button', onclick: () => void openLink(link) }, ctext) : document.createTextNode(ctext))]]);
 	renderBanners(S, ui);
 	if (!m)
 		return;
@@ -590,14 +593,19 @@ async function removeOffsets(S, ui, signal) {
 }
 
 function renderBanners(S, ui) {
+	// kept while they read the same: paint runs per view state, Remove offset must take a press across it (final 2)
 	const kids = [];
-	if (offsetsActive((k) => pref(k)))
-		kids.push(el('div', { class: 'fmbanner', role: 'status' }, el('div', null, offsetNotice(sessionSend(S), demoNow(S), tr)),
-			button(tr('Remove offset'), () => removeOffsets(S, ui, ui.signal))));
+	if (offsetsActive((k) => pref(k))) {
+		const t = offsetNotice(sessionSend(S), demoNow(S), tr);
+		kids.push(['offset', JSON.stringify([t, tr('Remove offset')]), () => el('div', { class: 'fmbanner', role: 'status' }, el('div', null, t),
+			button(tr('Remove offset'), () => removeOffsets(S, ui, ui.signal)))]);
+	}
 	const d = demoNow(S);
-	if (d !== '' && S.link !== 'idle')
-		kids.push(el('div', { class: 'fmbanner' }, d === 'sent' ? tr('DEMO - positions from a recorded file, SENT to other apps') : tr('DEMO - positions from a recorded file, shown here only')));
-	ui.banners.replaceChildren(...kids);
+	if (d !== '' && S.link !== 'idle') {
+		const t = d === 'sent' ? tr('DEMO - positions from a recorded file, SENT to other apps') : tr('DEMO - positions from a recorded file, shown here only');
+		kids.push(['demo', t, () => el('div', { class: 'fmbanner' }, t)]);
+	}
+	syncKeyed(ui.banners, ui.bannerKeep, /** @type {[string, string, () => Node][]} */ (kids));
 }
 
 function renderButtons(S, ui) {
@@ -1095,7 +1103,7 @@ export const page = {
 			void compassSet(S, cmd, false, signal);
 			cmd.push({ k: 'north' });
 		} }, 'N');
-		const ui = { box, hint, compass, banners, follow, north: el('div', { class: 'fmbtn fmnorth', hidden: true }, north), credit: el('div', { class: 'fmcredit' }), signal };
+		const ui = { box, hint, compass, banners, follow, north: el('div', { class: 'fmbtn fmnorth', hidden: true }, north), credit: el('div', { class: 'fmcredit' }), signal, creditKeep: new Map(), bannerKeep: new Map() };
 		S.ui = ui;
 		const fm = el('div', { class: 'fm' });
 		root.append(fm);

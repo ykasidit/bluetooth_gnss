@@ -7,7 +7,7 @@
 import { call, listen, on as onShell } from './bridge.js';
 import { onLang, tr } from './lang.js';
 import { pref, setPref, watchPrefs } from './prefs.js';
-import { el, notice } from './ui.js';
+import { el, notice, syncChildren, syncKeyed } from './ui.js';
 import { Channel, TIMEOUT, isAbort } from './sync.js';
 import { copyText } from './clip.js';
 import * as V from './main-view-logic.js';
@@ -212,33 +212,60 @@ function renderBars(sm) {
 		box.setAttribute('aria-label', label);
 }
 
+// the satellite summary, table and used list are kept by key, only changed text written (final 2 FR2-O3: TalkBack's
+// focus on a row and a text selection stay over a view state at up to 20 a second)
+const sumKeep = new Map(), usedKeep = new Map();
+
 function renderSummaryRow(sm) {
-	const parts = V.satSummary(sm.sats).map(([sys, used, n]) => el('span', { class: 'sumc' }, el('i', { class: `sw sys${sys}` }), `${V.sysName(sys)} `, el('b', null, `${used}/${n}`)));
-	$('sumrow').replaceChildren(...parts);
+	syncKeyed($('sumrow'), sumKeep, V.satSummary(sm.sats).map(([sys, used, n]) => [sys, `${V.sysName(sys)} ${used}/${n}`,
+		() => el('span', { class: 'sumc' }, el('i', { class: `sw sys${sys}` }), `${V.sysName(sys)} `, el('b', null, `${used}/${n}`))]));
 }
 
 function renderTable(sm) {
-	const head = el('tr', null, el('th', null, tr('System')), el('th', null, 'No.'), el('th', null, tr('Elev')), el('th', null, tr('Azim')),
-		el('th', null, 'C/N0'), el('th', null, tr('Used')));
-	const rows = sm.sats.map((s) => el('tr', null, el('td', null, el('i', { class: `sw sys${s.sys}` }), V.sysName(s.sys)), el('td', null, String(s.prn)),
-		el('td', null, s.el === null ? '-' : s.el.toFixed(0)), el('td', null, s.az === null ? '-' : s.az.toFixed(0)),
-		el('td', null, s.cn0 === null ? '-' : s.cn0.toFixed(0)), el('td', null, s.used ? tr('yes') : tr('no'))));
-	$('sattab').replaceChildren(el('thead', null, head), el('tbody', null, ...rows));
+	const tab = $('sattab');
+	const heads = [tr('System'), 'No.', tr('Elev'), tr('Azim'), 'C/N0', tr('Used')];
+	let thead = tab.querySelector('thead'), tbody = tab.querySelector('tbody');
+	if (!thead || !tbody) {
+		thead = el('thead', null, el('tr', null, ...heads.map(() => el('th'))));
+		tbody = el('tbody');
+		tab.replaceChildren(thead, tbody);
+	}
+	heads.forEach((h, i) => setText(/** @type {Element} */ (thead.querySelectorAll('th')[i]), h));
+	// row i keeps its node (as the Dart table's rows kept their elements by place); its cells take the new text
+	const rows = sm.sats.map((s, i) => {
+		let r = /** @type {HTMLElement|undefined} */ (tbody.children[i]);
+		if (!r || r.children.length !== 6)
+			r = el('tr', null, el('td', null, el('i'), el('span')), el('td'), el('td'), el('td'), el('td'), el('td'));
+		const c = r.children;
+		const sw = /** @type {Element} */ (c[0].firstChild);
+		if (sw.getAttribute('class') !== `sw sys${s.sys}`)
+			sw.setAttribute('class', `sw sys${s.sys}`);
+		setText(/** @type {Element} */ (c[0].lastChild), V.sysName(s.sys));
+		setText(c[1], String(s.prn));
+		setText(c[2], s.el === null ? '-' : s.el.toFixed(0));
+		setText(c[3], s.az === null ? '-' : s.az.toFixed(0));
+		setText(c[4], s.cn0 === null ? '-' : s.cn0.toFixed(0));
+		setText(c[5], s.used ? tr('yes') : tr('no'));
+		return r;
+	});
+	syncChildren(tbody, rows);
 }
 
 function renderUsed(sm) {
 	const box = $('usedprns');
 	if (sm.mode !== 'nogsv' || sm.used.length === 0) {
-		box.replaceChildren();
+		syncKeyed(box, usedKeep, []);
 		box.hidden = true;
 		return;
 	}
 	box.hidden = false;
-	box.replaceChildren(...sm.used.map(([sys, prns]) => el('div', { class: 'usedrow', role: 'group',
-		'aria-label': tr('{system}: {n} used in the fix, numbers {list}', { system: V.sysName(sys), n: prns.length, list: prns.join(', ') }) },
-	el('span', { 'aria-hidden': 'true' }, el('i', { class: `sw sys${sys}` }), `${V.sysName(sys)} `, el('b', null, String(prns.length))),
-	...prns.map((p) => el('span', { class: `chip sys${sys}`, 'aria-hidden': 'true' }, String(p))))),
-	el('p', { class: 'dim' }, tr('Satellites used in the fix, from the receiver\'s GSA sentences. Signal levels and positions in the sky need GSV.')));
+	const note = tr('Satellites used in the fix, from the receiver\'s GSA sentences. Signal levels and positions in the sky need GSV.');
+	syncKeyed(box, usedKeep, [...sm.used.map(([sys, prns]) => {
+		const spoken = tr('{system}: {n} used in the fix, numbers {list}', { system: V.sysName(sys), n: prns.length, list: prns.join(', ') });
+		return /** @type {[string, string, () => Node]} */ ([sys, spoken, () => el('div', { class: 'usedrow', role: 'group', 'aria-label': spoken },
+			el('span', { 'aria-hidden': 'true' }, el('i', { class: `sw sys${sys}` }), `${V.sysName(sys)} `, el('b', null, String(prns.length))),
+			...prns.map((p) => el('span', { class: `chip sys${sys}`, 'aria-hidden': 'true' }, String(p))))]);
+	}), ['note', note, () => el('p', { class: 'dim' }, note)]]);
 }
 
 function renderSats() {
@@ -291,9 +318,11 @@ function render() {
 
 // ---- the phone's compass (lib/compass.dart CompassHold: held only while the option is on and the section is shown)
 
-function holdCompass() {
-	// held only while the sky is on screen: not under another page (FR2-O1, Dart's CompassHold), not hidden
-	const want = pref('sky_compass', false) === true && !$('sats').hidden && !$('page-main').hidden && !document.hidden;
+/** Hold or let go of the compass: held only while the Sky view is laid out (its own boxes: not under another page,
+ *  FR2-O1, nor hidden with the connected sections when the session ends, final 2 F4) and the app is in front.
+ *  main-connect.js calls it whenever it shows or hides the connected sections. */
+export function holdCompass() {
+	const want = pref('sky_compass', false) === true && $('sats').getClientRects().length > 0 && !document.hidden;
 	if (want && !compassOff)
 		compassOff = listen('compass', (e) => compassIn.push(e));
 	if (!want && compassOff) {

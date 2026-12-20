@@ -175,16 +175,36 @@ export const page = {
 				listEl.scrollTop = listEl.scrollHeight;
 		}
 
+		// one chip per sentence id, kept over the 250 ms poll (final 2 gate: a tap on a chip spans a poll); only its
+		// text and pressed state are written
+		const chipEls = new Map();
 		function renderChips() {
-			chipsEl.replaceChildren(...st.counts.map((c) => el('button', { type: 'button', 'aria-pressed': String(st.filter.has(c.id)), title: tr('Show only these (tap again to show all)'),
-				onclick: () => {
-					if (st.filter.has(c.id))
-						st.filter.delete(c.id);
-					else
-						st.filter.add(c.id);
-					st.rev++;
-					renderAll();
-				} }, L.chipText(c))));
+			const kids = st.counts.map((c) => {
+				let b = chipEls.get(c.id);
+				if (!b) {
+					b = el('button', { type: 'button', title: tr('Show only these (tap again to show all)'), onclick: () => {
+						if (st.filter.has(c.id))
+							st.filter.delete(c.id);
+						else
+							st.filter.add(c.id);
+						st.rev++;
+						renderAll();
+					} });
+					chipEls.set(c.id, b);
+				}
+				const t = L.chipText(c);
+				if (b.textContent !== t)
+					b.textContent = t;
+				const pressed = String(st.filter.has(c.id));
+				if (b.getAttribute('aria-pressed') !== pressed)
+					b.setAttribute('aria-pressed', pressed);
+				return b;
+			});
+			const ids = new Set(st.counts.map((c) => c.id));
+			for (const k of [...chipEls.keys()])
+				if (!ids.has(k))
+					chipEls.delete(k);
+			syncChildren(chipsEl, kids);
 		}
 
 		function renderStatus() {

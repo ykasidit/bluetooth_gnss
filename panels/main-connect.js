@@ -9,7 +9,8 @@ import { Channel, Flag, select, sleep } from './sync.js';
 import { call, callOr, on as onShell } from './bridge.js';
 import { onLang, phrases, tr, trFrom } from './lang.js';
 import { pref, prefsLoaded, setPref, watchPrefs } from './prefs.js';
-import { button, el, fill, notice } from './ui.js';
+import { button, el, fill, notice, syncKeyed, syncRows } from './ui.js';
+import { holdCompass } from './main-view.js';
 import * as C from './connect-logic.js';
 import * as A from './connect-args-logic.js';
 import { fixQualityOf } from './view-text.js';
@@ -34,6 +35,8 @@ let alarmNow = 0;
 let logDir = null;
 let screenOn = null;
 let ntripStatus = {};
+let langGen = 0; // a node built in another language is built again (the keyed rows' signatures carry it)
+const idleKeep = new Map(), checkKeep = new Map(), alarmKeep = new Map(), bannerKeep = new Map(); // keyed rows, one node each
 
 /** The corrections status the last check read (corrections.js reads it). */
 export const ntripStatusNow = () => ntripStatus;
@@ -374,18 +377,23 @@ function rowActions(r) {
 
 const WORD = { done: 'done', todo: 'to do', notYet: 'not yet' };
 
+function checkRow(r, i) {
+	const word = tr(WORD[r.mark]);
+	const title = phrases(r.title);
+	return el('li', { class: 'check ' + r.mark, 'data-id': r.id },
+		el('div', { role: 'group', 'aria-label': C.checkRowSpoken(i + 1, r.title, word, r.detail, T) },
+			el('div', { class: 'ct', 'aria-hidden': 'true' }, el('span', { class: 'mark' }, word), ' ', `${i + 1}. ${title ? title.join('') : r.title}`),
+			r.detail ? el('div', { class: 'rs', 'aria-hidden': 'true' }, r.detail) : null),
+		r.id === 'permissions' && r.mark === 'todo' ? el('div', { class: 'rs pre' }, tr("• Nearby devices: to talk to a Bluetooth receiver.\n• Location: Android requires it for an app that provides location to other apps. This app reads your phone's own position only if you choose \"The phone's position\" as the position sent to a corrections caster.\n• Notifications (optional): to show the connection status.")) : null,
+		el('div', { class: 'brow left' }, ...rowActions(r)));
+}
+
+/** The Setup list, one node per step: a step is built again only when what it shows changed (final 2 F1: a
+ *  press on its button that spans the 2 s check still clicks). */
 function renderChecklist() {
-	const box = $('checkrows');
-	box.replaceChildren(...s.checklist.map((r, i) => {
-		const word = tr(WORD[r.mark]);
-		const title = phrases(r.title);
-		return el('li', { class: 'check ' + r.mark, 'data-id': r.id },
-			el('div', { role: 'group', 'aria-label': C.checkRowSpoken(i + 1, r.title, word, r.detail, T) },
-				el('div', { class: 'ct', 'aria-hidden': 'true' }, el('span', { class: 'mark' }, word), ' ', `${i + 1}. ${title ? title.join('') : r.title}`),
-				r.detail ? el('div', { class: 'rs', 'aria-hidden': 'true' }, r.detail) : null),
-			r.id === 'permissions' && r.mark === 'todo' ? el('div', { class: 'rs pre' }, tr("• Nearby devices: to talk to a Bluetooth receiver.\n• Location: Android requires it for an app that provides location to other apps. This app reads your phone's own position only if you choose \"The phone's position\" as the position sent to a corrections caster.\n• Notifications (optional): to show the connection status.")) : null,
-			el('div', { class: 'brow left' }, ...rowActions(r)));
-	}));
+	const bt = A.sourceOf(get('source')) === 'bt';
+	syncKeyed($('checkrows'), checkKeep, s.checklist.map((r, i) => [r.id,
+		JSON.stringify([langGen, i, r.mark, r.title, r.detail, r.blocked === true, bt]), () => checkRow(r, i)]));
 	show('checklist', s.checklist.length > 0);
 }
 
@@ -395,17 +403,12 @@ function renderIdle() {
 	b.textContent = label || tr('Connect');
 	b.disabled = label === null;
 	$('istatus').textContent = trFrom(s.status);
-	const send = $('idlesend');
-	send.replaceChildren();
-	if (s.state === C.READY) {
-		const line = C.idleNoSendText(s.idleSend, T);
-		if (line !== '')
-			send.append(el('p', { class: 'rs' }, line));
-		else
-			send.append(el('details', null, el('summary', null, tr('Other apps get a position only while this app is connected.'), ' ', el('span', { class: 'why' }, tr('Why?'))),
-				el('p', { class: 'rs pre' }, tr("• While Bluetooth GNSS is the mock location app, most apps get location only while it is connected to your receiver.\n• When disconnected, the internal GPS won't work for most apps.\n• To restore normal GPS, open Developer options > Select mock location app > None.")),
-				button(tr('Open Developer options'), () => openSystem('open_phone_developer_settings'))));
-	}
+	// kept while it says the same (final 2 F1): an opened "Why?" stays open over the 2 s check
+	const line = s.state === C.READY ? C.idleNoSendText(s.idleSend, T) : null;
+	syncKeyed($('idlesend'), idleKeep, line === null ? [] : line !== '' ? [['line', JSON.stringify([langGen, line]), () => el('p', { class: 'rs' }, line)]]
+		: [['why', String(langGen), () => el('details', null, el('summary', null, tr('Other apps get a position only while this app is connected.'), ' ', el('span', { class: 'why' }, tr('Why?'))),
+			el('p', { class: 'rs pre' }, tr("• While Bluetooth GNSS is the mock location app, most apps get location only while it is connected to your receiver.\n• When disconnected, the internal GPS won't work for most apps.\n• To restore normal GPS, open Developer options > Select mock location app > None.")),
+			button(tr('Open Developer options'), () => openSystem('open_phone_developer_settings')))]]);
 	renderChecklist();
 	show('glo', C.isGarminGlo(s.receiverName));
 }
@@ -445,12 +448,17 @@ function renderAlarms() {
 	if (!alarms.active.length)
 		return;
 	const utc = get('time_ref') !== 'local';
-	box.replaceChildren(...alarms.active.map((a) => {
+	// one node per alarm and one Silence button, kept while unchanged (final 2 F1)
+	const items = alarms.active.map((a, i) => {
 		const d = new Date(a.sinceMs);
 		const hms = utc ? [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()] : [d.getHours(), d.getMinutes(), d.getSeconds()];
-		return el('div', { class: 'alarm' }, el('div', { class: 'rt' }, tr('ALARM - {text}', { text: trFrom(a.text) })),
-			el('div', { class: 'rs' }, C.alarmDetail(a, C.sinceText(a.sinceMs, alarmNow || a.sinceMs, hms, utc, T), T)));
-	}), alarms.silenced ? el('p', null, tr('Silenced until a new alarm starts')) : button(tr('Silence'), silenceAlarms, { id: 'silence' }));
+		const head = tr('ALARM - {text}', { text: trFrom(a.text) });
+		const detail = C.alarmDetail(a, C.sinceText(a.sinceMs, alarmNow || a.sinceMs, hms, utc, T), T);
+		return /** @type {[string, string, () => Node]} */ ([`a${i}`, JSON.stringify([head, detail]), () => el('div', { class: 'alarm' }, el('div', { class: 'rt' }, head), el('div', { class: 'rs' }, detail))]);
+	});
+	items.push(alarms.silenced ? ['silenced', String(langGen), () => el('p', null, tr('Silenced until a new alarm starts'))]
+		: ['silence', String(langGen), () => button(tr('Silence'), silenceAlarms, { id: 'silence' })]);
+	syncKeyed(box, alarmKeep, items);
 }
 
 const sess = (k) => C.sessionOrPref(s, get, k);
@@ -482,13 +490,17 @@ async function turnOffMockOptions() {
 function renderBanners() {
 	const demo = C.demoForBanners(s, get);
 	const out = [];
-	if (C.offsetsActive(sess))
-		out.push(el('div', { class: 'banner', 'data-banner': 'offset' }, el('div', null, C.offsetNotice(sess('mock_send'), demo, T)), button(tr('Remove offset'), removeOffsets)));
+	if (C.offsetsActive(sess)) {
+		const t = C.offsetNotice(sess('mock_send'), demo, T);
+		out.push(['offset', JSON.stringify([langGen, t]), () => el('div', { class: 'banner', 'data-banner': 'offset' }, el('div', null, t), button(tr('Remove offset'), removeOffsets))]);
+	}
 	const datum = s.sessionMock && typeof s.sessionMock.mock_datum === 'string' ? s.sessionMock.mock_datum : A.mockOptArgs(get).mock_datum;
 	const lines = C.mockShiftNotices(sess, demo, datum, T);
-	if (lines.length)
-		out.push(el('div', { class: 'banner', 'data-banner': 'mock' }, el('div', { class: 'pre' }, lines.join('\n')), button(tr('Turn off'), turnOffMockOptions)));
-	$('banners').replaceChildren(...out);
+	if (lines.length) {
+		const t = lines.join('\n');
+		out.push(['mock', JSON.stringify([langGen, t]), () => el('div', { class: 'banner', 'data-banner': 'mock' }, el('div', { class: 'pre' }, t), button(tr('Turn off'), turnOffMockOptions))]);
+	}
+	syncKeyed($('banners'), bannerKeep, /** @type {[string, string, () => Node][]} */ (out));
 }
 
 function tsText(ms) {
@@ -500,7 +512,7 @@ function tsText(ms) {
 function paramRows(rows, p, live) {
 	return rows.map(([title, key]) => {
 		const c = C.paramCell(key, p[key], p.mock_location_set_ts, live, T, tsText);
-		return el('div', { class: 'prow', 'data-key': key }, el('span', null, tr(title)), el('span', { class: c.old ? 'pv old' : 'pv' }, c.text));
+		return { key, label: tr(title), value: c.text, cls: c.old ? 'old' : '' };
 	});
 }
 
@@ -544,10 +556,11 @@ function renderConnected() {
 	show('held', held !== null);
 	$('connto').textContent = s.sessionReceiverName === '' ? tr('Connected') : tr('Connected to {name}', { name: s.sessionReceiverName });
 	const qstarz = typeof p.fix_status_matched !== 'undefined' || s.selected.startsWith('QSTARZ');
-	const info = C.receiverInfoRows(p, T).map(([l, x]) => el('div', { class: 'prow' }, el('span', null, l), el('span', { class: 'pv' }, x)));
-	fill($('drows'), ...(qstarz ? [] : info), ...paramRows(qstarz ? C.QSTARZ_ROWS : C.DETAIL_ROWS, p, live),
-		qstarz ? null : el('div', { class: 'prow' }, el('span', null, tr('Packets')), el('span', { class: 'pv' }, C.packetsText(p.rx_pkts, p.rx_bad, T))));
-	$('srows').replaceChildren(...paramRows(C.SENT_ROWS, p, live));
+	// rows kept by key, only a changed text written (final 2 FR2-O3: TalkBack's focus and a selection stay)
+	const info = C.receiverInfoRows(p, T).map(([l, x], i) => ({ key: `info${i}:${l}`, label: l, value: x }));
+	syncRows($('drows'), [...(qstarz ? [] : info), ...paramRows(qstarz ? C.QSTARZ_ROWS : C.DETAIL_ROWS, p, live),
+		...(qstarz ? [] : [{ key: 'packets', label: tr('Packets'), value: C.packetsText(p.rx_pkts, p.rx_bad, T) }])]);
+	syncRows($('srows'), paramRows(C.SENT_ROWS, p, live));
 	show('follow', !['off', 'demoLocal', 'shownStale'].includes(send.state));
 	renderTrip(v.trip);
 	show('autooffer', send.state === 'sending' && get('auto_offer_done') !== true);
@@ -556,6 +569,19 @@ function renderConnected() {
 	fb.textContent = b.word;
 	fb.setAttribute('aria-label', b.spoken);
 	fb.className = 'fix ' + (b.live ? b.tone : 'none');
+}
+
+/** lib/connection_reach.dart DemoBanner: first on the status block and over the map while a DEMO replay is the
+ *  session (final 2 F7). @param {boolean} connected */
+function renderDemo(connected) {
+	const d = connected ? s.demoSession : '';
+	const text = d === '' ? '' : d === 'sent' ? tr('DEMO - positions from a recorded file, SENT to other apps') : tr('DEMO - positions from a recorded file, shown here only');
+	for (const id of ['demobanner', 'mapdemo']) {
+		const n = $(id);
+		if (n.textContent !== text)
+			n.textContent = text;
+		n.hidden = text === '';
+	}
 }
 
 function render() {
@@ -571,6 +597,8 @@ function render() {
 		/** @type {HTMLElement} */ (e).hidden = st !== C.CONNECTED;
 	show('disconnect', st === C.CONNECTING || st === C.CONNECTED);
 	show('fixbadge', st === C.CONNECTED);
+	renderDemo(st === C.CONNECTED);
+	holdCompass(); // the Sky view may have been hidden or shown: the compass follows (final 2 F4)
 	renderAlarms();
 	renderLastEnd();
 	renderBanners();
@@ -645,10 +673,18 @@ $('autodone').addEventListener('click', () => void setPref('auto_offer_done', tr
 $('ar').addEventListener('change', () => void autoSwitch('reconnect', /** @type {HTMLInputElement} */ ($('ar'))));
 $('as').addEventListener('change', () => void autoSwitch('autostart', /** @type {HTMLInputElement} */ ($('as'))));
 onLang(() => {
+	langGen++;
 	staticWords();
 	render();
 });
-watchPrefs(() => render());
+watchPrefs((k) => {
+	// the auto-connect offer's switches follow a change made in Settings (final 2)
+	if (k === 'reconnect')
+		/** @type {HTMLInputElement} */ ($('ar')).checked = get('reconnect') === true;
+	if (k === 'autostart')
+		/** @type {HTMLInputElement} */ ($('as')).checked = get('autostart') === true;
+	render();
+});
 
 async function start(signal) {
 	// the settings and the start steps come with the page frame (nav.js, app-start.js): the first check waits for them
