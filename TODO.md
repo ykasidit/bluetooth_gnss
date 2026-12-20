@@ -127,6 +127,12 @@ From the owner's phase 0 handoff (2026-12-19), still open
 - [ ] The return maps of `session_info` / `ntrip_status` / `alarm_status` are not pinned by a contract test.
 - [ ] MethodChannel `disconnect` "always returns false" (from the handoff): verify, then fix or drop this line.
 - [ ] Decision: remove the archived packages (handoff item, not recorded since).
+- [ ] Phase 0 gaps left on purpose: `MainActivity.handleExternalIntent` and the Android 12+ forward are not run on
+      the JVM; the `config` extra through `StartConnectionReceiver` is not executed; `setMock`'s Location setters
+      are not covered.
+- [ ] Web screen theme: `panels/index.html` `:root` is a near navy; bring it to the BatRay / `lib/app_theme.dart`
+      navy values. The panels use `system-ui`: carry over the owner's fonts (B612 default, IBM Plex Sans, Roboto).
+- [ ] Idea (owner, 2026-12-19, no decision): a "make my own" editable-page UI, maybe later.
 
 Reliability
 - [ ] A reconnect loop that throws ends without a restart while auto-reconnect stays on (against the
