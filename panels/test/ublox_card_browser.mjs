@@ -18,6 +18,7 @@ const check = (cond, m) => {
 		process.exitCode = 1;
 	}
 };
+// the main screen has its own u-blox card (main-connect.js): every id is looked up inside the test's host
 const card = (p) => p.page.locator('#ubxhost').textContent();
 
 async function open(o = {}) {
@@ -60,10 +61,10 @@ try {
 		await p.page.waitForSelector('dialog');
 		check((await p.page.locator('dialog').textContent()).includes('CFG-RATE: B5 62 06 08 06 00 C8 00 01 00 01 00 DE 6A'), `${w}: the exact bytes first`);
 		await confirmSend(p);
-		await until(p.page, () => document.getElementById('ubx_result') && /accepted by the receiver/.test(document.getElementById('ubx_result').textContent));
+		await until(p.page, () => document.querySelector('#ubxhost #ubx_result') && /accepted by the receiver/.test(document.querySelector('#ubxhost #ubx_result').textContent));
 		const sent = await p.page.evaluate(() => window.__sent);
 		check(sent.length === 1 && sent[0].kind === 'ublox' && sent[0].hex === 'B5 62 06 08 06 00 C8 00 01 00 01 00 DE 6A', `${w}: sent: ${JSON.stringify(sent)}`);
-		check((await p.text('#ubx_result')).startsWith('Output rate 5 Hz: accepted by the receiver'), `${w}: the result line`);
+		check((await p.text('#ubxhost #ubx_result')).startsWith('Output rate 5 Hz: accepted by the receiver'), `${w}: the result line`);
 		await sleepMs(100);
 		check((await p.page.evaluate(() => window.__tapOpen)) === false, `${w}: the tap closed after the answer`);
 		const lg = await lastDlog(p, 'u-blox config:');
@@ -79,16 +80,16 @@ try {
 		await ackAll(p, false);
 		await p.page.click('#ubxhost [data-msg=gst] button:text-is("On")');
 		await confirmSend(p);
-		await until(p.page, () => /refused by the receiver/.test(document.getElementById('ubx_result').textContent));
-		check((await p.text('#ubx_result')).startsWith('GST on: refused by the receiver'), `${w}: NAK`);
+		await until(p.page, () => /refused by the receiver/.test(document.querySelector('#ubxhost #ubx_result').textContent));
+		check((await p.text('#ubxhost #ubx_result')).startsWith('GST on: refused by the receiver'), `${w}: NAK`);
 		// a Bluetooth LE link takes no writes
 		await p.page.evaluate(() => {
 			window.__sendStatus = 'no_writes';
 		});
 		await p.page.click('#ubxhost button:text-is("Save to flash")');
 		await confirmSend(p);
-		await until(p.page, () => /Bluetooth LE/.test(document.getElementById('ubx_result').textContent));
-		check((await p.text('#ubx_result')).includes('only reads from a Bluetooth LE receiver'), `${w}: no writes says why`);
+		await until(p.page, () => /Bluetooth LE/.test(document.querySelector('#ubxhost #ubx_result').textContent));
+		check((await p.text('#ubxhost #ubx_result')).includes('only reads from a Bluetooth LE receiver'), `${w}: no writes says why`);
 		const lg2 = await lastDlog(p, 'u-blox config:');
 		check(lg2[lg2.length - 1] === 'u-blox config: CFG-CFG (21 bytes): not sent (no_writes)', `${w}: ${lg2}`);
 		check(!p.errors.length, `${w}: page errors: ${p.errors.join(' | ')}`);
@@ -104,10 +105,10 @@ try {
 		check((await p.page.getAttribute('#ubxhost button[data-port=usb]', 'aria-pressed')) === 'true', 'USB chosen');
 		await p.page.click('#ubxhost [data-msg=gsv] button:text-is("On")');
 		await confirmSend(p);
-		await until(p.page, () => /no answer/.test((document.getElementById('ubx_result') || {}).textContent || ''), null, 6000);
+		await until(p.page, () => /no answer/.test((document.querySelector('#ubxhost #ubx_result') || {}).textContent || ''), null, 6000);
 		const s = await p.page.evaluate(() => window.__sent[0].hex);
 		check(s.split(' ').slice(10, 15).join(' ') === 'C7 00 91 20 01', `the USB key: ${s}`);
-		check((await p.text('#ubx_result')).startsWith('GSV on: sent, no answer'), 'no answer');
+		check((await p.text('#ubxhost #ubx_result')).startsWith('GSV on: sent, no answer'), 'no answer');
 		// an unknown protocol version offers nothing
 		await p.event('engine', { rx_fw: 'X', rx_protver: 'abc' });
 		await sleepMs(100);
@@ -134,7 +135,7 @@ try {
 		check(d.includes('Send 4 messages from the file?') && d.includes('ROM CORE 3.01 (107888) / 00080000') && d.includes('CFG-RATE: B5 62 06 08 06 00 E8 03 01 00 01 00 01 39')
 			&& d.includes('Line 5: CFG-RATE'), `file confirmation: ${d.slice(0, 300)}`);
 		await confirmSend(p);
-		await until(p.page, () => /all 4 messages accepted/.test((document.getElementById('ubx_result') || {}).textContent || ''));
+		await until(p.page, () => /all 4 messages accepted/.test((document.querySelector('#ubxhost #ubx_result') || {}).textContent || ''));
 		const kinds = await p.page.evaluate(() => [...new Set(window.__sent.map((x) => x.kind))]);
 		check(kinds.length === 1 && kinds[0] === 'ublox_file' && (await p.page.evaluate(() => window.__sent.length)) === 4, `file sends: ${kinds}`);
 		const lg = await lastDlog(p, 'u-blox config file:');
@@ -156,7 +157,7 @@ try {
 		});
 		await p.page.click('#ubxhost [data-key=ubx_file_send]');
 		await sleepMs(200);
-		check((await p.text('#ubx_result')).includes('larger than 1 MB'), 'too big file');
+		check((await p.text('#ubxhost #ubx_result')).includes('larger than 1 MB'), 'too big file');
 		// base: survey-in shows the exact bytes, then goes as ublox_base
 		await p.event('engine', { rx_model: 'ZED-F9P', rx_protver: '27.31' });
 		await sleepMs(100);
@@ -164,13 +165,13 @@ try {
 		await p.page.waitForSelector('dialog');
 		check((await p.page.locator('dialog').textContent()).includes('B5 62 06 8A'), 'base: the exact bytes first');
 		await confirmSend(p);
-		await until(p.page, () => /accepted/.test((document.getElementById('ubx_base_result') || {}).textContent || ''));
+		await until(p.page, () => /accepted/.test((document.querySelector('#ubxhost #ubx_base_result') || {}).textContent || ''));
 		const b = await p.page.evaluate(() => window.__sent[0]);
 		check(b.kind === 'ublox_base' && b.hex.startsWith('B5 62 06 8A'), `base send: ${JSON.stringify(b)}`);
-		await p.page.fill('#nf_fix_lat', '91');
+		await p.page.fill('#ubxhost #nf_fix_lat', '91');
 		await p.page.click('#ubxhost [data-key=fix_send]');
 		await sleepMs(100);
-		check((await p.text('#ubx_base_result')) === 'Check the numbers: one is empty or out of range.', 'a bad position says so');
+		check((await p.text('#ubxhost #ubx_base_result')) === 'Check the numbers: one is empty or out of range.', 'a bad position says so');
 		check((await p.page.locator('dialog').count()) === 0, 'and asks nothing');
 		check(!p.errors.length, `page errors: ${p.errors.join(' | ')}`);
 		await p.close();
@@ -181,8 +182,8 @@ try {
 		const p = await open({ prefs: {} });
 		await p.event('engine', LEGACY);
 		await sleepMs(100);
-		check((await p.page.locator('#exp_ublox_off').count()) === 1 && (await p.page.locator('[data-key=ubx_file_send]').count()) === 0, 'u-blox writes off');
-		check((await p.page.locator('#exp_ublox_base_off').count()) === 1 && (await p.page.locator('[data-key=svin_start]').count()) === 0, 'base off');
+		check((await p.page.locator('#ubxhost #exp_ublox_off').count()) === 1 && (await p.page.locator('[data-key=ubx_file_send]').count()) === 0, 'u-blox writes off');
+		check((await p.page.locator('#ubxhost #exp_ublox_base_off').count()) === 1 && (await p.page.locator('[data-key=svin_start]').count()) === 0, 'base off');
 		await p.page.evaluate(() => window.__ubxAc.abort());
 		check((await card(p)) === '', 'the signal ends the card');
 		await p.close();

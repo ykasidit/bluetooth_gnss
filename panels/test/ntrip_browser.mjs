@@ -230,15 +230,15 @@ try {
 			const sec = document.createElement('section');
 			sec.id = 'corrtest';
 			const line = document.createElement('div');
-			line.id = 'corrline';
+			line.id = 'corrtestline';
 			document.body.append(line, sec);
 		});
 		await p.page.evaluate(async () => {
 			const m = await import('./corrections.js');
-			void m.mountCorrections(document.getElementById('corrtest'), new AbortController().signal, { line: document.getElementById('corrline') });
+			void m.mountCorrections(document.getElementById('corrtest'), new AbortController().signal, { line: document.getElementById('corrtestline') });
 		});
-		await p.page.waitForFunction(() => document.getElementById('corrline').textContent !== '');
-		const line = await p.text('#corrline');
+		await p.page.waitForFunction(() => document.getElementById('corrtestline').textContent !== '');
+		const line = await p.text('#corrtestline');
 		if (lang === 'en-US')
 			check(line === 'Corrections: not connected - The caster refused the user name or password', `${w}: the status line: ${line}`);
 		else
@@ -258,7 +258,7 @@ try {
 			check(sec2.includes(s), `${w}: the section shows ${s}`);
 		if (lang === 'en-US')
 			check(sec2.includes('Age of corrections') && sec2.includes('Connected, 12 packets received'), `${w}: the receiver rows and the state`);
-		check(await p.page.locator('#corrline').isHidden(), `${w}: flowing: the status line says nothing`);
+		check(await p.page.locator('#corrtestline').isHidden(), `${w}: flowing: the status line says nothing`);
 		check((await p.page.locator('#corrtest [data-hint]').count()) === 0, `${w}: flowing with no fix known: no RTK hint`);
 		await p.page.evaluate(() => {
 			window.__st = { ...window.__st, last_data_s: 12 };
@@ -269,8 +269,8 @@ try {
 		await p.page.evaluate(() => {
 			window.__st = { connected: false, session_on: true, type: 'ntrip', host: 'other.example', port: 2102, mount: 'X', tls: true, retry_s: 40 };
 		});
-		await p.page.waitForSelector('#corrections_settings_differ', { timeout: 5000 }).catch(() => null);
-		check((await p.page.locator('#corrections_settings_differ').count()) === 1, `${w}: the settings differ from the session`);
+		await p.page.waitForSelector('#corrtest #corrections_settings_differ', { timeout: 5000 }).catch(() => null);
+		check((await p.page.locator('#corrtest #corrections_settings_differ').count()) === 1, `${w}: the settings differ from the session`);
 		check((await p.text('#corrtest')).includes('other.example:2102 (TLS)'), `${w}: the session's caster`);
 		check(await noOverflow(p), `${w}: the section is wider than the screen`);
 		await done(p, 'section ' + w);

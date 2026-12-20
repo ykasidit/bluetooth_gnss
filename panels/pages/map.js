@@ -738,25 +738,23 @@ async function readWhole(dir, name, signal) {
 	return out;
 }
 
-/** The pure readers of track files (another work package); loaded on the first layer. */
+/** The pure readers of track files (track-layers-logic.js); loaded on the first layer. */
 async function readersModule(signal) {
 	const r = await select(signal, { m: () => import('../track-layers-logic.js'), t: (s) => sleep(10000, s) });
 	return r.key === 'm' ? r.value : null;
 }
 
-/** Reads one file with the readers: {data, format} or {why}. Accepts readLayerBytes(bytes, name) or
- *  layerFormatOf(name, head) + readLayer(bytes, format). */
+/** Reads one file with the readers (layerFormatOf, then layerReader / layerFeed / layerEnd): {data, format} or {why}. */
 async function parseLayer(bytes, name, signal) {
 	const mod = await readersModule(signal);
 	if (!mod)
 		return { why: 'unreadable' };
-	if (typeof mod.readLayerBytes === 'function')
-		return (await select(signal, { r: () => mod.readLayerBytes(bytes, name, LAYER_POINTS_MAX) })).value;
-	const fmt = typeof mod.layerFormatOf === 'function' ? mod.layerFormatOf(name, bytes.subarray(0, 4096)) : null;
+	const fmt = mod.layerFormatOf(name, bytes.subarray(0, 4096));
 	if (fmt === null || fmt === undefined)
 		return { why: 'notTrack' };
-	const data = await select(signal, { r: () => mod.readLayer(bytes, fmt, LAYER_POINTS_MAX) });
-	return { data: data.value, format: fmt };
+	const r = mod.layerReader(fmt, LAYER_POINTS_MAX);
+	mod.layerFeed(r, bytes);
+	return { data: mod.layerEnd(r), format: fmt };
 }
 
 const layerRefusalText = (why) => (why === 'notTrack' ? tr('Not a track file this app reads (GPX, KML, GeoJSON, NMEA or its own CSV).') : why === 'too_big' ? tr('The file is larger than 200 MB.') : tr('Could not read the file.'));
