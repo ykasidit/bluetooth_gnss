@@ -53,6 +53,11 @@ public final class offline_map_logic {
             if (parsed.getUserInfo() != null)
                 return "url_has_password"; // URI has no user info either for such a host (R11-J1)
             host = parsed.getHost();
+            // the port as typed: URL reads ":-1" as "no port" and ":+443" as 443 (R15-1)
+            final String auth = parsed.getAuthority() == null ? "" : parsed.getAuthority();
+            final int colon = auth.lastIndexOf(':');
+            if (colon > auth.lastIndexOf(']') && !auth.substring(colon + 1).matches("[0-9]{0,5}"))
+                return "url_bad";
             final int port = parsed.getPort(); // URI has no port either for a host with "_" (R13S-2, R13-1)
             if (port != -1 && (port < 1 || port > 65535))
                 return "url_bad";
