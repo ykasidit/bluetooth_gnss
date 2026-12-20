@@ -110,6 +110,18 @@ final class map_file {
         release(current.getAndSet(null));
     }
 
+    /** The screen (its shell_host) whose page asked for the shown file, or an open on its way (main thread). */
+    static final AtomicReference<@Nullable Object> owner = new AtomicReference<>(null);
+
+    /** A screen that goes closes the file only if its own page opened it: a finished screen's onDestroy can come
+     *  after the newer screen opened its file (singleTop: a second instance from Recents or a launcher). */
+    static boolean close_owned(Object who) {
+        if (!owner.compareAndSet(who, null))
+            return false;
+        close();
+        return true;
+    }
+
     /** Takes `o` as the shown file unless a newer open or a close came meanwhile (then it is released). */
     static boolean take(open_file o) {
         if (o.gen != gens.get()) {

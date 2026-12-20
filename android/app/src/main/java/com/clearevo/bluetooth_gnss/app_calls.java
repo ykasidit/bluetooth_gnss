@@ -147,8 +147,17 @@ public final class app_calls {
     /** Binds the service, as MainActivity.onStart did. */
     public void on_start() {
         Intent intent = new Intent(act, bluetooth_gnss_service.class);
-        act.bindService(intent, connection, Context.BIND_AUTO_CREATE);
+        if (!m_bind_asked) {
+            act.bindService(intent, connection, Context.BIND_AUTO_CREATE);
+            m_bind_asked = true; // unbindService is owed even when bindService answered false
+        }
+        if (m_compass != null)
+            m_compass.resume(); // still listened: registered again (released at on_stop)
     }
+
+    /** bindService was called and not yet undone: on_stop unbinds only then (unbinding a connection never bound
+     *  throws IllegalArgumentException, FR3-O1). Main thread only. */
+    boolean m_bind_asked = false;
 
     public void on_stop() {
         // unbindService() does not call onServiceDisconnected: drop the callback ourselves,
@@ -156,7 +165,12 @@ public final class app_calls {
         // (only ours: another host may have bound since)
         if (m_service != null)
             m_service.drop_callback(this);
-        act.unbindService(connection);
+        if (m_compass != null)
+            m_compass.pause(); // no sensor while the screen is stopped
+        if (m_bind_asked) {
+            m_bind_asked = false;
+            act.unbindService(connection);
+        }
         mBound = false;
     }
 

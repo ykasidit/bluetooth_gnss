@@ -287,7 +287,7 @@ public class test_map_file {
             s = new File("app/src/main/java/com/clearevo/bluetooth_gnss/MainActivity.java");
         final String w = new String(Files.readAllBytes(s.toPath()), StandardCharsets.UTF_8);
         assertTrue(w.contains(".addPathHandler(\"/mapfile/\", MainActivity::map_tile)"));
-        assertTrue(w.contains("map_file.close(); // the file this screen showed"));
+        assertTrue(w.contains("map_file.close_owned(app.m_shell); // the file this screen showed")); // only its own (final 3)
         assertTrue("never the network for a missing tile", w.contains("return offline_tiles.not_found();"));
     }
 }

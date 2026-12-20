@@ -138,5 +138,9 @@ final class ui_text_ja {
         {"Dead reckoning", "推測航法"},
         {"Manual", "手動"},
         {"Simulation", "シミュレーション"},
+        // MainActivity's native message when the web screen cannot be shown (FR3-O1 / FR3-O2; the first as panels/index.html)
+        {"This screen needs a newer Android System WebView. Update it from the Play Store (Android System WebView or Chrome), then open the app again.", "この画面には新しい Android System WebView が必要です。Play ストアから Android System WebView (または Chrome) を更新してから、もう一度アプリを開いてください。"},
+        {"The screen stopped several times in a minute. Tap Try again. If it keeps stopping, update Android System WebView from the Play Store.", "画面が 1 分間に何度も停止しました。「もう一度試す」をタップしてください。停止が続く場合は、Play ストアから Android System WebView を更新してください。"},
+        {"Try again", "もう一度試す"},
     };
 }

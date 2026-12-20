@@ -50,6 +50,10 @@ public class MainActivity extends Activity {
 
     @Nullable WebView web; // one at a time; rebuilt when its renderer is gone
     @Nullable FrameLayout root; // holds the WebView, padded by the system bars and the keyboard
+    /** What is shown instead of the page (web_logic.NO_WEB_*): a WebView that could not be made, a renderer lost too often. */
+    int no_web = web_logic.NO_WEB_NONE;
+    /** When pages were made again after a lost renderer (web_logic.remake_due; main thread only). */
+    final long[] remakes_ns = new long[web_logic.REMAKES_MAX];
     @Nullable JavaScriptReplyProxy reply;
     boolean fallback_bridge, page_ready, visible;
     long sent_version = -1, sent_ns;
@@ -97,13 +101,14 @@ public class MainActivity extends Activity {
         offline_map.listen(maps_listener);
         app.create();
         root = make_root();
-        make_web();
         back_register();
         // Tasker / tile / widget / notification: bluetooth.CONNECT, bluetooth.DISCONNECT or tasker.MOCK at launch;
         // never again when Android makes the activity anew from Recents after killing the process: the task's base
-        // intent would connect a session the person had stopped (FR1-O1)
+        // intent would connect a session the person had stopped (FR1-O1). Before the WebView: an intent is handled
+        // also when no WebView can be made (FR3-O1)
         if (web_logic.fresh_launch(b != null, getIntent().getFlags()))
             app.handleExternalIntent(getIntent());
+        make_web();
     }
 
     @Override
@@ -160,7 +165,22 @@ public class MainActivity extends Activity {
         reply = null;
         sent_version = -1;
         listen_none(); // a new page asks again for what it wants
-        final WebView w = new WebView(this);
+        final WebView w;
+        try {
+            w = new WebView(this);
+        } catch (RuntimeException | LinkageError e) {
+            // WebViewFactory throws (AndroidRuntimeException) when Android System WebView is missing, disabled or being
+            // updated: a plain message instead, tried again at the next onStart (FR3-O1); the class name only
+            Log.repeat(TAG, "no_webview", "web screen: no WebView could be made (" + e.getClass().getSimpleName()
+                    + "), a message is shown; tried again at the next start");
+            no_web_show(web_logic.NO_WEB_MISSING);
+            return;
+        }
+        if (no_web == web_logic.NO_WEB_MISSING) {
+            Log.d(TAG, "web screen: a WebView was made after failing");
+            Log.repeat_reset("no_webview");
+        }
+        no_web = web_logic.NO_WEB_NONE;
         if (WEBVIEW_TOLD.compareAndSet(false, true)) {
             // once per process: the web screen needs Chromium 100 or later (docs/web_pages.md, final 2 F3)
             final android.content.pm.PackageInfo pi = WebViewCompat.getCurrentWebViewPackage(this);
@@ -194,14 +214,24 @@ public class MainActivity extends Activity {
 
             @Override
             public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
-                Log.d(TAG, "web screen: renderer gone, the page is made again");
+                // one line per kind plus a count (a renderer lost at every load), bounded remakes (FR3-O2)
+                final String kind = web_logic.render_gone_kind(d.didCrash());
+                final long now = SystemClock.elapsedRealtimeNanos();
+                final boolean again = web_logic.remake_due(remakes_ns, now);
+                Log.repeat(TAG, "renderer_gone " + kind, "web screen: renderer " + kind + (again ? ", the page is made again"
+                        : ", " + web_logic.REMAKES_MAX + " pages made again in 60 s: a message with Try again is shown"));
                 if (same(v, web)) {
                     web = null;
                     if (v.getParent() instanceof android.view.ViewGroup)
                         ((android.view.ViewGroup) v.getParent()).removeView(v);
                     v.destroy();
-                    if (visible)
-                        make_web(); // else at onStart
+                    if (!again) {
+                        no_web_show(web_logic.NO_WEB_RENDERER);
+                    } else {
+                        web_logic.remake_note(remakes_ns, now);
+                        if (visible)
+                            make_web(); // else at onStart
+                    }
                 }
                 return true; // without it the app dies with the renderer
             }
@@ -237,6 +267,43 @@ public class MainActivity extends Activity {
         w.loadUrl(PAGE);
     }
 
+    /** The native message instead of the page (FR3-O1, FR3-O2): the words in the chosen language, and Try again. */
+    void no_web_show(int why) {
+        no_web = why;
+        page_ready = false;
+        reply = null;
+        com.clearevo.libbluetooth_gnss_service.ui_text.load(getApplicationContext());
+        final android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        final int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad, pad, pad);
+        final android.widget.TextView t = new android.widget.TextView(this);
+        t.setText(com.clearevo.libbluetooth_gnss_service.ui_text.t(web_logic.no_web_text(why)));
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18);
+        t.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        box.addView(t);
+        final android.widget.Button retry = new android.widget.Button(this);
+        retry.setText(com.clearevo.libbluetooth_gnss_service.ui_text.t(web_logic.TRY_AGAIN));
+        retry.setMinHeight(pad * 3); // 48 dp
+        retry.setOnClickListener((x) -> no_web_retry());
+        box.addView(retry);
+        final FrameLayout r = root;
+        if (r != null) {
+            r.removeAllViews();
+            r.addView(box);
+        } else {
+            setContentView(box);
+        }
+    }
+
+    /** The person's Try again: a new count of remakes, then the page. */
+    void no_web_retry() {
+        if (web != null)
+            return;
+        java.util.Arrays.fill(remakes_ns, 0);
+        make_web();
+    }
+
     /** The screen's root: targetSdk 36 is edge-to-edge on Android 15+, so the page is kept out of the system bars and
      *  the cutout, and above the keyboard (adjustResize does nothing edge-to-edge) by padding (as pilot_activity).
      *  The calls are API 30; below 35 the window already fits the bars and adjustResize moves the page. */
@@ -264,13 +331,14 @@ public class MainActivity extends Activity {
         offline_map.listen(maps_listener); // the live screen gets the reports (another may have taken them)
         visible = true;
         sent_version = -1; // the page may have missed states while hidden
-        if (web == null)
-            make_web(); // its renderer went while hidden
-        else
-            web.onResume(); // the page's timers and polls run again (paused at onStop)
+        app.on_start(); // bound first: whatever the WebView does, onStop unbinds a connection that was bound (FR3-O1)
+        final WebView w = web;
+        if (w != null)
+            w.onResume(); // the page's timers and polls run again (paused at onStop)
+        else if (web_logic.start_makes(false, no_web))
+            make_web(); // its renderer went while hidden, or no WebView could be made last time
         Choreographer.getInstance().removeFrameCallback(pump);
         Choreographer.getInstance().postFrameCallback(pump);
-        app.on_start();
     }
 
     @Override
@@ -313,13 +381,16 @@ public class MainActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 33 && back_callback instanceof android.window.OnBackInvokedCallback)
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) back_callback);
         app.on_destroy(); // every pick in flight is answered, the map file closed
-        map_file.close(); // the file this screen showed (map_file_open)
+        map_file.close_owned(app.m_shell); // the file this screen showed (map_file_open), never a newer screen's
         listen_none();
         offline_map.unlisten(maps_listener);
         final WebView w = web;
         web = null;
-        if (w != null)
+        if (w != null) {
+            if (w.getParent() instanceof android.view.ViewGroup)
+                ((android.view.ViewGroup) w.getParent()).removeView(w); // destroy() wants it detached first
             w.destroy();
+        }
         super.onDestroy();
     }
 
