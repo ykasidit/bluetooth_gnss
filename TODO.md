@@ -4,6 +4,22 @@ Open questions, decisions, checks and known gaps for the release after 2026.12.1
 Collected by Claude from CLAUDE.md (review rounds R1-R36, WP1-WP20) and `ux_parity/remaining_gaps.md`. Tick or
 delete an item when it is done; add new ones here, not only in CLAUDE.md.
 
+## Where the work stopped (2026-12-20, owner: stop at 85 % token use; Fable at its limit)
+
+- Done and on master: phases 4 (every Flutter page ported to the web screen), 6 (sharing, not deployed), 7 (offline
+  maps; the area is chosen on the full-screen map), 8 (no Flutter / Dart; MainActivity hosts the web screen; Error
+  Prone + NullAway). Test build 2026.12.201, signed with the real key, not run on a phone.
+- Review loop NOT finished: phases 4+6 had one Opus + Sonnet round (9 findings, fixed); the final loop ran 3 rounds
+  of Fable + Opus reviewers (round 1: 9 findings, round 2: 10, round 3: 5; all fixed). No round has come back clean
+  yet: next session starts with final round 4 (Fable + Opus reviewers, Opus fixes) on master, until a clean round.
+- Suites at the stop: engine 277 + 3, glue 30 + 5, Java 1159 (only test_ntrip_conn_mgr fails: internet), lint clean,
+  panels 407 node tests and 42 browser checks, tool tests.
+- Open from the reports (not yet findings): trip figures have no reset call (no Java / Rust method); recording lists
+  duplicated in settings-logic.js / recording-logic.js; `map_base` values `offline` / `liberty` are web-only ids (a
+  settings file holding them is refused by the import check); Chromium 100 is the WebView floor (devices without
+  the Play Store cannot update and only see the update message); insets padding, WebView pause, clipboard fallback,
+  a missing WebView's native message: all unverified on a phone.
+
 ## Decisions for the owner
 
 - [ ] Reconnect wake lock (`RECONNECT_WAKE_MAX_MS`): 30 min per outage now, or 10. Play vitals counts it toward
