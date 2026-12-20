@@ -69,6 +69,8 @@ Flutter screen keeps its plugins.
 | `view_track` | `{after_ms?}` (any number; absent = everything) | `{gen, first_ms, rows: [[lat, lon, ms, new_seg], ...]}` |
 | `view_samples` | `{after_ms?}` | `{gen, first_ms, rows: [[lat, lon, alt or null, fix (0..8, -1 unknown), ms], ...]}` |
 | `view_clear_track` / `view_clear_samples` | - | `null` (the map's Clear track / the plot's Clear) |
+| `settings_fetch` | `{url, max_bytes? (1..1048576), timeout_ms? (1..20000), redirects_max? (0..3)}` (absent = the cap) | `{text}` or `{error, code?}`, `error` one of `timeout`, `tls`, `redirects`, `redirect to non-https`, `http` (with `code`, the status), `too big`, `not utf-8`, `network`, `cancelled` |
+| `settings_fetch_cancel` | - | `null`; the fetch in flight answers `{error: "cancelled"}` |
 
 - `dir` is one of `log` (the folder of recordings and the rx log, as `get_log_dir`), `trace` (the folder of
   `app_trace.txt`: the same folder), `cache` (`getCacheDir()`), `share_tmp` (`<log>/share_tmp`, as
@@ -101,6 +103,13 @@ Flutter screen keeps its plugins.
   every clear, plot reset (a new session) and when a fix time goes back: a page whose `gen` differs drops its copy
   and asks again without `after_ms`. The JSON is the engine's own, passed to the page unchanged
   (`json_value.raw`); built off the main thread.
+- `settings_fetch` is `lib/settings_link.dart`'s fetch in Java (`settings_fetch`, rules in `settings_fetch_logic`):
+  the link as `settingsUrlError` takes it (ASCII trim, at most 2048 characters, no blank / control / no-break /
+  ideographic space, https with a host, no name or password; else the call fails `bad_url`); redirects by hand
+  (301 302 303 307 308), every hop https without user info; status 200 only; Content-Length and the bytes read
+  both capped; strict UTF-8 (`CharsetDecoder` REPORT); the whole fetch within `timeout_ms` (a watchdog disconnects
+  at the deadline: a server that drips is `timeout`). One fetch at a time: a new one cancels the one before. The
+  trace gets the outcome kind and a character count, never the link or its host.
 - The trace gets the method and the error code (and `open_url`'s scheme), never a name, path, address or text.
 
 Gzip in the page: `CompressionStream('gzip')`.

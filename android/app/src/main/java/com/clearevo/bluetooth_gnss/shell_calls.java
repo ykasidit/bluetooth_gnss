@@ -42,10 +42,12 @@ final class shell_calls {
     static final String VIEW_SAMPLES = "view_samples";
     static final String VIEW_CLEAR_TRACK = "view_clear_track";
     static final String VIEW_CLEAR_SAMPLES = "view_clear_samples";
+    static final String SETTINGS_FETCH = "settings_fetch";
+    static final String SETTINGS_FETCH_CANCEL = "settings_fetch_cancel";
 
     static final Set<String> METHODS = Set.of(APP_INFO, OPEN_URL, SHARE_TEXT, SHARE_FILE, SHARE_FILES, KEEP_SCREEN_ON,
             COPY_TEXT, FILES_LIST, FILE_READ, FILE_WRITE, FILE_DELETE, FILE_RENAME, VIEW_TRACK, VIEW_SAMPLES, VIEW_CLEAR_TRACK,
-            VIEW_CLEAR_SAMPLES);
+            VIEW_CLEAR_SAMPLES, SETTINGS_FETCH, SETTINGS_FETCH_CANCEL);
 
     private shell_calls() {
     }
@@ -123,6 +125,31 @@ final class shell_calls {
                 run(h, m, () -> shell_files.outcome.ok(new json_value.raw(NativeParser.view_rows(which, after))), r);
                 return;
             }
+            case SETTINGS_FETCH: {
+                final java.net.URI url = settings_fetch_logic.url_of(call.argument("url"));
+                final long max = settings_fetch_logic.arg(call.argument("max_bytes"), settings_fetch_logic.BYTES_MAX, 1, settings_fetch_logic.BYTES_MAX);
+                final long ms = settings_fetch_logic.arg(call.argument("timeout_ms"), settings_fetch_logic.TIMEOUT_MS_MAX, 1, settings_fetch_logic.TIMEOUT_MS_MAX);
+                final long hops = settings_fetch_logic.arg(call.argument("redirects_max"), settings_fetch_logic.REDIRECTS_MAX, 0, settings_fetch_logic.REDIRECTS_MAX);
+                if (url == null) {
+                    fail(r, m, shell_logic.E_BAD_URL, "url");
+                    return;
+                }
+                if (max < 0 || ms < 0 || hops < 0) {
+                    fail(r, m, shell_logic.E_BAD_ARGS, max < 0 ? "max_bytes" : ms < 0 ? "timeout_ms" : "redirects_max");
+                    return;
+                }
+                // its own thread: up to 20 s of network, never a slot of the file work
+                final Thread t = new Thread(() -> {
+                    final HashMap<String, Object> out = settings_fetch.fetch(url, (int) max, (int) ms, (int) hops);
+                    h.post(() -> r.success(out));
+                }, "settings_fetch");
+                t.start();
+                return;
+            }
+            case SETTINGS_FETCH_CANCEL:
+                settings_fetch.cancel();
+                r.success(null);
+                return;
             case VIEW_CLEAR_TRACK:
                 NativeParser.view_clear(VIEW_WHICH_TRACK);
                 r.success(null);

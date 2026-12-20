@@ -480,7 +480,7 @@ public class test_shell_calls {
         assertTrue(c.contains("final shell_host m_shell = new shell_android(this);"));
         assertEquals(Set.of("app_info", "open_url", "share_text", "share_file", "share_files", "keep_screen_on", "copy_text",
                 "files_list", "file_read", "file_write", "file_delete", "file_rename", "view_track", "view_samples", "view_clear_track",
-                "view_clear_samples"), shell_calls.METHODS);
+                "view_clear_samples", "settings_fetch", "settings_fetch_cancel"), shell_calls.METHODS);
         // not one of Flutter's methods (a name taken by both would be answered by the shell for the web only)
         File g = new File("src/test/resources/bm_golden/method_channel.txt");
         if (!g.isFile())
@@ -502,7 +502,7 @@ public class test_shell_calls {
         final Set<String> bad = Set.of("url", "text", "subject", "name", "names", "root", "roots", "files", "f", "path", "args",
                 "call", "getMessage", "getName", "getPath", "getAbsolutePath", "arguments", "argument");
         int lines = 0;
-        for (String file : new String[] {"shell_calls.java", "shell_files.java", "shell_android.java"}) {
+        for (String file : new String[] {"shell_calls.java", "shell_files.java", "shell_android.java", "settings_fetch.java"}) {
             for (String l : src(file).split("\n")) {
                 if (!l.matches(".*\\bLog\\.(d|repeat|always)\\(.*") || l.trim().startsWith("//"))
                     continue;
