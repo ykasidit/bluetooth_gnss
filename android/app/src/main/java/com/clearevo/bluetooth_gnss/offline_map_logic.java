@@ -49,7 +49,10 @@ public final class offline_map_logic {
         // the host as the download's java.net.URL reads it: URI has none for a name with "_" (R10S-3)
         String host;
         try {
-            host = new java.net.URL(url).getHost();
+            final java.net.URL parsed = new java.net.URL(url);
+            if (parsed.getUserInfo() != null)
+                return "url_has_password"; // URI has no user info either for such a host (R11-J1)
+            host = parsed.getHost();
         } catch (java.net.MalformedURLException e) {
             return "url_bad";
         }
@@ -277,7 +280,37 @@ public final class offline_map_logic {
     public static String plain_text(@Nullable String s, int max) {
         if (s == null)
             return "";
-        final String t = s.replaceAll("<[^>]*>", " ").replaceAll("[\\p{Cntrl}\\s]+", " ").trim();
+        // tags dropped, character references decoded (a file's "&copy; OpenStreetMap" is the sign: R11-J2), then
+        // control characters and blank runs as one blank, cut last so a reference is never split
+        final String t = decode_refs(s.replaceAll("<[^>]*>", " ")).replaceAll("[\\p{Cntrl}\\s]+", " ").trim();
         return t.length() > max ? t.substring(0, max) : t;
+    }
+
+    static final java.util.Map<String, String> NAMED_REFS = java.util.Map.of("copy", "\u00a9", "amp", "&", "lt", "<", "gt", ">",
+            "quot", "\"", "apos", "'", "nbsp", " ", "reg", "\u00ae", "trade", "\u2122");
+
+    /** HTML character references: the few named ones a credit uses, and numeric ones; anything else is left as written. */
+    static String decode_refs(String s) {
+        final java.util.regex.Matcher m = Pattern.compile("&(#[xX][0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z]{2,8});").matcher(s);
+        final StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            final String r = m.group(1);
+            String rep = null;
+            if (r.charAt(0) == '#') {
+                try {
+                    final int cp = r.length() > 1 && (r.charAt(1) == 'x' || r.charAt(1) == 'X')
+                            ? Integer.parseInt(r.substring(2), 16) : Integer.parseInt(r.substring(1));
+                    if (Character.isValidCodePoint(cp) && cp != 0)
+                        rep = new String(Character.toChars(cp));
+                } catch (NumberFormatException e) {
+                    rep = null;
+                }
+            } else {
+                rep = NAMED_REFS.get(r);
+            }
+            m.appendReplacement(out, Matcher.quoteReplacement(rep != null ? rep : m.group()));
+        }
+        m.appendTail(out);
+        return out.toString();
     }
 }

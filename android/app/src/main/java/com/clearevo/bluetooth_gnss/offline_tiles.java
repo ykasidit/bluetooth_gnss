@@ -52,7 +52,7 @@ public final class offline_tiles {
     // Guards `open` only: held for a file's open or close, never while a tile is read. Order: open_lock, then the
     // engine's reader mutex (inside NativeParser.pm_ropen / pm_rclose); nothing takes them the other way.
     private static final Object open_lock = new Object();
-    private static final Map<Long, open_file> open = new HashMap<>();
+    private static final Map<String, open_file> open = new HashMap<>(); // keyed by the file's path: a map is its folder and id
 
     public static File dir(File files_dir) {
         return new File(files_dir, "maps");
@@ -78,11 +78,12 @@ public final class offline_tiles {
 
     static @Nullable open_file get(File dir, long id) {
         synchronized (open_lock) {
-            final open_file have = open.get(id);
+            final String key = new File(dir, offline_map_logic.file_name(id)).getPath();
+            final open_file have = open.get(key);
             if (have != null && have.ch.isOpen())
                 return have;
             if (have != null) { // its channel was closed (an interrupted reader closes a FileChannel): open it again (R11S-2)
-                open.remove(id);
+                open.remove(key);
                 NativeParser.pm_rclose(have.h);
                 try {
                     have.raf.close();
@@ -94,6 +95,7 @@ public final class offline_tiles {
             if (!f.isFile())
                 return null;
             RandomAccessFile raf = null;
+            long h = 0; // the engine reader once pm_ropen opened it: closed again on any failure after (R11-J3)
             try {
                 raf = new RandomAccessFile(f, "r");
                 final byte[] first = read(raf.getChannel(), 0, (int) Math.min(f.length(), offline_map.FIRST_READ));
@@ -104,13 +106,16 @@ public final class offline_tiles {
                     raf.close();
                     return null;
                 }
+                h = info.getLong("h");
                 info.put("attribution", attribution_of(raf.getChannel(), info)); // the data's own credit (R10-W1)
                 final open_file o = new open_file(info.getLong("h"), raf, info);
                 Log.repeat_reset("unreadable " + id); // a later refusal of this id is told again (R7-J2)
-                open.put(id, o);
+                open.put(key, o);
                 return o;
-            } catch (IOException | JSONException | RuntimeException e) {
+            } catch (IOException | JSONException | RuntimeException | StackOverflowError e) {
                 Log.repeat(TAG, "unreadable " + id, "offline map " + id + ": not readable: " + e.getClass().getSimpleName());
+                if (h != 0)
+                    NativeParser.pm_rclose(h);
                 if (raf != null) {
                     try {
                         raf.close();
@@ -140,8 +145,10 @@ public final class offline_tiles {
                 b = gunzip(b);
             final String a = new JSONObject(new String(b, java.nio.charset.StandardCharsets.UTF_8)).optString("attribution", "");
             return offline_map_logic.plain_text(a, 200);
-        } catch (IOException | JSONException | RuntimeException e) {
-            return ""; // no credit is read: the page names the map "Offline map"
+        } catch (Throwable e) {
+            // no credit is read: the page names the map "Offline map". Throwable: Android's org.json recurses without a
+            // depth limit, and a deeply nested metadata (the server's bytes) is a StackOverflowError (R11-J3)
+            return "";
         }
     }
 
@@ -217,7 +224,7 @@ public final class offline_tiles {
     public static boolean delete(File dir, long id) {
         final boolean ok;
         synchronized (open_lock) { // the file goes inside the lock: a tile request cannot open it again between (R3-T2)
-            final open_file o = open.remove(id);
+            final open_file o = open.remove(new File(dir, offline_map_logic.file_name(id)).getPath());
             if (o != null) {
                 NativeParser.pm_rclose(o.h);
                 try {
@@ -275,7 +282,7 @@ public final class offline_tiles {
                 }
                 return new WebResourceResponse(mime, null, 200, "OK", head, new ByteArrayInputStream(o.compression == 2 ? gunzip(b) : b));
             }
-        } catch (IOException | RuntimeException | OutOfMemoryError e) {
+        } catch (IOException | RuntimeException | OutOfMemoryError | StackOverflowError e) {
             return null; // this runs under WebView's request handling: nothing may leave it (R3-T3)
         }
         return null;

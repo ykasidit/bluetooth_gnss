@@ -316,10 +316,10 @@ public class test_review_r3_offline {
     // ---- R3-T2 ----
 
     @SuppressWarnings("unchecked")
-    static Map<Long, Object> open_map() throws Exception {
+    static Map<String, Object> open_map() throws Exception {
         final java.lang.reflect.Field f = offline_tiles.class.getDeclaredField("open");
         f.setAccessible(true);
-        return (Map<Long, Object>) f.get(null);
+        return (Map<String, Object>) f.get(null);
     }
 
     static Object open_lock() throws Exception {
@@ -354,7 +354,7 @@ public class test_review_r3_offline {
                 Thread.sleep(1); // a request that was inside get() ends
                 final boolean still;
                 synchronized (open_lock()) {
-                    still = open_map().containsKey(1L);
+                    still = open_map().containsKey(new File(dir, offline_map_logic.file_name(1)).getPath()); // keyed by path since R11
                 }
                 if (still && !f.exists())
                     kept++;
