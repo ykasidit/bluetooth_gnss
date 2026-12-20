@@ -163,6 +163,10 @@ public final class web_logic {
     public static boolean track_uri_ok(@org.jspecify.annotations.Nullable String scheme, @org.jspecify.annotations.Nullable String authority, String pkg) {
         if (scheme == null || !"content".equalsIgnoreCase(scheme) || authority == null || authority.isEmpty())
             return false;
+        // ContentResolver strips a "userId@" prefix (ContentProvider.getAuthorityWithoutUserId): compare without it
+        // and take no user prefix at all (FR2-O2)
+        if (authority.indexOf('@') >= 0)
+            return false;
         final String a = authority.toLowerCase(java.util.Locale.ROOT);
         final String p = pkg.toLowerCase(java.util.Locale.ROOT);
         return !(a.equals(p) || a.startsWith(p + "."));

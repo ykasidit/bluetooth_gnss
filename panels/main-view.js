@@ -292,7 +292,8 @@ function render() {
 // ---- the phone's compass (lib/compass.dart CompassHold: held only while the option is on and the section is shown)
 
 function holdCompass() {
-	const want = pref('sky_compass', false) === true && !$('sats').hidden && !document.hidden;
+	// held only while the sky is on screen: not under another page (FR2-O1, Dart's CompassHold), not hidden
+	const want = pref('sky_compass', false) === true && !$('sats').hidden && !$('page-main').hidden && !document.hidden;
 	if (want && !compassOff)
 		compassOff = listen('compass', (e) => compassIn.push(e));
 	if (!want && compassOff) {
@@ -356,6 +357,8 @@ watchPrefs((k) => {
 		render();
 });
 document.addEventListener('visibilitychange', () => holdCompass());
+// nav.js shows a page on a hash change: the sky is covered or back
+window.addEventListener('hashchange', () => holdCompass());
 $('posshare').addEventListener('click', () => void sharePosition());
 $('poscopy').addEventListener('click', () => void copyPosition());
 $('skycompass').addEventListener('click', () => void compassSet(pref('sky_compass', false) !== true));
