@@ -184,7 +184,7 @@ public class test_review_log10 {
     @Test
     public void l10_j3_a_mistyped_tasker_config_does_not_put_the_ntrip_password_in_the_trace() throws Exception {
         final String main = new String(Files.readAllBytes(
-                new File("src/main/java/com/clearevo/bluetooth_gnss/MainActivity.java").toPath()), StandardCharsets.UTF_8);
+                new File("src/main/java/com/clearevo/bluetooth_gnss/app_calls.java").toPath()), StandardCharsets.UTF_8); // handleExternalIntent (phase 4/8)
         final String scr = new String(Files.readAllBytes(
                 new File("src/main/java/com/clearevo/bluetooth_gnss/StartConnectionReceiver.java").toPath()), StandardCharsets.UTF_8);
         // fixed: both sites write Log.config_error_text(e), never the exception's own text

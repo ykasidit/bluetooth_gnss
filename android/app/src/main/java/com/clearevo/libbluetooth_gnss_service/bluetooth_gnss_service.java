@@ -3,7 +3,7 @@ package com.clearevo.libbluetooth_gnss_service;
 
 import static android.app.PendingIntent.FLAG_IMMUTABLE;
 import static android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION;
-import static com.clearevo.bluetooth_gnss.MainActivity.get_bd_map;
+import static com.clearevo.bluetooth_gnss.app_calls.get_bd_map;
 import static com.clearevo.libbluetooth_gnss_service.Log.LogObserver;
 import static com.clearevo.libbluetooth_gnss_service.Log.d;
 import static com.clearevo.libbluetooth_gnss_service.Log.getStackTraceString;
@@ -34,6 +34,7 @@ import android.widget.Toast;
 import androidx.core.app.NotificationCompat;
 
 import com.clearevo.bluetooth_gnss.MainActivity;
+import com.clearevo.bluetooth_gnss.app_calls;
 import com.clearevo.bluetooth_gnss.R;
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationServices;
@@ -1254,7 +1255,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
 
     boolean app_in_front() {
-        return MainActivity.g_in_front;
+        return app_calls.g_in_front;
     }
 
     // shell: start the app now, or post a notification that starts it on a tap
@@ -2674,8 +2675,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
                 view_feed.event(qstarz_param_map, () -> !closing && view_gen == m_view_gen); // the view state the web screen shows (phase 4)
                 try {
-                    if (mainActivity != null) {
-                        mainActivity.onPositionUpdate(qstarz_param_map);
+                    final app_calls ui = mainActivity;
+                    if (ui != null) {
+                        ui.onPositionUpdate(qstarz_param_map);
                     }
                 } catch (Exception e) {
                     event_fail(TAG, "qstarz fix to activity", e); // per fix
@@ -4914,11 +4916,21 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     // Binder given to clients
     private final IBinder m_binder = new LocalBinder();
-    MainActivity mainActivity;
+    // the screen host bound last (MainActivity or web_activity); swapped atomically (tests build the
+    // service without its constructor: no field initializer, a static updater)
+    volatile app_calls mainActivity;
+    static final java.util.concurrent.atomic.AtomicReferenceFieldUpdater<bluetooth_gnss_service, app_calls> UI_HOST =
+            java.util.concurrent.atomic.AtomicReferenceFieldUpdater.newUpdater(bluetooth_gnss_service.class, app_calls.class, "mainActivity");
 
-    public void set_callback(MainActivity cb)
+    public void set_callback(app_calls cb)
     {
         mainActivity = cb;
+    }
+
+    /** A host that leaves takes only its own callback away (another host may have bound since). */
+    public void drop_callback(app_calls cb)
+    {
+        UI_HOST.compareAndSet(this, cb, null);
     }
 
 
@@ -5045,8 +5057,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             // counts only: no position broadcast, nothing to mock
             view_feed.event(params_map, () -> !closing && view_gen == m_view_gen);
             try {
-                if (mainActivity != null)
-                    mainActivity.onPositionUpdate(params_map);
+                final app_calls ui = mainActivity;
+                if (ui != null)
+                    ui.onPositionUpdate(params_map);
             } catch (Exception e) {
                 event_fail(TAG, "gga-only event to activity", e); // once a second
             }
@@ -5090,8 +5103,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         //report params to activity
         view_feed.event(params_map, () -> !closing && view_gen == m_view_gen); // the view state the web screen shows (phase 4)
         try {
-            if (mainActivity != null) {
-                mainActivity.onPositionUpdate(params_map);
+            final app_calls ui = mainActivity;
+            if (ui != null) {
+                ui.onPositionUpdate(params_map);
             }
         } catch (Exception e) {
             event_fail(TAG, "fix to activity", e); // per fix

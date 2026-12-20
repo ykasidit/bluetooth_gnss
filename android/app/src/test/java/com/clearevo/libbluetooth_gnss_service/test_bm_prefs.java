@@ -24,8 +24,8 @@ import java.util.TreeMap;
  * batray_merge phase 0, review gap (docs/batray_merge_plan.md "Open": upgrade from 2.1.5): the settings live
  * in Flutter's SharedPreferences file, shared_prefs/FlutterSharedPreferences.xml. The Java shell of phase 4
  * reads that file with Android's SharedPreferences("FlutterSharedPreferences"); this pins how each stored
- * value must be decoded. No production reader exists yet: flutter_prefs() below IS the expected decoding
- * (move it to main with phase 4, keep the tests).
+ * value must be decoded. The decoding is main's flutter_prefs since phase 4/8 (the web screen's prefs_all);
+ * these tests pin it.
  *
  * Encoding read in shared_preferences_android 2.5.5 (LegacySharedPreferencesPlugin.kt, strings.dart) and
  * pref 2.8.0 (PrefServiceShared: key = "pref_" + key; shared_preferences adds "flutter."):
@@ -41,66 +41,49 @@ import java.util.TreeMap;
  * test/golden/connect_args.txt; they were NOT pulled from a phone (a real file from `adb` may replace them).
  */
 public class test_bm_prefs {
-    static final String KEY_PREFIX = "flutter.pref_";
-    static final String LIST_PREFIX = "VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIGxpc3Qu";
-    static final String JSON_LIST_PREFIX = LIST_PREFIX + "!";
-    static final String DOUBLE_PREFIX = "VGhpcyBpcyB0aGUgcHJlZml4IGZvciBEb3VibGUu";
-    static final String BIG_INTEGER_PREFIX = "VGhpcyBpcyB0aGUgcHJlZml4IGZvciBCaWdJbnRlZ2Vy";
+    static final String KEY_PREFIX = flutter_prefs.KEY_PREFIX;
 
-    /** A string as Flutter stored it -> String, Double or List<String>. */
+    /** A string as Flutter stored it -> String, Double or List<String> (the decoding is in main since phase 4/8). */
     static Object flutter_string(String s) throws Exception {
-        if (s.startsWith(JSON_LIST_PREFIX)) {
-            final JSONArray a = new JSONArray(s.substring(JSON_LIST_PREFIX.length()));
-            final List<String> l = new ArrayList<>();
-            for (int i = 0; i < a.length(); i++)
-                l.add(a.getString(i));
-            return l;
-        }
-        if (s.startsWith(LIST_PREFIX)) {
-            // android.util.Base64 DEFAULT wraps lines: the MIME decoder takes them
-            final byte[] raw = java.util.Base64.getMimeDecoder().decode(s.substring(LIST_PREFIX.length()));
-            try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(raw))) {
-                final List<String> l = new ArrayList<>();
-                for (Object o : (List<?>) in.readObject())
-                    l.add((String) o);
-                return l;
-            }
-        }
-        if (s.startsWith(BIG_INTEGER_PREFIX))
-            throw new IllegalArgumentException("a BigInteger: the app stores none");
-        if (s.startsWith(DOUBLE_PREFIX))
-            return Double.parseDouble(s.substring(DOUBLE_PREFIX.length()));
-        return s;
+        return flutter_prefs.decode_string(s);
     }
 
-    /** The app's settings in a FlutterSharedPreferences.xml: key (without "flutter.pref_") -> Boolean, Long, String, Double or List<String>. */
-    static Map<String, Object> flutter_prefs(File f) throws Exception {
+    /** The XML as Android's SharedPreferences.getAll() hands it out: name -> Boolean, Long, String, Integer, Float or Set. */
+    static Map<String, Object> store_map(File f) throws Exception {
         final org.w3c.dom.Document d = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(f);
-        final TreeMap<String, Object> out = new TreeMap<>();
+        final java.util.LinkedHashMap<String, Object> out = new java.util.LinkedHashMap<>();
         final org.w3c.dom.NodeList l = d.getDocumentElement().getChildNodes();
         for (int i = 0; i < l.getLength(); i++) {
             if (!(l.item(i) instanceof org.w3c.dom.Element))
                 continue;
             final org.w3c.dom.Element e = (org.w3c.dom.Element) l.item(i);
             final String name = e.getAttribute("name");
-            if (!name.startsWith(KEY_PREFIX))
-                continue; // another plugin's or Android's own key
-            final String key = name.substring(KEY_PREFIX.length());
             switch (e.getTagName()) {
                 case "boolean":
-                    out.put(key, Boolean.valueOf(e.getAttribute("value")));
+                    out.put(name, Boolean.valueOf(e.getAttribute("value")));
                     break;
                 case "long":
-                    out.put(key, Long.valueOf(e.getAttribute("value")));
+                    out.put(name, Long.valueOf(e.getAttribute("value")));
+                    break;
+                case "int":
+                    out.put(name, Integer.valueOf(e.getAttribute("value")));
+                    break;
+                case "float":
+                    out.put(name, Float.valueOf(e.getAttribute("value")));
                     break;
                 case "string":
-                    out.put(key, flutter_string(e.getTextContent()));
+                    out.put(name, e.getTextContent());
                     break;
-                default: // <int>, <float>, <set>: Flutter never writes them
-                    throw new IllegalArgumentException(key + ": <" + e.getTagName() + "> is not a type Flutter stores");
+                default: // <set>
+                    out.put(name, new java.util.HashSet<String>());
             }
         }
         return out;
+    }
+
+    /** The app's settings in a FlutterSharedPreferences.xml: key (without "flutter.pref_") -> Boolean, Long, String, Double or List<String>. */
+    static Map<String, Object> flutter_prefs(File f) throws Exception {
+        return com.clearevo.libbluetooth_gnss_service.flutter_prefs.decode(store_map(f), null);
     }
 
     static File fixture(String name) {

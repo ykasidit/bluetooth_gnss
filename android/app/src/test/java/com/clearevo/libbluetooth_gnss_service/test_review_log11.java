@@ -177,6 +177,7 @@ public class test_review_log11 {
         assertFalse("and nothing of the input: " + t, t.contains("hunter2") || t.contains("myfarm"));
         // no other site writes the config text: every Log call that names configStr / overriddenOptions
         for (String f : new String[]{"src/main/java/com/clearevo/bluetooth_gnss/MainActivity.java",
+                "src/main/java/com/clearevo/bluetooth_gnss/app_calls.java",
                 "src/main/java/com/clearevo/bluetooth_gnss/StartConnectionReceiver.java",
                 "src/main/java/com/clearevo/bluetooth_gnss/Autostart.java"}) {
             final String src = new String(Files.readAllBytes(new File(f).toPath()), StandardCharsets.UTF_8);

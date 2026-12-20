@@ -91,7 +91,7 @@ public class test_review_r16b {
 
     @Test
     public void the_method_channel_handlers_queue_the_saved_args_and_write_no_file() throws Exception {
-        final String main = test_review_r14c_surface.src("MainActivity.java");
+        final String main = test_review_r14c_surface.src("app_calls.java");
         final String connect = test_review_r14c_surface.after(main, "call.method.equals(\"connect\")", 900);
         assertTrue("a Connect tap's args go to the one writer:\n" + connect, connect.contains("Util.queue_connect_args("));
         assertFalse("not written on the main thread", connect.contains("Util.save_connect_args("));
@@ -116,7 +116,7 @@ public class test_review_r16b {
 
     @Test
     public void setLiveArgs_tells_the_running_service_bound_or_not() throws Exception {
-        final String h = test_review_r14c_surface.after(test_review_r14c_surface.src("MainActivity.java"), "call.method.equals(\"setLiveArgs\")", 300);
+        final String h = test_review_r14c_surface.after(test_review_r14c_surface.src("app_calls.java"), "call.method.equals(\"setLiveArgs\")", 300);
         assertTrue("through state_source, like set_experimental and set_alarms:\n" + h,
                 h.contains("Util.live_args(getApplicationContext(), mBound, m_service, bluetooth_gnss_service.curInstance, call.arguments())"));
     }

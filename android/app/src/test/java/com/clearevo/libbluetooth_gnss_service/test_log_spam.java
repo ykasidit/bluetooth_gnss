@@ -345,7 +345,7 @@ public class test_log_spam {
     @Test
     public void l23_j4b_the_activitys_per_event_failures_are_counted() throws Exception {
         final String src = new String(Files.readAllBytes(
-                new File("src/main/java/com/clearevo/bluetooth_gnss/MainActivity.java").toPath()), StandardCharsets.UTF_8);
+                new File("src/main/java/com/clearevo/bluetooth_gnss/app_calls.java").toPath()), StandardCharsets.UTF_8); // the per-event paths (phase 4/8)
         for (String what : new String[] {"handlemessage MESSAGE_PARAMS_MAP", "on_updated_nmea_params sink update", "device message sink update"})
             assertTrue("MainActivity counts \"" + what + "\" through event_fail", src.contains("event_fail(TAG, \"" + what + "\""));
         assertFalse("no per-event catch writes a full stack each time",

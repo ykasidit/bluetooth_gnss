@@ -131,8 +131,9 @@ public class test_review_r14c_surface {
     public void the_refresh_is_called_where_the_drawing_can_change() throws Exception {
         final String main = src("MainActivity.java");
         assertTrue("process start with the app", after(main, "trace_shell.start(", 300).contains("surface_shell.refresh("));
-        assertTrue("saved connect settings", after(main, "Util.queue_connect_args(", 400).contains("surface_shell.refresh("));
-        assertTrue("experimental switches", after(main, "call.method.equals(\"set_experimental\")", 1200).contains("surface_shell.refresh("));
+        final String calls = src("app_calls.java"); // the method handler (phase 4/8)
+        assertTrue("saved connect settings", after(calls, "Util.queue_connect_args(", 400).contains("surface_shell.refresh("));
+        assertTrue("experimental switches", after(calls, "call.method.equals(\"set_experimental\")", 1200).contains("surface_shell.refresh("));
         assertTrue("boot", after(src("Autostart.java"), "trace_shell.start(", 300).contains("surface_shell.refresh("));
         assertTrue("broadcast start", after(src("StartConnectionReceiver.java"), "trace_shell.start(", 300).contains("surface_shell.refresh("));
     }
@@ -165,7 +166,7 @@ public class test_review_r14c_surface {
 
     @Test
     public void set_experimental_tells_the_service_through_exp_tell() throws Exception {
-        final String h = after(src("MainActivity.java"), "call.method.equals(\"set_experimental\")", 1200);
+        final String h = after(src("app_calls.java"), "call.method.equals(\"set_experimental\")", 1200);
         assertTrue(h, h.contains("Util.exp_tell(mBound, m_service, bluetooth_gnss_service.curInstance)"));
         assertFalse("not only a bound service", h.contains("m_service != null && mBound"));
     }
