@@ -12,7 +12,10 @@ import { fileURLToPath } from 'node:url';
 import { trIn } from '../i18n-logic.js';
 import { JA_TEXT } from '../strings-ja.js';
 import * as S from '../settings-logic.js';
+import * as F from '../coord-format-logic.js';
 import * as M from '../mock-options-logic.js';
+import * as CA from '../connect-args-logic.js';
+import * as D from '../datum-logic.js';
 import * as A from '../alarm-logic.js';
 import * as E from '../experimental-logic.js';
 import * as L from '../settings-labels-logic.js';
@@ -67,13 +70,13 @@ test('R42: the GSV families are on unless unticked; the reach args carry them an
 	const java = fs.readFileSync(path.join(ROOT, 'android/app/src/main/java/com/clearevo/libbluetooth_gnss_service/gsv_ask.java'), 'utf8');
 	for (const [id] of S.ASK_GSV_FAMILIES)
 		assert.ok(java.includes(`"${id}"`), `gsv_ask.java names ${id}`);
-	const a = S.reachArgs(getter({ ask_gsv_mtk: false, open_app: ' com.x ' }));
+	const a = CA.reachArgs(getter({ ask_gsv_mtk: false, open_app: ' com.x ' }));
 	assert.equal(a.ask_gsv, true);
 	assert.equal(a.ask_gsv_mtk, false);
 	assert.equal(a.ask_gsv_ublox, true);
 	assert.equal(a.open_app, 'com.x');
 	assert.equal(a.reconnect_interval_secs, 15);
-	assert.equal(S.reachArgs(getter({})).open_app, undefined, 'no app: no key');
+	assert.equal(CA.reachArgs(getter({})).open_app, undefined, 'no app: no key');
 	assert.equal(S.askGsvFamiliesOn(getter({ ask_gsv_st: false, ask_gsv_sirf: 'no' })), 10, 'only a real false unticks');
 	for (const [, , note] of S.ASK_GSV_FAMILIES)
 		assert.ok(JA_TEXT[note], `Japanese for: ${note}`);
@@ -108,24 +111,24 @@ test('USB line: the chip by name and the port count', () => {
 });
 
 test('USB radio: args only while the radio is the source; its label', () => {
-	assert.deepEqual(S.corrArgs(getter({})), {});
-	assert.deepEqual(S.corrArgs(getter({ corr_src: 'usb_radio', usb_radio_name: ' d ' })), { corr_src: 'usb_radio', usb_radio_name: 'd', usb_radio_vid: '', usb_radio_pid: '', usb_radio_baud: '9600', usb_radio_port: '0' });
-	assert.equal(S.radioChosen(getter({ corr_src: 'usb_radio' })), false, 'no device named');
-	assert.equal(S.radioChosen(getter({ corr_src: 'usb_radio', usb_radio_vid: '1027' })), true);
+	assert.deepEqual(CA.corrArgs(getter({})), {});
+	assert.deepEqual(CA.corrArgs(getter({ corr_src: 'usb_radio', usb_radio_name: ' d ' })), { corr_src: 'usb_radio', usb_radio_name: 'd', usb_radio_vid: '', usb_radio_pid: '', usb_radio_baud: '9600', usb_radio_port: '0' });
+	assert.equal(CA.radioChosen(getter({ corr_src: 'usb_radio' })), false, 'no device named');
+	assert.equal(CA.radioChosen(getter({ corr_src: 'usb_radio', usb_radio_vid: '1027' })), true);
 	assert.equal(S.radioLabel(tr, getter({})), '');
 	assert.equal(S.radioLabel(tr, getter({ usb_radio_name: 'd' })), 'USB radio');
 	assert.equal(S.radioLabel(tr, getter({ usb_radio_name: 'd', usb_radio_product: 'Radio X' })), 'Radio X');
 });
 
 test('recording: offered values only; file types; the gate (wp18)', () => {
-	const a = S.recArgs(getter({ rec_interval_s: 5, rec_min_speed_kmh: 3, rec_gate_acc_cm: 50, rec_gate_fix: 'fixed', rec_gate_age_s: 10, track_speed: false }));
+	const a = CA.recArgs(getter({ rec_interval_s: 5, rec_min_speed_kmh: 3, rec_gate_acc_cm: 50, rec_gate_fix: 'fixed', rec_gate_age_s: 10, track_speed: false }));
 	assert.equal(a.rec_interval_s, 5);
 	assert.equal(a.rec_min_speed_kmh, 0, 'not offered = off');
 	assert.equal(a.rec_csv, true);
 	assert.equal(a.rec_gpx, false);
 	assert.equal(a.track_speed, false);
 	assert.equal(a.track_accuracy, true);
-	assert.deepEqual(S.recGateArgs(getter({ rec_gate_acc_cm: 51, rec_gate_fix: 'rtk', rec_gate_age_s: 'x' })), { rec_gate_acc_cm: 0, rec_gate_fix: 'any', rec_gate_age_s: 0 });
+	assert.deepEqual(CA.recGateArgs(getter({ rec_gate_acc_cm: 51, rec_gate_fix: 'rtk', rec_gate_age_s: 'x' })), { rec_gate_acc_cm: 0, rec_gate_fix: 'any', rec_gate_age_s: 0 });
 	assert.equal(S.gateAccLabel(tr, 0), 'Off');
 	assert.equal(S.gateAccLabel(tr, 2), '2 cm or better');
 	assert.equal(S.gateAccLabel(tr, 200), '2 m or better');
@@ -152,32 +155,32 @@ test('look: unknown theme / font / unit / language are the defaults; the screen-
 	assert.equal(S.themeOf('teal'), 'navy');
 	assert.equal(S.fontOf('plex'), 'plex');
 	assert.equal(S.fontOf(null), 'b612');
-	assert.equal(S.lenUnitOf('ft_in'), 'ft_in');
-	assert.equal(S.lenUnitOf('yards'), 'metric');
+	assert.equal(F.lenUnitOf('ft_in'), 'ft_in');
+	assert.equal(F.lenUnitOf('yards'), 'metric');
 	assert.equal(S.langPrefOf('ja'), 'ja');
 	assert.equal(S.langPrefOf('fr'), 'auto');
 	assert.equal(S.screenOnWanted(true, null), true, 'on while connected by default');
 	assert.equal(S.screenOnWanted(true, false), false);
 	assert.equal(S.screenOnWanted(false, true), false);
-	assert.equal(S.feetInchesText(1.6, 2), '5\' 3.0"');
+	assert.equal(F.feetInchesText(1.6, 2), '5\' 3.0"');
 	for (const l of [S.coordFormatLabels(trJa), S.lenUnitLabels(trJa), S.themeLabels(trJa), S.speedLabels(trJa)])
 		for (const v of Object.values(l))
 			assert.ok(/[^\x20-\x7e]/.test(v) || ['UTC', 'km/h', 'mph'].includes(v), `Japanese for ${v}`);
 });
 
 test('mock options: absent prefs are the old behaviour, garbage is the default (mock_options_test)', () => {
-	assert.deepEqual(M.mockOptArgs(() => null), {
+	assert.deepEqual(CA.mockOptArgs(() => null), {
 		mock_send: true, mock_alt_ref: 'ellipsoidal', mock_antenna_height_m: 0, mock_hold_kmh: 0, mock_compass_bearing: false,
 		mock_timestamp_use_system_time: true, mock_datum: 'off', mock_datum_custom: '', mock_course_filter: 0,
 	});
-	const a = M.mockOptArgs(getter({ mock_send: false, mock_alt_ref: 'msl', mock_antenna_height_m: '1.8', mock_hold_kmh: 3, mock_compass_bearing: true, mock_timestamp_use_system_time: false }));
+	const a = CA.mockOptArgs(getter({ mock_send: false, mock_alt_ref: 'msl', mock_antenna_height_m: '1.8', mock_hold_kmh: 3, mock_compass_bearing: true, mock_timestamp_use_system_time: false }));
 	assert.equal(a.mock_send, false);
 	assert.equal(a.mock_alt_ref, 'msl');
 	assert.equal(a.mock_antenna_height_m, 1.8);
 	assert.equal(a.mock_hold_kmh, 3);
 	assert.equal(a.mock_compass_bearing, true);
 	assert.equal(a.mock_timestamp_use_system_time, false);
-	const b = M.mockOptArgs(getter({ mock_send: 'false', mock_alt_ref: 'geoid', mock_antenna_height_m: '-2', mock_hold_kmh: 4, mock_compass_bearing: 'true', mock_timestamp_use_system_time: 'no' }));
+	const b = CA.mockOptArgs(getter({ mock_send: 'false', mock_alt_ref: 'geoid', mock_antenna_height_m: '-2', mock_hold_kmh: 4, mock_compass_bearing: 'true', mock_timestamp_use_system_time: 'no' }));
 	assert.equal(b.mock_send, true, 'only a real false turns sending off');
 	assert.equal(b.mock_alt_ref, 'ellipsoidal');
 	assert.equal(b.mock_antenna_height_m, 0);
@@ -228,45 +231,45 @@ test('mock options: the typed antenna height, banners, words', () => {
 });
 
 test('live args: the options and the four offsets as numbers; an offset Dart cannot parse sends nothing', () => {
-	const a = M.liveArgs(getter({ mock_lat_offset_meters: '-2.5', mock_timestamp_offset_secs: '1e1' }));
+	const a = CA.liveArgs(getter({ mock_lat_offset_meters: '-2.5', mock_timestamp_offset_secs: '1e1' }));
 	assert.equal(a.mock_lat_offset_meters, -2.5);
 	assert.equal(a.mock_timestamp_offset_secs, 10);
 	assert.equal(a.mock_lon_offset_meters, 0);
 	assert.equal(a.mock_send, true);
-	assert.throws(() => M.liveArgs(getter({ mock_alt_offset_meters: 'x' })));
+	assert.throws(() => CA.liveArgs(getter({ mock_alt_offset_meters: 'x' })));
 });
 
 test('datum: what Java\'s datum.custom refuses is refused; an invalid custom is sent as off (wp18)', () => {
-	const ok = M.datumCustomOf('-446.448,125.157,-542.060,-0.1502,-0.2470,-0.8421,20.4894,pv,airy');
+	const ok = D.datumCustomOf('-446.448,125.157,-542.060,-0.1502,-0.2470,-0.8421,20.4894,pv,airy');
 	assert.deepEqual(ok.t, [-446.448, 125.157, -542.06]);
-	assert.equal(ok.cf, false);
-	assert.equal(M.datumCustomOf(M.datumCustomText(ok)).s, 20.4894);
-	assert.equal(M.datumCustomText({ t: [1, 0, 0], r: [0, 0, 0], s: 0, cf: true, ellipsoid: 'grs80' }), '1.0,0.0,0.0,0.0,0.0,0.0,0.0,cf,grs80');
-	assert.equal(M.datumCustomOf(' 1 , +2 , .5 , 1. ,0,0,1e2, cf , grs80 ').cf, true);
+	assert.equal(ok.coordinateFrame, false);
+	assert.equal(D.datumCustomOf(D.datumCustomText(ok)).s, 20.4894);
+	assert.equal(D.datumCustomText({ t: [1, 0, 0], r: [0, 0, 0], s: 0, coordinateFrame: true, ellipsoid: 'grs80' }), '1.0,0.0,0.0,0.0,0.0,0.0,0.0,cf,grs80');
+	assert.equal(D.datumCustomOf(' 1 , +2 , .5 , 1. ,0,0,1e2, cf , grs80 ').coordinateFrame, true);
 	for (const bad of [null, 7, '', '1,2,3,4,5,6,7,pv', '1,2,3,4,5,6,7,pv,airy,x', 'a,2,3,4,5,6,7,pv,airy', 'NaN,0,0,0,0,0,0,pv,wgs84',
 		'Infinity,0,0,0,0,0,0,pv,wgs84', '0x10,0,0,0,0,0,0,pv,wgs84', '1,2,3,4,5,6,7,xx,airy', '1,2,3,4,5,6,7,pv,mars', '10001,0,0,0,0,0,0,pv,wgs84',
 		'0,0,0,101,0,0,0,pv,wgs84', '0,0,0,0,0,0,1001,pv,wgs84', '1\u00a0,0,0,0,0,0,0,pv,wgs84', '\uff11,0,0,0,0,0,0,pv,wgs84'])
-		assert.equal(M.datumCustomOf(bad), null, String(bad));
-	assert.equal(M.datumNumber('1e400'), null);
-	assert.deepEqual(M.datumArgs(getter({})), { mock_datum: 'off', mock_datum_custom: '' });
-	assert.equal(M.datumArgs(getter({ mock_datum: 'etrf2014' })).mock_datum, 'etrf2014');
-	assert.equal(M.datumArgs(getter({ mock_datum: 'nad83' })).mock_datum, 'off');
-	assert.equal(M.datumArgs(getter({ mock_datum: 'custom', mock_datum_custom: '1,2' })).mock_datum, 'off');
-	assert.equal(M.datumArgs(getter({ mock_datum: 'custom', mock_datum_custom: '1,2,3,0,0,0,0,pv,wgs84' })).mock_datum, 'custom');
-	assert.equal(M.datumNotice(tr, getter({}), { send: true }), null);
-	assert.match(M.datumNotice(tr, getter({ mock_datum: 'etrf2020' }), { send: true }), /transformed to ETRF2020: it is not WGS84/);
-	assert.match(M.datumNotice(tr, getter({ mock_datum: 'etrf2020' }), { send: false }), /Nothing is sent/);
-	assert.match(M.datumNotice(tr, getter({ mock_datum: 'osgb36' }), { send: true, demo: 'local' }), /not transformed/);
+		assert.equal(D.datumCustomOf(bad), null, String(bad));
+	assert.equal(D.datumNumber('1e400'), null);
+	assert.deepEqual(D.datumArgs(getter({})), { mock_datum: 'off', mock_datum_custom: '' });
+	assert.equal(D.datumArgs(getter({ mock_datum: 'etrf2014' })).mock_datum, 'etrf2014');
+	assert.equal(D.datumArgs(getter({ mock_datum: 'nad83' })).mock_datum, 'off');
+	assert.equal(D.datumArgs(getter({ mock_datum: 'custom', mock_datum_custom: '1,2' })).mock_datum, 'off');
+	assert.equal(D.datumArgs(getter({ mock_datum: 'custom', mock_datum_custom: '1,2,3,0,0,0,0,pv,wgs84' })).mock_datum, 'custom');
+	assert.equal(D.datumNotice(getter({}), { send: true }, tr), null);
+	assert.match(D.datumNotice(getter({ mock_datum: 'etrf2020' }), { send: true }, tr), /transformed to ETRF2020: it is not WGS84/);
+	assert.match(D.datumNotice(getter({ mock_datum: 'etrf2020' }), { send: false }, tr), /Nothing is sent/);
+	assert.match(D.datumNotice(getter({ mock_datum: 'osgb36' }), { send: true, demo: 'local' }, tr), /not transformed/);
 	assert.ok(M.mockShiftNotices(tr, getter({ mock_datum: 'etrf2020', mock_send: true })).some((n) => n.includes('ETRF2020')));
 });
 
 test('geoid texts and the altitude choice (wp18)', () => {
-	assert.equal(M.geoidInfoText(tr, null), 'No geoid model imported.');
-	assert.equal(M.geoidInfoText(tr, { rows: 721, cols: 1440, dlat: 0.25, dlon: 0.25, global: true }), '721 x 1440 points, 15.0\' x 15.0\' spacing, whole Earth');
-	assert.equal(M.geoidInfoText(tr, { rows: '721' }), 'No geoid model imported.');
-	assert.equal(M.geoidErrorText(tr, 'larger than 1 GB'), 'The file is larger than 1 GB.');
-	assert.match(M.geoidErrorText(tr, 'not a GTX header'), /not a GTX/);
-	assert.equal(M.geoidErrorText(tr, 'anything'), 'The file could not be read.');
+	assert.equal(D.geoidInfoText(null, tr), 'No geoid model imported.');
+	assert.equal(D.geoidInfoText({ rows: 721, cols: 1440, dlat: 0.25, dlon: 0.25, global: true }, tr), '721 x 1440 points, 15.0\' x 15.0\' spacing, whole Earth');
+	assert.equal(D.geoidInfoText({ rows: '721' }, tr), 'No geoid model imported.');
+	assert.equal(D.geoidErrorText('larger than 1 GB', tr), 'The file is larger than 1 GB.');
+	assert.match(D.geoidErrorText('not a GTX header', tr), /not a GTX/);
+	assert.equal(D.geoidErrorText('anything', tr), 'The file could not be read.');
 	assert.equal(M.altSentText(tr, 'orthometric', 'geoid_model', 'geoid_model'), 'From the imported geoid model');
 	assert.match(M.altSentText(tr, 'orthometric', 'geoid_model', 'msl'), /^Mean sea level \(no geoid model/);
 });
@@ -384,7 +387,7 @@ test('experimental: allowed only with the master and its own switch on; only a r
 
 test('R15-B1: the settings part of the connect args; a radio not allowed is said as NTRIP', () => {
 	const get = getter({ autostart: true, reconnect: true, log_bt_rx: true, rec_gpx: true, rec_interval_s: 5, device_cep: '2.5', secure: false, reconnect_max_tries: 10, open_app: 'com.x', corr_src: 'usb_radio', usb_radio_name: 'd' });
-	const s = S.settingsConnectArgsCore(get, '/logs', false);
+	const s = CA.settingsConnectArgs(get, '/logs');
 	assert.equal(s.autostart, true);
 	assert.equal(s.log_bt_rx_log_uri, '/logs');
 	assert.equal(s.rec_gpx, true);
@@ -394,8 +397,8 @@ test('R15-B1: the settings part of the connect args; a radio not allowed is said
 	assert.equal(s.reconnect_max_tries, 10);
 	assert.equal(s.corr_src, 'ntrip', 'the radio\'s experimental switch is off');
 	assert.equal('open_app' in s, false, 'the person\'s own start only');
-	assert.equal(S.settingsConnectArgsCore(get, '/logs', true).corr_src, 'usb_radio');
-	const d = S.settingsConnectArgsCore(getter({}), '/logs', false);
+	assert.equal(CA.settingsConnectArgs((k) => (k === 'exp_on' || k === 'exp_usb_radio' ? true : get(k)), '/logs').corr_src, 'usb_radio');
+	const d = CA.settingsConnectArgs(getter({}), '/logs');
 	assert.equal(d.secure, true);
 	assert.equal(d.device_cep, '5.0');
 	assert.equal(d.log_bt_rx_log_uri, '');
@@ -428,7 +431,9 @@ test('settings labels: the same titles as Dart, each with its Japanese; values w
 	assert.equal(L.settingValueShown('source', 'demo', g, tr, (id) => ({ auto: 'Automatic (phone language)', en: 'English', ja: '日本語' })[id] || id), 'DEMO');
 	assert.equal(L.settingValueShown('app_theme', 'light', g, tr, (id) => ({ auto: 'Automatic (phone language)', en: 'English', ja: '日本語' })[id] || id), 'Light');
 	assert.equal(L.settingValueShown('app_lang', 'ja', g, tr, (id) => ({ auto: 'Automatic (phone language)', en: 'English', ja: '日本語' })[id] || id), '日本語');
-	assert.equal(L.settingValueShown('map_base', 'nonsense', g, tr, (id) => ({ auto: 'Automatic (phone language)', en: 'English', ja: '日本語' })[id] || id), 'OpenStreetMap');
+	// the web screen's own base map list (map-logic.js baseLabel): an unknown id is its default, the street map
+	assert.equal(L.settingValueShown('map_base', 'nonsense', g, tr, (id) => ({ auto: 'Automatic (phone language)', en: 'English', ja: '日本語' })[id] || id), 'Street map (OpenFreeMap)');
+	assert.equal(L.settingValueShown('map_base', 'osm', g, tr, (id) => ({ auto: 'Automatic (phone language)', en: 'English', ja: '日本語' })[id] || id), 'OpenStreetMap');
 	assert.equal(L.settingValueShown('ntrip_type', 'tcp', g, tr, (id) => ({ auto: 'Automatic (phone language)', en: 'English', ja: '日本語' })[id] || id), 'TCP stream (no login)');
 	assert.equal(L.settingValueShown('mock_datum', 'etrf2020', g, tr, (id) => ({ auto: 'Automatic (phone language)', en: 'English', ja: '日本語' })[id] || id), 'ETRF2020');
 	assert.equal(L.settingValueShown('x', null, g, tr, (id) => ({ auto: 'Automatic (phone language)', en: 'English', ja: '日本語' })[id] || id), '-');
@@ -437,7 +442,7 @@ test('settings labels: the same titles as Dart, each with its Japanese; values w
 test('l10n: every text the Settings pages pass to tr() / phraseText() has its Japanese (l10n_test)', () => {
 	const files = ['pages/settings.js', 'pages/settings-ui.js', 'pages/settings-look.js', 'pages/settings-mock.js', 'pages/settings-alarms.js',
 		'pages/settings-experimental.js', 'pages/settings-recording.js', 'settings-logic.js', 'mock-options-logic.js', 'alarm-logic.js',
-		'experimental-logic.js', 'settings-labels-logic.js'];
+		'experimental-logic.js', 'settings-labels-logic.js', 'pages/position_out.js'];
 	const missing = [];
 	let n = 0;
 	for (const f of files) {

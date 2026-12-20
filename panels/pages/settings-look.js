@@ -6,7 +6,8 @@ import { call, callOr } from '../bridge.js';
 import { langName, tr } from '../lang.js';
 import { button, card, choiceRow, el, switchRow } from '../ui.js';
 import { FONT_IDS, FONT_LABELS, SPEED_UNITS, THEME_IDS, coordFormatLabels, langPrefOf, lenUnitLabels, speedLabels, themeLabels, timeRefLabels } from '../settings-logic.js';
-import { phraseText, pushAlarms } from './settings-ui.js';
+import { phraseText } from './settings-ui.js';
+import { pushAlarms } from '../live-push.js';
 
 const TRANSLATION_ISSUES_URL = 'https://github.com/ykasidit/bluetooth_gnss/issues';
 

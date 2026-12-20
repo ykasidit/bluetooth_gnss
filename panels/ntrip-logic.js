@@ -235,6 +235,18 @@ export function migrateProfiles(get) {
 	return { list: [profileFromPrefs(get, { id: 1 })], active: 1 };
 }
 
+/** What lib/main.dart migrateNtripSwitch writes once, or null: "Use RTK corrections" replaced the negative "Disable
+ *  NTRIP" and is on only for someone who had a stream set and corrections not disabled; the service still reads
+ *  disable_ntrip. @param {(k: string) => any} get */
+export function ntripSwitchPlan(get) {
+	if (get('use_ntrip') !== null && get('use_ntrip') !== undefined)
+		return null;
+	const disabled = get('disable_ntrip') === true;
+	const mount = get('ntrip_mountpoint');
+	const use = !disabled && (mount === null || mount === undefined ? '' : String(mount)) !== '';
+	return { use_ntrip: use, disable_ntrip: !use };
+}
+
 /** What ensureProfiles writes on first start, or null (lib/ntrip_settings.dart): someone who had a stream set keeps
  *  NTRIP 1.0, which is what was sent before; a new setup starts on Automatic. @param {(k: string) => any} get */
 export function ensurePlan(get) {

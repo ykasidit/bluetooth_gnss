@@ -3,7 +3,11 @@
 // English texts the settings pages pass to tr(), so the translations are theirs. Pure: `t` is the shell's tr.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { NO_SWITCH_SETTINGS } from './settings-tables.js';
-import { EXP_FEATURES } from './settings-push-logic.js';
+import { EXP_SHOWN } from './experimental-logic.js';
+import { accLabel, secsLabel } from './alarm-logic.js';
+import { gateAccLabel, gateFixLabel } from './settings-logic.js';
+import { baseLabel } from './map-logic.js';
+import { lenUnitOf } from './coord-format-logic.js';
 import { datumLabel } from './datum-logic.js';
 
 /** Setting -> [the part of Settings it is in or "", the title], both English texts for tr(). */
@@ -171,9 +175,9 @@ export function settingTitleEn(key) {
 	if (own(SETTING_TITLES, key))
 		return SETTING_TITLES[key];
 	if (key.startsWith('exp_')) {
-		const f = EXP_FEATURES.find(([id]) => id === key.slice(4));
+		const f = EXP_SHOWN.find((x) => x.id === key.slice(4));
 		if (f)
-			return ['Experimental features', f[1]];
+			return ['Experimental features', f.name];
 	}
 	return null;
 }
@@ -188,70 +192,6 @@ export function settingLabel(key, t) {
 
 const onOff = (on, t) => (on ? t('On') : t('Off'));
 const choice = (labels, v) => (own(labels, String(v)) ? labels[String(v)] : String(v));
-
-const M_PER_FT = 0.3048;
-const M_PER_US_FT = 1200 / 3937;
-const M_PER_IN = 0.0254;
-const LEN_UNITS = ['metric', 'feet', 'ft_in', 'us_ft'];
-const lenUnitOf = (v) => (LEN_UNITS.includes(v) ? v : 'metric');
-const lenPerMetre = (u) => (u === 'metric' ? 1 : (u === 'us_ft' ? 1 / M_PER_US_FT : 1 / M_PER_FT));
-const lenSym = (u) => (u === 'metric' ? 'm' : (u === 'us_ft' ? 'ftUS' : 'ft'));
-
-/** Feet and inches as lib/coord_format.dart feetInchesText. */
-export function feetInchesText(metres, digits) {
-	const d = digits <= 1 ? 0 : Math.min(Math.max(digits - 1, 0), 3);
-	const scale = 10 ** d;
-	const total = Math.round(Math.abs(metres) / M_PER_IN * scale);
-	const perFoot = 12 * scale;
-	const ft = Math.trunc(total / perFoot);
-	const inch = (total % perFoot) / scale;
-	const sign = metres < 0 && total > 0 ? '-' : '';
-	return `${sign}${ft}' ${inch.toFixed(d)}"`;
-}
-
-/** lib/alarm_logic.dart accLabel. */
-export function accLabel(cm, u, t) {
-	if (cm === 0)
-		return t('Off');
-	if (u === 'ft_in')
-		return feetInchesText(cm / 100, 2);
-	if (u !== 'metric') {
-		const ft = cm / 100 * lenPerMetre(u);
-		return `${ft < 1 ? ft.toFixed(2) : ft.toFixed(1)} ${lenSym(u)}`;
-	}
-	return cm < 100 ? `${cm} cm` : `${cm / 100} m`;
-}
-
-/** lib/recording_logic.dart gateAccLabel. */
-export function gateAccLabel(cm, u, t) {
-	if (cm === 0)
-		return t('Off');
-	if (u === 'metric')
-		return t('{v} or better', { v: cm < 100 ? `${cm} cm` : `${Math.trunc(cm / 100)} m` });
-	const m = cm / 100;
-	const digits = m * lenPerMetre(u) < 1 ? 2 : 1;
-	const v = u === 'ft_in' ? feetInchesText(m, digits) : `${(m * lenPerMetre(u)).toFixed(digits)} ${lenSym(u)}`;
-	return t('{v} or better', { v });
-}
-
-/** lib/recording_logic.dart gateFixLabel. */
-export function gateFixLabel(f, t) {
-	if (f === 'dgnss')
-		return t('DGNSS, RTK float or RTK fixed');
-	if (f === 'float')
-		return t('RTK float or RTK fixed');
-	if (f === 'fixed')
-		return t('RTK fixed only');
-	return t('Any fix');
-}
-
-/** lib/map_base_logic.dart baseLabel. */
-export function baseLabel(id, t) {
-	const l = { topo: 'Topographic map (OpenTopoMap)', sat_recent: 'Recent satellite images (NASA, 30 m)', usgs: 'Aerial imagery (USGS, United States only)', custom: 'My own tile source', file: 'Offline map file' };
-	return t(own(l, id) ? l[id] : 'OpenStreetMap');
-}
-
-const secsLabel = (s, t) => (s === 0 ? t('Off') : (s >= 60 && s % 60 === 0 ? `${s / 60} min` : `${s} s`));
 
 function intShown(key, v, get, t) {
 	const u = lenUnitOf(get('len_unit'));
@@ -269,16 +209,16 @@ function intShown(key, v, get, t) {
 	case 'rec_space_mb':
 		return v === 0 ? t('No limit (stops under 200 MB free)') : t('{MB}, oldest deleted first', { MB: v >= 1000 ? `${Math.trunc(v / 1000)} GB` : `${v} MB` });
 	case 'rec_gate_acc_cm':
-		return gateAccLabel(v, u, t);
+		return gateAccLabel(t, v, u);
 	case 'rec_gate_age_s':
 		return v === 0 ? t('Off') : t('{s} s or newer', { s: v });
 	case 'alarm_nofix_s':
 	case 'alarm_rtk_notfixed_s':
 	case 'alarm_ntrip_down_s':
 	case 'alarm_corr_age_s':
-		return secsLabel(v, t);
+		return secsLabel(t, v);
 	case 'alarm_acc_cm':
-		return accLabel(v, u, t);
+		return accLabel(t, v, u);
 	case 'alarm_pdop':
 	case 'alarm_sats_min':
 		return v === 0 ? t('Off') : String(v);
@@ -336,7 +276,7 @@ export function settingValueShown(key, v, get, t, langText) {
 	case 'mock_datum':
 		return datumLabel(String(v), t);
 	case 'rec_gate_fix':
-		return gateFixLabel(String(v), t);
+		return gateFixLabel(t, String(v));
 	case 'map_base':
 		return baseLabel(String(v), t);
 	default:

@@ -34,7 +34,10 @@ const ANSWERS = {
 	view_clear_track: null,
 	take_track_import: null,
 	files_list: [{ name: '20261220-101010_track.gpx', bytes: 30, mtime_ms: 5 }, { name: '20261220-101010_rx.txt', bytes: 9, mtime_ms: 5 }],
-	file_read: (a) => ({ b64: a.offset === 0 ? btoa('<gpx>fake</gpx>') : '', total: 15 }),
+	file_read: (a) => {
+		const g = '<gpx><trk><trkseg><trkpt lat="13.74" lon="100.49"/><trkpt lat="13.745" lon="100.495"/><trkpt lat="13.746" lon="100.497"/></trkseg></trk></gpx>';
+		return { b64: btoa(g.slice(a.offset, a.offset + a.len)), total: g.length };
+	},
 };
 
 // the tiles and styles of the network bases are not reached from a test: only the page's own errors count
@@ -129,9 +132,7 @@ try {
 	await p.page.waitForFunction(() => window.__prefs.map_custom_url === 'https://tiles.example.org/{z}/{x}/{y}.png' && window.__prefs.map_base === 'custom').catch(() => fail('a good address not stored'));
 	ok('own tile source: refused with a reason, a placeholder refused, a good one stored');
 
-	// a track file layer through a faked readers module (another work package writes track-layers-logic.js)
-	await p.page.route('**/track-layers-logic.js', (r) => r.fulfill({ contentType: 'text/javascript',
-		body: 'export function readLayerBytes(b, name) { return { data: { lines: [[13.74, 100.49, 13.745, 100.495, 13.746, 100.497]], points: 3, kept: 3, thinned: false, skipped: 0 }, format: "gpx" }; }' }));
+	// a recorded track file as a layer, read by the real readers (track-layers-logic.js; merged, no fake any more)
 	await p.page.click('[data-key="layer_20261220-101010_track.gpx"] input');
 	if (!(await waitText(p, 'dialog .fmsheet', /3 points/)))
 		fail('a recorded track layer was not read: ' + await p.text('dialog .fmsheet'));

@@ -396,10 +396,6 @@ export function paramsStep(prev, ev, keys) {
 	return out;
 }
 
-/** An experimental feature may be used (lib/experimental.dart expAllowedOf for the untested ones: every feature this
- *  page gates is untested): the master switch and the feature's both on. @param {(k: string) => any} get */
-export const expAllowed = (get, id) => get('exp_on') === true && get(`exp_${id}`) === true;
-
 // ---- bytes across the bridge (base64: one string, never a list of bytes) ----
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';

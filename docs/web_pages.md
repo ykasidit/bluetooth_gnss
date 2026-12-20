@@ -29,6 +29,19 @@ and its tests before writing the port.
 - `settings-tables.js`: `APP_DEFAULTS`, `SETTING_SPECS`, `SECRET_SETTINGS`, ... (generated, gated by
   `test/web_tables_test.dart`).
 
+## One copy of each shared part (integration, 2026-12-20)
+
+- Args to Java: `connect-args-logic.js` (connect, setLiveArgs, set_alarms, set_experimental, settings_args; the
+  golden `test/golden/connect_args.txt`). The pushes after a change: `live-push.js` (`pushLiveArgs`, `pushAlarms`,
+  `pushExperimental`, `pushLang`; `onLiveArgs` for the main screen's session state).
+- Experimental features: `experimental-logic.js` only (`expAllowed(id, get)`), compared line by line with
+  lib/experimental.dart and experimental.java.
+- Datum and geoid: `datum-logic.js` + the mounts of `pages/position_out.js` (shown inside Settings > Sent to Android).
+- Lengths and coordinates: `coord-format-logic.js` (lib/coord_format.dart). Settings labels: `settings-labels-logic.js`.
+- The app's start (lib/main.dart order): `app-start.js` (`appReady`), run by nav.js before the first page.
+- A page address is a registered id (`test/page_links.test.mjs`); `ui.js fill()` for children that can be null
+  (`test/dom_null.test.mjs`). `test/app_drive_browser.mjs` drives every page in EN / JA at 412 / 1280 px.
+
 ## Rules (clearevo_online_tools CLAUDE.md sections 3, 4, 10)
 
 - Decisions in a pure `<flow>-logic.js` (no DOM, timers, clock, network; the gate checks), ported from the Dart

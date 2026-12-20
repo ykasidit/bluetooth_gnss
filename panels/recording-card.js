@@ -8,7 +8,7 @@ import { tr } from './lang.js';
 import { pref, setPref } from './prefs.js';
 import { REC_OFF, REC_ON, REC_PAUSED, cardRecState, recAnyType, recDetail, recEventStep, recGateText, recOpenFiles, recTitle, recTypes, sessionRecOf } from './recording-logic.js';
 import { Flag, select, sleep } from './sync.js';
-import { button, el, notice } from './ui.js';
+import { button, el, notice, fill } from './ui.js';
 
 const POLL_MS = 2000;
 
@@ -50,7 +50,7 @@ function paint(root, st, ctx) {
 		acts.append(button(tr('Stop'), () => ctx.act('stop'), { id: 'rec_stop' }));
 	}
 	acts.append(button(tr('Recorded files'), () => ctx.open(), { id: 'rec_files' }));
-	root.replaceChildren(
+	fill(root,
 		el('h2', null, el('span', { class: 'recdot ' + s, 'aria-hidden': 'true' }), ' ', el('span', { class: 'rectitle' }, tr(recTitle(s)))),
 		el('div', { class: 'recdetail' }, recDetail(tr, s, st.keep.logfile_location_n_bytes, st.keep.logfile_rx_n_bytes, open)),
 		gate ? el('div', { class: 'dim recgate' }, gate) : null,

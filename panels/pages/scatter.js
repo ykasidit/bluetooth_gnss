@@ -11,9 +11,9 @@ import { tr } from '../lang.js';
 import { button, card, confirmDialog, el, notice } from '../ui.js';
 import { onView } from '../view-feed.js';
 import { rowsMerge } from '../map-logic.js';
-import { CHART_MAX_POINTS, ELLIPSE95, FIX_NAMES, FIX_RTK_FIXED, FIX_RTK_FLOAT, SAMPLES_MAX, STORED_KEY, STORED_MAX, coordFormatOf, fixShares,
-	latFmt, lenFine, lenPerMetre, lenText, lenUnitOf, lonFmt, niceUp, plotRadiusM, plotStats, plotWindows, ringLabel, samplesOf, stampText,
-	storedCopyText, storedCsv, storedFrom, storedParse, storedText, thin } from '../plot-logic.js';
+import { CHART_MAX_POINTS, ELLIPSE95, FIX_NAMES, FIX_RTK_FIXED, FIX_RTK_FLOAT, SAMPLES_MAX, STORED_KEY, STORED_MAX, fixShares, niceUp,
+	plotRadiusM, plotStats, plotWindows, samplesOf, stampText, storedCopyText, storedCsv, storedFrom, storedParse, storedText, thin } from '../plot-logic.js';
+import { coordFormatOf, latFmt, lenFine, lenPerMetre, lenText, lenUnitOf, lonFmt, ringLabel } from '../coord-format-logic.js';
 
 /** A call whose answer may be lost: the fallback on any failure, a stop included (a background step of the page
  *  must not reject when the page is left; it checks signal.aborted before it paints). */

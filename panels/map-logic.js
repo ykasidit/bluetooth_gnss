@@ -7,6 +7,9 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { LANG_EN, trIn } from './i18n-logic.js';
 import { mapStyle } from './sky-logic.js';
+import { demoSessionOf, mockSendOf } from './connect-args-logic.js';
+import { offsetsActive } from './connect-logic.js';
+import * as MO from './mock-options-logic.js';
 
 /** @typedef {(en: string, args?: Record<string, any>) => string} Tr */
 /** @type {Tr} */
@@ -276,7 +279,7 @@ export function mapFileRefusalText(why, t = EN) {
 // ---- what is sent (lib/mock_options_logic.dart)
 
 /** "Send positions to Android": on unless stored false. @param {any} v */
-export const mockSendOf = (v) => (typeof v === 'boolean' ? v : true);
+export { mockSendOf };
 
 /** @param {any} send @param {string} demo @param {Tr} [t] */
 export const accuracyCircleNote = (send, demo, t = EN) => (demo === 'local' || !mockSendOf(send)
@@ -296,12 +299,8 @@ export const oldPositionHint = (send, demo, notTaken, t = EN) => (demo === 'loca
 		? t('This position is not sent: Android did not take it')
 		: t('Last known position: no new fix is being sent'));
 
-/** The test-offset banner's text. @param {any} send @param {string} demo @param {Tr} [t] */
-export const offsetNotice = (send, demo, t = EN) => (demo === 'local'
-	? t('A test offset is set. It does not move a DEMO replay shown here only')
-	: mockSendOf(send)
-		? t('A test offset moves the position sent to other apps')
-		: t('A test offset moves the position shown and recorded here'));
+/** The test-offset banner's text (mock-options-logic.js's words). @param {any} send @param {string} demo @param {Tr} [t] */
+export const offsetNotice = (send, demo, t = EN) => MO.offsetNotice(t, send, demo);
 
 /** The long-press question, or null when a long press sets none (a DEMO replay shown here only: R11-A2).
  *  @param {any} send @param {string} where @param {string} demo @param {Tr} [t] */
@@ -324,16 +323,8 @@ export function offsetText(latM, lonM, t = EN) {
 const OFFSET_KEYS = ['mock_lat_offset_meters', 'mock_lon_offset_meters', 'mock_alt_offset_meters'];
 export { OFFSET_KEYS };
 
-/** A test offset is set (lib/ui_logic.dart offsetsActive): any of the three is a non-zero number.
- *  @param {(k: string) => any} get */
-export function offsetsActive(get) {
-	for (const k of OFFSET_KEYS) {
-		const v = dartDouble(get(k));
-		if (v !== null && v !== 0)
-			return true;
-	}
-	return false;
-}
+/** A test offset is set (lib/ui_logic.dart offsetsActive): connect-logic.js's. */
+export { offsetsActive };
 
 const METRES_PER_DEG = 111319.49079327357; // lib/const.dart latlonDegtoMetersMultiplier (WGS84 equator, 1 degree)
 export { METRES_PER_DEG };
@@ -349,91 +340,8 @@ export function pressOffset(ori, at) {
 	return { latM, lonM };
 }
 
-/** Dart's double.tryParse of a stored text or a number; null when it is not one. @param {any} v */
-export function dartDouble(v) {
-	if (typeof v === 'number')
-		return Number.isFinite(v) ? v : null;
-	if (typeof v !== 'string')
-		return null;
-	const s = v.trim();
-	if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s))
-		return null;
-	return Number(s);
-}
-
-// lib/mock_options_logic.dart mockOptArgs + lib/datum_logic.dart datumArgs (the args the service reads)
-const HOLD_KMH = [0, 1, 2, 3, 5];
-const COURSE_FILTER = [0, 1, 2, 3, 4, 5];
-const DATUM_PRESETS = ['etrf2020', 'etrf2014', 'etrf2000', 'osgb36'];
-const DATUM_ELLIPSOIDS = ['grs80', 'wgs84', 'airy', 'bessel', 'clarke1866', 'intl1924', 'krassowsky'];
-
-/** Java's String.trim(): only characters up to U+0020. @param {string} s */
-export function javaTrim(s) {
-	let a = 0, b = s.length;
-	while (a < b && s.charCodeAt(a) <= 0x20)
-		a++;
-	while (b > a && s.charCodeAt(b - 1) <= 0x20)
-		b--;
-	return s.slice(a, b);
-}
-
-/** A stored custom datum Java would take (datum_logic.dart datumCustomOf). @param {any} v */
-export function datumCustomOk(v) {
-	if (typeof v !== 'string')
-		return false;
-	const f = v.split(',');
-	if (f.length !== 9)
-		return false;
-	const n = [];
-	for (const s of f.slice(0, 7)) {
-		const t = javaTrim(s);
-		if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t) || !Number.isFinite(Number(t)))
-			return false;
-		n.push(Number(t));
-	}
-	for (let i = 0; i < 3; i++)
-		if (Math.abs(n[i]) > 10000 || Math.abs(n[3 + i]) > 100)
-			return false;
-	if (Math.abs(n[6]) > 1000)
-		return false;
-	return ['pv', 'cf'].includes(javaTrim(f[7])) && DATUM_ELLIPSOIDS.includes(javaTrim(f[8]));
-}
-
-const numOf = (v) => (typeof v === 'number' ? v : dartDouble(v));
-
-/** The args of setLiveArgs (lib/connect.dart): the mock options and the four offsets. A stored offset that is no
- *  number is 0 (Dart's double.parse threw there and nothing was sent). @param {(k: string) => any} get */
-export function liveArgs(get) {
-	const h = numOf(get('mock_antenna_height_m'));
-	const hold = numOf(get('mock_hold_kmh'));
-	const cf = numOf(get('mock_course_filter'));
-	let datum = get('mock_datum');
-	datum = typeof datum === 'string' && (DATUM_PRESETS.includes(datum) || datum === 'custom') ? datum : 'off';
-	const custom = get('mock_datum_custom');
-	if (datum === 'custom' && !datumCustomOk(custom))
-		datum = 'off';
-	const alt = get('mock_alt_ref');
-	const st = get('mock_timestamp_use_system_time');
-	const off = (k) => dartDouble(get(k) ?? '0.0') ?? 0;
-	return {
-		mock_send: mockSendOf(get('mock_send')),
-		mock_alt_ref: alt === 'msl' || alt === 'geoid_model' ? alt : 'ellipsoidal',
-		mock_antenna_height_m: h !== null && h >= 0 && h <= 100 ? h : 0,
-		mock_hold_kmh: hold !== null && HOLD_KMH.includes(hold) ? hold : 0,
-		mock_compass_bearing: get('mock_compass_bearing') === true,
-		mock_timestamp_use_system_time: typeof st === 'boolean' ? st : true,
-		mock_datum: datum,
-		mock_datum_custom: typeof custom === 'string' ? custom : '',
-		mock_course_filter: cf !== null && Number.isInteger(cf) && COURSE_FILTER.includes(cf) ? cf : 0,
-		mock_timestamp_offset_secs: off('mock_timestamp_offset_secs'),
-		mock_lat_offset_meters: off('mock_lat_offset_meters'),
-		mock_lon_offset_meters: off('mock_lon_offset_meters'),
-		mock_alt_offset_meters: off('mock_alt_offset_meters'),
-	};
-}
-
-/** demoSessionOf (lib/connection_reach.dart): "local" / "sent" for a DEMO source, else "". @param {any} source @param {any} demoMock */
-export const demoSessionOf = (source, demoMock) => (source !== 'demo' ? '' : (demoMock === true ? 'sent' : 'local'));
+// The setLiveArgs args are connect-args-logic.js liveArgs (one builder); demoSessionOf is its too.
+export { demoSessionOf };
 
 // ---- the map's hint (lib/map_screen.dart)
 
@@ -548,6 +456,27 @@ export function layerInfoText(d, fmt, t = EN) {
 	const pts = d.thinned ? t('{points} points, {kept} shown (thinned evenly)', { points: d.points, kept: d.kept }) : t('{points} points', { points: d.points });
 	const bad = d.skipped > 0 ? t('; {n} damaged parts skipped', { n: d.skipped }) : '';
 	return (fmt ? fmt + ', ' : '') + pts + bad;
+}
+
+/** The layers a page asks the map to show on open (its address): `layers` = "log:<name>|track_layers:<name>|..." (Recorded
+ *  files' Show on map), or one `layer` with its `dir` and `label` (a track file opened with the app). At most `max`;
+ *  only the two folders, only file names (no "/"), no duplicates. @param {Record<string, string>} params @param {number} max */
+export function layersParam(params, max) {
+	const out = [];
+	const add = (dir, name, label) => {
+		if ((dir === 'log' || dir === 'track_layers') && typeof name === 'string' && name !== '' && !name.includes('/') && name !== '.' && name !== '..'
+			&& out.length < max && !out.some((x) => x.dir === dir && x.name === name))
+			out.push({ dir, name, label: typeof label === 'string' && label !== '' ? label : name });
+	};
+	if (params && typeof params.layers === 'string')
+		for (const part of params.layers.split('|')) {
+			const i = part.indexOf(':');
+			if (i > 0)
+				add(part.slice(0, i), part.slice(i + 1), '');
+		}
+	if (params && typeof params.layer === 'string')
+		add(params.dir === 'track_layers' ? 'track_layers' : 'log', params.layer, params.label);
+	return out;
 }
 
 /** Names of the recording files the map can draw (lib/recording_logic.dart recLayerFormat): the location CSV and the

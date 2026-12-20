@@ -11,7 +11,7 @@ import { every } from './sync.js';
 import { correctionsLinkRows, correctionsRows, radioLabel, rtcmTypeLines, sectionHead, statusLineOf } from './ntrip-logic.js';
 import { fixIndex, fixQualityOf, floatSeconds, floatSinceStep, receiverCorrRows, rtkHints, rtkInputsOf, streamExtras, streamSystemLine,
 	streamSystems } from './rtk-logic.js';
-import { confirmImport, ensureProfiles, get } from './ntrip-shell.js';
+import { confirmImport, get } from './ntrip-shell.js';
 import { el } from './ui.js';
 
 export const POLL_MS = 2000; // the Dart screen's 2 s check
@@ -100,9 +100,6 @@ export async function mountCorrections(box, signal, opts = {}) {
 			c.view = o.view; // newest-wins slot
 	});
 	try {
-		await ensureProfiles();
-		if (signal.aborted)
-			return;
 		await every(POLL_MS, () => pollOnce(c), { signal, first: 0 });
 	} catch {
 		// the section's page ended (AbortError)

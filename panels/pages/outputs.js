@@ -12,14 +12,14 @@ import {
 	ntripSrvMissing, outExtraArgs, outExtraStatusRows, outputStatusRows, validateNmeaOutHost, validateNmeaOutPort,
 	validateNtripSrvHost, validateNtripSrvMount, validateNtripSrvPort,
 } from '../output-logic.js';
+import { expOffHint } from '../experimental-logic.js';
 
 const get = (k) => pref(k, null);
 const on = (k) => pref(k) === true;
 const LAN_WARN = "Anyone on the same network can then read your position at this phone's address. There is no password.";
-const EXP_OFF_HINT = 'Experimental, turned off. Turn it on in Settings > Experimental features.';
 const note = (text, id) => el('p', { class: 'dim', id }, text);
 const warn = (text, id) => el('p', { class: 'err', id }, text);
-const allowed = (id) => expAllowedOf(pref('exp_on'), pref(`exp_${id}`));
+const allowed = (id) => expAllowedOf(pref('exp_on'), pref(`exp_${id}`), id);
 const t = (en, a) => tr(en, a);
 
 // what rebuilds the page (a switch that shows or hides rows); texts only update their own notes
@@ -31,7 +31,7 @@ function udpBtSection() {
 	const udp = on('udp_out_on');
 	return [
 		note(tr('Experimental, not yet tested by the developer with real devices. The same sentences as the TCP output (Sentences to send, below).')),
-		ok ? null : note(tr(EXP_OFF_HINT), 'exp_out_udp_bt_off'),
+		ok ? null : note(expOffHint(tr), 'exp_out_udp_bt_off'),
 		switchRow('udp_out_on', tr('NMEA UDP output'), tr('One datagram per read to the host and port below. 127.0.0.1 = apps on this phone only; an address ending in .255 = every device on the local network.'), { disabled: !ok }),
 		udp && ok ? textRow('udp_out_host', tr('Host'), { placeholder: UDP_OUT_DEFAULT_HOST, inputmode: 'url', check: (v) => validateNtripSrvHost(v, t) }) : null,
 		udp && ok ? textRow('udp_out_port', tr('Port'), { placeholder: '10110', inputmode: 'numeric', check: (v) => validateNmeaOutPort(v, t) }) : null,
@@ -46,7 +46,7 @@ function ntripServerSection(missing) {
 	const caster = on('caster_on');
 	return [
 		note(tr("Experimental, not yet tested by the developer with a real base receiver or caster. The receiver's own RTCM 3 frames (checked with their CRC) are sent; set the receiver up as a base first.")),
-		ok ? null : note(tr(EXP_OFF_HINT), 'exp_ntrip_server_off'),
+		ok ? null : note(expOffHint(tr), 'exp_ntrip_server_off'),
 		switchRow('ntrip_srv_on', tr('NTRIP server'), tr("Sends the receiver's RTCM corrections to an NTRIP caster, as a base station."), { disabled: !ok }),
 		...(srv && ok ? [
 			textRow('ntrip_srv_host', tr('Caster host'), { inputmode: 'url', check: (v) => validateNtripSrvHost(v, t) }),

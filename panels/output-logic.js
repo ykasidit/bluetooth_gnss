@@ -3,6 +3,7 @@
 // that mirror them, and the status rows of nmea_out_status. Texts go through the `t` the shell passes (tr), so the
 // words stay the Dart page's English keys.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
+import { expAllowedOf as expAllowedOfReg } from './experimental-logic.js';
 
 export const NMEA_OUT_DEFAULT_PORT = 10110; // IANA "nmea-0183"
 export const NMEA_OUT_PORT_MIN = 1024; // lower ports need root on Android
@@ -189,9 +190,8 @@ export function nmeaOutWanted(a, { udpBt = false } = {}) {
 	return ((server || client) && any) || udpBtWanted(a, { allowed: udpBt, sentences: any });
 }
 
-/** An experimental feature may run: the master switch and its own (lib/experimental.dart expAllowedOf, for the
- *  untested ones this page has). */
-export const expAllowedOf = (masterOn, featureOn) => masterOn === true && featureOn === true;
+/** An experimental feature may run (experimental-logic.js, the one registry: a confirmed feature always may). */
+export const expAllowedOf = (masterOn, featureOn, id = 'out_udp_bt') => expAllowedOfReg(id, masterOn, featureOn);
 
 const num = (v) => (isNum(v) ? String(Math.trunc(v)) : '-');
 const obj = (s) => (s && typeof s === 'object' && !Array.isArray(s) ? s : {});

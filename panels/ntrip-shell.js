@@ -3,7 +3,7 @@
 // ntrip:// link. The decisions are ntrip-logic.js; this file stores what they decide.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { lang, tr } from './lang.js';
-import { addProfile, importLines, PROFILES_MAX, ensurePlan, parseNtripUrl, saveActivePlan, writePlan } from './ntrip-logic.js';
+import { addProfile, importLines, PROFILES_MAX, ensurePlan, ntripSwitchPlan, parseNtripUrl, saveActivePlan, writePlan } from './ntrip-logic.js';
 import { pref, setPref } from './prefs.js';
 import { dialog, el, notice } from './ui.js';
 
@@ -22,6 +22,13 @@ export function onProfileSwitch(fn) {
 export async function storePlan(plan) {
 	for (const [k, v] of Object.entries(plan))
 		await setPref(k, v);
+}
+
+/** The corrections switch pair, once (lib/main.dart migrateNtripSwitch; ntrip-logic ntripSwitchPlan). */
+export async function migrateNtripSwitch() {
+	const plan = ntripSwitchPlan(get);
+	if (plan)
+		await storePlan(plan);
 }
 
 /** Profiles on first start (ntrip-logic ensurePlan); once only. */

@@ -182,11 +182,12 @@ try {
 		await settle(p);
 		if ((await p.prefs()).mock_hold_kmh !== undefined)
 			fail('Cancel on the hold question still stored it');
-		await p.page.selectOption('[data-key="mock_datum"] select', { label: 'ETRF2020' });
+		// the datum row is position_out.js's mount, shown inside Sent to Android (lib/mock_options.dart)
+		await p.page.selectOption('#mock_datum_menu', { label: 'ETRF2020' });
 		await p.page.waitForSelector('dialog:has-text("Transform positions to ETRF2020?")');
 		await dialogBtn(p, 'Cancel');
 		await settle(p);
-		if ((await p.prefs()).mock_datum !== undefined || (await p.page.inputValue('[data-key="mock_datum"] select')) !== '0')
+		if ((await p.prefs()).mock_datum !== undefined || (await p.page.inputValue('#mock_datum_menu')) !== 'off')
 			fail('Cancel on the datum question still changed it');
 		const n = (await p.calls('setLiveArgs')).length;
 		await p.page.click('[data-key="mock_send"] input');

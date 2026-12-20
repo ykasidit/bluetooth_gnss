@@ -1,8 +1,8 @@
 // Settings (batray_merge phase 4, WP-P1a; the port of lib/settings_screen.dart): the receiver and its reach, DEMO
 // replay, accuracy, the USB radio, Advanced (secure link, test offsets) on this page; the big groups are sub-pages:
 // settings/look, settings/mock (Sent to Android), settings/recording, settings/alarms, settings/experimental (in
-// settings-*.js) and settings/ntrip, settings/outputs, settings/file (other pages' modules, registered in
-// registry.js as `settings_<sub>`). Stored keys, words and Java calls as the Dart page's.
+// settings-*.js); Corrections, Output to other apps and Settings file are pages of their own (ntrip, outputs,
+// settingsfile). Stored keys, words and Java calls as the Dart page's.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { callOr } from '../bridge.js';
 import { tr, trFrom } from '../lang.js';
@@ -16,16 +16,15 @@ import {
 	RECONNECT_INTERVALS, USB_BAUDS, askGsvFamiliesOn, askGsvFamilyPref, demoMockWarning, demoName, giveUpLabel, giveUpOf, radioLabel,
 	receiverSummary, reconnectSecsOf, reconnectSubtitle, sourceOf, usbDeviceSubtitle, validateDouble, validateDoublePositive,
 } from '../settings-logic.js';
-import { PAGES } from './registry.js';
-import { select } from '../sync.js';
-import { actionRow, flowChoiceRow, followSections, get, linkRow, mockOptionsChanged, phraseText, pickDialog, runQuiet, section } from './settings-ui.js';
+import { actionRow, flowChoiceRow, followSections, get, linkRow, phraseText, pickDialog, runQuiet, section } from './settings-ui.js';
+import { pushLiveArgs } from '../live-push.js';
 import { mountLook } from './settings-look.js';
 import { mountMock } from './settings-mock.js';
 import { mountAlarms } from './settings-alarms.js';
 import { mountExperimental } from './settings-experimental.js';
 import { mountRecording } from './settings-recording.js';
 
-/** This page's own sub-pages; others are pages `settings_<sub>` in the registry. */
+/** This page's own sub-pages. */
 const SUBS = { look: 'Look', mock: 'Sent to Android', alarms: 'Alarms', experimental: 'Experimental features', recording: 'Recording' };
 
 async function mountSub(sub, root, ctx) {
@@ -39,16 +38,6 @@ async function mountSub(sub, root, ctx) {
 		await mountExperimental(root, ctx);
 	else
 		await mountRecording(root, ctx);
-}
-
-/** Open the first page of `ids` that exists (another worker's page; its id is in the report). */
-export function openPage(ctx, ids, sub) {
-	for (const id of ids)
-		if (PAGES.some((p) => p.id === id)) {
-			ctx.go(id, sub);
-			return;
-		}
-	notice(tr('This page could not be opened.'));
 }
 
 function reachRows(ctx) {
@@ -199,14 +188,14 @@ async function chooseRadio({ signal }) {
 
 async function clearOffset(key, signal) {
 	await setPref(key, '0.0');
-	await mockOptionsChanged(signal);
+	await pushLiveArgs(signal);
 }
 
 /** lib/banners.dart removeOffsets: the position offsets (not the time offset) back to 0. */
 async function removeOffsets(signal) {
 	for (const k of ['mock_lat_offset_meters', 'mock_lon_offset_meters', 'mock_alt_offset_meters'])
 		await setPref(k, '0.0');
-	await mockOptionsChanged(signal);
+	await pushLiveArgs(signal);
 }
 
 function advancedRows(ctx) {
@@ -217,7 +206,7 @@ function advancedRows(ctx) {
 		['mock_alt_offset_meters', tr('Altitude offset (meters)'), tr('Example: -10.5')],
 	];
 	const rows = fields.map(([key, label, hint]) => {
-		const r = textRow(key, label, { check: (t) => validateDouble(tr, t), inputmode: 'decimal', placeholder: hint, onChange: () => mockOptionsChanged(ctx.signal) });
+		const r = textRow(key, label, { check: (t) => validateDouble(tr, t), inputmode: 'decimal', placeholder: hint, onChange: () => pushLiveArgs(ctx.signal) });
 		r.append(button(tr('Clear'), () => clearOffset(key, ctx.signal)));
 		return r;
 	});
@@ -243,8 +232,10 @@ function offsetsFollow(node) {
 }
 
 async function mountMain(root, ctx) {
-	const linkCard = (title, sub, subId, ids) => el('section', { class: 'card' }, linkRow(el('strong', null, phraseText(title)), sub, () => ctx.go('settings', [subId]), ids));
-	const recvRow = actionRow(tr('Receiver'), '-', tr('Change'), () => openPage(ctx, ['picker', 'receiver_picker'], []), { key: 'source', signal: ctx.signal });
+	// a sub-page of this page, or [page id] for a page of its own
+	const linkCard = (title, sub, to, ids) => el('section', { class: 'card' }, linkRow(el('strong', null, phraseText(title)), sub,
+		() => (Array.isArray(to) ? ctx.go(to[0]) : ctx.go('settings', [to])), ids));
+	const recvRow = actionRow(tr('Receiver'), '-', tr('Change'), () => ctx.go('picker'), { key: 'source', signal: ctx.signal });
 	const reach = section((k) => /^(reconnect|open_app|ask_gsv)/.test(k), () => reachRows(ctx));
 	const demo = section(['demo_uri', 'demo_name', 'demo_mock'], () => demoRows(ctx));
 	const radio = section((k) => k === CORR_SRC || k.startsWith('usb_radio') || k.startsWith('exp_'), () => radioRows(ctx));
@@ -254,14 +245,14 @@ async function mountMain(root, ctx) {
 	]);
 	const later = section((k) => k.startsWith('alarm_') || k === P_EXP_ON || k === 'log_bt_rx' || k === 'use_ntrip', () => [
 		linkCard('Recording', tr('Save a log of positions and receiver data') + ': ' + (get('log_bt_rx') === true ? tr('On') : tr('Off')), 'recording', { id: 'go_recording' }),
-		linkCard('Output to other apps', null, 'outputs', { id: 'go_outputs' }),
+		linkCard('Output to other apps', null, ['outputs'], { id: 'go_outputs' }),
 		linkCard('Alarms', alarmsOnText(tr, alarmsOn(alarmArgs(get))), 'alarms', { id: 'go_alarms' }),
 		linkCard('Experimental features', get(P_EXP_ON) === true ? tr('On') : tr('Off'), 'experimental', { id: 'go_experimental' }),
-		linkCard('Settings file', null, 'file', { id: 'go_file' }),
+		linkCard('Settings file', null, ['settingsfile'], { id: 'go_file' }),
 	]);
 	const adv = section([], () => advancedRows(ctx));
 	const corr = section(['use_ntrip'], () => [
-		linkRow(el('strong', null, tr('Use RTK corrections (NTRIP)')), get('use_ntrip') === true ? tr('On') : tr('Off'), () => ctx.go('settings', ['ntrip']), { id: 'go_ntrip' }),
+		linkRow(el('strong', null, tr('Use RTK corrections (NTRIP)')), get('use_ntrip') === true ? tr('On') : tr('Off'), () => ctx.go('ntrip'), { id: 'go_ntrip' }),
 	]);
 	root.append(
 		card(tr('Receiver'), recvRow, reach.node, switchRow('autostart', phraseText('Connect when the device starts'),
@@ -296,11 +287,6 @@ export const page = {
 			await mountSub(sub, root, ctx);
 			return;
 		}
-		const other = PAGES.find((p) => p.id === `settings_${sub}`);
-		if (!other) {
-			root.append(el('p', { class: 'err' }, tr('This page could not be opened.')));
-			return;
-		}
-		await select(ctx.signal, { page: () => other.mount(root, ctx) }); // another page's module: its awaits are checked in its file
+		root.append(el('p', { class: 'err' }, tr('This page could not be opened.')));
 	},
 };

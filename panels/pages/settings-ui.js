@@ -3,13 +3,10 @@
 // runs a flow before it is stored, a list to pick from, and the sections that draw again when the settings they
 // show change (one loop per page: the settings watcher only pushes into a Channel).
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
-import { call } from '../bridge.js';
 import { phrases, tr } from '../lang.js';
 import { pref, watchPrefs } from '../prefs.js';
 import { Channel, isAbort, select } from '../sync.js';
 import { button, dialog, el } from '../ui.js';
-import { alarmArgs } from '../alarm-logic.js';
-import { liveArgs } from '../mock-options-logic.js';
 
 /** The stored value (or the app's default): the `get` the logic modules take. @param {string} k */
 export const get = (k) => pref(k);
@@ -160,28 +157,3 @@ export async function followSections(sections, signal) {
 	}
 }
 
-/** "Sent to Android" changed: to the service now (lib/mock_options.dart mockOptionsChanged -> setLiveArgs). A failure
- *  is not shown: the next change or Connect sends them again. @param {AbortSignal} [signal] */
-export async function mockOptionsChanged(signal) {
-	let args;
-	try {
-		args = liveArgs(get);
-	} catch {
-		return; // an offset text Dart's double.parse refuses: as Dart, nothing goes
-	}
-	try {
-		await call('setLiveArgs', args, { signal });
-	} catch {
-		// logged by the shell; the session gets them at the next change
-	}
-}
-
-/** The alarm settings to the running service and the saved connect args (lib/alarm_view.dart pushAlarms). lenUnit: a
- *  unit just chosen. @param {any} [lenUnit] */
-export async function pushAlarms(lenUnit) {
-	try {
-		await call('set_alarms', alarmArgs((k) => (k === 'len_unit' && lenUnit !== undefined ? lenUnit : pref(k))));
-	} catch {
-		// the next change sends them again
-	}
-}

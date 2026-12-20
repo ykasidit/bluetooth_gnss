@@ -74,6 +74,7 @@ section h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 6
 .pagebar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
 .pagebar h1 { font-size: 18px; margin: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
 .page { padding-bottom: 24px; }
+.page p, .page .rs, .page .rt { overflow-wrap: anywhere; } /* a long name (an intent, a host, a file) wraps, never widens the page */
 .card { background: var(--card); margin: 8px; border-radius: 8px; padding: 8px 10px; }
 .card h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 600; }
 .row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; border-top: 1px solid var(--free); }
@@ -225,22 +226,24 @@ button.tile.pick:disabled { opacity: 0.5; }
 	<div id="note" hidden></div>
 	<div id="sdetail"></div>
 	<div id="held" class="warn" hidden></div>
+	<div id="corrline" hidden></div>
 	<div id="connto" class="dim"></div>
 	<button id="sdisconnect" type="button">Disconnect</button>
 </section>
-<section id="rec" class="conn" hidden><h2 id="rectitle">Not recording</h2><div id="recdetail" class="dim"></div><button id="recfiles" type="button">Recorded files</button></section>
-<section aria-label="At a glance" class="conn" hidden><div id="glance"></div></section>
+<section id="glancesec" aria-label="At a glance" class="conn" hidden><div id="glance"></div></section>
+<section id="reccard" class="conn" hidden></section>
 <section id="position" class="conn" aria-labelledby="hpos" hidden><h2 id="hpos">Position</h2>
-	<div id="lat">-</div><div id="lon">-</div><div id="trip"></div>
+	<div id="lat">-</div><div id="lon">-</div>
 </section>
 <section id="sats" class="conn" aria-labelledby="hsky" hidden><h2 id="hsky">Sky view</h2>
 	<svg id="sky" viewBox="-110 -110 220 220" role="img" aria-label="No satellites.">
 		<circle class="ring" r="100"></circle><circle class="ring" r="66.7"></circle><circle class="ring" r="33.3"></circle>
 		<g id="satg"></g>
 	</svg>
-	<h2>Signal levels (dB-Hz)</h2>
+	<h2 id="hbars">Signal levels</h2>
 	<div id="bars" role="list" aria-label="Signal level per satellite and signal"></div>
 </section>
+<section id="tripsec" class="conn" aria-labelledby="htrip" hidden><h2 id="htrip">Trip</h2><div id="triprows"></div><p id="tripnote" class="dim"></p></section>
 <section aria-labelledby="hmap"><h2 id="hmap">Map</h2><div id="map"></div><div id="mapmsg" hidden></div></section>
 <section id="offline" aria-labelledby="hoff"><h2 id="hoff">Offline maps</h2>
 	<label for="offurl">Address of a PMTiles map file (https)</label>
@@ -260,6 +263,7 @@ button.tile.pick:disabled { opacity: 0.5; }
 	<div class="brow"><button id="autodone" type="button">Done</button></div>
 </section>
 <div id="corrections" class="conn" hidden></div>
+<div id="ubloxcard" class="conn" hidden></div>
 <details id="details" class="card conn" hidden><summary id="hdetails">Receiver details</summary><div id="drows"></div></details>
 <details id="sent" class="card conn" hidden><summary id="hsent">Sent to Android (advanced)</summary><div id="srows"></div></details>
 <details id="follow" class="card conn" hidden><summary id="hfollow"></summary><p id="pfollow"></p></details>

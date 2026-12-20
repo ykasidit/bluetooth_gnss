@@ -15,7 +15,8 @@ import {
 	settingsFileName, settingsImport, settingsUrlError, settingsUrlOf, utf8Len,
 } from '../settings-file-logic.js';
 import { settingLabel, settingTitleEn, settingValueShown, SETTING_TITLES } from '../settings-labels-logic.js';
-import { alarmArgs, expOnIds, liveArgs, mockOptArgs, pushesFor, EXP_FEATURES } from '../settings-push-logic.js';
+import { alarmArgs, expOnIds, liveArgs, mockOptArgs, pushesFor } from '../connect-args-logic.js';
+import { EXP_SHOWN } from '../experimental-logic.js';
 
 const t = (en, a) => trIn('en', en, a);
 const tj = (en, a) => trIn('ja', en, a);
@@ -141,7 +142,7 @@ test('managed configuration: whole or nothing; the log line names settings, neve
 });
 
 test('R12-D1: a file or a device manager never turns an experimental switch on; off is taken', () => {
-	const keys = ['exp_on', ...EXP_FEATURES.map(([id]) => `exp_${id}`)];
+	const keys = ['exp_on', ...EXP_SHOWN.map((f) => `exp_${f.id}`)];
 	for (const k of keys)
 		assert.ok(k in SETTING_SPECS, k);
 	const want = { ...Object.fromEntries(keys.map((k) => [k, true])), speed_unit: 'mph' };
@@ -354,7 +355,7 @@ test('R13-B1: what storeSettings tells Java, with the Dart screen\'s keys and ty
 	assert.equal(l.mock_hold_kmh, 0, 'a speed not offered is off');
 	assert.equal(l.mock_send, true);
 	assert.equal(l.mock_timestamp_use_system_time, true);
-	assert.equal(liveArgs(getOf({ mock_alt_offset_meters: 'x' })), null, 'Dart\'s double.parse threw: nothing sent');
+	assert.throws(() => liveArgs(getOf({ mock_alt_offset_meters: 'x' })), /FormatException/, 'Dart\'s double.parse threw: nothing sent');
 	assert.deepEqual(Object.keys(mockOptArgs(getOf({}))).sort(), ['mock_alt_ref', 'mock_antenna_height_m', 'mock_compass_bearing', 'mock_course_filter', 'mock_datum',
 		'mock_datum_custom', 'mock_hold_kmh', 'mock_send', 'mock_timestamp_use_system_time']);
 	const a = alarmArgs(getOf({ alarm_acc_cm: 50, len_unit: 'us_ft', alarm_nofix_s: 7 }));
