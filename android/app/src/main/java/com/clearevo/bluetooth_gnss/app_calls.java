@@ -683,7 +683,7 @@ public final class app_calls {
 
     // ---- the web screen's own methods: its settings store (Flutter has its own plugin for them)
 
-    /** A call from the web screen: its settings first, then every method the Flutter screen has. */
+    /** A call from the web screen: its settings, the shell services, then every method the Flutter screen has. */
     public void handle_web(final app_call call, final app_result result) {
         switch (call.method) {
             case web_logic.PREFS_ALL:
@@ -693,9 +693,15 @@ public final class app_calls {
                 prefs_set(call.argument("key"), call.argument("value"), result);
                 return;
             default:
-                handle(call, result);
+                if (shell_calls.METHODS.contains(call.method))
+                    shell_calls.handle(m_shell, call, result); // what Flutter's plugins did (docs/web_pages.md)
+                else
+                    handle(call, result);
         }
     }
+
+    /** The shell services' Android side (shell_calls). */
+    final shell_host m_shell = new shell_android(this);
 
     android.content.SharedPreferences flutter_store() {
         return act.getApplicationContext().getSharedPreferences(flutter_prefs.FILE, Context.MODE_PRIVATE);

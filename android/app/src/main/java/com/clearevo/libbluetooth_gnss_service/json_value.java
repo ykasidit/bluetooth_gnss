@@ -253,11 +253,22 @@ public final class json_value {
         return b.toString();
     }
 
+    /** JSON text written as it is: the engine's own serde_json output (never text from a page). */
+    public static final class raw {
+        public final String json;
+
+        public raw(String json) {
+            this.json = json;
+        }
+    }
+
     public static void write(StringBuilder b, @Nullable Object v, int depth) {
         if (depth > DEPTH_MAX)
             throw new IllegalArgumentException("nested deeper than " + DEPTH_MAX);
         if (v == null) {
             b.append("null");
+        } else if (v instanceof raw) {
+            b.append(((raw) v).json);
         } else if (v instanceof Boolean) {
             b.append(((Boolean) v) ? "true" : "false");
         } else if (v instanceof Double || v instanceof Float) {

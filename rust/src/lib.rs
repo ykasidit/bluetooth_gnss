@@ -211,6 +211,40 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_vie
     env.new_string(out).map(|s| s.into_inner()).unwrap_or(std::ptr::null_mut())
 }
 
+/// The map's track (which 1) or the plot's samples (2) after the reader's cursor: view_rows JSON,
+/// "{}" for another `which` or a panic.
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_view_1rows(
+    env: JNIEnv,
+    _class: JClass,
+    which: jint,
+    after_ms: jni::sys::jlong,
+) -> jstring {
+    let v = VIEW.lock().unwrap_or_else(|e| e.into_inner());
+    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match which {
+        1 => clearevo_engine::view_rows::view_track_rows(&v, after_ms, clearevo_engine::view_rows::ROWS_MAX).to_string(),
+        2 => clearevo_engine::view_rows::view_samples_rows(&v, after_ms, clearevo_engine::view_rows::ROWS_MAX).to_string(),
+        _ => "{}".to_string(),
+    }))
+    .unwrap_or_else(|_| "{}".to_string());
+    drop(v);
+    env.new_string(out).map(|s| s.into_inner()).unwrap_or(std::ptr::null_mut())
+}
+
+/// The map's Clear track (which 1) or the plot's Clear (2).
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_view_1clear(
+    _env: JNIEnv,
+    _class: JClass,
+    which: jint,
+) {
+    view_guarded(|v| match which {
+        1 => clearevo_engine::view::view_clear_track(v),
+        2 => clearevo_engine::view::view_clear_samples(v),
+        _ => {}
+    });
+}
+
 #[no_mangle]
 pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_view_1version(
     _env: JNIEnv,

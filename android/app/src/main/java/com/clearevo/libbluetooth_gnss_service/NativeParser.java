@@ -35,6 +35,12 @@ public class NativeParser {
 
     public static native long view_version();
 
+    // The web screen's track (which 1) and samples (2): {gen, first_ms, rows} after after_ms
+    // (clearevo_engine view_rows); "{}" for another which. view_clear: 1 track, 2 samples.
+    public static native String view_rows(int which, long after_ms);
+
+    public static native void view_clear(int which);
+
     // Offline map download (phase 7): one PMTiles extract per handle; JSON answers ({"error": ...} on a failure).
     public static native String pm_open(byte[] first, String region_json);
 

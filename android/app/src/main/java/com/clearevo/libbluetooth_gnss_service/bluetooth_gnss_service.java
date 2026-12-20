@@ -417,9 +417,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     m_alarm_cfg = alarm_rules.from_args(connectArgs);
                     m_log_bt_rx_log_uri = (String) connectArgs.get(BT_ARG_LOG_BT_RX_URI);
                     m_disable_ntrip = arg_bool(connectArgs, NTRIP_ARG_DISABLE, false);
-                    try {
-                        m_device_cep = Double.parseDouble((String) connectArgs.get(BT_ARG_DEVICE_CEP));
-                    } catch (Exception e) {}
+                    // text from Dart and Tasker, a number from the web screen (JSON: 3.0 arrives as 3)
+                    m_device_cep = arg_double(connectArgs, BT_ARG_DEVICE_CEP, m_device_cep);
                     setLiveArgs(connectArgs);
 
                     if (m_log_bt_rx_log_uri != null) {
@@ -985,6 +984,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
         if (n > 0) // counts only: file names are the person's (they hold dates of their trips)
             log(TAG, "recording: deleted the " + n + " oldest recorded files (" + (freed / track_rules.MB) + " MB) to stay under the " + cap + " MB cap");
+    }
+
+    /** The files the open recording writes (the web screen's file_delete / file_rename refuse them; never logged). */
+    public java.util.List<String> rec_files_open() {
+        return rec_file_names();
     }
 
     // the files of the open recording, every format (screen and the space cap only, never the trace)

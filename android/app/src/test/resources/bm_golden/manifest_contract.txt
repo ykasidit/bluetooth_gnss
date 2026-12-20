@@ -30,3 +30,4 @@ receiver .StartConnectionReceiver exported=true
   filter action(name=bluetooth.CONNECT) category(name=android.intent.category.DEFAULT)
 receiver .Autostart exported=true enabled=true
   filter action(name=tasker.MOCK) action(name=android.intent.action.BOOT_COMPLETED) category(name=android.intent.category.DEFAULT)
+provider .share_provider exported=false
