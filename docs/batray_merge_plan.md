@@ -68,7 +68,7 @@ Where the work stands is handed over in the Claude Code session, not kept in the
    on Play. Flutter stays the release until parity.
 5. **NTRIP plumbing:** streams / pipes instead of the queue reader; Phase 0 NTRIP tests pass unchanged.
 6. **Sharing:** Rust share module, consent, viewer on clearevo.com with multi-device and messages.
-7. **Offline map download** (PMTiles region extract) and the map sources.
+7. **Offline map download** (PMTiles region extract) and the map sources. Started 2026-12-20: engine `pmtiles` (extract step by step, reader, review round 2 bounds), Java `offline_map` / `offline_tiles`, the web screen's "Offline maps" section from an address the person types; MBTiles and the source list (Protomaps, R2) still to do.
 8. **Delete Flutter**, flutter_rust_bridge, all Dart; Dart widget tests replaced by JS logic tests (`node --test`) and
    headless-Chrome checks in BatRay's style.
 
