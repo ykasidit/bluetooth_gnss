@@ -1,0 +1,39 @@
+package com.clearevo.bluetooth_gnss;
+
+import org.jspecify.annotations.Nullable;
+
+import java.io.File;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * What the shell services need of Android (shell_calls): the real one is shell_android, the JVM
+ * tests have a fake. Every method is called on the main thread.
+ */
+interface shell_host {
+    /** The folder of a shell_logic.DIRS kind, or null when there is none (no storage). */
+    @Nullable File dir(String kind);
+
+    /** Names in that folder that must not be deleted or renamed now (the open recording, the trace). */
+    Set<String> busy_names(String kind);
+
+    /** Runs `r` on the main thread. */
+    void post(Runnable r);
+
+    /** {version, build}. */
+    Map<String, Object> app_info() throws Exception;
+
+    /** True when an app took the address (ACTION_VIEW). */
+    boolean view(String url);
+
+    /** True when the share sheet was shown. */
+    boolean share_text(String text, @Nullable String subject);
+
+    /** True when the share sheet was shown; one file = ACTION_SEND, more = ACTION_SEND_MULTIPLE. */
+    boolean share_files(List<File> files, List<String> mimes, @Nullable String subject, @Nullable String text);
+
+    void keep_screen_on(boolean on);
+
+    void copy_text(String text);
+}

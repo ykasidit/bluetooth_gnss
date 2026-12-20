@@ -986,6 +986,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             log(TAG, "recording: deleted the " + n + " oldest recorded files (" + (freed / track_rules.MB) + " MB) to stay under the " + cap + " MB cap");
     }
 
+    /** The files the open recording writes (the web screen's file_delete / file_rename refuse them; never logged). */
+    public java.util.List<String> rec_files_open() {
+        return rec_file_names();
+    }
+
     // the files of the open recording, every format (screen and the space cap only, never the trace)
     java.util.List<String> rec_file_names() {
         final java.util.ArrayList<String> l = new java.util.ArrayList<>();

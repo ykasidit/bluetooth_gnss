@@ -44,22 +44,54 @@ and its tests before writing the port.
   `test/<page>_browser.mjs`, prints `ok: ...` or `FAIL: ...` and sets the exit code. English and Japanese, a
   412 px phone and a 1280 px tablet.
 
-## Shell services (Java methods for what Flutter plugins did; implemented in `app_calls`, phase 4)
+## Shell services (Java methods for what Flutter plugins did, phase 4)
+
+Built in `shell_calls` (dispatch, argument checks), `shell_logic` (pure rules), `shell_files` (the file calls over
+one folder) and `shell_android` (the platform side, behind the `shell_host` seam); `app_calls.handle_web` hands
+these names to `shell_calls`, every other name goes to the Flutter screen's handler. Tests:
+`android/app/src/test/java/com/clearevo/bluetooth_gnss/test_shell_calls.java`. Not Flutter channel methods: the
+Flutter screen keeps its plugins.
 
 | method | args | answer |
 | --- | --- | --- |
-| `app_info` | - | `{version, build}` (package_info_plus) |
-| `open_url` | `{url}` https, http, mailto, tel, geo only | `true` when an app took it (url_launcher) |
-| `share_text` | `{text, subject?}` | `{shared: bool}` (share_plus `Share.share`) |
-| `share_file` | `{dir, name, mime, subject?}` | `{shared: bool}` (share_plus `shareXFiles`) |
-| `keep_screen_on` | `{on}` | `null` (wakelock_plus) |
-| `files_list` | `{dir}` | `[{name, bytes, mtime_ms}]` |
-| `file_read` | `{dir, name, offset, len}` len <= 1 MiB | `{b64, total}` (bytes from offset; total = file size) |
-| `file_write` | `{dir, name, b64, append}` dirs `cache`, `share_tmp` only, 64 MiB cap | `{bytes}` |
+| `app_info` | - | `{version: "<versionName>", build: <longVersionCode>}` (package_info_plus) |
+| `open_url` | `{url}` | `true` when an app took it, `false` when no app can (url_launcher); ACTION_VIEW, no chooser |
+| `share_text` | `{text, subject?}` | `{shared: true}` when the share sheet was shown (share_plus `Share.share`) |
+| `share_file` | `{dir, name, mime?, subject?, text?}` | `{shared: bool}` (share_plus `shareXFiles`, one file) |
+| `share_files` | `{files: [{dir, name, mime?}, ...] (1-100), subject?, text?}` | `{shared: bool}` (ACTION_SEND_MULTIPLE) |
+| `keep_screen_on` | `{on: bool}` | `true` (wakelock_plus; the hosting activity's FLAG_KEEP_SCREEN_ON) |
+| `copy_text` | `{text}` | `true` (the clipboard; a fallback for `navigator.clipboard`) |
+| `files_list` | `{dir}` | `[{name, bytes, mtime_ms}]` regular files by name, at most 10000; a missing folder is `[]` |
+| `file_read` | `{dir, name, offset, len}` offset >= 0, 0 <= len <= 1 MiB | `{b64: "<standard base64>", total: <file size>}`; past the end `b64` is `""` |
+| `file_write` | `{dir, name, b64, append?}` dirs `cache`, `share_tmp` only | `{bytes: <file size after>}`; makes the folder; a file over 64 MiB after the write is refused |
 | `file_delete` | `{dir, name}` | `true` |
-| `file_rename` | `{dir, from, to}` | `true` |
+| `file_rename` | `{dir, from, to}` | `true`; never replaces a file |
 
-`dir` is one of `log` (the folder of recordings and the rx log: `get_log_dir`), `trace` (the folder of
-`app_trace.txt`), `cache`, `share_tmp` (under the log folder, emptied at the Log page's open), `track_layers`
-(imported track files). A name is `[A-Za-z0-9._ -]`, at most 180 bytes, never `.` / `..`; anything else is refused
-(`bad_name`). Gzip in the page: `CompressionStream('gzip')`.
+- `dir` is one of `log` (the folder of recordings and the rx log, as `get_log_dir`), `trace` (the folder of
+  `app_trace.txt`: the same folder), `cache` (`getCacheDir()`), `share_tmp` (`<log>/share_tmp`, as
+  `lib/log_share.dart`), `track_layers` (`<cache>/track_layers`, imported track files).
+- A name is any text without `/`, `\`, NUL or another control character (and no half of a surrogate pair), not
+  `.` or `..`, at most 180 bytes of UTF-8: any script (a recording's label, `track_import.safe_name`'s output). Its
+  canonical path must sit directly in the folder (a link that leads out is refused). `files_list` leaves out files
+  whose names break this.
+- `file_delete` / `file_rename` refuse a file being written (`file_open`): the open recording's files (the service's
+  `rec_files_open()`, read on the main thread at the call) and `app_trace.txt`, in `log` / `trace`. The Recorded
+  files page still makes its rename plan (`recRenamePlan`: all files of a recording, label rules); Java refuses only
+  what would break.
+- `mime` is `type/subtype` in lower case, else `application/octet-stream`; several files share their common type
+  (`text/csv`, `text/*`, else `*/*`). Shares go through `share_provider` (FileProvider, authority
+  `<applicationId>.files`, `res/xml/share_paths.xml`: the external files root, the files root, the cache); a file is
+  checked against the disk before the sheet. `shared` is true when the sheet was shown (Android does not say what
+  was picked).
+- `open_url` takes `https` / `http` (with a host), `mailto`, `tel`, `geo`, at most 8192 characters, no blank or
+  control character (encode them).
+- File work and the share's file check run off the main thread (`main_work`, its own count: at most 4 at a time, one
+  more is answered `busy` at once); answers come on the main thread.
+- Errors (`{"ok":false,"code":...,"message":...}`): `bad_args` (message: the argument), `bad_dir` (`dir`, or
+  `read_only` for a write outside `cache` / `share_tmp`), `bad_name` (`not_text`, `empty`, `dots`, `separator`,
+  `control`, `surrogate`, `too_long`, `outside`, `encoding`), `bad_url`, `no_dir` (the phone has no such folder),
+  `not_found`, `exists` (rename target, or a folder of that name), `file_open`, `too_big`, `io_failed` (message:
+  the exception's class), `busy`, `call_failed` (arguments not a map, a platform failure).
+- The trace gets the method and the error code (and `open_url`'s scheme), never a name, path, address or text.
+
+Gzip in the page: `CompressionStream('gzip')`.

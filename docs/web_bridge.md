@@ -19,7 +19,9 @@ the same listener as `{"k":"view"}`). Every message has a key `"k"`; an unknown 
 
 The method names and their arguments are the Flutter screen's (`lib/*.dart`, the `MethodChannel`
 `com.clearevo.bluetooth_gnss/engine` calls; the full list is
-`android/app/src/test/resources/bm_golden/method_channel.txt`), plus the two settings methods below.
+`android/app/src/test/resources/bm_golden/method_channel.txt`), plus the two settings methods below and the
+shell services (`app_info`, `open_url`, `share_*`, `keep_screen_on`, `copy_text`, `file*`: `shell_calls`, contract
+in `docs/web_pages.md` "Shell services").
 A call without arguments sends `"args": null` (or leaves it out).
 
 ## Java -> page
@@ -88,4 +90,4 @@ Flutter keeps the settings in Android's `SharedPreferences("FlutterSharedPrefere
 `android/app/src/test/java/com/clearevo/bluetooth_gnss/test_web_bridge.java` (types both ways, the call
 message, answers, events, the 20 a second rule, every method of master's MainActivity answered by
 `app_calls.handle`, the web screen's routing), `libbluetooth_gnss_service/test_flutter_prefs.java` and
-`test_bm_prefs.java` (the store's encoding).
+`test_bm_prefs.java` (the store's encoding), `test_shell_calls.java` (the shell services).

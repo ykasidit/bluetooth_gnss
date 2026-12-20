@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Folders whose files the web screen may share (shell_calls; only a file the page names and
+     shell_files.resolve placed in one of the shell's folders gets a URI): the log folder
+     (getExternalFilesDir, or getFilesDir when there is no shared storage) with share_tmp under it,
+     and the cache with track_layers. -->
+<paths>
+    <external-files-path name="log" path="." />
+    <files-path name="log_internal" path="." />
+    <cache-path name="cache" path="." />
+</paths>

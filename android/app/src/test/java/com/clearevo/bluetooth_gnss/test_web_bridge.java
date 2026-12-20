@@ -295,11 +295,13 @@ public class test_web_bridge {
         assertEquals("app_calls.handle answers exactly those", before, methods(calls.substring(from, to)));
         assertTrue("MainActivity answers none itself: it hands every call to app_calls",
                 methods(src("MainActivity.java")).isEmpty() && src("MainActivity.java").contains("app.handle(new app_call(call.method, call.arguments)"));
-        // the web screen's own methods are only its settings, then the rest falls through to handle()
+        // the web screen's own methods are its settings and the shell services (test_shell_calls), then the rest falls through to handle()
         final String web = calls.substring(calls.indexOf("public void handle_web("));
         final String body = web.substring(0, web.indexOf("\n    }\n"));
         assertTrue(body, body.contains("case web_logic.PREFS_ALL:") && body.contains("case web_logic.PREFS_SET:")
-                && body.contains("default:\n                handle(call, result);"));
+                && body.contains("                else\n                    handle(call, result);"));
+        for (String m : shell_calls.METHODS)
+            assertFalse("a shell method is not Flutter's: " + m, before.contains(m));
         assertFalse("prefs methods are not Flutter's", before.contains(web_logic.PREFS_ALL) || before.contains(web_logic.PREFS_SET));
     }
 
