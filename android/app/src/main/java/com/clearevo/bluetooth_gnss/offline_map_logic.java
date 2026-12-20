@@ -293,13 +293,16 @@ public final class offline_map_logic {
     }
 
     /** Tags as one blank each, in one pass: the regex was quadratic on a server's run of unclosed "<" (R13S-1);
-     *  an unclosed tag drops the rest. The text kept is bounded to TAGS_TEXT_MAX before any regex runs. */
+     *  an unclosed tag drops the rest, a '<' that starts no tag is text. The text kept is bounded to TAGS_TEXT_MAX before any regex runs. */
     static String drop_tags(String s) {
         final StringBuilder out = new StringBuilder();
         int i = 0;
         while (i < s.length() && out.length() < TAGS_TEXT_MAX) {
             final char c = s.charAt(i);
-            if (c != '<') {
+            // a '<' starts a tag only before a letter, '/', '!' or '?', as an HTML parser reads it (R14-1, R14-2)
+            final char nx = i + 1 < s.length() ? s.charAt(i + 1) : ' ';
+            final boolean tag = c == '<' && ((nx >= 'a' && nx <= 'z') || (nx >= 'A' && nx <= 'Z') || nx == '/' || nx == '!' || nx == '?');
+            if (!tag) {
                 out.append(c);
                 i++;
                 continue;
