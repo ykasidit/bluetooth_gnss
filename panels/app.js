@@ -29,7 +29,8 @@ let styleId = /** @type {string} */ (DEFAULT_MAP); // the style asked for; writt
 let pickedId = /** @type {string} */ (DEFAULT_MAP); // the style the person last picked: the Map button cycles from here, not from a fallback (R8-W2)
 const styleFailed = [];
 let offStyle = null; // the saved maps' style (offline-logic.js), null while none is saved
-let offFiles = [], offBroken = [], offJob = null, offPlanKey = '', offSeq = 0, offJobN = 0;
+let offFiles = [], offBroken = [], offJob = null, offPlanKey = null, offSeq = 0, offJobN = 0;
+let offNote = false; // #note holds the already-running note: it stays until that download ends (R8-W1, W2)
 const mapCmd = new Channel(); // map callbacks and the Map button push here; mapRun is the one reader
 const life = new AbortController(); // the page's lifetime: every loop below waits on it
 
@@ -89,6 +90,7 @@ function onData(data) {
 	}
 	if (o.k === 'offline_job' && o.job && typeof o.job === 'object' && o.job.error === 'already_running' && running(offJob)) {
 		showNote('A download is already running.'); // the running one keeps its bar and Cancel (R7S-4)
+		offNote = true;
 		return;
 	}
 	if (o.k === 'offline_job' && o.job && typeof o.job === 'object' && jobIsCurrent(o.job)) {
@@ -258,8 +260,8 @@ function renderGlance(view) {
 function render(view, link) {
 	const s = view.send || {};
 	setText('link', linkText(link));
-	if (link === 'connected')
-		showNote(''); // an earlier "could not start" is over
+	if (link === 'connected' && !offNote)
+		showNote(''); // an earlier "could not start" is over (never the download's own note: R8-W2)
 	const on = link !== 'idle';
 	$('connect').hidden = on;
 	$('disconnect').hidden = !on;
@@ -559,6 +561,10 @@ function renderPlan() {
 
 function renderOffline() {
 	const busy = running(offJob);
+	if (offNote && !busy) { // the download the note spoke of has ended
+		offNote = false;
+		showNote('');
+	}
 	$('offjob').textContent = jobText(offJob);
 	const share = jobShare(offJob);
 	$('offprog').hidden = !busy;
@@ -567,7 +573,7 @@ function renderOffline() {
 	else
 		$('offprog').value = share;
 	$('offcancel').hidden = !busy;
-	offPlanKey = ''; // the button's state follows the job too
+	offPlanKey = null; // the button's state follows the job too
 	renderPlan();
 	const list = $('offlist');
 	list.replaceChildren(...offFiles.concat(offBroken.map((f) => ({ ...f, broken: true }))).map((f) => {

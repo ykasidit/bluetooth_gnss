@@ -8,7 +8,9 @@ import { mapStyle, mapStyleName, nextMapStyle, OFFLINE, DEFAULT_MAP } from '../s
 
 test('regionOf: the map box from its zoom down, clamped to the tile world', () => {
 	assert.deepEqual(regionOf({ w: 100, s: 13, e: 101, n: 14 }, 9.7, 3), { min_lon: 100, min_lat: 13, max_lon: 101, max_lat: 14, min_zoom: 9, max_zoom: 12 });
-	assert.equal(regionOf({ w: -200, s: -89, e: 200, n: 89 }, -2, 99), null, 'a view past 180 degrees is refused, not cut (R7S-3)');
+	assert.deepEqual([regionOf({ w: -200, s: -89, e: 200, n: 89 }, -2, 99)].map((x) => [x.min_lon, x.max_lon])[0], [-180, 180], 'wider than the world is the whole world (R8-W3)');
+	assert.equal(regionOf({ w: 170, s: 0, e: 190, n: 1 }, 5, 3), null, 'a box across 180 degrees is refused, not cut (R7S-3)');
+	assert.deepEqual([regionOf({ w: 190, s: 0, e: 210, n: 1 }, 5, 3)].map((x) => [x.min_lon, x.max_lon])[0], [-170, -150], 'the next world copy is the same area');
 	const r = regionOf({ w: -180, s: -89, e: 180, n: 89 }, -2, 99);
 	assert.deepEqual([r.min_lon, r.max_lon, r.min_zoom, r.max_zoom], [-180, 180, 0, 6]);
 	assert.ok(r.max_lat < 85.06 && r.min_lat > -85.06);

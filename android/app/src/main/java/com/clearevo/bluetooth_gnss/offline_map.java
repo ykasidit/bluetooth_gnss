@@ -119,8 +119,11 @@ public final class offline_map {
         listener.compareAndSet(l, null);
     }
 
+    /** The running download's last report; an earlier download's (a new one has not reported yet) is no answer. */
     public static @Nullable JSONObject last() {
-        return last_report.get();
+        final JSONObject r = last_report.get();
+        final job j = current.get();
+        return r != null && j != null && r.optLong("n", -1) == j.n ? r : null;
     }
 
     /** A download whose reports go to the live screen's listener. */
@@ -299,8 +302,13 @@ public final class offline_map {
             Log.d(TAG, "offline map: download failed: " + e.why);
             tell(j, "error", 0, 0, 0, e.why, true);
         } catch (retry_exception e) {
-            Log.d(TAG, "offline map: download failed: the server stayed busy"); // it answered: not "no answer" (R7S-2)
-            tell(j, "error", 0, 0, 0, "server_busy", true);
+            if (j.stopped()) { // a Cancel that landed on the last busy answer
+                Log.d(TAG, "offline map: download cancelled");
+                tell(j, "cancelled", 0, 0, 0, null, true);
+            } else {
+                Log.d(TAG, "offline map: download failed: the server stayed busy"); // it answered: not "no answer" (R7S-2)
+                tell(j, "error", 0, 0, 0, "server_busy", true);
+            }
         } catch (Throwable t) {
             if (j.stopped()) { // a cancel that ended a read shows up as an IOException of the read
                 Log.d(TAG, "offline map: download cancelled");

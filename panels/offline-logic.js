@@ -16,9 +16,20 @@ function finite(v) {
 export function regionOf(b, zoom, extra) {
 	if (!b || ![b.w, b.s, b.e, b.n, zoom, extra].every(finite))
 		return null;
-	if (b.w < -180 || b.e > 180)
-		return null; // a view across the 180 degree line: refused, never silently cut in half (R7S-3)
-	const w = b.w, e = b.e;
+	// MapLibre's bounds leave -180..180 on a view wider than the world, or one panned into the next world copy:
+	// wider than the world is the whole world; a box within one copy is moved into -180..180; only a box that still
+	// crosses the 180 degree line is refused, never silently cut in half (R7S-3, R8-W3)
+	let w = b.w, e = b.e;
+	if (e - w >= 360) {
+		w = -180;
+		e = 180;
+	} else {
+		const k = Math.floor((w + 180) / 360);
+		w -= k * 360;
+		e -= k * 360;
+		if (e > 180)
+			return null;
+	}
 	const s = Math.max(-LAT_MAX, b.s), n = Math.min(LAT_MAX, b.n);
 	if (!(w < e && s < n))
 		return null;
