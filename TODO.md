@@ -116,6 +116,18 @@ receiver and no HM-10 module. Simulators make the other links testable for real,
 
 ## Known issues, not fixed (from the review rounds)
 
+From the owner's phase 0 handoff (2026-12-19), still open
+- [ ] README Tasker example sets `log_bt_rx`, which no reader takes (`bm_a7`, `@Ignore` in `test_bm_connect_args.java`):
+      fix the README or the reader.
+- [ ] Tasker / Autostart: the Activity's `tasker.MOCK` ignores `autostart`; the Autostart MOCK forward drops extras;
+      the pre-Android-12 `(boolean)` cast throws an NPE on a missing key.
+- [ ] The log folder a 2.1.5 user chose is unused.
+- [ ] The `FlutterSharedPreferences.xml` test fixtures were generated from plugin source: replace with a real file
+      from `adb`.
+- [ ] The return maps of `session_info` / `ntrip_status` / `alarm_status` are not pinned by a contract test.
+- [ ] MethodChannel `disconnect` "always returns false" (from the handoff): verify, then fix or drop this line.
+- [ ] Decision: remove the archived packages (handoff item, not recorded since).
+
 Reliability
 - [ ] A reconnect loop that throws ends without a restart while auto-reconnect stays on (against the
       "supervised loops" rule).

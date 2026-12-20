@@ -1,8 +1,8 @@
 # batray_merge: plan
 
-Branch `batray_merge` (from master 8fc6d54, 2026-12-19). Owner decisions of 2026-12-19, merged from Claude's and a
-Fable research review. Each phase: work, then a Fable review that adds failing tests, then fixes, then the next phase.
-Where the work stands is handed over in the Claude Code session, not kept in the repo.
+Owner decisions of 2026-12-19, merged from Claude's and a Fable research review. Work is on `master` since 2026-12-19
+(the `batray_merge` branch, from master 8fc6d54, is merged). Each phase: work, then a Fable review that adds failing
+tests, then fixes, then the next phase. Status: clearevo_online_tools `CLAUDE.md`, section 2 "The batray_merge plan".
 
 ## Target
 
