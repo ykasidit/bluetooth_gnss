@@ -3,8 +3,11 @@
 // One import line per page; keep the list sorted by id.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { page as about } from './about.js';
+import { page as outputs } from './outputs.js';
+import { page as positionOut } from './position_out.js';
+import { page as settingsfile } from './settingsfile.js';
 
 /** @typedef {{ signal: AbortSignal, sub: string[], params: Record<string, string>, go: (page: string, sub?: string[], params?: Record<string, string>) => void }} PageCtx */
 /** @typedef {{ id: string, title: string, menu: number|null, mount: (root: HTMLElement, ctx: PageCtx) => Promise<void> }} Page */
 /** @type {Page[]} */
-export const PAGES = [about];
+export const PAGES = [about, outputs, positionOut, settingsfile];
