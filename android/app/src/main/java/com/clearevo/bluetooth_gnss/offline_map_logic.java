@@ -194,4 +194,18 @@ public final class offline_map_logic {
             hi = Math.max(hi, i);
         return hi + 1;
     }
+
+    /** Tile compression the tile server can hand to the page: none (1) or gzip (2, inflated when served). */
+    public static boolean served_compression(int c) {
+        return c == 1 || c == 2;
+    }
+
+    /** The page's reason for an engine refusal: its own code where one fits, else the engine's words (format only). */
+    public static String engine_reason(String e) {
+        if (e.contains("tiles: a smaller area"))
+            return "too_large";
+        if (e.contains("holds no tile"))
+            return "no_tiles";
+        return "file: " + e;
+    }
 }

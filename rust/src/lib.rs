@@ -347,7 +347,8 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_pm_
 
 // Offline map files on the phone: one reader per open file, the shell reads the bytes each step names.
 static PMR: LazyLock<Mutex<std::collections::HashMap<i64, clearevo_engine::pmtiles::Reader>>> = LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
-const PMR_OPEN_MAX: usize = 8;
+// every saved map (offline_map_logic.FILES_MAX 10) open at once, with room for a list while a map is deleted (R3-T1)
+const PMR_OPEN_MAX: usize = 16;
 
 /// first: the file's first bytes; answers {"h", "tile_type", "tile_compression", "min_zoom", "max_zoom", "bounds", "center"}.
 #[no_mangle]
@@ -386,9 +387,10 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_pm_
     };
     drop(m);
     let v: [i64; 3] = match step {
-        Step::Tile(o, l) => [1, o as i64, l as i64],
-        Step::Leaf(o, l) => [2, o as i64, l as i64],
-        Step::Missing => [0, 0, 0],
+        // an offset past i64::MAX (a damaged file) is no tile: Java's file positions are signed (R3-T3)
+        Step::Tile(o, l) if o <= i64::MAX as u64 => [1, o as i64, l as i64],
+        Step::Leaf(o, l) if o <= i64::MAX as u64 && l <= i64::MAX as u64 => [2, o as i64, l as i64],
+        _ => [0, 0, 0],
     };
     match env.new_long_array(3) {
         Ok(a) => {

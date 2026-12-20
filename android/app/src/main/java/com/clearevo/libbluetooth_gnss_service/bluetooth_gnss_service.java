@@ -2053,6 +2053,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
 
     boolean closing = false;
+    /** Bumped by each close() (under view_feed's lock); a fix feeds the view only under the generation it began in. */
+    volatile long m_view_gen;
+    static final java.util.concurrent.atomic.AtomicLongFieldUpdater<bluetooth_gnss_service> VIEW_GEN =
+            java.util.concurrent.atomic.AtomicLongFieldUpdater.newUpdater(bluetooth_gnss_service.class, "m_view_gen");
     // the link dropped on the receiver's side: close() then runs for it, not for the person,
     // so the connect thread's catch must still store why the session ended (UX3-1)
     volatile boolean m_link_lost = false;
@@ -2259,7 +2263,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public boolean close() {
         // closed: the view says waiting, never "sending" (P4-2; the watch loop that ticks it ends); a fix on its way
         // that passed onPositionUpdate's closing test before this is not fed after it (R2-J1)
-        view_feed.closed(() -> closing = true);
+        view_feed.closed(() -> {
+            closing = true;
+            VIEW_GEN.incrementAndGet(this); // written only here, under view_feed's lock: a fix that began before this feeds nothing
+        });
         final boolean wait_ended = m_reconnect_wait_ended && !is_trying_bt_connect();
         m_reconnect_wait_ended = false;
         log(TAG, "close()0"); // the only breadcrumb of a close (L23: 4 lines per drop before)
@@ -2581,6 +2588,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public void on_read_object(JSONObject object) {
         if (closing)
             return; // the rest of a read after close(): 10-20 objects per loss at 10 Hz, nothing to tell
+        final long view_gen = m_view_gen; // the view this object may feed (R3-J6)
 
         if (object == null)
             return;
@@ -2664,7 +2672,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 m_alarm_vals = alarm_rules.vals_from(qstarz_param_map, object.optInt("satellite_count_used", -1), System.nanoTime());
                 put_log_files(qstarz_param_map);
 
-                view_feed.event(qstarz_param_map, () -> !closing); // the view state the web screen shows (phase 4)
+                view_feed.event(qstarz_param_map, () -> !closing && view_gen == m_view_gen); // the view state the web screen shows (phase 4)
                 try {
                     if (mainActivity != null) {
                         mainActivity.onPositionUpdate(qstarz_param_map);
@@ -5031,10 +5039,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
         if (closing)
             return; // as on_read_object: per event, nothing to tell
+        final long view_gen = m_view_gen; // the view this fix may feed: one close() later it feeds none (R3-J6)
 
         if (Boolean.TRUE.equals(params_map.get("gga_only"))) {
             // counts only: no position broadcast, nothing to mock
-            view_feed.event(params_map, () -> !closing);
+            view_feed.event(params_map, () -> !closing && view_gen == m_view_gen);
             try {
                 if (mainActivity != null)
                     mainActivity.onPositionUpdate(params_map);
@@ -5079,7 +5088,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         //log(TAG, "service: on_updated_nmea_params() act");
 
         //report params to activity
-        view_feed.event(params_map, () -> !closing); // the view state the web screen shows (phase 4)
+        view_feed.event(params_map, () -> !closing && view_gen == m_view_gen); // the view state the web screen shows (phase 4)
         try {
             if (mainActivity != null) {
                 mainActivity.onPositionUpdate(params_map);

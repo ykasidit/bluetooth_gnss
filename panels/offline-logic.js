@@ -47,6 +47,11 @@ export function tileCount(r) {
 
 const TILE_KINDS = { 1: 'vector', 2: 'raster', 3: 'raster', 4: 'raster' };
 
+/** Every saved map (each gets its Delete, drawable or not: R3-J3). */
+export function listable(files) {
+	return Array.isArray(files) ? files.filter((f) => f && Number.isInteger(f.id) && f.id > 0) : [];
+}
+
 /** The saved maps the page can draw. */
 export function drawable(files) {
 	return Array.isArray(files) ? files.filter((f) => f && Number.isInteger(f.id) && f.id > 0 && TILE_KINDS[f.tile_type] !== undefined) : [];
@@ -119,6 +124,9 @@ const ERRORS = {
 	bad_answer: 'The server answered with something other than the part asked for.',
 	network: 'The download stopped: no answer from the server. Check the connection and try again.',
 	already_running: 'A download is already running.',
+	tile_type: 'This map file holds a kind of tile the app cannot show.',
+	tile_compression: 'This map file\'s tiles are packed in a way the app cannot show (only gzip or none).',
+	no_tiles: 'The map file has nothing in this area or at these zoom levels.',
 	cannot_write: 'The map could not be written on the phone.',
 	no_folder: 'The map could not be written on the phone.',
 };
@@ -171,7 +179,8 @@ export function sizeText(b) {
 
 /** A saved map's line in the list. */
 export function fileText(f) {
-	const kind = TILE_KINDS[f.tile_type] === 'vector' ? 'vector' : 'image';
+	const k = TILE_KINDS[f.tile_type];
+	const kind = k === 'vector' ? 'vector' : k === 'raster' ? 'image' : 'cannot be shown';
 	const z = Number.isInteger(f.min_zoom) && Number.isInteger(f.max_zoom) ? ', zoom ' + f.min_zoom + '-' + f.max_zoom : '';
 	return 'Map ' + f.id + ': ' + sizeText(f.bytes) + ', ' + kind + z;
 }

@@ -120,8 +120,25 @@ public final class offline_tiles {
         return b.array();
     }
 
+    /** Removes what a download that died left (a temp file of ranges, a part file). Only while no download runs. */
+    public static void sweep(File dir) {
+        final File[] f = dir.listFiles();
+        if (f == null)
+            return;
+        int n = 0;
+        for (File x : f) {
+            final String name = x.getName();
+            if ((name.startsWith("tmp_") && name.endsWith(".ranges") || name.endsWith(".pmtiles.part")) && x.delete())
+                n++;
+        }
+        if (n > 0)
+            Log.d(TAG, "offline map: " + n + " files of an unfinished download removed");
+    }
+
     /** The page's list: [{id, bytes, tile_type, min_zoom, max_zoom, bounds}], newest first. */
     public static JSONArray list(File dir) {
+        if (!offline_map.running())
+            sweep(dir);
         final JSONArray a = new JSONArray();
         final long[] ids = ids(dir);
         for (int i = ids.length - 1; i >= 0; i--) {
@@ -140,7 +157,8 @@ public final class offline_tiles {
     }
 
     public static boolean delete(File dir, long id) {
-        synchronized (open_lock) {
+        final boolean ok;
+        synchronized (open_lock) { // the file goes inside the lock: a tile request cannot open it again between (R3-T2)
             final open_file o = open.remove(id);
             if (o != null) {
                 NativeParser.pm_rclose(o.h);
@@ -150,8 +168,8 @@ public final class offline_tiles {
                     // the file goes anyway
                 }
             }
+            ok = new File(dir, offline_map_logic.file_name(id)).delete();
         }
-        final boolean ok = new File(dir, offline_map_logic.file_name(id)).delete();
         Log.d(TAG, "offline map " + id + (ok ? ": deleted" : ": could not be deleted"));
         return ok;
     }
@@ -175,8 +193,8 @@ public final class offline_tiles {
                 final long[] st = NativeParser.pm_rstep(o.h, (int) p[1], (int) p[2], (int) p[3]);
                 if (st == null || st.length != 3 || st[0] == 0)
                     return new WebResourceResponse(mime, null, 204, "No Content", head, new ByteArrayInputStream(new byte[0]));
-                if (st[2] < 0 || st[2] > offline_map_logic.TILE_BYTES_MAX)
-                    return null;
+                if (st[1] < 0 || st[2] < 0 || st[2] > offline_map_logic.TILE_BYTES_MAX)
+                    return null; // an offset past 2^63 (a damaged file: R3-T3)
                 final byte[] b = read(o.ch, st[1], (int) st[2]);
                 if (st[0] == 2) {
                     if (NativeParser.pm_rleaf(o.h, st[1], b) != 0)
@@ -185,8 +203,8 @@ public final class offline_tiles {
                 }
                 return new WebResourceResponse(mime, null, 200, "OK", head, new ByteArrayInputStream(o.compression == 2 ? gunzip(b) : b));
             }
-        } catch (IOException e) {
-            return null;
+        } catch (IOException | RuntimeException e) {
+            return null; // this runs under WebView's request handling: nothing may leave it (R3-T3)
         }
         return null;
     }

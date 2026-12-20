@@ -6,7 +6,7 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { Channel, Flag, select, sleep } from './sync.js';
 import { bars, mapFallback, mapStyle, mapStyleName, nextMapStyle, skyPoint, sysName, DEFAULT_MAP, OFFLINE } from './sky-logic.js';
-import { drawable, fileText, jobShare, jobText, offlineStyle, planOk, planText, regionOf, running } from './offline-logic.js';
+import { listable, fileText, jobShare, jobText, offlineStyle, planOk, planText, regionOf, running } from './offline-logic.js';
 import { fixed, glance, hemi, linkText, mockLineText, noteText, sendTitle } from './view-text.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -54,10 +54,12 @@ function onData(data) {
 		return;
 	}
 	if (o.k === 'offline') {
-		offFiles = drawable(o.files);
-		offStyle = offlineStyle(offFiles, location.origin);
+		offFiles = listable(o.files);
+		offStyle = offlineStyle(offFiles, location.origin); // only the drawable ones
 		if (o.job && typeof o.job === 'object')
 			offJob = o.job;
+		else if (o.running === true && !running(offJob))
+			offJob = { phase: 'index' }; // a download runs that this page did not see start (R3-W1)
 		else if (o.running !== true && running(offJob))
 			offJob = null;
 		renderOffline();

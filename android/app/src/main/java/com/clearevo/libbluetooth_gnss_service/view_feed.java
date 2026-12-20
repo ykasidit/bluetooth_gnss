@@ -160,14 +160,16 @@ public final class view_feed {
         }
     }
 
-    /** 1 = status (connect, link lost), 2 = plot (a new session). */
+    /** 1 = status (connect, link lost), 2 = plot (a new session). Under feed_lock, as every feed (R3-J6). */
     public static void reset(int what) {
         if (!native_ok)
             return;
-        try {
-            NativeParser.view_reset(what);
-        } catch (UnsatisfiedLinkError | NoClassDefFoundError | ExceptionInInitializerError t) {
-            native_ok = false;
+        synchronized (feed_lock) {
+            try {
+                NativeParser.view_reset(what);
+            } catch (UnsatisfiedLinkError | NoClassDefFoundError | ExceptionInInitializerError t) {
+                native_ok = false;
+            }
         }
     }
 }

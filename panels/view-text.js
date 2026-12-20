@@ -75,15 +75,25 @@ export function fixQualityText(q) {
 
 const I64_MIN = -(2n ** 63n), I64_MAX = 2n ** 63n - 1n;
 
-/** Dart's int.tryParse: blanks around (JS trim has Dart's set, U+FEFF included), a sign, decimal or 0x hex,
- *  within 64 bits; else null (R2-W3). A BigInt, so a value past 2^53 is not rounded. */
+// Dart's blanks for String.trim / int.tryParse (U+0085 too, which JS trim lacks: R3-V1)
+const DART_BLANK = '[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]';
+const DART_TRIM = new RegExp('^' + DART_BLANK + '+|' + DART_BLANK + '+$', 'g');
+
+/** Dart's int.tryParse: Dart's blanks around, a sign, decimal (within 64 bits) or 0x hex (64 unsigned bits,
+ *  wrapped: 0xFFFFFFFFFFFFFFFF is -1, R3-V1b); else null. A BigInt, so a value past 2^53 is not rounded. */
 export function dartIntParse(s) {
-	const t = s.trim();
+	const t = s.replace(DART_TRIM, '');
 	const m = /^([+-]?)(?:0[xX]([0-9a-fA-F]+)|(\d+))$/.exec(t);
 	if (!m)
 		return null;
-	const mag = m[2] !== undefined ? BigInt('0x' + m[2]) : BigInt(m[3]);
-	const v = m[1] === '-' ? -mag : mag;
+	const neg = m[1] === '-';
+	if (m[2] !== undefined) {
+		const mag = BigInt('0x' + m[2]);
+		if (mag >= 2n ** 64n)
+			return null;
+		return BigInt.asIntN(64, neg ? -mag : mag);
+	}
+	const v = neg ? -BigInt(m[3]) : BigInt(m[3]);
 	return v < I64_MIN || v > I64_MAX ? null : v;
 }
 

@@ -76,6 +76,33 @@ public final class offline_map {
         }
     }
 
+    /** The live web screen's listener (set at its start, cleared at its end): reports go to whichever screen is up,
+     *  not to the one that started the download (R3-W1). */
+    static final AtomicReference<@Nullable Consumer<JSONObject>> listener = new AtomicReference<>(null);
+    /** The last report of the running or last download, for a screen that opens later. */
+    static final AtomicReference<@Nullable JSONObject> last_report = new AtomicReference<>(null);
+
+    public static void listen(@Nullable Consumer<JSONObject> l) {
+        listener.set(l);
+    }
+
+    public static void unlisten(Consumer<JSONObject> l) {
+        listener.compareAndSet(l, null);
+    }
+
+    public static @Nullable JSONObject last() {
+        return last_report.get();
+    }
+
+    /** A download whose reports go to the live screen's listener. */
+    public static boolean start(File dir, String url, double[] region) {
+        return start(dir, url, region, (o) -> {
+            final Consumer<JSONObject> l = listener.get();
+            if (l != null)
+                l.accept(o);
+        });
+    }
+
     /** Start a download into dir; tell gets {"phase", "done", "total", "tiles", "error"} on the download's thread. */
     public static boolean start(File dir, String url, double[] region, Consumer<JSONObject> tell) {
         final job j = new job(tell);
@@ -102,8 +129,8 @@ public final class offline_map {
             return;
         j.stop.countDown();
         final HttpURLConnection c = j.conn.get();
-        if (c != null)
-            c.disconnect(); // ends a blocked read at once
+        if (c != null) // ends a blocked read at once; a TLS close is network work: never on the main thread
+            new Thread(c::disconnect, "offline_map_cancel").start();
     }
 
     static void tell(job j, String phase, long done, long total, long tiles, @Nullable String error, boolean force) {
@@ -115,6 +142,7 @@ public final class offline_map {
             final JSONObject o = new JSONObject().put("phase", phase).put("done", done).put("total", total).put("tiles", tiles);
             if (error != null)
                 o.put("error", error);
+            last_report.set(o);
             j.tell.accept(o);
         } catch (JSONException e) {
             // numbers and plain strings always go into a JSONObject
@@ -133,6 +161,7 @@ public final class offline_map {
                 throw new refused_exception(bad);
             if (!dir.isDirectory() && !dir.mkdirs())
                 throw new refused_exception("no_folder");
+            offline_tiles.sweep(dir); // what a download that died left (R3-J5); only this job writes there now
             final long[] ids = offline_tiles.ids(dir);
             if (ids.length >= offline_map_logic.FILES_MAX)
                 throw new refused_exception("too_many_maps");
@@ -141,6 +170,10 @@ public final class offline_map {
             final byte[] first = fetch_bytes(j, url, 0, FIRST_READ);
             final JSONObject open = answer(NativeParser.pm_open(first, region_json(region)));
             h = open.getLong("h");
+            if (offline_map_logic.mime_of(open.optInt("tile_type")) == null)
+                throw new refused_exception("tile_type"); // no screen can draw it (R3-J3)
+            if (!offline_map_logic.served_compression(open.optInt("tile_compression")))
+                throw new refused_exception("tile_compression"); // brotli / zstd tiles cannot be served as they are
             int leaves = 0;
             // each answer names every leaf still missing; one pass reads a level, the engine stops at 4 levels and
             // 100000 leaves, so this ends
@@ -166,6 +199,8 @@ public final class offline_map {
             final long[][] ranges = new long[rj.length()][];
             for (int i = 0; i < rj.length(); i++)
                 ranges[i] = new long[]{rj.getJSONArray(i).getLong(0), rj.getJSONArray(i).getLong(1)};
+            if (ranges.length == 0)
+                throw new refused_exception("no_tiles"); // the file has nothing in this area or at these zoom levels (R3-J4)
             final long total = offline_map_logic.ranges_bytes(ranges);
             if (total < 0)
                 throw new refused_exception("too_large");
@@ -228,7 +263,7 @@ public final class offline_map {
         try {
             final JSONObject o = new JSONObject(s);
             if (o.has("error"))
-                throw new refused_exception("file: " + o.optString("error"));
+                throw new refused_exception(offline_map_logic.engine_reason(o.optString("error")));
             return o;
         } catch (JSONException e) {
             throw new refused_exception("engine");
@@ -277,9 +312,11 @@ public final class offline_map {
     }
 
     /** Bytes [start, start + len) of the file into sink, tried TRIES times; a part that is not that range is refused.
-     *  A retry that already wrote some bytes into sink goes on from where it stopped. */
+     *  The bytes a try wrote before it broke are counted (R3-J1): the next try goes on from there. A part shorter than
+     *  asked is taken only when the server says it ends at the file's end (part_len), never by its length (R3-J2). */
     static void fetch(job j, String url, long start, long len, OutputStream sink) throws IOException {
-        long got = 0;
+        final long[] got = {0};
+        final boolean[] at_end = {false};
         IOException last = null;
         for (int t = 0; t < TRIES; t++) {
             if (t > 0) {
@@ -292,8 +329,8 @@ public final class offline_map {
                 }
             }
             try {
-                got += fetch_once(j, url, start + got, len - got, sink);
-                if (got == len || len == FIRST_READ && got > 0)
+                fetch_once(j, url, start + got[0], len - got[0], sink, got, at_end);
+                if (got[0] == len || at_end[0] && got[0] > 0)
                     return;
             } catch (refused_exception | stopped_exception e) {
                 throw e;
@@ -308,7 +345,8 @@ public final class offline_map {
         throw new refused_exception("short_answer");
     }
 
-    static long fetch_once(job j, String url, long start, long len, OutputStream sink) throws IOException {
+    /** One request; every byte written to sink is added to got[0] as it goes; at_end[0]: the part ends the file. */
+    static void fetch_once(job j, String url, long start, long len, OutputStream sink, long[] got, boolean[] at_end) throws IOException {
         if (j.stopped())
             throw new stopped_exception();
         final HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
@@ -331,6 +369,7 @@ public final class offline_map {
             final long want = offline_map_logic.part_len(status, c.getHeaderField("Content-Range"), start, len);
             if (want < 0)
                 throw status >= 500 ? new IOException("server " + status) : new refused_exception("bad_answer");
+            at_end[0] = want < len; // part_len takes a short part only when it ends at the file's end
             long n = 0;
             final byte[] buf = new byte[65536];
             try (InputStream in = c.getInputStream()) {
@@ -342,9 +381,11 @@ public final class offline_map {
                         break;
                     sink.write(buf, 0, k);
                     n += k;
+                    got[0] += k;
                 }
             }
-            return n;
+            if (n < want)
+                throw new IOException("the answer ended early");
         } finally {
             j.conn.set(null);
             c.disconnect();

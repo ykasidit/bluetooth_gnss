@@ -49,6 +49,14 @@ public class web_activity extends Activity {
     long link_ns;
     static final long LINK_ASK_NS = 250_000_000L;
     File maps_dir = new File("");
+    /** This screen's share of the download's reports (offline_map.listen): whichever screen is live gets them. */
+    final java.util.function.Consumer<JSONObject> maps_listener = (job) -> runOnUiThread(() -> {
+        final String ph = job.optString("phase");
+        if ("done".equals(ph) || "error".equals(ph) || "cancelled".equals(ph))
+            send_maps(job);
+        else
+            send_job(job);
+    });
 
     final Choreographer.FrameCallback pump = new Choreographer.FrameCallback() {
         @Override
@@ -64,6 +72,7 @@ public class web_activity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         maps_dir = offline_tiles.dir(getFilesDir());
+        offline_map.listen(maps_listener);
         make_web();
     }
 
@@ -137,6 +146,7 @@ public class web_activity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        offline_map.listen(maps_listener); // the live screen gets the reports (another may have taken them)
         visible = true;
         sent_version = -1; // the page may have missed states while hidden
         if (web == null)
@@ -154,6 +164,7 @@ public class web_activity extends Activity {
 
     @Override
     protected void onDestroy() {
+        offline_map.unlisten(maps_listener);
         final WebView w = web;
         web = null;
         if (w != null)
@@ -320,9 +331,11 @@ public class web_activity extends Activity {
         main_work.run(maps_live, "map_list", () -> offline_tiles.list(dir), new org.json.JSONArray(), (files) -> {
             runOnUiThread(() -> {
                 try {
-                    final JSONObject m = new JSONObject().put("k", "offline").put("files", files).put("running", offline_map.running());
-                    if (job != null)
-                        m.put("job", job);
+                    final boolean run = offline_map.running();
+                    final JSONObject m = new JSONObject().put("k", "offline").put("files", files).put("running", run);
+                    final JSONObject last = job != null ? job : run ? offline_map.last() : null; // a screen opened mid-download (R3-W1)
+                    if (last != null)
+                        m.put("job", last);
                     send(m.toString());
                 } catch (JSONException e) {
                     // a list and numbers always go into a JSONObject
@@ -342,12 +355,7 @@ public class web_activity extends Activity {
             return;
         }
         Log.d(TAG, "offline map: download asked for, zoom " + (int) region[4] + " to " + (int) region[5]);
-        if (!offline_map.start(maps_dir, url, region, (job) -> runOnUiThread(() -> {
-            if ("done".equals(job.optString("phase")) || "error".equals(job.optString("phase")) || "cancelled".equals(job.optString("phase")))
-                send_maps(job);
-            else
-                send_job(job);
-        })))
+        if (!offline_map.start(maps_dir, url, region))
             send_job("error", "already_running");
     }
 
