@@ -13,9 +13,12 @@ const { chromium } = require('playwright');
 export const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 
-/** Start the server and browser. Returns { open(opts), close() }. */
-export async function harness() {
+/** Start the server and browser. Returns { open(opts), close() }. route: (url, res) => true when it answered (a
+ *  test's own tiles); args: Chromium's flags (a check that needs WebGL passes swiftshader's). */
+export async function harness({ route = null, args = [] } = {}) {
 	const srv = http.createServer((q, r) => {
+		if (route && route(q.url.split('?')[0], r))
+			return;
 		const f = path.join(WEB, decodeURIComponent(q.url.split('?')[0].split('#')[0]));
 		if (!f.startsWith(WEB) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) {
 			r.writeHead(404);
@@ -27,7 +30,7 @@ export async function harness() {
 	});
 	await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 	const base = `http://127.0.0.1:${srv.address().port}/index.html`;
-	const browser = await chromium.launch();
+	const browser = await chromium.launch({ args });
 	return {
 		/** prefs: the stored settings; answers: method -> value or (args, prefs) => value (a thrown Error = an error
 		 *  answer with its message as code); hash: the page address; viewport. */

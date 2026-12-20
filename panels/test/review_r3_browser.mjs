@@ -14,14 +14,9 @@
 // takes one of the ten places and its space.
 // Run: node test/review_r3_browser.mjs
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
-import http from 'node:http';
-import fs from 'node:fs';
-import path from 'node:path';
 import zlib from 'node:zlib';
-import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { harness } from './support/page_harness.mjs';
+import { CONNECTED_ANSWERS, CONNECTED_PREFS, openOfflinePanel } from './support/offline_page.mjs';
 
 const fails = [];
 function fail(why) {
@@ -86,28 +81,15 @@ function middlePixel(png) {
 	return [img[i], img[i + 1], img[i + 2]];
 }
 
-const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const tiles = [];
-const srv = http.createServer((q, r) => {
-	const u = q.url.split('?')[0];
-	if (/^\/offline\/(\d+)\/(\d+)\/(\d+)\/(\d+)$/.test(u)) {
-		tiles.push(u);
-		r.writeHead(200, { 'content-type': 'application/x-protobuf' });
-		r.end(MVT);
-		return;
-	}
-	const f = path.join(WEB, decodeURIComponent(u));
-	if (!f.startsWith(WEB) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) {
-		r.writeHead(404);
-		r.end();
-		return;
-	}
-	r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' });
-	r.end(fs.readFileSync(f));
-});
-await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
-const url = `http://127.0.0.1:${srv.address().port}/index.html`;
+const route = (u, r) => {
+	if (!/^\/offline\/(\d+)\/(\d+)\/(\d+)\/(\d+)$/.test(u))
+		return false;
+	tiles.push(u);
+	r.writeHead(200, { 'content-type': 'application/x-protobuf' });
+	r.end(MVT);
+	return true;
+};
 const view = {
 	view_v: 1,
 	send: { state: 'waiting', age_s: 0, live: false, values_live: false, fix_word_live: false, pvt_off: '' },
@@ -117,30 +99,23 @@ const view = {
 	params: {},
 	track: { n: 0, segments: 0, last: null }, trip: { distance_m: 0 }, samples: { n: 0 },
 };
-const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const hg = await harness({ route, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 try {
-	const open = async () => {
-		const page = await b.newPage({ viewport: { width: 500, height: 900 } });
-		await page.addInitScript(() => {
-			window.__posted = [];
-			window.btgnss = { postMessage: (s) => window.__posted.push(JSON.parse(s)), onmessage: null };
-		});
-		await page.goto(url);
-		await page.waitForFunction(() => window.__posted.some((m) => m.k === 'ready'));
-		return page;
-	};
-	const send = (page, o) => page.evaluate((s) => window.btgnssReceive(s), JSON.stringify(o));
-
 	// ---- holds: a vector map is drawn (its "water" layer fills the map with the style's water colour) ----
 	{
-		const page = await open();
-		// the main screen's map is shown once there is a position (Dart's MapPreviewSection, final review 2 F6)
-		await send(page, { k: 'view', link: 'idle', view: { ...view, pos: { marker: [13.7563, 100.5018], antenna: [13.7563, 100.5018], by_sys: {} } } });
+		// the main screen's map is one of the connected sections (final 3 F3), shown once there is a position (Dart's
+		// MapPreviewSection, final review 2 F6)
+		const p0 = await hg.open({ prefs: CONNECTED_PREFS, answers: CONNECTED_ANSWERS, viewport: { width: 500, height: 900 } });
+		const page = p0.page;
+		const send = (pg, o) => p0.send(o);
+		await page.waitForSelector('#status', { state: 'visible', timeout: 8000 });
+		await page.waitForSelector('#mapsec', { state: 'visible', timeout: 8000 });
+		await send(page, { k: 'view', link: 'connected', view: { ...view, pos: { marker: [13.7563, 100.5018], antenna: [13.7563, 100.5018], by_sys: {} } } });
 		await send(page, { k: 'offline', files: [{ id: 3, tile_type: 1, min_zoom: 0, max_zoom: 14, bounds: [-180, -85, 180, 85], bytes: 5000000 }], running: false });
 		if (await page.evaluate(() => document.getElementById('map').hidden))
 			throw new Error('no map in this Chromium (WebGL): the check needs one');
-		if (!(await page.textContent('#offlist')).includes('Map 3: 4.8 MB, vector'))
-			fail('the vector map is not listed: ' + await page.textContent('#offlist'));
+		if ((await page.textContent('#offsum')) !== 'Saved offline maps: 1')
+			fail('the vector map is not counted: ' + await page.textContent('#offsum'));
 		for (let i = 0; i < 4 && !(await page.textContent('#style')).includes('Offline'); i++)
 			await page.click('#style');
 		let px = [0, 0, 0];
@@ -158,33 +133,40 @@ try {
 			fail('a vector map draws nothing: the middle of the map is rgb(' + px.join(',') + '), the water colour is rgb(29,74,107)');
 		else
 			console.log('ok: a vector map (tile_type 1) is drawn from /offline/<id>/...');
-		await page.close();
+		await p0.close();
 	}
 
-	// ---- R3-W1: a page that starts while a download runs ----
-	{
-		const page = await open();
-		await send(page, { k: 'view', link: 'idle', view });
-		await send(page, { k: 'offline', files: [], running: true }); // web_activity "ready" -> send_maps(null), a download is running
-		await page.waitForFunction(() => /tiles/.test(document.getElementById('offplan').textContent));
-		const s = { cancel: !(await page.isHidden('#offcancel')), prog: !(await page.isHidden('#offprog')), get: !(await page.isDisabled('#offget')), text: await page.textContent('#offjob') };
-		if (!s.cancel || s.get)
-			fail('R3-W1 a page opened while a download runs: Cancel shown ' + s.cancel + ', progress shown ' + s.prog + ', Download enabled ' + s.get + ', status "' + s.text + '"');
-		await page.close();
-	}
-
-	// ---- R3-J3 (page): a saved map the page cannot draw is still listed, with its Delete ----
-	{
-		const page = await open();
-		await send(page, { k: 'offline', files: [{ id: 4, tile_type: 5, min_zoom: 0, max_zoom: 8, bounds: [-180, -85, 180, 85], bytes: 300 << 20 }], running: false });
-		const n = await page.locator('#offlist button').count();
-		if (n !== 1)
-			fail('R3-J3 a saved map of a tile type the page cannot draw (300 MB, one of the ten places): Delete buttons ' + n + ', list "' + (await page.textContent('#offlist')).trim() + '"');
-		await page.close();
+	// ---- R3-W1 and R3-J3 on the full-screen map's Offline maps panel (where the area is chosen since the main
+	// screen's map became Dart's fixed preview); the main screen's line shows the running download too ----
+	const h = await harness();
+	try {
+		// R3-W1: a page that starts while a download runs
+		{
+			const p = await openOfflinePanel(h);
+			await p.send({ k: 'view', link: 'idle', view });
+			await p.send({ k: 'offline', files: [], running: true }); // web_activity "ready" -> send_maps(null), a download is running
+			const pg = p.page;
+			const s = { cancel: !(await pg.isHidden('#offcancel')), prog: !(await pg.isHidden('#offprog')), get: !(await pg.isDisabled('#offget')), text: await pg.textContent('#offjob') };
+			if (!s.cancel || s.get)
+				fail('R3-W1 a page opened while a download runs: Cancel shown ' + s.cancel + ', progress shown ' + s.prog + ', Download enabled ' + s.get + ', status "' + s.text + '"');
+			if (await pg.evaluate(() => document.getElementById('offmainprog').hidden))
+				fail('R3-W1 the main screen\'s line shows no running download');
+			await p.close();
+		}
+		// R3-J3 (page): a saved map the page cannot draw is still listed, with its Delete
+		{
+			const p = await openOfflinePanel(h);
+			await p.send({ k: 'offline', files: [{ id: 4, tile_type: 5, min_zoom: 0, max_zoom: 8, bounds: [-180, -85, 180, 85], bytes: 300 << 20 }], running: false });
+			const n = await p.page.locator('#offlist button').count();
+			if (n !== 1)
+				fail('R3-J3 a saved map of a tile type the page cannot draw (300 MB, one of the ten places): Delete buttons ' + n + ', list "' + (await p.page.textContent('#offlist')).trim() + '"');
+			await p.close();
+		}
+	} finally {
+		await h.close();
 	}
 	if (fails.length > 0)
 		process.exitCode = 1;
 } finally {
-	await b.close();
-	srv.close();
+	await hg.close();
 }

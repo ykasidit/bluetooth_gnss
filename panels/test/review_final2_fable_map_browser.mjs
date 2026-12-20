@@ -53,7 +53,8 @@ const marker = (p) => p.page.evaluate(() => {
 async function connected() {
 	const p = await h.open({ prefs: { target_bdaddr: GLO }, answers });
 	await p.page.waitForSelector('#status', { state: 'visible', timeout: 8000 });
-	const gl = await p.page.waitForSelector('#map canvas', { state: 'attached', timeout: 8000 }).then(() => true, () => false);
+	// WebGL in this browser: since final 3 F2a no map is made before a position, so its canvas is no premise here
+	const gl = await p.page.evaluate(() => !!(document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl')));
 	await p.page.waitForTimeout(1000);
 	return { p, gl };
 }
@@ -118,6 +119,8 @@ try {
 		if (!gl)
 			fail('F6c: premise: no map in this browser (WebGL)');
 		else {
+			await p.send(view(LAT, LON)); // the map is made once there is a position (final 3 F2a)
+			await p.page.waitForSelector('#map canvas', { state: 'attached', timeout: 8000 });
 			const ta = await p.page.evaluate(() => getComputedStyle(/** @type {Element} */ (document.querySelector('#map canvas'))).touchAction);
 			if (ta === 'none')
 				fail('F6c: the main screen\'s map canvas has touch-action: none: a finger that starts on the 320 px map pans the map and never scrolls the main screen (the Dart map card took no drags: InteractiveFlag.none, a tap opened the full map)');

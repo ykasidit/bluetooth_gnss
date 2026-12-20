@@ -63,6 +63,7 @@ async function show() {
 	const host = $('page');
 	host.hidden = main;
 	host.replaceChildren();
+	window.dispatchEvent(new Event('pageshown')); // the main screen is covered or back: its holders re-check (main-view.js)
 	if (main) {
 		document.title = 'Bluetooth GNSS';
 		return;

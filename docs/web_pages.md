@@ -73,8 +73,20 @@ and its tests before writing the port.
 - The main screen's map is Dart's MapPreviewSection (final review 2 F6): hidden behind "Waiting for the receiver's
   position" until there is one, not interactive (MapLibre `interactive: false`: no drag, zoom or rotate, the canvas
   leaves `touch-action` to the page), centred on each position at zoom 16 (at most once a frame), and a tap on it or
-  "Open map" opens `#/fullmap`. The offline maps' download area is what this map shows, so it is the area around
-  the receiver at zoom 16 (TODO.md).
+  "Open map" opens `#/fullmap`. The offline maps' area is chosen on the full-screen map, not here.
+  Final review 3: the section is one of the connected sections (`.conn`; Dart had the preview on the connected
+  screen only, F3); the MapLibre map is made only once there is a position and its box is laid out (F2a: nothing is
+  downloaded on the first-run or idle screen), and while another page covers the main screen the marker and the
+  jump wait (`posDirty` kept) until the box is laid out again (F2b). nav.js dispatches `pageshown` after it shows or
+  covers the main screen; layout holders (main-view.js `holdCompass`) listen to it, not to `hashchange` (a module's
+  own `hashchange` listener can run before nav.js's).
+- Offline maps (phase 7): `offline-maps.js` is the one owner of the download state (the shell's `offline` /
+  `offline_job` reports through the pure `offline-logic.js` `offlineStep`: seq and job-number ordering, the
+  already-running refusal); both maps read it. The full-screen map's Offline maps panel (`#fmoff`, its button
+  `#fmoffbtn` below Map layers, opened at once by `#/fullmap?offline=1`) has the address, the zoom levels, the plan
+  line, Download / Cancel, the progress, the saved maps with Delete and the note, and takes the area that map shows
+  (pan and zoom freely, no receiver needed); the main screen keeps a short line (saved count, the running
+  download's progress) and "Choose the area on the full map". The saved maps are a base on both maps.
 - A tap's action that ends because its page was left ends quietly (P46-F2): `ui.js` `button()` and `tapAction(node,
   fn)` (the picker's tiles) swallow an `AbortError` once the tapped node is out of the document; any other error,
   and an abort while it is shown, still reaches `app-log.js`. A hand-made `onclick` with an async action uses

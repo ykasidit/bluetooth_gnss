@@ -94,7 +94,7 @@ export function baseNote(id, t = EN) {
 		case BASE_USGS: return t('Public domain aerial photos from the U.S. Geological Survey, up to zoom {z}. Outside the United States it shows only low-resolution images.', { z: USGS_MAX_ZOOM });
 		case BASE_CUSTOM: return t('A tile address you enter, for a source you have the right to use, for example sharper satellite images with your own MapTiler, Mapbox, Esri or Copernicus key. Its terms and its credit are yours to follow; the address is kept on this phone and never written to the log.');
 		case BASE_FILE: return t('An MBTiles or PMTiles file with raster tiles that you made or downloaded. Read on this phone, nothing is downloaded.');
-		case BASE_OFFLINE: return t('The map areas downloaded under Offline maps on the main screen. Read on this phone, nothing is downloaded.');
+		case BASE_OFFLINE: return t('The map areas downloaded under Offline maps (the button below Map layers on the full-screen map). Read on this phone, nothing is downloaded.');
 		default: return t('A crisp street map drawn from vector tiles by OpenFreeMap (needs a network connection).');
 	}
 }

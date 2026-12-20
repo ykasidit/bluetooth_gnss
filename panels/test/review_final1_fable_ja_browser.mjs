@@ -52,6 +52,27 @@ try {
 		});
 		const offEn = off.filter(english);
 		check('the Offline maps section', offEn.map((t) => t.slice(0, 40)), offEn.length > 0);
+		// the area is chosen on the full-screen map: its Offline maps panel, with a saved map and a running download
+		await p.page.click('#offopen');
+		await p.page.waitForSelector('#fmoff:not([hidden])', { timeout: 8000 });
+		await p.send({ k: 'offline', files: [{ id: 2, tile_type: 2, min_zoom: 0, max_zoom: 9, bytes: 123456 }], broken: [], running: false, seq: 1 });
+		await p.send({ k: 'offline_job', job: { phase: 'tiles', done: 1024, total: 4096, n: 1 } });
+		await p.send({ k: 'offline_job', job: { phase: 'error', error: 'already_running' } });
+		const panel = await p.page.evaluate(() => {
+			const r = [];
+			const w = document.createTreeWalker(document.getElementById('fmoff'), NodeFilter.SHOW_TEXT);
+			for (let n = w.nextNode(); n; n = w.nextNode()) {
+				const e = n.parentElement;
+				const t = (n.textContent || '').trim();
+				if (e && e.offsetParent && e.tagName !== 'OPTION' && t.length > 3)
+					r.push(t);
+			}
+			for (const e of document.querySelectorAll('#fmoff [aria-label], #fmoffbtn'))
+				r.push(e.getAttribute('aria-label') || '');
+			return r;
+		});
+		const panelEn = panel.filter((t) => english(t) && t !== 'https://example.org/map.pmtiles');
+		check('the full map\'s Offline maps panel', panelEn.map((t) => t.slice(0, 40)), panelEn.length > 0 || panel.length < 8);
 		await p.close();
 	}
 	// the connected screen

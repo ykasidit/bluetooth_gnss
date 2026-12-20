@@ -95,3 +95,63 @@ test('a saved map\'s own attribution is shown escaped (MapLibre renders it as HT
 	assert.ok(st.sources.m1.attribution.includes('(c) OSM'));
 	assert.equal(offlineStyle([{ id: 1, tile_type: 2, attribution: '  ' }], 'o').sources.m1.attribution, 'Offline map');
 });
+
+// ---- the download state (offlineStep), replayed from the review rounds' sequences
+import { offlineState, offlineStep, savedCount } from '../offline-logic.js';
+
+const replay = (msgs) => {
+	const st = offlineState();
+	const what = msgs.map((m) => offlineStep(st, m));
+	return { st, what };
+};
+
+test('offlineStep: the list, a download that runs unseen (R3-W1) and one that ends', () => {
+	const { st, what } = replay([{ k: 'offline', files: [{ id: 2, tile_type: 2 }, { id: 0 }], broken: [{ id: 3 }], running: true }]);
+	assert.deepEqual(what, ['list']);
+	assert.deepEqual(st.files.map((f) => f.id), [2]);
+	assert.equal(savedCount(st), 2);
+	assert.ok(running(st.job), 'a download runs that the page did not see start');
+	assert.equal(offlineStep(st, { k: 'offline', files: [], running: false }), 'list');
+	assert.equal(st.job, null);
+});
+
+test('offlineStep: an older list that came late still brings its download\'s end (R6S-3), not its files', () => {
+	const { st } = replay([{ k: 'offline_job', job: { phase: 'tiles', done: 1, total: 4 } },
+		{ k: 'offline', files: [], broken: [], running: false, seq: 6 },
+		{ k: 'offline', files: [{ id: 9, tile_type: 2 }], broken: [], running: false, seq: 5, job: { phase: 'error', error: 'no_space' } }]);
+	assert.equal(st.job.error, 'no_space');
+	assert.deepEqual(st.files, []);
+	assert.equal(st.seq, 6);
+});
+
+test('offlineStep: a late report of an older download is dropped (R7-W1)', () => {
+	const { st, what } = replay([{ k: 'offline_job', job: { phase: 'tiles', done: 3, total: 4, n: 1 } },
+		{ k: 'offline_job', job: { phase: 'index', n: 2 } },
+		{ k: 'offline', files: [], broken: [], running: true, seq: 6, job: { phase: 'tiles', done: 1, total: 9, n: 2 } },
+		{ k: 'offline', files: [], broken: [], running: true, seq: 5, job: { phase: 'done', n: 1 } },
+		{ k: 'offline_job', job: { phase: 'done', n: 1 } }]);
+	assert.equal(st.job.phase, 'tiles');
+	assert.equal(st.job.n, 2);
+	assert.deepEqual(what.slice(3), [null, null]);
+});
+
+test('offlineStep: a second Download refused keeps the running one, its note goes with the download (R7S-4, R8-W1)', () => {
+	const st = offlineState();
+	offlineStep(st, { k: 'offline_job', job: { phase: 'index' } });
+	assert.equal(offlineStep(st, { k: 'offline_job', job: { phase: 'error', error: 'already_running' } }), 'already');
+	assert.ok(running(st.job) && st.already);
+	assert.equal(offlineStep(st, { k: 'offline_job', job: { phase: 'tiles', done: 1, total: 2 } }), 'job');
+	assert.ok(st.already, 'still running: the note stays');
+	offlineStep(st, { k: 'offline', files: [], broken: [], running: false, seq: 1, job: { phase: 'done', n: 1 } });
+	assert.ok(!st.already, 'the download ended');
+	// no download running: an already_running answer is the state of a download the page never saw
+	assert.equal(offlineStep(st, { k: 'offline_job', job: { phase: 'error', error: 'already_running' } }), 'job');
+	assert.ok(!st.already);
+});
+
+test('offlineStep: garbage changes nothing', () => {
+	const st = offlineState();
+	for (const m of [null, 1, 'x', [], {}, { k: 'offline_job' }, { k: 'offline_job', job: [] }, { k: 'other', files: [{ id: 1 }] }])
+		assert.equal(offlineStep(st, m), null);
+	assert.deepEqual(st, offlineState());
+});

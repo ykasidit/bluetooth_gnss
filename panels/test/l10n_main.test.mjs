@@ -14,7 +14,7 @@ import ts from 'typescript';
 import { JA_TEXT } from '../strings-ja.js';
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const MODULES = ['app.js', 'main-view.js', 'main-connect.js', 'nav.js', 'recording-card.js', 'corrections.js'];
+const MODULES = ['app.js', 'offline-maps.js', 'main-view.js', 'main-connect.js', 'nav.js', 'recording-card.js', 'corrections.js'];
 // shown as they are in every language: product, system and unit names, DOP names, symbols
 const SAME = new Set(['Bluetooth GNSS', '- Bluetooth GNSS', 'HDOP', 'PDOP', 'VDOP', 'C/N0', 'C/N0, dB-Hz', 'No.', 'N', 'E', 'S', 'W', 'GPS', 'GLONASS', 'Galileo',
 	'BeiDou', 'QZSS', 'NavIC', 'deg', 'm', 'km/h', 'mph', 'kn', 'https://example.org/map.pmtiles']);

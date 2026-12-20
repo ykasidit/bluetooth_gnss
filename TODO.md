@@ -20,10 +20,9 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
       reviewed by you before upload.
 
 - [ ] Idle screen text `lib/connect_screen_idle.dart:124` (and its Japanese) says "When disconnected, the internal GPS won't work for most apps" - untrue: Disconnect removes the test providers and Play services mock mode, and Google Maps kept working on your phone (2026-12-18). Your wording?
-- [ ] Offline maps download area (final review 2 F6, 2026-12-20): the main screen's map is now Dart's preview (shown
-      once there is a position, not interactive, follows the receiver at zoom 16), and "Download the area on the map"
-      takes what it shows: the area around the receiver, from zoom 16 down by the chosen levels; no area at all before
-      a position. Move the download to the full-screen map (pan / zoom there), or keep it?
+- [x] Offline maps download area (final review 2 F6, 2026-12-20): moved to the full-screen map (its Offline maps
+      panel, the button below Map layers; pan / zoom freely, no receiver needed, the map reopens where it was left).
+      The main screen keeps a short line (saved count, the running download) and "Choose the area on the full map".
 - [ ] Web screen needs Android System WebView / Chromium 100 or later (final review 2 F3); an older one shows "update
       the WebView" instead of the app. Tablets / head units without the Play Store cannot update it. Acceptable?
 - [ ] With the link alarm on and auto-reconnect off, a lost link keeps the service alive while the alarm shows (R37-2). OK?
