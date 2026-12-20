@@ -19,9 +19,13 @@ import { uiAfterAwait } from './lint/ui_after_await.mjs';
 import { RULES, OFF, TYPED_RULES } from './lint/eslint_rules.mjs';
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FILES = ['app.js', 'sky-logic.js', 'view-text.js', 'offline-logic.js', 'sync.js'];
-const SHELLS = ['app.js'];
-const LOGIC = ['sky-logic.js', 'view-text.js', 'offline-logic.js'];
+// every page file: the root's modules and pages/ (a new page is checked without being listed: phase 4)
+const listJs = (dir) => fs.readdirSync(path.join(WEB, dir)).filter((f) => f.endsWith('.js')).map((f) => (dir === '.' ? f : `${dir}/${f}`)).sort();
+const FILES = [...listJs('.'), ...listJs('pages')];
+// pure modules: *-logic.js, the view words and the two generated tables (data only)
+const isLogic = (f) => /(^|\/)[a-z0-9-]+-logic\.js$/.test(f) || ['view-text.js', 'strings-ja.js', 'settings-tables.js'].includes(f);
+const LOGIC = FILES.filter(isLogic);
+const SHELLS = FILES.filter((f) => !isLogic(f) && f !== 'sync.js');
 // the pilot's own paint functions, beyond BatRay's names, for house/ui-after-await (R4-G1)
 const PAINTS = ['noMap', 'setStyleLabel', 'renderSky', 'renderBars', 'render', 'renderGlance', 'showNote', 'setText'];
 const read = (f) => fs.readFileSync(path.join(WEB, f), 'utf8');
@@ -143,7 +147,8 @@ test('house rules: every wait in a shell takes the stop signal; a select() arm o
 		// name on anything else (Array.every, input.select, an iterator's next) is no wait (R6-G4)
 		const waits = A.callsWhere(sf, (c) => ['select', 'every', 'sleep'].includes(c) || /\.wait$/.test(c) && !/^(?:document|window)\./.test(c)
 			|| channels.some((ch) => c === `${ch}.ready` || c === `${ch}.next`));
-		assert.ok(waits.length >= 5, `${f}: ${waits.length} waits found`);
+		if (f === 'app.js')
+			assert.ok(waits.length >= 5, `${f}: ${waits.length} waits found`);
 		for (const w of waits)
 			assert.ok(A.hasSignal(w.node), `${f}:${w.line} a wait without the stop signal: ${w.text}`);
 		for (const sel of A.callsWhere(sf, (c) => c === 'select'))
@@ -160,6 +165,18 @@ test('house rules: every await in a shell is a sync.js wait or a call of this fi
 			if (n.kind === ts.SyntaxKind.FunctionDeclaration && n.name && n.modifiers && n.modifiers.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword))
 				asyncFns.push(n.name.text);
 		});
+		// an async function of our own modules (bridge.js call() has its own timeout and signal; prefs, ui dialogs)
+		const imported = new Set();
+		A.walk(sf, (n) => {
+			if (n.kind === ts.SyntaxKind.ImportDeclaration && /^'\.\.?\//.test(n.moduleSpecifier.getText()) && n.importClause) {
+				const nb = n.importClause.namedBindings;
+				if (nb && nb.elements)
+					for (const e of nb.elements)
+						imported.add(e.name.text);
+				if (n.importClause.name)
+					imported.add(n.importClause.name.text);
+			}
+		});
 		const bad = [];
 		A.walk(sf, (n) => {
 			if (n.kind !== ts.SyntaxKind.AwaitExpression)
@@ -170,7 +187,10 @@ test('house rules: every await in a shell is a sync.js wait or a call of this fi
 			const c = e.kind === ts.SyntaxKind.CallExpression ? A.callee(e) : '';
 			// a platform promise (MapLibre once(), fetch, fonts.ready) has no timeout and no stop: it goes through
 			// select() with a sleep arm, or it is not awaited here
-			const ok = ['select', 'sleep', 'every'].includes(c) || /\.(wait|ready|next)$/.test(c) || asyncFns.includes(c);
+			const ok = ['select', 'sleep', 'every'].includes(c) || /\.(wait|ready|next)$/.test(c) || asyncFns.includes(c)
+				|| imported.has(c.split('.')[0])
+				|| f === 'nav.js' && c === 'p.mount' // a page's mount: its own awaits are checked in its file
+				|| f === 'ui.js' && (/^o\.(onChange|confirm)$/.test(c) || c === 'fn'); // a page's hook given to a row: checked in the page's file
 			if (!ok)
 				bad.push(`${f}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1} await ${n.expression.getText(sf).slice(0, 60)}`);
 		});
@@ -187,7 +207,7 @@ test('house rules: logic modules are pure (no browser API: lint above with no br
 		assert.deepEqual(A.valueNames(sf, ['globalThis']), [], `${f}: the global object`);
 		// only other logic modules may be imported: not sync.js (timers), not the shell (R7-G3)
 		for (const i of A.imports(sf))
-			assert.ok(LOGIC.map((x) => './' + x).includes(i), `${f} imports ${i}: a logic module imports only logic modules`);
+			assert.ok(LOGIC.map((x) => path.posix.relative(path.posix.dirname(f), x)).map((x) => (x.startsWith('.') ? x : './' + x)).includes(i), `${f} imports ${i}: a logic module imports only logic modules`);
 		assert.deepEqual(A.clockReads(sf), [], `${f} reads the clock`);
 	}
 });

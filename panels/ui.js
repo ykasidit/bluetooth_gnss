@@ -1,0 +1,226 @@
+// Shared building blocks of the web pages (batray_merge phase 4): elements made with el() (text only, never
+// innerHTML from data), settings rows bound to a stored key, a dialog that answers once, and a short notice. Words go
+// through tr() by the caller; the rows store through prefs.js. 48 px touch targets, colours from the CSS variables.
+// Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
+import { Flag, sleep } from './sync.js';
+import { pref, setPref } from './prefs.js';
+import { tr } from './lang.js';
+
+/** An element: attrs (class, id, aria-*, data-*, type, ...; on<event>: a handler), then children (strings become text
+ *  nodes, null / false are skipped). @param {string} tag @param {Record<string, any>|null} [attrs] @param {...any} kids */
+export function el(tag, attrs, ...kids) {
+	const e = document.createElement(tag);
+	if (attrs)
+		for (const [k, v] of Object.entries(attrs)) {
+			if (v === null || v === undefined || v === false)
+				continue;
+			if (k.startsWith('on') && typeof v === 'function')
+				e.addEventListener(k.slice(2), v);
+			else if (k === 'class')
+				e.className = String(v);
+			else if (k === 'text')
+				e.textContent = String(v);
+			else if (k === 'hidden')
+				e.hidden = !!v;
+			else
+				e.setAttribute(k, v === true ? '' : String(v));
+		}
+	for (const c of kids.flat()) {
+		if (c === null || c === undefined || c === false)
+			continue;
+		e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+	}
+	return e;
+}
+
+/** A card with a heading. @param {string} title already translated @param {...any} kids */
+export function card(title, ...kids) {
+	return el('section', { class: 'card' }, title ? el('h2', null, title) : null, ...kids);
+}
+
+let uid = 0;
+const nextId = (p) => `${p}${++uid}`;
+
+async function switchChanged(box, key, o) {
+	const v = box.checked;
+	if (o.confirm && !(await o.confirm(v))) {
+		box.checked = !v;
+		return;
+	}
+	try {
+		await setPref(key, v);
+		if (o.onChange)
+			await o.onChange(v);
+	} catch {
+		box.checked = !!pref(key, false); // not stored: show what is
+		notice(tr('The setting could not be saved.'));
+	}
+}
+
+/** A switch for a stored boolean. onChange runs after the value is stored. @param {string} key
+ *  @param {string} title @param {string} [sub] @param {{ onChange?: (v: boolean) => any, disabled?: boolean, confirm?: (v: boolean) => Promise<boolean> }} [o] */
+export function switchRow(key, title, sub, o = {}) {
+	const id = nextId('sw');
+	const box = el('input', { type: 'checkbox', id, role: 'switch', disabled: o.disabled });
+	box.checked = !!pref(key, false);
+	box.addEventListener('change', () => void switchChanged(box, key, o));
+	return el('div', { class: 'row', 'data-key': key }, el('label', { for: id, class: 'grow' }, el('div', { class: 'rt' }, title), sub ? el('div', { class: 'rs' }, sub) : null), box);
+}
+
+async function choiceChanged(s, key, choices, o) {
+	const v = choices[Number(s.value)][0];
+	try {
+		await setPref(key, v);
+		if (o.onChange)
+			await o.onChange(v);
+	} catch {
+		notice(tr('The setting could not be saved.'));
+	}
+}
+
+/** A choice for a stored value. choices: [value, label][] (labels translated). Numbers are stored as numbers.
+ *  @param {string} key @param {string} title @param {[any, string][]} choices @param {{ sub?: string, onChange?: (v: any) => any, disabled?: boolean }} [o] */
+export function choiceRow(key, title, choices, o = {}) {
+	const id = nextId('ch');
+	const s = el('select', { id, disabled: o.disabled });
+	const cur = pref(key, choices.length ? choices[0][0] : '');
+	choices.forEach(([v, label], i) => {
+		const op = el('option', { value: String(i) }, label);
+		if (v === cur)
+			op.selected = true;
+		s.append(op);
+	});
+	s.addEventListener('change', () => void choiceChanged(s, key, choices, o));
+	return el('div', { class: 'row col', 'data-key': key }, el('label', { for: id }, el('div', { class: 'rt' }, title), o.sub ? el('div', { class: 'rs' }, o.sub) : null), s);
+}
+
+async function textChanged(inp, err, key, o) {
+	const t = inp.value;
+	const e = o.check ? o.check(t) : null;
+	err.hidden = !e;
+	err.textContent = e || '';
+	if (e)
+		return;
+	const v = o.store ? o.store(t) : t;
+	try {
+		await setPref(key, v);
+		if (o.onChange)
+			await o.onChange(v);
+	} catch {
+		notice(tr('The setting could not be saved.'));
+	}
+}
+
+/** A text field for a stored string. check(text) returns an error text (translated) or null; the value is stored on
+ *  change (leaving the field / Enter) only when it passes. @param {string} key @param {string} title
+ *  @param {{ sub?: string, check?: (t: string) => string|null, inputmode?: string, type?: string, secret?: boolean,
+ *  placeholder?: string, store?: (t: string) => any, onChange?: (v: any) => any }} [o] */
+export function textRow(key, title, o = {}) {
+	const id = nextId('tx');
+	const err = el('div', { class: 'err', role: 'alert', hidden: true });
+	const cur = pref(key, '');
+	const inp = el('input', { id, type: o.secret ? 'password' : (o.type || 'text'), inputmode: o.inputmode, autocomplete: 'off', spellcheck: 'false', placeholder: o.placeholder });
+	inp.value = cur === null || cur === undefined ? '' : String(cur);
+	inp.addEventListener('change', () => void textChanged(inp, err, key, o));
+	// the label stands above the field (R13-A: a long label never sits inside the field)
+	return el('div', { class: 'row col', 'data-key': key }, el('label', { for: id }, el('div', { class: 'rt' }, title), o.sub ? el('div', { class: 'rs' }, o.sub) : null), inp, err);
+}
+
+async function pressed(state, fn) {
+	if (state.busy)
+		return; // single flight, as onTap in BatRay
+	state.busy = true;
+	try {
+		await fn();
+	} finally {
+		state.busy = false;
+	}
+}
+
+/** A button row. @param {string} label @param {() => any} fn @param {{ main?: boolean, disabled?: boolean, id?: string }} [o] */
+export function button(label, fn, o = {}) {
+	const b = el('button', { type: 'button', class: o.main ? 'main' : null, disabled: o.disabled, id: o.id }, label);
+	const state = { busy: false };
+	b.addEventListener('click', () => void pressed(state, fn));
+	return b;
+}
+
+let noticeEl = null;
+let noticeAc = null;
+
+async function hideNotice(ms, signal) {
+	try {
+		await sleep(ms, signal);
+	} catch {
+		return; // a newer notice took the line
+	}
+	if (noticeEl)
+		noticeEl.hidden = true;
+}
+/** A short notice at the bottom (a result the person just asked for; not a status). @param {string} text */
+export function notice(text, ms = 4000) {
+	if (!noticeEl) {
+		noticeEl = el('div', { id: 'notice', role: 'status', 'aria-live': 'polite' });
+		document.body.append(noticeEl);
+	}
+	noticeEl.textContent = text;
+	noticeEl.hidden = false;
+	if (noticeAc)
+		noticeAc.abort(); // a newer notice owns the line
+	noticeAc = new AbortController();
+	void hideNotice(ms, noticeAc.signal);
+}
+
+let dialogOpen = 0;
+export const isDialogOpen = () => dialogOpen > 0;
+const closers = [];
+/** Close the top dialog (Android Back). */
+export function closeTopDialog() {
+	const c = closers[closers.length - 1];
+	if (c)
+		c();
+}
+
+/** A modal dialog: title, body nodes, buttons [value, label, {main}]. Resolves the value of the button pressed, or
+ *  null when dismissed (Back, Escape) or when its page is left (signal: the page's). @param {string} title
+ *  @param {any[]} body @param {[any, string, any?][]} buttons @param {{ signal: AbortSignal }} opts */
+export async function dialog(title, body, buttons, { signal } = {}) {
+	const done = new Flag(false);
+	let value = null;
+	const d = /** @type {HTMLDialogElement} */ (el('dialog', { 'aria-labelledby': nextId('dlg') }));
+	const h = el('h2', { id: d.getAttribute('aria-labelledby') }, title);
+	const row = el('div', { class: 'brow' });
+	const close = (v) => {
+		value = v;
+		done.set(true);
+	};
+	for (const [v, label, o] of buttons)
+		row.append(el('button', { type: 'button', class: o && o.main ? 'main' : null, onclick: () => close(v) }, label));
+	d.append(h, el('div', { class: 'dbody' }, ...body), row);
+	d.addEventListener('cancel', (e) => {
+		e.preventDefault();
+		close(null);
+	});
+	document.body.append(d);
+	dialogOpen++;
+	const closer = () => close(null);
+	closers.push(closer);
+	d.showModal();
+	try {
+		await done.wait(true, { signal });
+	} catch {
+		value = null; // the page was left
+	} finally {
+		dialogOpen--;
+		closers.splice(closers.indexOf(closer), 1);
+		d.close();
+		d.remove();
+	}
+	return value;
+}
+
+/** Yes / no question. @param {string} title @param {string} text @param {string} yes @param {string|null} no
+ *  @param {{ signal: AbortSignal }} opts */
+export async function confirmDialog(title, text, yes, no, opts) {
+	return (await dialog(title, [el('p', null, text)], [[false, no || tr('Cancel')], [true, yes, { main: true }]], opts)) === true;
+}

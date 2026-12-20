@@ -53,10 +53,38 @@ section h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 6
 #offline ul { padding-left: 18px; }
 #offline li { margin: 4px 0; }
 .dim { color: var(--dim); font-size: 13px; }
+#menubtn { font-size: 20px; }
+#menu { position: fixed; inset: 0 auto 0 0; width: min(300px, 85vw); background: var(--card); z-index: 20; overflow-y: auto;
+	box-shadow: 2px 0 12px rgba(0,0,0,.5); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+#menu nav a { display: flex; align-items: center; min-height: 48px; padding: 0 16px; color: var(--fg); text-decoration: none; }
+#menu nav a:focus, #menu nav a:hover { background: var(--free); }
+.pagebar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
+.pagebar h1 { font-size: 18px; margin: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
+.page { padding-bottom: 24px; }
+.card { background: var(--card); margin: 8px; border-radius: 8px; padding: 8px 10px; }
+.card h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 600; }
+.row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; border-top: 1px solid var(--free); }
+.row:first-of-type { border-top: 0; }
+.row.col { flex-direction: column; align-items: stretch; }
+.row .grow { flex: 1 1 auto; }
+.rt { font-size: 15px; }
+.rs { color: var(--dim); font-size: 13px; }
+.row input[type=checkbox] { width: 28px; height: 28px; flex: 0 0 auto; }
+.row select, .row input[type=text], .row input[type=password], .row input[type=url], .row input[type=number], .row textarea {
+	min-height: 44px; background: var(--bg); color: var(--fg); border: 1px solid var(--free); border-radius: 6px; padding: 0 8px; font: inherit; width: 100%; box-sizing: border-box; }
+.err { color: var(--warn); font-size: 13px; }
+.brow { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+dialog { background: var(--card); color: var(--fg); border: 1px solid var(--free); border-radius: 10px; max-width: min(520px, 92vw); max-height: 85vh; overflow-y: auto; }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog h2 { font-size: 17px; margin: 0 0 8px; }
+#notice { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--fg);
+	color: var(--bg); padding: 10px 16px; border-radius: 8px; max-width: 90vw; z-index: 30; }
+[hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <header>
+	<button id="menubtn" type="button" aria-label="Menu" aria-controls="menu" aria-expanded="false">&#9776;</button>
 	<h1>Bluetooth GNSS <span class="beta">BETA</span></h1>
 	<button id="connect" class="main" type="button">Connect</button>
 	<button id="disconnect" type="button" hidden>Disconnect</button>
@@ -64,6 +92,7 @@ section h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 6
 	<button id="classic" type="button">Classic screen</button>
 	<div id="link">Not connected</div>
 </header>
+<div id="page-main">
 <section id="status" aria-labelledby="headline">
 	<div id="headline">Waiting for data from the receiver</div>
 	<div id="mockline">No data</div>
@@ -94,6 +123,9 @@ section h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 6
 	<ul id="offlist"></ul>
 	<div class="dim">Only the parts of the file for this area are downloaded. The app downloads from the address you type and from nowhere else: check that the map's licence allows keeping it offline.</div>
 </section>
+</div>
+<div id="page" hidden></div>
+<div id="menu" hidden></div>
 <script src="vendor/maplibre-gl.js"></script>
 <script type="module" src="app.js"></script>
 </body>

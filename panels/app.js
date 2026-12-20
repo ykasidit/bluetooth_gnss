@@ -5,6 +5,8 @@
 // only set a Flag or push a Channel.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { Channel, Flag, select, sleep } from './sync.js';
+import { on as onShell, post } from './bridge.js';
+import './nav.js';
 import { bars, mapFallback, mapStyle, mapStyleName, nextMapStyle, skyPoint, sysName, DEFAULT_MAP, OFFLINE } from './sky-logic.js';
 import { crosses180, listable, fileText, jobShare, jobText, offlineStyle, planOk, planText, regionOf, running } from './offline-logic.js';
 import { fixed, glance, hemi, linkText, mockLineText, noteText, sendTitle } from './view-text.js';
@@ -34,12 +36,7 @@ let offNote = false; // #note holds the already-running note: it stays until tha
 const mapCmd = new Channel(); // map callbacks and the Map button push here; mapRun is the one reader
 const life = new AbortController(); // the page's lifetime: every loop below waits on it
 
-// ---- bridge: the WebMessageListener object, or the JavascriptInterface fallback (window.btgnssReceive) ----
-const br = window.btgnss;
-function post(o) {
-	if (br && typeof br.postMessage === 'function')
-		br.postMessage(JSON.stringify(o));
-}
+// ---- bridge (bridge.js owns the WebMessageListener / JavascriptInterface; this shell takes view, note, offline) ----
 
 /** A report of the download shown now or a newer one; an older download's late report is dropped (R7-W1). A report
  *  without a number (a refusal before any download started) is always current. */
@@ -102,13 +99,8 @@ function onData(data) {
 	if (o.k === 'view' && o.view && typeof o.view === 'object' && o.view.view_v === 1)
 		render(o.view, typeof o.link === 'string' ? o.link : 'idle');
 }
-try {
-	if (br)
-		br.onmessage = (ev) => onData(ev && ev.data);
-} catch {
-	// an old WebView's JavascriptInterface object takes no property: window.btgnssReceive is the way in
-}
-window.btgnssReceive = onData;
+for (const k of ['view', 'note', 'offline', 'offline_job'])
+	onShell(k, onData);
 
 function probeGl() {
 	const r = { webgl1: false, webgl2: false };

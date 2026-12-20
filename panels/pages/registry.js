@@ -1,0 +1,10 @@
+// The web screen's pages (nav.js). A page module exports `page` = { id, title (English, through tr()), menu (order in
+// the menu, null = not in it), mount(root, ctx) }: ctx = { signal (aborted when the page is left), sub, params, go }.
+// One import line per page; keep the list sorted by id.
+// Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
+import { page as about } from './about.js';
+
+/** @typedef {{ signal: AbortSignal, sub: string[], params: Record<string, string>, go: (page: string, sub?: string[], params?: Record<string, string>) => void }} PageCtx */
+/** @typedef {{ id: string, title: string, menu: number|null, mount: (root: HTMLElement, ctx: PageCtx) => Promise<void> }} Page */
+/** @type {Page[]} */
+export const PAGES = [about];
