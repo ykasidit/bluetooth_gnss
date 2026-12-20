@@ -147,7 +147,12 @@ public final class offline_map {
                 current.compareAndSet(j, null);
             }
         }, "offline_map");
-        t.start();
+        try {
+            t.start();
+        } catch (Throwable e) { // no thread to be had: the slot is free again, never "already running" for good
+            current.compareAndSet(j, null);
+            return false;
+        }
         return true;
     }
 
@@ -269,10 +274,24 @@ public final class offline_map {
                 throw new refused_exception("no_space");
             tmp = new File(dir, "tmp_" + id + ".ranges");
             long done = 0;
-            try (OutputStream o = local_out(tmp)) {
+            tell(j, "tiles", 0, total, 0, null, true); // the index is read: the bar has a size from here (R8S-2)
+            try (OutputStream file = local_out(tmp)) {
+                final long[] told = {0};
+                // a range can be hundreds of MB: progress is told as its bytes arrive (throttled in tell), not per range
+                final OutputStream o = new java.io.FilterOutputStream(file) {
+                    @Override
+                    public void write(byte[] b, int off, int len) throws IOException {
+                        file.write(b, off, len);
+                        final long was = told[0];
+                        told[0] += len;
+                        // the first bytes after the index and every whole MB are told at once; between, throttled
+                        tell(j, "tiles", told[0], total, 0, null, was == 0 || (was >> 20) != (told[0] >> 20));
+                    }
+                };
                 for (long[] r : ranges) {
                     fetch(j, url, r[0], r[1], o);
                     done += r[1];
+                    told[0] = done;
                     tell(j, "tiles", done, total, 0, null, false);
                 }
             }
