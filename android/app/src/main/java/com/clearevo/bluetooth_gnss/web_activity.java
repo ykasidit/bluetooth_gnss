@@ -278,6 +278,9 @@ public class web_activity extends Activity {
             case "classic":
                 finish();
                 break;
+            case "call":
+                call(o);
+                break;
             default:
                 break;
         }
@@ -410,4 +413,29 @@ public class web_activity extends Activity {
 
     /** The map files' IO jobs alive (list, delete), at most main_work.LIVE_MAX. */
     static final java.util.concurrent.atomic.AtomicInteger maps_live = new java.util.concurrent.atomic.AtomicInteger(0);
+    /** A page's call (bridge.js call()): the share methods here (share_calls, phase 6); every other method is
+     *  answered not_implemented until the shell services join (docs/web_pages.md). Answered on the main thread. */
+    void call(JSONObject o) {
+        final Object id = o.opt("id");
+        final String method = o.optString("method", "");
+        if (!share_calls.handles(method)) {
+            send_answer(id, share_calls.fail("not_implemented"));
+            return;
+        }
+        final File dir = getFilesDir();
+        final JSONObject args = o.optJSONObject("args");
+        final JSONObject busy = share_calls.fail("busy");
+        main_work.run(share_live, method, () -> share_calls.answer(dir, method, args), busy, (a) -> runOnUiThread(() -> send_answer(id, a)));
+    }
+
+    void send_answer(@Nullable Object id, JSONObject a) {
+        try {
+            send(a.put("k", "answer").put("id", id == null ? JSONObject.NULL : id).toString());
+        } catch (JSONException e) {
+            // an answer always goes into a JSONObject
+        }
+    }
+
+    /** The share calls' jobs alive, at most main_work.LIVE_MAX. */
+    static final java.util.concurrent.atomic.AtomicInteger share_live = new java.util.concurrent.atomic.AtomicInteger(0);
 }

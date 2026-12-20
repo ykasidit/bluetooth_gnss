@@ -1,0 +1,76 @@
+// Share live (batray_merge phase 6), the pure part of the Share page: what the state from share_status means, the
+// words of the warning, the name rule. No DOM, clock or network (the gate checks). The Java side is
+// share_sender.java / share_calls.java; the viewer is clearevo.com/btgnss/ (clearevo_online_tools public/btgnss).
+// Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
+
+/** live-logic.js MAX_CHANNEL_NAME, share_logic.NAME_MAX. */
+export const NAME_MAX = 40;
+/** How often the page asks share_status. */
+export const POLL_MS = 2000;
+
+/** The warning shown before the first share, line by line (English; tr() by the page). Facts from the code: the
+ *  relay (ykasidit.github.io batray/relay room.rs) keeps the newest message of each kind with no time limit in its
+ *  code; it cannot read them (AES-GCM, the key only in the link's # part, which browsers never send). */
+export const WARNING = Object.freeze([
+	'What is shared: everything this screen shows - your position, its accuracy and speed, the satellites, the receiver\'s state - about once a second while you share.',
+	'Who can see it: anyone who has the link. The link holds the key; whoever you send it to can pass it on.',
+	'Where it goes: through the relay at clearevo.com. It is encrypted on this phone, so the relay cannot read it.',
+	'How long it is kept: the relay keeps the newest message for viewers who open the link later; its code sets no time limit. Stop replaces it with "sharing stopped". If the phone loses its connection first, the last position stays there.',
+	'Sharing stops when you tap Stop or Disconnect. It goes on with the screen off while the app is connected.',
+]);
+export const CONSENT = 'I understand: anyone with the link can see my position while I share.';
+
+/** A name as share_logic.clean_name keeps it (the page shows what the phone will send). */
+export function cleanName(s) {
+	const ctl = (c) => c < 0x20 || (c >= 0x7f && c <= 0x9f) || c === 0x2028 || c === 0x2029;
+	const t = typeof s === 'string' ? Array.from(s, (ch) => (ctl(ch.codePointAt(0)) ? ' ' : ch)).join('').trim() : '';
+	if (t === '')
+		return 'Bluetooth GNSS';
+	const cps = Array.from(t);
+	return cps.length <= NAME_MAX ? t : cps.slice(0, NAME_MAX).join('').trim();
+}
+
+const STATES = new Set(['off', 'starting', 'connecting', 'live', 'retry', 'stopping']);
+
+/** The page's model of a share_status answer (anything else is "not known"). */
+export function shareModel(st) {
+	const s = st && typeof st === 'object' ? st : {};
+	const state = typeof s.state === 'string' && STATES.has(s.state) ? s.state : 'unknown';
+	const viewers = Number.isInteger(s.viewers) && s.viewers >= 0 ? s.viewers : 0;
+	const on = state !== 'off' && state !== 'unknown';
+	const link = on && typeof s.link === 'string' && /^https:\/\/www\.clearevo\.com\/btgnss\/\?view=[A-Za-z0-9_-]{22}#k=[A-Za-z0-9_-]{22}$/.test(s.link) ? s.link : '';
+	return {
+		state,
+		on,
+		consent: s.consent === true,
+		viewers,
+		link,
+		name: typeof s.name === 'string' ? s.name : '',
+		canStart: state === 'off',
+		canStop: on && state !== 'stopping',
+	};
+}
+
+/** The status line: [English text, args] for tr(). */
+export function stateText(m) {
+	switch (m.state) {
+		case 'off': return ['Not sharing', null];
+		case 'starting': return ['Starting...', null];
+		case 'connecting': return ['Connecting to the relay...', null];
+		case 'live': return m.viewers === 1 ? ['Sharing live - 1 viewer', null] : ['Sharing live - {n} viewers', { n: m.viewers }];
+		case 'retry': return ['The relay is not reached - trying again', null];
+		case 'stopping': return ['Stopping...', null];
+		default: return ['Share state not known', null];
+	}
+}
+
+/** What share_start answered: null when started, else the English reason. */
+export function startRefusal(v) {
+	const r = v && typeof v === 'object' ? v.started : undefined;
+	switch (r) {
+		case 'started': return null;
+		case 'busy': return 'A share is already running.';
+		case 'no_consent': return 'Read and accept the warning first.';
+		default: return 'Sharing could not start.';
+	}
+}

@@ -56,4 +56,14 @@ public class NativeParser {
     public static native int pm_rleaf(long h, long offset, byte[] stored);
 
     public static native void pm_rclose(long h);
+
+    // Sharing (phase 6, clearevo_engine share.rs, BatRay's format): an envelope {k, p: {id, name}, v, t} sealed with
+    // AES-128-GCM under the link's key (base64url) and a fresh 12-byte IV, as standard base64; null on bad input.
+    public static native String share_seal(String key_b64url, byte[] iv, String kind, String id, String name, String v_json, double t_ms);
+
+    // The envelope JSON of a sealed message, or null when the key does not open it.
+    public static native String share_open(String key_b64url, String b64);
+
+    // The viewer link https://www.clearevo.com/btgnss/?view=<room>#k=<key>, or null for an id that is not 22 characters.
+    public static native String share_link(String room, String key_b64url);
 }

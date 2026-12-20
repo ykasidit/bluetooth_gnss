@@ -1,0 +1,3 @@
+qrcode.js: QR Code Generator for JavaScript, Copyright (c) 2009 Kazuhiko Arase, MIT licence (the
+file header says so: http://www.opensource.org/licenses/mit-license.php). Unchanged copy of
+clearevo_online_tools public/batray/qrcode.js.
