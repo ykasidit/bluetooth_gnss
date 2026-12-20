@@ -19,8 +19,9 @@ import java.util.Map;
 
 /**
  * The phone's compass for the screen (WP15: compass-oriented sky plot, heading-up map; both off
- * by default). The rotation vector sensor runs only while the app listens and the activity is in
- * front (app_calls calls pause / resume). The callback only decides (compass_view, pure) and
+ * by default). The rotation vector sensor runs only while the app listens and the activity is
+ * started (app_calls calls pause at onPause / onStop, resume at onStart / onResume): a page that asks
+ * while the screen is stopped gets the sensor at the next start, not before. The callback only decides (compass_view, pure) and
  * posts; nothing is logged per reading.
  */
 final class compass_ui_shell implements SensorEventListener {
@@ -28,6 +29,7 @@ final class compass_ui_shell implements SensorEventListener {
     private final SensorManager sm;
     private app_sink sink;
     private boolean registered;
+    private boolean paused = true; // until the activity starts
     private double last_az = Double.NaN;
     private long last_ns;
 
@@ -47,16 +49,18 @@ final class compass_ui_shell implements SensorEventListener {
     }
 
     void pause() {
+        paused = true;
         stop();
     }
 
     void resume() {
+        paused = false;
         if (sink != null)
             start();
     }
 
     private void start() {
-        if (registered || sink == null)
+        if (registered || sink == null || paused)
             return;
         final Sensor s = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
         if (s == null || !sm.registerListener(this, s, SensorManager.SENSOR_DELAY_UI)) {

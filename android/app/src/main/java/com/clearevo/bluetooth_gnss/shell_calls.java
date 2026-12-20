@@ -155,6 +155,7 @@ final class shell_calls {
                     return;
                 }
                 final long gen = map_file.next_gen(); // the shown file goes: a page that opens another shows nothing meanwhile
+                map_file.owner.set(h); // this screen's file now (close_owned at its onDestroy)
                 map_file.release(map_file.current.getAndSet(null));
                 final boolean started = main_work.run(live, m, () -> map_file.open(h, gen, (String) uri), map_file.refused_busy(),
                         out -> h.post(() -> r.success(out)));

@@ -183,4 +183,62 @@ public final class web_logic {
             return "unknown";
         return v.length() > 40 ? v.substring(0, 40) : v;
     }
+
+    // ---- no WebView (FR3-O1) and a renderer that keeps going (FR3-O2)
+
+    /** What the screen shows instead of the page: nothing (the page is there or being made), the WebView could not
+     *  be made, or the renderer went too often. */
+    public static final int NO_WEB_NONE = 0, NO_WEB_MISSING = 1, NO_WEB_RENDERER = 2;
+
+    /** At most REMAKES_MAX pages are made again after a lost renderer within REMAKE_WINDOW_NS (3 in 60 s, monotonic
+     *  clock); past that the screen shows a message with Try again instead of a loop of WebViews made and lost. */
+    public static final int REMAKES_MAX = 3;
+    public static final long REMAKE_WINDOW_NS = 60_000_000_000L;
+
+    /** Another page may be made now: fewer than REMAKES_MAX of the times in `remakes_ns` (0 = none) are inside the
+     *  window before now. */
+    public static boolean remake_due(long[] remakes_ns, long now_ns) {
+        int n = 0;
+        for (final long t : remakes_ns)
+            if (t != 0 && now_ns - t < REMAKE_WINDOW_NS)
+                n++;
+        return n < REMAKES_MAX;
+    }
+
+    /** Notes a remake at now_ns in place of the oldest time kept. */
+    public static void remake_note(long[] remakes_ns, long now_ns) {
+        if (remakes_ns.length == 0)
+            return;
+        int oldest = 0;
+        for (int i = 1; i < remakes_ns.length; i++)
+            if (remakes_ns[i] < remakes_ns[oldest])
+                oldest = i;
+        remakes_ns[oldest] = now_ns;
+    }
+
+    /** Why the renderer went, as the trace says it (RenderProcessGoneDetail.didCrash). */
+    public static String render_gone_kind(boolean crashed) {
+        return crashed ? "crashed" : "killed by Android";
+    }
+
+    /** onStart makes the page again when there is none, except after a renderer that went too often: then only the
+     *  person's Try again does (a hidden-shown cycle would be the loop the bound stops). A WebView that could not be
+     *  made is tried again at every start (an update of Android System WebView may have finished). */
+    public static boolean start_makes(boolean have_web, int no_web) {
+        return !have_web && no_web != NO_WEB_RENDERER;
+    }
+
+    /** The English text of the screen's native message (ui_text translates it); "" for none. The missing-WebView
+     *  words are the page's own (panels/index.html, a WebView too old). */
+    public static String no_web_text(int no_web) {
+        if (no_web == NO_WEB_MISSING)
+            return NO_WEB_MISSING_TEXT;
+        if (no_web == NO_WEB_RENDERER)
+            return NO_WEB_RENDERER_TEXT;
+        return "";
+    }
+
+    public static final String NO_WEB_MISSING_TEXT = "This screen needs a newer Android System WebView. Update it from the Play Store (Android System WebView or Chrome), then open the app again.";
+    public static final String NO_WEB_RENDERER_TEXT = "The screen stopped several times in a minute. Tap Try again. If it keeps stopping, update Android System WebView from the Play Store.";
+    public static final String TRY_AGAIN = "Try again";
 }
