@@ -1758,4 +1758,7 @@ const Map<String, String> jaText = {
   "Version {v}": "バージョン {v}",
   "Free software under the GNU General Public License, version 2.": "GNU 一般公衆利用許諾書 バージョン 2 のフリーソフトウェアです。",
   "Parts of this app were written with Claude (an AI model), directed, guided and reviewed by the developer.": "このアプリの一部は Claude (AI モデル) を使って書かれ、開発者が指示・指導・レビューしました。",
+  // web screen: WP-P1a (Settings pages; the page frame's two notices they show)
+  "This page could not be opened.": "このページを開けませんでした。",
+  "The setting could not be saved.": "設定を保存できませんでした。",
 };

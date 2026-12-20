@@ -116,7 +116,8 @@ export const OTHER_SETTINGS = [
 	'ntrip_srv_pass',
 ];
 
-const SECRET = new Set(SECRET_SETTINGS);
+// the typed datum parameters are the person's own numbers: masked like the secret settings (merge of WP-P1c and WP-P3)
+const SECRET = new Set([...SECRET_SETTINGS, 'mock_datum_custom']);
 /** Settings logged only as set / empty: credentials, a position, a host on the person's network, a file location.
  *  @param {string} key @param {any} value */
 export function settingLogText(key, value) {
