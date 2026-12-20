@@ -44,10 +44,12 @@ final class shell_calls {
     static final String VIEW_CLEAR_SAMPLES = "view_clear_samples";
     static final String SETTINGS_FETCH = "settings_fetch";
     static final String SETTINGS_FETCH_CANCEL = "settings_fetch_cancel";
+    static final String MAP_FILE_OPEN = "map_file_open";
+    static final String CLOSE_MAP_FILE = "close_map_file"; // Flutter's name too: the web screen's goes here (its own file)
 
     static final Set<String> METHODS = Set.of(APP_INFO, OPEN_URL, SHARE_TEXT, SHARE_FILE, SHARE_FILES, KEEP_SCREEN_ON,
             COPY_TEXT, FILES_LIST, FILE_READ, FILE_WRITE, FILE_DELETE, FILE_RENAME, VIEW_TRACK, VIEW_SAMPLES, VIEW_CLEAR_TRACK,
-            VIEW_CLEAR_SAMPLES, SETTINGS_FETCH, SETTINGS_FETCH_CANCEL);
+            VIEW_CLEAR_SAMPLES, SETTINGS_FETCH, SETTINGS_FETCH_CANCEL, MAP_FILE_OPEN, CLOSE_MAP_FILE);
 
     private shell_calls() {
     }
@@ -146,6 +148,24 @@ final class shell_calls {
                 t.start();
                 return;
             }
+            case MAP_FILE_OPEN: {
+                final Object uri = call.argument("uri");
+                if (!(uri instanceof String) || ((String) uri).isEmpty() || ((String) uri).length() > shell_logic.URL_CHARS_MAX) {
+                    fail(r, m, shell_logic.E_BAD_ARGS, "uri");
+                    return;
+                }
+                final long gen = map_file.next_gen(); // the shown file goes: a page that opens another shows nothing meanwhile
+                map_file.release(map_file.current.getAndSet(null));
+                final boolean started = main_work.run(live, m, () -> map_file.open(h, gen, (String) uri), map_file.refused_busy(),
+                        out -> h.post(() -> r.success(out)));
+                if (!started)
+                    Log.d(TAG, m + ": answered busy");
+                return;
+            }
+            case CLOSE_MAP_FILE:
+                map_file.close();
+                r.success(null);
+                return;
             case SETTINGS_FETCH_CANCEL:
                 settings_fetch.cancel();
                 r.success(null);

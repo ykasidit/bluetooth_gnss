@@ -36,4 +36,10 @@ interface shell_host {
     void keep_screen_on(boolean on);
 
     void copy_text(String text);
+
+    /** The picked map file (a content URI) opened for reading, or null. Called on a worker. */
+    map_file.@Nullable source map_source(String uri) throws Exception;
+
+    /** An MBTiles file opened read only (Android's SQLite). Called on a worker. */
+    map_file.db mbtiles(String path) throws Exception;
 }

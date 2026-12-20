@@ -151,6 +151,21 @@ final class shell_android implements shell_host {
     }
 
     @Override
+    public map_file.@Nullable source map_source(String uri) throws Exception {
+        final android.os.ParcelFileDescriptor pfd = app.getContentResolver().openFileDescriptor(Uri.parse(uri), "r");
+        if (pfd == null)
+            return null;
+        // the stream owns the descriptor: closing it (or its channel) closes it once
+        final android.os.ParcelFileDescriptor.AutoCloseInputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd);
+        return new map_file.source(in.getChannel(), "/proc/self/fd/" + pfd.getFd(), in);
+    }
+
+    @Override
+    public map_file.db mbtiles(String path) {
+        return new map_db_sqlite(path);
+    }
+
+    @Override
     public void copy_text(String text) {
         final ClipboardManager cm = (ClipboardManager) app.getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm != null)

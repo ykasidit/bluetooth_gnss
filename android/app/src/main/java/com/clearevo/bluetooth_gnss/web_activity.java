@@ -98,6 +98,7 @@ public class web_activity extends Activity {
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .addPathHandler("/offline/", path -> offline_tiles.serve(maps_dir, path))
+                .addPathHandler("/mapfile/", web_activity::map_tile)
                 .build();
         w.setWebViewClient(new WebViewClientCompat() {
             @Override
@@ -206,6 +207,7 @@ public class web_activity extends Activity {
     @Override
     protected void onDestroy() {
         app.on_destroy(); // every pick in flight is answered, the map file closed
+        map_file.close(); // the file this screen showed (map_file_open)
         listen_none();
         offline_map.unlisten(maps_listener);
         final WebView w = web;
@@ -213,6 +215,20 @@ public class web_activity extends Activity {
         if (w != null)
             w.destroy();
         super.onDestroy();
+    }
+
+    /** A tile of the picked map file (map_file): 200, 204 for one the file lacks, 404 otherwise (never the network). */
+    static WebResourceResponse map_tile(String path) {
+        final byte[] b = map_file.tile(path);
+        final String mime = map_file.mime();
+        if (b == null || mime == null)
+            return offline_tiles.not_found();
+        final java.util.Map<String, String> head = new java.util.HashMap<>();
+        head.put("Access-Control-Allow-Origin", "*");
+        head.put("Cache-Control", "no-cache");
+        if (b.length == 0)
+            return new WebResourceResponse(mime, null, 204, "No Content", head, new java.io.ByteArrayInputStream(b));
+        return new WebResourceResponse(mime, null, 200, "OK", head, new java.io.ByteArrayInputStream(b));
     }
 
     static bluetooth_gnss_service service() {

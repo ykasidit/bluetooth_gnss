@@ -350,6 +350,27 @@ public class test_shell_calls {
         public void copy_text(String text) {
             seen.add("copy " + text);
         }
+
+        /** map_file_open: uri -> a local file (the picked file's stand-in), and the MBTiles fake for a path. */
+        final HashMap<String, File> map_files = new HashMap<>();
+        final HashMap<String, map_file.db> dbs = new HashMap<>();
+
+        @Override
+        public map_file.@Nullable source map_source(String uri) throws Exception {
+            final File f = map_files.get(uri);
+            if (f == null)
+                return null;
+            final java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r");
+            return new map_file.source(raf.getChannel(), f.getPath(), raf);
+        }
+
+        @Override
+        public map_file.db mbtiles(String path) throws Exception {
+            final map_file.db d = dbs.get(path);
+            if (d == null)
+                throw new java.io.IOException("not a database");
+            return d;
+        }
     }
 
     static HashMap<String, Object> args(Object... kv) {
@@ -480,13 +501,13 @@ public class test_shell_calls {
         assertTrue(c.contains("final shell_host m_shell = new shell_android(this);"));
         assertEquals(Set.of("app_info", "open_url", "share_text", "share_file", "share_files", "keep_screen_on", "copy_text",
                 "files_list", "file_read", "file_write", "file_delete", "file_rename", "view_track", "view_samples", "view_clear_track",
-                "view_clear_samples", "settings_fetch", "settings_fetch_cancel"), shell_calls.METHODS);
+                "view_clear_samples", "settings_fetch", "settings_fetch_cancel", "map_file_open", "close_map_file"), shell_calls.METHODS);
         // not one of Flutter's methods (a name taken by both would be answered by the shell for the web only)
         File g = new File("src/test/resources/bm_golden/method_channel.txt");
         if (!g.isFile())
             g = new File("app/src/test/resources/bm_golden/method_channel.txt");
         for (String m : Files.readAllLines(g.toPath(), StandardCharsets.UTF_8))
-            assertFalse(m, shell_calls.METHODS.contains(m));
+            assertFalse(m, shell_calls.METHODS.contains(m) && !m.equals(shell_calls.CLOSE_MAP_FILE)); // the web screen closes its own file
         // the provider the shares go through
         File man = new File("src/main/AndroidManifest.xml");
         if (!man.isFile())
@@ -502,7 +523,7 @@ public class test_shell_calls {
         final Set<String> bad = Set.of("url", "text", "subject", "name", "names", "root", "roots", "files", "f", "path", "args",
                 "call", "getMessage", "getName", "getPath", "getAbsolutePath", "arguments", "argument");
         int lines = 0;
-        for (String file : new String[] {"shell_calls.java", "shell_files.java", "shell_android.java", "settings_fetch.java"}) {
+        for (String file : new String[] {"shell_calls.java", "shell_files.java", "shell_android.java", "settings_fetch.java", "map_file.java", "map_db_sqlite.java"}) {
             for (String l : src(file).split("\n")) {
                 if (!l.matches(".*\\bLog\\.(d|repeat|always)\\(.*") || l.trim().startsWith("//"))
                     continue;

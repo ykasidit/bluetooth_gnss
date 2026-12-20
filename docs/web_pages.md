@@ -71,6 +71,8 @@ Flutter screen keeps its plugins.
 | `view_clear_track` / `view_clear_samples` | - | `null` (the map's Clear track / the plot's Clear) |
 | `settings_fetch` | `{url, max_bytes? (1..1048576), timeout_ms? (1..20000), redirects_max? (0..3)}` (absent = the cap) | `{text}` or `{error, code?}`, `error` one of `timeout`, `tls`, `redirects`, `redirect to non-https`, `http` (with `code`, the status), `too big`, `not utf-8`, `network`, `cancelled` |
 | `settings_fetch_cancel` | - | `null`; the fetch in flight answers `{error: "cancelled"}` |
+| `map_file_open` | `{uri}` (the picked file's content URI, as `pick_map_file` gives it) | `{url: "https://appassets.androidplatform.net/mapfile/<gen>/{z}/{x}/{y}", kind: "mbtiles"\|"pmtiles", format: "png"\|"jpg"\|"webp", min_zoom, max_zoom, attribution}` or `{refused: "notMapFile"\|"vector"\|"unsupported"\|"noIndex"\|"corrupt"\|"notOpened"\|"closed"\|"busy"}` |
+| `close_map_file` | - | `null` (the web screen's own file; the Flutter screen's `close_map_file` stays its own) |
 
 - `dir` is one of `log` (the folder of recordings and the rx log, as `get_log_dir`), `trace` (the folder of
   `app_trace.txt`: the same folder), `cache` (`getCacheDir()`), `share_tmp` (`<log>/share_tmp`, as
@@ -110,6 +112,23 @@ Flutter screen keeps its plugins.
   both capped; strict UTF-8 (`CharsetDecoder` REPORT); the whole fetch within `timeout_ms` (a watchdog disconnects
   at the deadline: a server that drips is `timeout`). One fetch at a time: a new one cancels the one before. The
   trace gets the outcome kind and a character count, never the link or its host.
+- `map_file_open` (`map_file`, rules in `map_file_logic`): the file is known by its first bytes (`SQLite format 3`,
+  `PMTiles`); MBTiles opens read only in Android's SQLite (`map_db_sqlite`, at `/proc/self/fd/<n>`): metadata
+  `format` png / jpg / webp (pbf / mvt = `vector`, another = `unsupported`, none = the first tile's bytes tell),
+  SQLite's own plan for the tile lookup must search every table by an index (a `SCAN` = `noIndex`; no tiles table
+  or view = `unsupported`), zooms from metadata `minzoom` / `maxzoom`, else the tiles'; rows are TMS (flipped).
+  PMTiles goes through the engine reader (`pm_ropen` / `pm_rstep` / `pm_rleaf`): tile type 1 = `vector`, another
+  version or compression = `unsupported`, a damaged header or directory = `corrupt`. `attribution` is plain text
+  (tags dropped, at most 200 characters). `notOpened`: the content URI could not be opened (permission gone: choose
+  it again); `closed`: a newer open or a close came first; `busy`: no worker (ask again). Tiles are served by
+  `web_activity`'s asset loader at `/mapfile/<gen>/<z>/<x>/<y>`: 200, 204 for a tile the file lacks, 404 for
+  another `gen` or a failure (never the network). One file at a time: a new open closes the shown one first; the
+  web screen closes it when it is destroyed. Neither the file's name nor a tile's address reaches the trace.
+- The settings stream (`listen` `settings`) carries the Flutter screen's callback maps unchanged, e.g.
+  `get_mountpoint_list`'s `{callback_src: "get_mountpoint_list", callback_payload: [stream rows], callback_error:
+  "" or the reason}`.
+- Numbers in connect / `setLiveArgs` / `set_alarms` args may come as any JSON number (a whole one arrives as an
+  integer): the service reads them as `Number` (or text from Tasker).
 - The trace gets the method and the error code (and `open_url`'s scheme), never a name, path, address or text.
 
 Gzip in the page: `CompressionStream('gzip')`.

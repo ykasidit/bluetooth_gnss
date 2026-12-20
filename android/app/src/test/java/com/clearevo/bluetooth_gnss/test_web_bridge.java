@@ -300,8 +300,8 @@ public class test_web_bridge {
         final String body = web.substring(0, web.indexOf("\n    }\n"));
         assertTrue(body, body.contains("case web_logic.PREFS_ALL:") && body.contains("case web_logic.PREFS_SET:")
                 && body.contains("                else\n                    handle(call, result);"));
-        for (String m : shell_calls.METHODS)
-            assertFalse("a shell method is not Flutter's: " + m, before.contains(m));
+        for (String m : shell_calls.METHODS) // close_map_file: the web screen's goes to its own file (map_file)
+            assertFalse("a shell method is not Flutter's: " + m, before.contains(m) && !m.equals(shell_calls.CLOSE_MAP_FILE));
         assertFalse("prefs methods are not Flutter's", before.contains(web_logic.PREFS_ALL) || before.contains(web_logic.PREFS_SET));
     }
 
