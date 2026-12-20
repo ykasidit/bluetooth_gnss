@@ -255,9 +255,6 @@ function render(view, link) {
 	setText('link', linkText(link));
 	if (link === 'connected' && !offNote)
 		showNote(''); // an earlier "could not start" is over (never the download's own note: R8-W2)
-	const on = link !== 'idle';
-	$('connect').hidden = on;
-	$('disconnect').hidden = !on;
 	setText('headline', sendTitle(s.state));
 	$('status').classList.toggle('ok', s.live === true);
 	setText('mockline', mockLineText(view.mock_line));
@@ -608,8 +605,6 @@ $('offzoom').addEventListener('change', () => renderPlan());
 
 $('style').addEventListener('click', () => mapCmd.push({ k: 'pick' }));
 
-$('connect').addEventListener('click', () => post({ k: 'connect' }));
-$('disconnect').addEventListener('click', () => post({ k: 'disconnect' }));
 $('classic').addEventListener('click', () => post({ k: 'classic' }));
 void mapSupervise(life.signal);
 post({ k: 'ready' });

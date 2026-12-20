@@ -38,11 +38,19 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.addInitScript(() => {
 	window.__posted = [];
-	window.btgnss = { postMessage: (s) => window.__posted.push(JSON.parse(s)), onmessage: null };
+	// the service has a session: the 2 s check (main-connect.js) puts up the connected screen (WP-P2)
+	const answers = { is_bt_connected: true, prefs_all: {}, session_info: null, demo_session: '', alarm_status: { active: [] }, ntrip_status: {}, get_bd_map: {} };
+	window.btgnss = { postMessage: (s) => {
+		const m = JSON.parse(s);
+		window.__posted.push(m);
+		if (m.k === 'call')
+			setTimeout(() => window.btgnss.onmessage({ data: JSON.stringify({ k: 'answer', id: m.id, ok: true, value: m.method in answers ? answers[m.method] : null }) }), 2);
+	}, onmessage: null };
 });
 await page.goto(url);
 await page.waitForFunction(() => window.__posted.some((m) => m.k === 'ready'));
 await page.evaluate((v) => window.btgnss.onmessage({ data: JSON.stringify({ k: 'view', link: 'connected', view: v }) }), view);
+await page.waitForSelector('#status', { state: 'visible' });
 const got = await page.evaluate(() => ({
 	headline: document.getElementById('headline').textContent,
 	mock: document.getElementById('mockline').textContent,
@@ -50,12 +58,13 @@ const got = await page.evaluate(() => ({
 	lat: document.getElementById('lat').textContent,
 	bars: document.querySelectorAll('#bars .bar').length,
 	sats: document.querySelectorAll('#satg circle').length,
-	connectHidden: document.getElementById('connect').hidden,
+	connectHidden: document.getElementById('connect').offsetParent === null,
 	sky: document.getElementById('sky').getAttribute('aria-label'),
 }));
+await page.waitForSelector('#disconnect', { state: 'visible' });
 await page.click('#disconnect');
 await page.evaluate(() => window.btgnss.onmessage({ data: JSON.stringify({ k: 'note', text: 'no_saved_receiver' }) }));
-const posted = await page.evaluate(() => window.__posted.map((m) => m.k));
+const posted = await page.evaluate(() => window.__posted.map((m) => (m.k === 'call' ? m.method : m.k)));
 const note = await page.textContent('#note');
 await b.close();
 srv.close();
