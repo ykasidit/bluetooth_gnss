@@ -367,8 +367,8 @@ public class web_activity extends Activity {
             return;
         }
         Log.d(TAG, "offline map: download asked for, zoom " + (int) region[4] + " to " + (int) region[5]);
-        if (!offline_map.start(maps_dir, url, region))
-            send_job("error", "already_running");
+        if (!offline_map.start(maps_dir, url, region)) // false: another runs, or no thread to be had (R9-J1)
+            send_job("error", offline_map.running() ? "already_running" : "cannot_start");
     }
 
     void send_job(String phase, String error) {

@@ -6,7 +6,7 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { Channel, Flag, select, sleep } from './sync.js';
 import { bars, mapFallback, mapStyle, mapStyleName, nextMapStyle, skyPoint, sysName, DEFAULT_MAP, OFFLINE } from './sky-logic.js';
-import { listable, fileText, jobShare, jobText, offlineStyle, planOk, planText, regionOf, running } from './offline-logic.js';
+import { crosses180, listable, fileText, jobShare, jobText, offlineStyle, planOk, planText, regionOf, running } from './offline-logic.js';
 import { fixed, glance, hemi, linkText, mockLineText, noteText, sendTitle } from './view-text.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -62,6 +62,7 @@ function onData(data) {
 	if (!o || typeof o !== 'object' || Array.isArray(o))
 		return;
 	if (o.k === 'note') {
+		offNote = false; // #note is the shell's note now, not the download's (R9-W1)
 		showNote(noteText(o.text));
 		return;
 	}
@@ -536,6 +537,19 @@ async function mapSupervise(signal) {
 }
 
 // ---- offline maps (phase 7): the app downloads and serves; the page asks and shows ----
+/** Why the map gives no area: the 180 degree line, or nothing to read yet (R9-W2). */
+function areaWhy() {
+	const m = map;
+	if (!m)
+		return 'bad_area';
+	try {
+		const b = m.getBounds();
+		return crosses180({ w: b.getWest(), e: b.getEast() }) ? 'crosses_180' : 'bad_area';
+	} catch {
+		return 'bad_area'; // a map being removed
+	}
+}
+
 function areaNow() {
 	const m = map;
 	if (!m)
@@ -555,7 +569,7 @@ function renderPlan() {
 	if (key === offPlanKey)
 		return;
 	offPlanKey = key;
-	$('offplan').textContent = planText(r);
+	$('offplan').textContent = r === null ? planText(null, areaWhy()) : planText(r);
 	$('offget').disabled = running(offJob) || !planOk(r);
 }
 

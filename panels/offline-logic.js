@@ -129,7 +129,9 @@ const ERRORS = {
 	url_bad: 'That is not an address.',
 	url_not_https: 'Only https addresses can be downloaded.',
 	url_has_password: 'An address with a user name and password is not taken.',
-	bad_area: 'Move the map to the area first.',
+	bad_area: 'Move the map to the area to save first (an area cannot cross the 180 degree line).',
+	crosses_180: 'This view crosses the 180 degree line: move the map so the area is on one side of it.',
+	cannot_start: 'The download could not start (the phone had no room for it). Try again.',
 	too_many_maps: 'Ten maps are saved: delete one first.',
 	no_space: 'Not enough free space on the phone for this area.',
 	too_large: 'This area is too large: zoom in or ask for fewer levels.',
@@ -209,10 +211,18 @@ export function fileText(f) {
 	return 'Map ' + f.id + ': ' + sizeText(f.bytes) + ', ' + kind + z;
 }
 
-/** Before a download: how many tiles, or why not. */
-export function planText(r) {
+/** A box that still crosses the 180 degree line after it is moved into one world copy (regionOf refuses it). */
+export function crosses180(b) {
+	if (!b || !finite(b.w) || !finite(b.e) || b.e - b.w >= 360)
+		return false;
+	const k = Math.floor((b.w + 180) / 360);
+	return b.e - k * 360 > 180;
+}
+
+/** Before a download: how many tiles, or why not (`why`: the reason the map gave no area). */
+export function planText(r, why = 'bad_area') {
 	if (r === null)
-		return ERRORS.bad_area;
+		return why === 'crosses_180' ? ERRORS.crosses_180 : ERRORS.bad_area;
 	const n = tileCount(r);
 	if (n > TILES_MAX)
 		return 'About ' + n + ' tiles: more than ' + TILES_MAX + '. Zoom in or ask for fewer levels.';
