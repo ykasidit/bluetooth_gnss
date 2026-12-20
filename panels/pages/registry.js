@@ -6,8 +6,15 @@ import { page as about } from './about.js';
 import { page as help } from './help.js';
 import { page as issue } from './issue.js';
 import { page as log } from './log.js';
+import { page as recorded } from './recorded.js';
 
 /** @typedef {{ signal: AbortSignal, sub: string[], params: Record<string, string>, go: (page: string, sub?: string[], params?: Record<string, string>) => void }} PageCtx */
 /** @typedef {{ id: string, title: string, menu: number|null, mount: (root: HTMLElement, ctx: PageCtx) => Promise<void> }} Page */
 /** @type {Page[]} */
-export const PAGES = [about, help, issue, log];
+export const PAGES = [
+	about,
+	help,
+	issue,
+	log,
+	recorded,
+];
