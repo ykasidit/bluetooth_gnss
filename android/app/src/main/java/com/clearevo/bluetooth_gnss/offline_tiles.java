@@ -79,8 +79,17 @@ public final class offline_tiles {
     static @Nullable open_file get(File dir, long id) {
         synchronized (open_lock) {
             final open_file have = open.get(id);
-            if (have != null)
+            if (have != null && have.ch.isOpen())
                 return have;
+            if (have != null) { // its channel was closed (an interrupted reader closes a FileChannel): open it again (R11S-2)
+                open.remove(id);
+                NativeParser.pm_rclose(have.h);
+                try {
+                    have.raf.close();
+                } catch (IOException ignored) {
+                    // it is being replaced
+                }
+            }
             final File f = new File(dir, offline_map_logic.file_name(id));
             if (!f.isFile())
                 return null;

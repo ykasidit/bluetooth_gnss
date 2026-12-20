@@ -103,7 +103,9 @@ public class web_activity extends Activity {
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                return !r.getUrl().toString().startsWith(ORIGIN); // no navigation away
+                // no navigation away: the page's own scheme and host exactly, never a string prefix (a host that
+                // only starts with ours, or user@host, is another site: R11S-1)
+                return !("https".equals(r.getUrl().getScheme()) && "appassets.androidplatform.net".equals(r.getUrl().getHost()));
             }
 
             @Override
