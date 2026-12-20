@@ -240,3 +240,68 @@ export function planText(r, why = 'bad_area') {
 export function planOk(r) {
 	return r !== null && tileCount(r) <= TILES_MAX;
 }
+
+// ---- the download state: one plain object, owned by offline-maps.js (the shell both maps use) ----
+
+/** The saved maps, the download shown and the counters that order the app's reports. */
+export function offlineState() {
+	return { files: [], broken: [], job: null, seq: 0, jobN: 0, already: false };
+}
+
+/** A report of the download shown now or a newer one; an older download's late report is dropped (R7-W1). A report
+ *  without a number (a refusal before any download started) is always current. */
+export function jobIsCurrent(st, job) {
+	if (!Number.isInteger(job.n))
+		return true;
+	if (job.n < st.jobN)
+		return false;
+	st.jobN = job.n;
+	return true;
+}
+
+const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+
+/** One shell message ({k:'offline'} the saved list, {k:'offline_job'} a download's report) into st. Returns what
+ *  changed: 'list', 'job', 'already' (a second Download refused while one runs: R7S-4) or null (dropped). */
+export function offlineStep(st, o) {
+	if (!isObj(o))
+		return null;
+	let what = null;
+	if (o.k === 'offline') {
+		if (typeof o.seq === 'number' && o.seq < st.seq) { // an older list that finished late: its job still counts
+			if (isObj(o.job) && !running(o.job) && jobIsCurrent(st, o.job)) {
+				st.job = o.job; // a download's end (R6S-3)
+				what = 'job';
+			}
+		} else {
+			if (typeof o.seq === 'number')
+				st.seq = o.seq;
+			st.files = listable(o.files);
+			st.broken = listable(o.broken);
+			if (isObj(o.job) && jobIsCurrent(st, o.job))
+				st.job = o.job;
+			else if (o.running === true && !running(st.job))
+				st.job = { phase: 'index' }; // a download runs that this page did not see start (R3-W1)
+			else if (o.running !== true && running(st.job))
+				st.job = null;
+			what = 'list';
+		}
+	} else if (o.k === 'offline_job' && isObj(o.job)) {
+		if (o.job.error === 'already_running' && running(st.job)) {
+			st.already = true; // the running one keeps its bar and Cancel (R7S-4)
+			return 'already';
+		}
+		if (jobIsCurrent(st, o.job)) {
+			st.job = o.job;
+			what = 'job';
+		}
+	}
+	if (what !== null && st.already && !running(st.job))
+		st.already = false; // the download the refusal spoke of has ended (R8-W1)
+	return what;
+}
+
+/** The main screen's line about the saved maps. */
+export function savedCount(st) {
+	return st.files.length + st.broken.length;
+}

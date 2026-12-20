@@ -386,8 +386,9 @@ watchPrefs((k) => {
 		render();
 });
 document.addEventListener('visibilitychange', () => holdCompass());
-// nav.js shows a page on a hash change: the sky is covered or back
-window.addEventListener('hashchange', () => holdCompass());
+// nav.js shows a page on a hash change and then says so: the sky is covered or back (a hashchange listener of this
+// module runs before nav.js's, which is imported later, and saw the old layout)
+window.addEventListener('pageshown', () => holdCompass());
 $('posshare').addEventListener('click', () => void sharePosition());
 $('poscopy').addEventListener('click', () => void copyPosition());
 $('skycompass').addEventListener('click', () => void compassSet(pref('sky_compass', false) !== true));

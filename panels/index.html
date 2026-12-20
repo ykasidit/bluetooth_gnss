@@ -76,13 +76,13 @@ section h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 6
 #mapwait { min-height: 120px; display: flex; align-items: center; justify-content: center; }
 .banner.demo { background: var(--card); border: 2px solid var(--warn); font-weight: 700; }
 #mapmsg { color: var(--dim); }
-#offline label { display: block; color: var(--dim); font-size: 13px; margin-top: 6px; }
-#offline input, #offline select { width: 100%; box-sizing: border-box; min-height: 44px; background: var(--bg); color: var(--fg);
+.offpanel label { display: block; color: var(--dim); font-size: 13px; margin-top: 6px; }
+.offpanel input, .offpanel select { width: 100%; box-sizing: border-box; min-height: 44px; background: var(--bg); color: var(--fg);
 	border: 1px solid var(--free); border-radius: 6px; padding: 0 8px; font: inherit; }
-#offline .row { margin: 8px 0; display: flex; gap: 8px; flex-wrap: wrap; }
-#offline progress { width: 100%; }
-#offline ul { padding-left: 18px; }
-#offline li { margin: 4px 0; }
+.offpanel .row { margin: 8px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.offpanel progress { width: 100%; }
+.offpanel ul { padding-left: 18px; }
+.offpanel li { margin: 4px 0; }
 .dim { color: var(--dim); font-size: 13px; }
 #menubtn { font-size: 20px; }
 #menu { position: fixed; inset: 0 auto 0 0; width: min(300px, 85vw); background: var(--card); z-index: 20; overflow-y: auto;
@@ -277,28 +277,22 @@ button.tile.pick:disabled { opacity: 0.5; }
 	<div id="usedprns" hidden></div>
 </section>
 <section id="tripsec" class="conn" aria-labelledby="htrip" hidden><h2 id="htrip">Trip</h2><div id="triprows"></div><p id="tripnote" class="dim"></p></section>
-<section id="mapsec" aria-labelledby="hmap"><div class="sechead"><h2 id="hmap">Map</h2><button id="mapopen" type="button">Open map</button></div>
+<section id="mapsec" class="conn" aria-labelledby="hmap" hidden><div class="sechead"><h2 id="hmap">Map</h2><button id="mapopen" type="button">Open map</button></div>
 	<div id="mapdemo" class="banner demo" hidden></div>
 	<div id="mapwait" class="dim" role="status">Waiting for the receiver's position</div>
 	<div id="map" hidden></div><div id="mapmsg" hidden></div></section>
-<section id="offline" aria-labelledby="hoff"><h2 id="hoff">Offline maps</h2>
-	<label for="offurl" id="offurll">Address of a PMTiles map file (https)</label>
-	<input id="offurl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://example.org/map.pmtiles">
-	<label for="offzoom" id="offzooml">Zoom levels to add below the map's</label>
-	<select id="offzoom"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
-	<div id="offplan"></div>
-	<div class="row"><button id="offget" type="button">Download the area on the map</button> <button id="offcancel" type="button" hidden>Cancel</button></div>
-	<progress id="offprog" max="1" hidden></progress>
-	<div id="offjob" role="status"></div>
-	<ul id="offlist"></ul>
-	<div class="dim" id="offnote">Only the parts of the file for this area are downloaded. The app downloads from the address you type and from nowhere else: check that the map's licence allows keeping it offline.</div>
+<section id="offline" class="offpanel" aria-labelledby="hoff"><h2 id="hoff">Offline maps</h2>
+	<div id="offsum"></div>
+	<progress id="offmainprog" max="1" hidden></progress>
+	<div id="offmainjob" role="status"></div>
+	<div class="row"><button id="offopen" type="button">Choose the area on the full map</button></div>
 </section>
 <section id="autooffer" class="conn" hidden><h2 id="hauto"></h2>
 	<div class="row"><label for="ar" id="autoreconnect" class="grow"></label><input type="checkbox" id="ar" role="switch"></div>
 	<div class="row"><label for="as" id="autostartl" class="grow"></label><input type="checkbox" id="as" role="switch"></div>
 	<div class="brow"><button id="autodone" type="button">Done</button></div>
 </section>
-<div id="corrections" class="conn" hidden></div>
+<div id="corrections" class="card conn" hidden></div>
 <div id="ubloxcard" class="conn" hidden></div>
 <details id="details" class="card conn" hidden><summary id="hdetails">Receiver details</summary><div id="drows"></div></details>
 <details id="sent" class="card conn" hidden><summary id="hsent">Sent to Android (advanced)</summary><div id="srows"></div></details>

@@ -8,11 +8,11 @@ import { Channel, Flag, select, sleep } from './sync.js';
 import { on as onShell, post } from './bridge.js';
 import './nav.js';
 import { mapFallback, mapStyle, mapStyleName, nextMapStyle, DEFAULT_MAP, OFFLINE } from './sky-logic.js';
-import { crosses180, listable, fileText, jobShare, jobText, offlineStyle, planOk, planText, regionOf, running } from './offline-logic.js';
+import { jobShare, jobText, running, savedCount } from './offline-logic.js';
+import { offlineMapStyle, offlineNow, onOfflineChange } from './offline-maps.js';
 import { linkText, mockLineText, noteText, sendTitle } from './view-text.js';
 import { feedView } from './view-feed.js';
 import { onLang, tr, trFrom } from './lang.js';
-import { syncKeyed } from './ui.js';
 
 const RESTORE_WAIT_MS = 2000;
 const NO_WEBGL = 'Map needs WebGL - not available in this WebView';
@@ -29,28 +29,17 @@ const gl = probeGl();
 let linkNow = 'idle'; // the link the last view state said (the line under the title is drawn again on a language change)
 let map = null, marker = null, lastPos = null, posDirty = false, lastView = null;
 let mapDead = false, boxShown = false, needResize = false; // noMap's message is up; #map is on screen; it came back
+// the map is made only once there is a position and its box is laid out (Dart's preview built none before: final 3 F2a)
+const mapWanted = new Flag();
+const laidOut = () => $('map').getClientRects().length > 0;
 let styleId = /** @type {string} */ (DEFAULT_MAP); // the style asked for; written by mapCommand only
 let pickedId = /** @type {string} */ (DEFAULT_MAP); // the style the person last picked: the Map button cycles from here, not from a fallback (R8-W2)
 const styleFailed = [];
-let offStyle = null; // the saved maps' style (offline-logic.js), null while none is saved
-let offFiles = [], offBroken = [], offJob = null, offPlanKey = null, offSeq = 0, offJobN = 0;
-let offNote = false; // #note holds the already-running note: it stays until that download ends (R8-W1, W2)
+let offStyle = null; // the saved maps' style (offline-maps.js), null while none is saved
 const mapCmd = new Channel(); // map callbacks and the Map button push here; mapRun is the one reader
-const offKeep = new Map(); // the saved maps' rows, one node each
 const life = new AbortController(); // the page's lifetime: every loop below waits on it
 
 // ---- bridge (bridge.js owns the WebMessageListener / JavascriptInterface; this shell takes view, note, offline) ----
-
-/** A report of the download shown now or a newer one; an older download's late report is dropped (R7-W1). A report
- *  without a number (a refusal before any download started) is always current. */
-function jobIsCurrent(job) {
-	if (!Number.isInteger(job.n))
-		return true;
-	if (job.n < offJobN)
-		return false;
-	offJobN = job.n;
-	return true;
-}
 
 function onData(data) {
 	let o;
@@ -62,41 +51,7 @@ function onData(data) {
 	if (!o || typeof o !== 'object' || Array.isArray(o))
 		return;
 	if (o.k === 'note') {
-		offNote = false; // #note is the shell's note now, not the download's (R9-W1)
 		showNote(noteText(o.text));
-		return;
-	}
-	if (o.k === 'offline') {
-		if (typeof o.seq === 'number' && o.seq < offSeq) { // an older list that finished late: its job still counts
-			if (o.job && typeof o.job === 'object' && !running(o.job) && jobIsCurrent(o.job)) {
-				offJob = o.job; // a download's end (R6S-3)
-				renderOffline();
-			}
-			return;
-		}
-		if (typeof o.seq === 'number')
-			offSeq = o.seq;
-		offFiles = listable(o.files);
-		offBroken = listable(o.broken);
-		offStyle = offlineStyle(offFiles, location.origin); // only the drawable ones
-		if (o.job && typeof o.job === 'object' && jobIsCurrent(o.job))
-			offJob = o.job;
-		else if (o.running === true && !running(offJob))
-			offJob = { phase: 'index' }; // a download runs that this page did not see start (R3-W1)
-		else if (o.running !== true && running(offJob))
-			offJob = null;
-		renderOffline();
-		mapCmd.push({ k: 'offline' }); // the loop shows the new set (or leaves Offline when none is left)
-		return;
-	}
-	if (o.k === 'offline_job' && o.job && typeof o.job === 'object' && o.job.error === 'already_running' && running(offJob)) {
-		showNote(tr('A download is already running.')); // the running one keeps its bar and Cancel (R7S-4)
-		offNote = true;
-		return;
-	}
-	if (o.k === 'offline_job' && o.job && typeof o.job === 'object' && jobIsCurrent(o.job)) {
-		offJob = o.job;
-		renderOffline();
 		return;
 	}
 	if (o.k === 'view' && o.view && typeof o.view === 'object' && o.view.view_v === 1) {
@@ -104,8 +59,16 @@ function onData(data) {
 		feedView(o.view, typeof o.link === 'string' ? o.link : 'idle'); // the pages' copy (view-feed.js)
 	}
 }
-for (const k of ['view', 'note', 'offline', 'offline_job'])
+for (const k of ['view', 'note'])
 	onShell(k, onData);
+// the saved maps (offline-maps.js owns them): the short line, and the map shows the new set or leaves Offline
+onOfflineChange((what) => {
+	renderOffline();
+	if (what === 'list') {
+		offStyle = offlineMapStyle();
+		mapCmd.push({ k: 'offline' });
+	}
+});
 
 function probeGl() {
 	const r = { webgl1: false, webgl2: false };
@@ -149,8 +112,8 @@ function render(view, link) {
 	const s = view.send || {};
 	linkNow = link;
 	setText('link', trFrom(linkText(link)));
-	if (link === 'connected' && !offNote)
-		showNote(''); // an earlier "could not start" is over (never the download's own note: R8-W2)
+	if (link === 'connected')
+		showNote(''); // an earlier "could not start" is over (the download's own note is on the full map: R8-W2, R9-W1)
 	setText('headline', trFrom(sendTitle(s.state)));
 	$('status').classList.toggle('ok', s.live === true);
 	setText('mockline', trFrom(mockLineText(view.mock_line)));
@@ -163,7 +126,6 @@ function render(view, link) {
 		posDirty = true;
 	}
 	mapBox();
-	renderPlan();
 	const live = view.position_live === true;
 	if (marker)
 		try {
@@ -176,7 +138,8 @@ function render(view, link) {
 // ---- frames: the rAF tick (the hot path stays synchronous); the marker moves at most once a frame ----
 function frame() {
 	requestAnimationFrame(frame); // first: nothing below can stop the frame loop (R4-W1)
-	renderPlan(); // the map moves without a view message (no receiver): the plan follows it; a no-op when unchanged (R10S-2)
+	if (!mapWanted.v && lastPos && laidOut())
+		mapWanted.set(true);
 	if (posDirty && map && !lastPos) {
 		posDirty = false;
 		try {
@@ -186,7 +149,9 @@ function frame() {
 			// a map being removed: its markers go with it
 		}
 	}
-	if (posDirty && map && lastPos) {
+	// covered by another page (or hidden): no marker move and no jump, so no tiles nobody sees; posDirty stays and the
+	// map catches up when it is shown again (final 3 F2b)
+	if (posDirty && map && lastPos && laidOut()) {
 		posDirty = false;
 		try {
 			if (!marker)
@@ -346,6 +311,11 @@ function mapCommand(c, cur) {
  *  remove, build again; a build that fails after a loss is retried every RETRY_MS (R1-W2). */
 async function mapRun(signal) {
 	let afterLoss = false; // the build below follows a context loss (set again by every loss before it is read)
+	while (!mapWanted.v) { // no map before a position on a shown box; the Map button's picks are kept meanwhile
+		const r = await select(signal, { w: (s) => mapWanted.wait(true, { ms: 60000, signal: s }), c: (s) => mapCmd.ready({ signal: s }) });
+		if (r.key === 'c')
+			mapCommand(mapCmd.take(), null);
+	}
 	for (;;) {
 		const cur = makeMap();
 		if (cur === null) {
@@ -422,88 +392,22 @@ async function mapSupervise(signal) {
 	}
 }
 
-// ---- offline maps (phase 7): the app downloads and serves; the page asks and shows ----
-/** Why the map gives no area: the 180 degree line, or nothing to read yet (R9-W2). */
-function areaWhy() {
-	const m = map;
-	if (!m)
-		return 'bad_area';
-	try {
-		const b = m.getBounds();
-		return crosses180({ w: b.getWest(), e: b.getEast() }) ? 'crosses_180' : 'bad_area';
-	} catch {
-		return 'bad_area'; // a map being removed
-	}
-}
-
-function areaNow() {
-	const m = map;
-	if (!m)
-		return null;
-	try {
-		const b = m.getBounds();
-		return regionOf({ w: b.getWest(), s: b.getSouth(), e: b.getEast(), n: b.getNorth() }, m.getZoom(), Number($('offzoom').value));
-	} catch {
-		return null; // a map being removed
-	}
-}
-
-/** The "at most N tiles" line, written only when the area or the levels changed. */
-function renderPlan() {
-	const r = areaNow();
-	const key = r === null ? '' : [r.min_lon, r.min_lat, r.max_lon, r.max_lat, r.min_zoom, r.max_zoom].map((v) => v.toFixed(4)).join(',');
-	if (key === offPlanKey)
-		return;
-	offPlanKey = key;
-	$('offplan').textContent = trFrom(r === null ? planText(null, areaWhy()) : planText(r));
-	$('offget').disabled = running(offJob) || !planOk(r);
-}
-
+// ---- offline maps (phase 7): the area is chosen on the full-screen map; here a short line and its way there ----
 function renderOffline() {
-	const busy = running(offJob);
-	if (offNote && !busy) { // the download the note spoke of has ended
-		offNote = false;
-		showNote('');
-	}
-	$('offjob').textContent = trFrom(jobText(offJob));
-	const share = jobShare(offJob);
-	$('offprog').hidden = !busy;
+	const st = offlineNow();
+	const busy = running(st.job);
+	setText('offsum', tr('Saved offline maps: {n}', { n: savedCount(st) }));
+	setText('offmainjob', trFrom(jobText(st.job)));
+	const share = jobShare(st.job);
+	$('offmainprog').hidden = !busy;
 	if (share === null)
-		$('offprog').removeAttribute('value'); // a bar with no value moves: the app is reading the index
+		$('offmainprog').removeAttribute('value'); // a bar with no value moves: the app is reading the index
 	else
-		$('offprog').value = share;
-	$('offcancel').hidden = !busy;
-	offPlanKey = null; // the button's state follows the job too
-	renderPlan();
-	// one row per saved map, kept while it reads the same (every download report redraws: a Delete pressed across
-	// one still clicks; final 2 gate)
-	const rows = offFiles.concat(offBroken.map((f) => ({ ...f, broken: true }))).map((f) => {
-		const text = trFrom(fileText(f)) + ' ';
-		const label = tr('Delete');
-		return /** @type {[string, string, () => Node]} */ ([String(f.id) + (f.broken ? 'b' : ''), JSON.stringify([text, label]), () => {
-			const li = document.createElement('li');
-			const t = document.createElement('span');
-			t.textContent = text;
-			const del = document.createElement('button');
-			del.type = 'button';
-			del.textContent = label;
-			del.setAttribute('aria-label', tr('Delete map {id}', { id: f.id }));
-			del.addEventListener('click', () => post({ k: 'offline_delete', id: f.id }));
-			li.append(t, del);
-			return li;
-		}]);
-	});
-	syncKeyed($('offlist'), offKeep, rows);
+		/** @type {HTMLProgressElement} */ ($('offmainprog')).value = share;
 }
-
-$('offget').addEventListener('click', () => {
-	const r = areaNow();
-	if (!planOk(r))
-		return;
-	post({ k: 'offline_get', url: $('offurl').value.trim(), region: r });
+$('offopen').addEventListener('click', () => {
+	location.hash = '#/fullmap?offline=1'; // the full map with its Offline maps panel open
 });
-$('offcancel').addEventListener('click', () => post({ k: 'offline_cancel' }));
-$('offzoom').addEventListener('change', () => renderPlan());
 
 $('style').addEventListener('click', () => mapCmd.push({ k: 'pick' }));
 // a tap on the map (its element is replaced after a lost context: listen on the section) or Open map: the full map
@@ -520,13 +424,9 @@ $('mapopen').addEventListener('click', () => {
 function staticWords() {
 	setText('link', trFrom(linkText(linkNow)));
 	setStyleLabel();
-	setText('offurll', tr('Address of a PMTiles map file (https)'));
-	setText('offzooml', tr('Zoom levels to add below the map\'s'));
-	setText('offget', tr('Download the area on the map'));
-	setText('offcancel', tr('Cancel'));
+	setText('offopen', tr('Choose the area on the full map'));
 	setText('mapopen', tr('Open map'));
 	setText('mapwait', tr('Waiting for the receiver\'s position'));
-	setText('offnote', tr('Only the parts of the file for this area are downloaded. The app downloads from the address you type and from nowhere else: check that the map\'s licence allows keeping it offline.'));
 	if (mapMsgEn !== '')
 		$('mapmsg').textContent = trFrom(mapMsgEn);
 	renderOffline();

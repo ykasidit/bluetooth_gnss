@@ -3,6 +3,7 @@
 // (a) a receiver that connects no longer clears that earlier "could not start" note (render skips it while offNote),
 // so the screen says the connection could not start beside "Connected"; (b) the download's end wipes the person's
 // other note, which has nothing to do with the download. Headless Chromium over a fake bridge (as review_r8opus_browser).
+// Since the area moved to the full-screen map, the download's own note is that panel's #offalready: #note is the shell's only.
 // Run: node test/review_r9opus_browser.mjs
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import http from 'node:http';

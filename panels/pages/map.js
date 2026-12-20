@@ -2,6 +2,7 @@
 // compass_map.dart): the receiver's puck (accuracy circle, course cone only while moving, grey when old), positions
 // by system, the session track, stored points and track files, zoom / follow / north up / scale, the base maps of
 // the layers sheet, heading-up by the phone's compass, a long press = a test offset after a confirmation, the hint,
+// the Offline maps panel (the area to keep is the area this map shows: pan and zoom freely, no receiver needed),
 // and the last view kept for the next open. The map's life is the main screen's reviewed pattern: ONE supervised
 // loop (mapRun) owns the map; its callbacks only set a Flag or push into `cmd`; a lost context rebuilds it; a style
 // that does not answer in 10 s falls back to OpenStreetMap tiles. Positions never reach the trace.
@@ -9,10 +10,11 @@
 import { Channel, Flag, select, sleep } from '../sync.js';
 import { call, callOr, listen, post } from '../bridge.js';
 import { pref, setPref } from '../prefs.js';
-import { tr } from '../lang.js';
+import { tr, trFrom } from '../lang.js';
 import { button, confirmDialog, dialog, el, notice, syncKeyed } from '../ui.js';
-import { onOffline, onView } from '../view-feed.js';
-import { offlineStyle, listable } from '../offline-logic.js';
+import { onView } from '../view-feed.js';
+import { crosses180, fileText, jobShare, jobText, planOk, planText, regionOf, running } from '../offline-logic.js';
+import { offlineCancel, offlineDelete, offlineGet, offlineMapStyle, offlineNow, onOfflineChange } from '../offline-maps.js';
 import { sysName } from '../sky-logic.js';
 import { BASE_CUSTOM, BASE_FILE, BASE_IDS, BASE_OFFLINE, BASE_OSM, BASE_SAT, CUSTOM_URL_EXAMPLE, KEY_PRESETS,
 	LAYERS_MAX, LAYER_COLORS, LAYER_POINTS_MAX, OFFSET_KEYS, PREF_MAP_BASE, PREF_MAP_CUSTOM_CREDIT, PREF_MAP_CUSTOM_URL,
@@ -44,7 +46,6 @@ const TRACK_MAX = 3600; // plot_logic.dart trackMax
 const SHEET_RECORDINGS_MAX = 12;
 const LAYER_FILE_MAX = 200 * 1024 * 1024; // as Java's import cap
 const READ_CHUNK = 1024 * 1024;
-const ORIGIN = 'https://appassets.androidplatform.net'; // the WebView's asset loader serves the saved maps here
 const LABEL_SIDE = { GP: 'r', GL: 'l', GA: 'b', GB: 't', GQ: 'tr', GI: 'bl' };
 
 const CSS = `
@@ -68,6 +69,8 @@ const CSS = `
 .fmsys.r span { left: 16px; top: -3px; } .fmsys.l span { right: 16px; top: -3px; } .fmsys.b span { top: 14px; left: -10px; }
 .fmsys.t span { bottom: 14px; left: -10px; } .fmsys.tr span { bottom: 12px; left: 12px; } .fmsys.bl span { top: 12px; right: 12px; }
 .fmpt { width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,.87); border: 1.5px solid #fff; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.fmoff { margin: 8px 4px; }
+.fmoff h2 { font-size: 16px; margin: 4px 0; }
 .fmsheet h3 { font-size: 15px; margin: 12px 0 4px; }
 .fmsheet .sw { display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex: 0 0 auto; }
 .fmsheet .bwrap { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
@@ -85,7 +88,7 @@ function state() {
 	return {
 		map: null, puck: null, sysMarks: new Map(), ptMarks: [], view: null, link: 'idle', follow: true, placed: false,
 		lastView: lv, base: baseOf(pref(PREF_MAP_BASE)), satDay: satLatest(Date.now()), file: null, fileName: '', fileErr: null,
-		fileOpening: false, fileGen: 0, offStyle: null, styleFailed: [], styleId: null, track: [], trackAsked: false,
+		fileOpening: false, fileGen: 0, offStyle: offlineMapStyle(), offPlanKey: null, styleFailed: [], styleId: null, track: [], trackAsked: false,
 		layers: [], stored: storedParse(pref('stored_points')), show: { acc: true, sys: true, track: true, stored: true },
 		compass: null, decl: null, declS: { asking: false, at: null }, sessMock: null, demo: '', press: null, paintQueued: false,
 		sheet: null, bearing: 0,
@@ -311,6 +314,7 @@ function paint(S, ui) {
 	S.bearing = m.getBearing();
 	ui.north.hidden = Math.round(S.bearing) % 360 === 0;
 	renderButtons(S, ui);
+	renderPlan(S, ui); // a no-op while the area and the levels are the same
 	paintSources(S, m, v, p, live);
 }
 
@@ -380,7 +384,11 @@ function mapCommand(S, ui, c, cur) {
 				S.lastView = { lat: ce.lat, lon: ce.lng, zoom: cur.m.getZoom() };
 				S.bearing = cur.m.getBearing();
 				ui.north.hidden = Math.round(S.bearing) % 360 === 0;
+				renderPlan(S, ui); // the area to download follows the map, a receiver or not (R10S-2)
 			}
+			return;
+		case 'plan':
+			renderPlan(S, ui);
 			return;
 		case 'gesture':
 			S.press = null;
@@ -1084,6 +1092,100 @@ async function sessionLoad(S, cmd, signal) {
 	cmd.push({ k: 'paint' });
 }
 
+// ---- offline maps (phase 7): the area to keep is what this map shows; the state is offline-maps.js's
+
+/** Why the map gives no area: the 180 degree line, or nothing to read yet (R9-W2). */
+function areaWhy(S) {
+	const m = S.map;
+	if (!m)
+		return 'bad_area';
+	try {
+		const b = m.getBounds();
+		return crosses180({ w: b.getWest(), e: b.getEast() }) ? 'crosses_180' : 'bad_area';
+	} catch {
+		return 'bad_area'; // a map being removed
+	}
+}
+
+function areaNow(S, ui) {
+	const m = S.map;
+	if (!m)
+		return null;
+	try {
+		const b = m.getBounds();
+		return regionOf({ w: b.getWest(), s: b.getSouth(), e: b.getEast(), n: b.getNorth() }, m.getZoom(), Number(ui.off.zoom.value));
+	} catch {
+		return null; // a map being removed
+	}
+}
+
+/** The "at most N tiles" line and the Download button, written only when the area, the levels or the job changed. */
+function renderPlan(S, ui) {
+	const r = areaNow(S, ui);
+	const key = r === null ? areaWhy(S) : [r.min_lon, r.min_lat, r.max_lon, r.max_lat, r.min_zoom, r.max_zoom].map((v) => v.toFixed(4)).join(',');
+	if (key === S.offPlanKey)
+		return;
+	S.offPlanKey = key;
+	ui.off.plan.textContent = trFrom(r === null ? planText(null, areaWhy(S)) : planText(r));
+	ui.off.get.disabled = running(offlineNow().job) || !planOk(r);
+}
+
+/** The panel from the download state, in place: a Delete pressed across a report still clicks (final 2 gate). */
+function renderOffline(S, ui) {
+	const st = offlineNow(), o = ui.off;
+	const busy = running(st.job);
+	o.job.textContent = trFrom(jobText(st.job));
+	const share = jobShare(st.job);
+	o.prog.hidden = !busy;
+	if (share === null)
+		o.prog.removeAttribute('value'); // a bar with no value moves: the app is reading the index
+	else
+		o.prog.value = share;
+	o.cancel.hidden = !busy;
+	o.already.hidden = !st.already; // until the download it spoke of ends (R7S-4, R8-W1, R8-W2)
+	o.already.textContent = tr('A download is already running.');
+	S.offPlanKey = null; // the button's state follows the job too: the loop writes it again
+	ui.cmd.push({ k: 'plan' });
+	const rows = st.files.concat(st.broken.map((f) => ({ ...f, broken: true }))).map((f) => {
+		const text = trFrom(fileText(f)) + ' ';
+		const label = tr('Delete');
+		return /** @type {[string, string, () => Node]} */ ([String(f.id) + (f.broken ? 'b' : ''), JSON.stringify([text, label]), () => el('li', null,
+			el('span', null, text), el('button', { type: 'button', 'aria-label': tr('Delete map {id}', { id: f.id }), onclick: () => offlineDelete(f.id) }, label))]);
+	});
+	syncKeyed(o.list, o.keep, rows);
+}
+
+/** The panel's nodes, made once at the mount. */
+function offlinePanel(S, ui) {
+	const url = el('input', { id: 'offurl', type: 'url', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', placeholder: 'https://example.org/map.pmtiles' });
+	const zoom = el('select', { id: 'offzoom' }, ...[2, 3, 4, 5, 6].map((n) => el('option', { value: String(n) }, String(n))));
+	zoom.value = '3';
+	zoom.addEventListener('change', () => ui.cmd.push({ k: 'plan' }));
+	const get = el('button', { type: 'button', id: 'offget', onclick: () => {
+		const r = areaNow(S, ui);
+		if (planOk(r))
+			offlineGet(url.value.trim(), r);
+	} }, tr('Download the area on the map'));
+	const cancel = el('button', { type: 'button', id: 'offcancel', hidden: true, onclick: () => offlineCancel() }, tr('Cancel'));
+	const o = { url, zoom, get, cancel, plan: el('div', { id: 'offplan' }), prog: el('progress', { id: 'offprog', max: '1', hidden: true }),
+		job: el('div', { id: 'offjob', role: 'status' }), already: el('div', { id: 'offalready', class: 'err', role: 'status', hidden: true }),
+		list: el('ul', { id: 'offlist' }), keep: new Map() };
+	o.box = el('section', { id: 'fmoff', class: 'fmoff offpanel', 'aria-labelledby': 'fmoffh', hidden: true },
+		el('h2', { id: 'fmoffh' }, tr('Offline maps')),
+		el('label', { for: 'offurl' }, tr('Address of a PMTiles map file (https)')), url,
+		el('label', { for: 'offzoom' }, tr('Zoom levels to add below the map\'s')), zoom,
+		o.plan, el('div', { class: 'row' }, get, cancel), o.prog, o.job, o.already, o.list,
+		el('div', { class: 'dim' }, tr('Only the parts of the file for this area are downloaded. The app downloads from the address you type and from nowhere else: check that the map\'s licence allows keeping it offline.')));
+	return o;
+}
+
+function offlineShow(ui, open) {
+	ui.off.box.hidden = !open;
+	ui.offBtn.classList.toggle('on', open);
+	ui.offBtn.setAttribute('aria-pressed', String(open));
+	ui.fit();
+}
+
 export const page = {
 	id: 'fullmap',
 	title: 'Full-screen map',
@@ -1103,13 +1205,17 @@ export const page = {
 			void compassSet(S, cmd, false, signal);
 			cmd.push({ k: 'north' });
 		} }, 'N');
-		const ui = { box, hint, compass, banners, follow, north: el('div', { class: 'fmbtn fmnorth', hidden: true }, north), credit: el('div', { class: 'fmcredit' }), signal, creditKeep: new Map(), bannerKeep: new Map() };
+		const ui = { box, hint, compass, banners, follow, north: el('div', { class: 'fmbtn fmnorth', hidden: true }, north), credit: el('div', { class: 'fmcredit' }), signal, creditKeep: new Map(), bannerKeep: new Map(),
+			cmd, off: null, offBtn: null, fit: () => {} };
 		S.ui = ui;
+		ui.off = offlinePanel(S, ui);
+		ui.offBtn = el('button', { type: 'button', id: 'fmoffbtn', 'aria-label': tr('Offline maps'), title: tr('Offline maps'), 'aria-pressed': 'false',
+			onclick: () => offlineShow(ui, ui.off.box.hidden) }, '\u2193');
 		const fm = el('div', { class: 'fm' });
-		root.append(fm);
+		root.append(fm, ui.off.box);
 		fm.append(box,
 			el('div', { class: 'fmtop' }, banners, compass, hint),
-			el('div', { class: 'fmbtn fmlayers' }, el('button', { type: 'button', id: 'fmlayersbtn', 'aria-label': tr('Map layers'), title: tr('Map layers'), onclick: () => void openSheet(S, cmd, signal) }, '\u2630')),
+			el('div', { class: 'fmbtn fmlayers' }, el('button', { type: 'button', id: 'fmlayersbtn', 'aria-label': tr('Map layers'), title: tr('Map layers'), onclick: () => void openSheet(S, cmd, signal) }, '\u2630'), ui.offBtn),
 			ui.north,
 			el('div', { class: 'fmbtn fmzoom' },
 				el('button', { type: 'button', id: 'fmzin', 'aria-label': tr('Zoom in'), title: tr('Zoom in'), onclick: () => cmd.push({ k: 'zoom', d: 1 }) }, '+'),
@@ -1118,9 +1224,14 @@ export const page = {
 			ui.credit);
 		renderButtons(S, ui);
 		// the map fills the window below the bars above it (the main screen's header stays on top)
+		// (with the Offline maps panel open, the map leaves it room below; MapLibre follows its box's size)
 		const fit = () => {
-			fm.style.height = Math.max(320, window.innerHeight - fm.getBoundingClientRect().top - window.scrollY - 8) + 'px';
+			const panel = ui.off.box.hidden ? 0 : ui.off.box.getBoundingClientRect().height + 16;
+			fm.style.height = Math.max(panel ? 240 : 320, window.innerHeight - fm.getBoundingClientRect().top - window.scrollY - 8 - panel) + 'px';
 		};
+		ui.fit = fit;
+		renderOffline(S, ui);
+		offlineShow(ui, ctx.params.offline === '1'); // the main screen's "Choose the area on the full map"
 		fit();
 		window.addEventListener('resize', fit, { signal });
 		const offs = [];
@@ -1136,8 +1247,12 @@ export const page = {
 				cmd.push({ k: 'paint' });
 			}
 		}));
-		offs.push(onOffline((o) => {
-			S.offStyle = offlineStyle(listable(o.files), ORIGIN);
+		offs.push(onOfflineChange((what) => {
+			renderOffline(S, ui);
+			fit(); // the list grew or shrank
+			if (what !== 'list')
+				return;
+			S.offStyle = offlineMapStyle();
 			if (S.base === BASE_OFFLINE)
 				cmd.push({ k: 'style' });
 		}));

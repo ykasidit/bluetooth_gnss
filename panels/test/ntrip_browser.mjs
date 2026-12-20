@@ -97,6 +97,8 @@ try {
 		await p.page.click('button[data-mount="CHIBA"]');
 		await p.page.waitForFunction(() => window.__prefs.ntrip_mountpoint === 'CHIBA');
 		await p.page.waitForSelector('dialog.full', { state: 'detached' });
+		// render() runs once the stored value is answered: wait for it (a fixed read raced the answer)
+		await p.page.waitForFunction(() => { const i = document.querySelector('#page [data-key="ntrip_mountpoint"] input'); return i && i.value === 'CHIBA'; }, null, { timeout: 5000 }).catch(() => undefined);
 		check(await p.page.inputValue('#page [data-key="ntrip_mountpoint"] input') === 'CHIBA', 'the mountpoint field shows the chosen stream');
 
 		// the map: two of three streams have a position; a tap on a pin, then Choose
