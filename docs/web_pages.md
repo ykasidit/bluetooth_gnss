@@ -66,6 +66,9 @@ Flutter screen keeps its plugins.
 | `file_write` | `{dir, name, b64, append?}` dirs `cache`, `share_tmp` only | `{bytes: <file size after>}`; makes the folder; a file over 64 MiB after the write is refused |
 | `file_delete` | `{dir, name}` | `true` |
 | `file_rename` | `{dir, from, to}` | `true`; never replaces a file |
+| `view_track` | `{after_ms?}` (any number; absent = everything) | `{gen, first_ms, rows: [[lat, lon, ms, new_seg], ...]}` |
+| `view_samples` | `{after_ms?}` | `{gen, first_ms, rows: [[lat, lon, alt or null, fix (0..8, -1 unknown), ms], ...]}` |
+| `view_clear_track` / `view_clear_samples` | - | `null` (the map's Clear track / the plot's Clear) |
 
 - `dir` is one of `log` (the folder of recordings and the rx log, as `get_log_dir`), `trace` (the folder of
   `app_trace.txt`: the same folder), `cache` (`getCacheDir()`), `share_tmp` (`<log>/share_tmp`, as
@@ -92,6 +95,12 @@ Flutter screen keeps its plugins.
   `control`, `surrogate`, `too_long`, `outside`, `encoding`), `bad_url`, `no_dir` (the phone has no such folder),
   `not_found`, `exists` (rename target, or a folder of that name), `file_open`, `too_big`, `io_failed` (message:
   the exception's class), `busy`, `call_failed` (arguments not a map, a platform failure).
+- `view_track` / `view_samples` read the Rust view state (`clearevo_engine::view_rows`, JNI
+  `NativeParser.view_rows` / `view_clear`): rows with `ms` > `after_ms` (the view's fix timeline), oldest first, at
+  most 36000; `first_ms` is the ring's oldest row (null when empty): a cursor under it lost rows. `gen` changes at
+  every clear, plot reset (a new session) and when a fix time goes back: a page whose `gen` differs drops its copy
+  and asks again without `after_ms`. The JSON is the engine's own, passed to the page unchanged
+  (`json_value.raw`); built off the main thread.
 - The trace gets the method and the error code (and `open_url`'s scheme), never a name, path, address or text.
 
 Gzip in the page: `CompressionStream('gzip')`.

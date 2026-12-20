@@ -1,6 +1,8 @@
 package com.clearevo.bluetooth_gnss;
 
 import com.clearevo.libbluetooth_gnss_service.Log;
+import com.clearevo.libbluetooth_gnss_service.NativeParser;
+import com.clearevo.libbluetooth_gnss_service.json_value;
 
 import org.jspecify.annotations.Nullable;
 
@@ -36,9 +38,14 @@ final class shell_calls {
     static final String FILE_WRITE = "file_write";
     static final String FILE_DELETE = "file_delete";
     static final String FILE_RENAME = "file_rename";
+    static final String VIEW_TRACK = "view_track";
+    static final String VIEW_SAMPLES = "view_samples";
+    static final String VIEW_CLEAR_TRACK = "view_clear_track";
+    static final String VIEW_CLEAR_SAMPLES = "view_clear_samples";
 
     static final Set<String> METHODS = Set.of(APP_INFO, OPEN_URL, SHARE_TEXT, SHARE_FILE, SHARE_FILES, KEEP_SCREEN_ON,
-            COPY_TEXT, FILES_LIST, FILE_READ, FILE_WRITE, FILE_DELETE, FILE_RENAME);
+            COPY_TEXT, FILES_LIST, FILE_READ, FILE_WRITE, FILE_DELETE, FILE_RENAME, VIEW_TRACK, VIEW_SAMPLES, VIEW_CLEAR_TRACK,
+            VIEW_CLEAR_SAMPLES);
 
     private shell_calls() {
     }
@@ -103,10 +110,33 @@ final class shell_calls {
                 r.success(true);
                 return;
             }
+            case VIEW_TRACK:
+            case VIEW_SAMPLES: {
+                final Object a = call.argument("after_ms");
+                if (a != null && !(a instanceof Number && Double.isFinite(((Number) a).doubleValue()))) {
+                    fail(r, m, shell_logic.E_BAD_ARGS, "after_ms");
+                    return;
+                }
+                final long after = a == null ? Long.MIN_VALUE : ((Number) a).longValue();
+                final int which = m.equals(VIEW_TRACK) ? VIEW_WHICH_TRACK : VIEW_WHICH_SAMPLES;
+                // up to 36000 rows: built off the main thread, sent to the page as the engine wrote it
+                run(h, m, () -> shell_files.outcome.ok(new json_value.raw(NativeParser.view_rows(which, after))), r);
+                return;
+            }
+            case VIEW_CLEAR_TRACK:
+                NativeParser.view_clear(VIEW_WHICH_TRACK);
+                r.success(null);
+                return;
+            case VIEW_CLEAR_SAMPLES:
+                NativeParser.view_clear(VIEW_WHICH_SAMPLES);
+                r.success(null);
+                return;
             default:
                 files(h, call, r);
         }
     }
+
+    static final int VIEW_WHICH_TRACK = 1, VIEW_WHICH_SAMPLES = 2;
 
     static void files(shell_host h, app_call call, app_result r) {
         final String m = call.method;
