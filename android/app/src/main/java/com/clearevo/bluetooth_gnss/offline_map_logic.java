@@ -312,13 +312,35 @@ public final class offline_map_logic {
                 i++;
                 continue;
             }
-            final int e = s.indexOf('>', i + 1);
+            final int e = tag_end(s, i);
             if (e < 0)
                 break;
             out.append(' ');
             i = e + 1;
         }
         return out.toString();
+    }
+
+    /** Where the tag at i ends, as an HTML parser reads it: a comment at "-->", else the first '>' outside a quoted
+     *  attribute value (R16-1); -1 when it never ends. Each character is read once. */
+    static int tag_end(String s, int i) {
+        if (s.startsWith("<!--", i)) {
+            final int e = s.indexOf("-->", i + 4);
+            return e < 0 ? -1 : e + 2;
+        }
+        char quote = 0;
+        for (int j = i + 1; j < s.length(); j++) {
+            final char ch = s.charAt(j);
+            if (quote != 0) {
+                if (ch == quote)
+                    quote = 0;
+            } else if (ch == '"' || ch == '\'') {
+                quote = ch;
+            } else if (ch == '>') {
+                return j;
+            }
+        }
+        return -1;
     }
 
     static final int TAGS_TEXT_MAX = 16384;
