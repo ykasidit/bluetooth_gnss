@@ -1803,4 +1803,7 @@ const Map<String, String> jaText = {
   "Show this screen, your position included, live to anyone you send a link.": "位置を含むこの画面を、リンクを送った相手にライブで見せます。",
   "End-to-end encrypted: the relay at clearevo.com passes it on but cannot read it.": "エンドツーエンド暗号化: clearevo.com の中継サーバーは中継するだけで、内容は読めません。",
   "Name the viewers see": "閲覧者に表示される名前",
+  // web screen: review P46
+  "Start with https:// and a host name, without spaces. The app cannot load http:// tiles.": "https:// とホスト名で始め、空白を入れないでください。アプリは http:// のタイルを読み込めません。",
+  "Viewers see the position on a map: their browser loads the map of that area from OpenFreeMap (tiles.openfreemap.org).": "閲覧者は地図上で位置を見ます。閲覧者のブラウザーはその地域の地図を OpenFreeMap (tiles.openfreemap.org) から読み込みます。",
 };

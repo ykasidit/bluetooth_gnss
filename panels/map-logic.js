@@ -101,7 +101,7 @@ export function baseNote(id, t = EN) {
 
 const HOLE = /\{(-?[a-z])\}/g;
 
-/** A typed tile address, checked: null = fine, else why not. Accepts http(s) with {z}, {x} and {y} (or {-y} for a
+/** A typed tile address, checked: null = fine, else why not. Accepts https with {z}, {x} and {y} (or {-y} for a
  *  TMS source), each once, nothing else in braces, no blank, a host name, at most 2048 characters.
  *  @param {any} raw @param {Tr} [t] */
 export function customUrlError(raw, t = EN) {
@@ -109,10 +109,12 @@ export function customUrlError(raw, t = EN) {
 	if (s === '')
 		return t('Enter the tile address.');
 	// as Dart's Uri.tryParse with the holes filled: an http(s) scheme, "//", a host name, no blank
-	const m = /^(https?):\/\/([^/?#]*)/i.exec(s.replace(HOLE, '0'));
+	// https only: the page is https://appassets.androidplatform.net and the WebView never loads http content in it
+	// (mixed content), so an http:// source would be a blank map without a word why (P46-O3)
+	const m = /^(https):\/\/([^/?#]*)/i.exec(s.replace(HOLE, '0'));
 	const host = m ? m[2].replace(/^.*@/, '').replace(/:\d*$/, '') : '';
 	if (!m || host === '' || !/^[A-Za-z0-9.\-_~%[\]:]+$/.test(host) || /\s/.test(s))
-		return t('Start with https:// (or http://) and a host name, without spaces.');
+		return t('Start with https:// and a host name, without spaces. The app cannot load http:// tiles.');
 	const holes = [...s.matchAll(/\{([^{}]*)\}/g)].map((x) => x[1]);
 	for (const h of holes)
 		if (!['z', 'x', 'y', '-y'].includes(h))

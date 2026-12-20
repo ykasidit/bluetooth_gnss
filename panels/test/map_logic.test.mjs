@@ -11,13 +11,15 @@ const DAY = 86400000;
 const utc = (y, m, d, h = 0) => Date.UTC(y, m - 1, d, h);
 
 test('a typed tile address: accepted forms', () => {
-	for (const ok of ['https://tiles.example.com/{z}/{x}/{y}.png', 'http://10.0.0.5:8080/t/{z}/{x}/{y}', 'https://example.com/wmts/{z}/{y}/{x}.jpg?key=abc&style=1',
+	for (const ok of ['https://tiles.example.com/{z}/{x}/{y}.png', 'https://example.com/wmts/{z}/{y}/{x}.jpg?key=abc&style=1',
 		'https://example.com/tms/{z}/{x}/{-y}.png', '  https://example.com/{z}/{x}/{y}.png  ']) {
 		assert.equal(M.customUrlError(ok), null, ok);
 		assert.notEqual(M.customTemplate(ok), null, ok);
 	}
 	assert.deepEqual(M.customTemplate('https://example.com/tms/{z}/{x}/{-y}.png'), { url: 'https://example.com/tms/{z}/{x}/{y}.png', tms: true });
 	assert.deepEqual(M.customTemplate('https://example.com/{z}/{x}/{y}.png'), { url: 'https://example.com/{z}/{x}/{y}.png', tms: false });
+	// P46-O3: the web screen is https: an http:// source would be blocked as mixed content
+	assert.notEqual(M.customUrlError('http://10.0.0.5:8080/t/{z}/{x}/{y}'), null);
 });
 
 test('a typed tile address: refused forms, each with a reason', () => {
