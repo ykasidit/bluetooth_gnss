@@ -328,4 +328,23 @@ public class test_offline_map {
         assertFalse(offline_map.running());
         assertEquals(0, dir.listFiles().length);
     }
+
+    // the sweep lock (offline_map.sweep_lock): screens' sweeps from many threads beside downloads' starts all end
+    @Test
+    public void sweeps_from_many_threads_end() throws Exception {
+        make_dir();
+        final Thread[] t = new Thread[8];
+        for (int k = 0; k < t.length; k++) {
+            t[k] = new Thread(() -> {
+                for (int i = 0; i < 500; i++)
+                    offline_map.sweep_idle(dir);
+            });
+            t[k].start();
+        }
+        for (Thread x : t) {
+            x.join(20000);
+            assertFalse("a sweep is stuck", x.isAlive());
+        }
+        assertFalse("a sweep is no download", offline_map.running());
+    }
 }

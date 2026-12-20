@@ -335,8 +335,11 @@ public class web_activity extends Activity {
                 offline_map.sweep_idle(dir);
             return new org.json.JSONArray[]{offline_tiles.list(dir), offline_tiles.unreadable(dir)};
         }, new org.json.JSONArray[0], (lists) -> {
-            if (lists.length < 2)
-                return; // busy or failed: the page keeps what it shows ("no maps" would be untrue)
+            if (lists.length < 2) { // busy or failed: the page keeps its list ("no maps" would be untrue)
+                if (job != null)
+                    runOnUiThread(() -> send_job(job)); // the download's end is told all the same (R6S-3)
+                return;
+            }
             runOnUiThread(() -> {
                 try {
                     final boolean run = offline_map.running();

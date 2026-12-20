@@ -145,16 +145,16 @@ public final class offline_map {
     /** The sweep of a dead download's files when no download runs, holding the job slot so none starts meanwhile
      *  (R4-J1); a screen opening runs it, so a dead download's temp file does not stay for good. */
     public static void sweep_idle(File dir) {
-        final job marker = new job((o) -> {
-        });
-        if (!current.compareAndSet(null, marker))
-            return;
-        try {
+        synchronized (sweep_lock) { // never the job slot: a sweep is no download (R6S-1)
+            if (current.get() != null)
+                return; // a download sweeps for itself, inside this lock, before it writes anything
             offline_tiles.sweep(dir);
-        } finally {
-            current.compareAndSet(marker, null);
         }
     }
+
+    // Guards only the two sweeps (a screen's and a download's own): the lines inside take no other lock and call
+    // out to nothing but File; a download's sweep waits for a screen's to end, so no file it writes is swept.
+    private static final Object sweep_lock = new Object();
 
     public static boolean running() {
         return current.get() != null;
@@ -198,7 +198,9 @@ public final class offline_map {
                 throw new refused_exception(bad);
             if (!dir.isDirectory() && !dir.mkdirs())
                 throw new refused_exception("no_folder");
-            offline_tiles.sweep(dir); // what a download that died left (R3-J5); only this job writes there now
+            synchronized (sweep_lock) {
+                offline_tiles.sweep(dir); // what a download that died left (R3-J5); only this job writes there now
+            }
             final long[] ids = offline_tiles.ids(dir); // every file: an id is never reused while its file is there
             if (offline_tiles.readable_count(dir) >= offline_map_logic.FILES_MAX) // the maps the page shows (R5-J2)
                 throw new refused_exception("too_many_maps");
@@ -367,6 +369,7 @@ public final class offline_map {
         final boolean[] at_end = {false};
         IOException last = null;
         for (int t = 0; t < TRIES; t++) {
+            final long before = got[0];
             if (t > 0) {
                 final long gap = last instanceof retry_exception ? Math.max(TRY_GAP_MS, ((retry_exception) last).wait_ms) : TRY_GAP_MS;
                 try {
@@ -392,6 +395,8 @@ public final class offline_map {
                 if (j.stopped())
                     throw new stopped_exception();
                 last = e;
+                if (got[0] > before && !(e instanceof retry_exception))
+                    t = -1; // this try got further: no gap, and TRIES counts tries without progress (R6S-2); ends at len
             }
         }
         if (last != null)

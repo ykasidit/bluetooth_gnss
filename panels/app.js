@@ -54,8 +54,13 @@ function onData(data) {
 		return;
 	}
 	if (o.k === 'offline') {
-		if (typeof o.seq === 'number' && o.seq < offSeq)
-			return; // an older list that finished late
+		if (typeof o.seq === 'number' && o.seq < offSeq) { // an older list that finished late: its job still counts
+			if (o.job && typeof o.job === 'object' && !running(o.job)) {
+				offJob = o.job; // a download's end (R6S-3)
+				renderOffline();
+			}
+			return;
+		}
 		if (typeof o.seq === 'number')
 			offSeq = o.seq;
 		offFiles = listable(o.files);
