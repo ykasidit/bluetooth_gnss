@@ -152,13 +152,21 @@ public final class offline_tiles {
         }
     }
 
+    // an interrupted caller would close the shared channel for every reader (and itself for good): the flag is
+    // lifted for the read and set again after it (R12-1)
     static byte[] read(FileChannel ch, long pos, int len) throws IOException {
-        final ByteBuffer b = ByteBuffer.allocate(len);
-        while (b.hasRemaining()) {
-            if (ch.read(b, pos + b.position()) < 0)
-                throw new IOException("the file ends early");
+        final boolean was = Thread.interrupted();
+        try {
+            final ByteBuffer b = ByteBuffer.allocate(len);
+            while (b.hasRemaining()) {
+                if (ch.read(b, pos + b.position()) < 0)
+                    throw new IOException("the file ends early");
+            }
+            return b.array();
+        } finally {
+            if (was)
+                Thread.currentThread().interrupt();
         }
-        return b.array();
     }
 
     /** Saved files the reader refuses (damaged, or written by an engine a later one refuses): listed apart, each with

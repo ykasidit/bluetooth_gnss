@@ -473,7 +473,7 @@ public final class offline_map {
         try {
             c.setConnectTimeout(TIMEOUT_MS);
             c.setReadTimeout(TIMEOUT_MS);
-            c.setInstanceFollowRedirects(true); // never across schemes (HttpURLConnection does not follow https -> http)
+            c.setInstanceFollowRedirects(false); // the page says "from the address you type and from nowhere else" (R12S-1)
             c.setRequestProperty("Range", "bytes=" + start + "-" + (start + len - 1));
             c.setRequestProperty("Accept-Encoding", "identity");
             if (j.etag != null && !j.etag.startsWith("W/")) // If-Match compares strongly: a weak tag never matches (R5S-J1)
@@ -483,6 +483,8 @@ public final class offline_map {
             final int status = c.getResponseCode();
             if (status == 200)
                 throw new refused_exception("no_range_support");
+            if (status >= 300 && status < 400)
+                throw new refused_exception("redirected");
             if (status == 404 || status == 410)
                 throw new refused_exception("not_found");
             if (status == 401 || status == 403)

@@ -144,6 +144,7 @@ const ERRORS = {
 	too_large: 'This area is too large: zoom in or ask for fewer levels.',
 	no_range_support: 'That server sends only the whole file, not parts of it: it cannot be downloaded by area.',
 	not_found: 'The server says there is no file at that address.',
+	redirected: 'The server sends this address on to another one. The app downloads only from the address you type: type the address the file is at.',
 	refused_by_server: 'The server refused the download.',
 	bad_answer: 'The server answered with something other than the part asked for.',
 	network: 'The download stopped: no answer from the server. Check the connection and try again.',

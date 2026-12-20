@@ -56,7 +56,7 @@ public final class offline_map_logic {
         } catch (java.net.MalformedURLException e) {
             return "url_bad";
         }
-        if (host == null || host.isEmpty())
+        if (host == null || host.isEmpty() || u.getPort() > 65535)
             return "url_bad";
         return null;
     }
@@ -283,7 +283,10 @@ public final class offline_map_logic {
         // tags dropped, character references decoded (a file's "&copy; OpenStreetMap" is the sign: R11-J2), then
         // control characters and blank runs as one blank, cut last so a reference is never split
         final String t = decode_refs(s.replaceAll("<[^>]*>", " ")).replaceAll("[\\p{Cntrl}\\s]+", " ").trim();
-        return t.length() > max ? t.substring(0, max) : t;
+        if (t.length() <= max)
+            return t;
+        // never half a character: a cut after a high surrogate keeps one unit less (R12-2)
+        return t.substring(0, Character.isHighSurrogate(t.charAt(max - 1)) ? max - 1 : max);
     }
 
     static final java.util.Map<String, String> NAMED_REFS = java.util.Map.of("copy", "\u00a9", "amp", "&", "lt", "<", "gt", ">",
@@ -300,7 +303,7 @@ public final class offline_map_logic {
                 try {
                     final int cp = r.length() > 1 && (r.charAt(1) == 'x' || r.charAt(1) == 'X')
                             ? Integer.parseInt(r.substring(2), 16) : Integer.parseInt(r.substring(1));
-                    if (Character.isValidCodePoint(cp) && cp != 0)
+                    if (Character.isValidCodePoint(cp) && cp != 0 && (cp < 0xD800 || cp > 0xDFFF))
                         rep = new String(Character.toChars(cp));
                 } catch (NumberFormatException e) {
                     rep = null;
