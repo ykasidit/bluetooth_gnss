@@ -75,6 +75,7 @@ public final class share_sender {
         final CountDownLatch ended = new CountDownLatch(1);
         final AtomicReference<@Nullable Socket> sock = new AtomicReference<>(null);
         final AtomicReference<shown> shown = new AtomicReference<>(new shown("starting", 0, null, ""));
+        final AtomicReference<@Nullable Long> open_ns = new AtomicReference<>(null); // when this pass's socket came up; null = not yet
         final AtomicInteger sent = new AtomicInteger(), dropped = new AtomicInteger();
         final File dir;
         final String name;
@@ -172,21 +173,19 @@ public final class share_sender {
         int fails = 0;
         try {
             while (!j.stopped()) {
-                long up_ms = 0;
+                j.open_ns.set(null);
                 try {
                     final String[] r = room(j);
                     final String link = NativeParser.share_link(r[0], r[2]);
                     j.shown.set(new shown("connecting", 0, link, ""));
-                    up_ms = serve(j, r[0], r[1], r[2], link);
-                    fails = share_logic.fails_after(fails, up_ms);
-                    if (up_ms >= share_logic.STEADY_MS)
-                        Log.repeat_reset("share fail");
+                    serve(j, r[0], r[1], r[2], link);
+                    fails = after_socket(j, fails);
                 } catch (stopped_exception e) {
                     break;
                 } catch (Throwable e) {
                     if (j.stopped())
                         break;
-                    fails++;
+                    fails = after_socket(j, fails); // a reset is how most sockets end: its up time counts too
                     final String kind = share_logic.fail_text(e);
                     final shown s = j.shown.get();
                     j.shown.set(new shown("retry", 0, s.link, kind));
@@ -207,6 +206,15 @@ public final class share_sender {
             current.compareAndSet(j, null);
             j.ended.countDown();
         }
+    }
+
+    /** The failure count after a pass; a socket that held STEADY_MS, however it ended, starts the backoff again. */
+    static int after_socket(job j, int fails) {
+        final Long open = j.open_ns.get();
+        final long up_ms = open == null ? 0 : ms(open);
+        if (up_ms >= share_logic.STEADY_MS)
+            Log.repeat_reset("share fail");
+        return share_logic.fails_after(fails, up_ms);
     }
 
     /** {room, pub, key}: the saved room while the relay knows it, else a new one (saved). */
@@ -361,7 +369,7 @@ public final class share_sender {
     }
 
     /** Open the room's socket and serve it until it ends; how long it was up (ms). */
-    static long serve(job j, String room, String pub, String key, @Nullable String link) throws IOException {
+    static void serve(job j, String room, String pub, String key, @Nullable String link) throws IOException {
         final Socket s = open(j);
         try {
             final byte[] k16 = new byte[16];
@@ -378,6 +386,7 @@ public final class share_sender {
                 throw new IOException("upgrade refused: " + why);
             s.setSoTimeout(share_logic.READ_TICK_MS);
             final long up_ns = System.nanoTime();
+            j.open_ns.set(up_ns);
             j.shown.set(new shown("live", 0, link, ""));
             Log.d(TAG, "share: socket open");
             final byte[] buf = new byte[share_logic.RECV_MAX + 16];
@@ -394,7 +403,7 @@ public final class share_sender {
                 final int step = share_logic.sock_step(now, last_msg, last_ping);
                 if (step == share_logic.SOCK_DEAD) {
                     Log.repeat(TAG, "share dead", "share: no answer from the relay for 30 s - reopening");
-                    return now;
+                    return;
                 }
                 if (step == share_logic.SOCK_PING) {
                     out.write(ws_logic.text_frame("{\"type\":\"ping\"}", mask()));
@@ -421,7 +430,7 @@ public final class share_sender {
                 }
                 if (n < 0) {
                     Log.repeat(TAG, "share closed", "share: the relay closed the socket - reopening");
-                    return ms(up_ns);
+                    return;
                 }
                 have += n;
                 for (;;) {
@@ -439,7 +448,7 @@ public final class share_sender {
                         Log.repeat(TAG, "share closed", "share: the relay closed the socket (" + ws_logic.close_code(f.payload) + ") - reopening");
                         out.write(ws_logic.close_frame(1000, mask()));
                         out.flush();
-                        return ms(up_ns);
+                        return;
                     } else if (f.opcode == ws_logic.OP_TEXT) {
                         final int vw = share_logic.viewers_of(new String(f.payload, StandardCharsets.UTF_8));
                         if (vw >= 0 && vw != viewers) {

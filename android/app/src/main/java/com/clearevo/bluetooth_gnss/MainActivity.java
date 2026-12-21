@@ -165,6 +165,7 @@ public class MainActivity extends Activity {
         reply = null;
         sent_version = -1;
         listen_none(); // a new page asks again for what it wants
+        back_asked_ns = 0; // the dead page's unanswered Back is not this page's (final 4 FR4-O2)
         final WebView w;
         try {
             w = new WebView(this);

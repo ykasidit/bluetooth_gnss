@@ -46,6 +46,7 @@ public class test_share {
 
     @Before
     public void setup() throws Exception {
+        Log.repeat_clear(); // "told once" is per process: another test class may have told it already
         dir = Files.createTempDirectory("share").toFile();
         trace = File.createTempFile("share_trace", ".txt");
         Log.traceFile = trace;
