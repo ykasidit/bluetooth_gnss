@@ -24,6 +24,7 @@ async function open(url, what, signal) {
 export const page = {
 	id: 'guide',
 	title: 'Let Android use your receiver',
+	menuTitle: 'Mock location setup', // the row's words, as README and Help name it
 	menu: 70,
 	async mount(root, ctx) {
 		const { signal } = ctx;

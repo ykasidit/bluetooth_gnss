@@ -1,5 +1,6 @@
 // The web screen's pages (nav.js). A page module exports `page` = { id, title (English, through tr()), menu (order in
-// the menu, null = not in it), mount(root, ctx) }: ctx = { signal (aborted when the page is left), sub, params, go }.
+// the menu, null = not in it), mount(root, ctx) }, and
+// menuTitle where the row's words are not the page's heading: ctx = { signal (aborted when the page is left), sub, params, go }.
 // One import line per page; keep the list sorted by id.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { page as about } from './about.js';

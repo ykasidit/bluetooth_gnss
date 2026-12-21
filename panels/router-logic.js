@@ -2,9 +2,12 @@
 // the menu's rows, and what Back does. Pure.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 
-/** The main screen's sections (the drawer jumps to them; lib/home.dart sectionKeys) and the pushed pages. A page a
- *  worker has not ported yet stays out of MENU until its module is in PAGES. */
-export const SECTIONS = ['status', 'glance', 'position', 'signals', 'sky', 'map_preview', 'corrections', 'details', 'sent'];
+/** The main screen's sections in the menu (lib/home.dart _sections): [words, the element a tap scrolls to, the section
+ *  that must be shown for the row to work; null = always]. */
+export const SECTIONS = Object.freeze([['Status', 'page-main', null], ['Position', 'position', 'position'], ['Signal levels', 'hbars', 'sats'],
+	['Sky view', 'sats', 'sats'], ['Trip', 'tripsec', 'tripsec'], ['Map', 'mapsec', 'mapsec'], ['Corrections (NTRIP)', 'corrections', 'corrections']]);
+/** From this width the menu stands beside the screen (lib/home.dart wideLayoutWidth). */
+export const WIDE_PX = 900;
 export const MAIN = 'main';
 
 const ID = /^[a-z][a-z0-9_]{0,31}$/;

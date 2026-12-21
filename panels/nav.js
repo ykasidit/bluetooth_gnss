@@ -8,7 +8,7 @@ import { applyLang, onLang, tr } from './lang.js';
 import { loadPrefs, watchPrefs } from './prefs.js';
 import { applyLook } from './look.js';
 import { appReady, startHooks } from './app-start.js';
-import { MAIN, backAction, hashOf, routeOf } from './router-logic.js';
+import { MAIN, SECTIONS, WIDE_PX, backAction, hashOf, routeOf } from './router-logic.js';
 import { PAGES } from './pages/registry.js';
 import { closeTopDialog, el, isDialogOpen } from './ui.js';
 import { Channel, isAbort, select, sleep } from './sync.js';
@@ -17,13 +17,15 @@ const $ = (id) => document.getElementById(id);
 const ids = PAGES.map((p) => p.id);
 let current = null; // { page, ac }
 let depth = 0; // pages pushed in this run (Back goes back while > 0)
-let menuOpen = false;
+let menuOpen = false; // over the screen; the menu beside a wide screen is never "open" (Back does not close it)
+let jumpTo = ''; // the section to scroll to once the main screen is shown
+const wide = window.matchMedia(`(min-width: ${WIDE_PX}px)`);
 
 function setMenu(open) {
-	menuOpen = open;
-	$('menu').hidden = !open;
-	$('menubtn').setAttribute('aria-expanded', String(open));
-	if (open)
+	menuOpen = open && !wide.matches;
+	$('menu').hidden = !menuOpen && !(wide.matches && started);
+	$('menubtn').setAttribute('aria-expanded', String(menuOpen));
+	if (menuOpen)
 		/** @type {HTMLElement} */ ($('menu').querySelector('a,button')).focus();
 }
 
@@ -31,6 +33,33 @@ function setMenu(open) {
  *  Opened by its address while not, the page itself says it is turned off and offers nothing (lib/septentrio_view.dart). */
 const shownNow = (p) => typeof p.visible !== 'function' || p.visible() === true;
 let menuKey = '';
+
+/** Scroll the main screen to a section (Scrollable.ensureVisible in lib/home.dart). */
+function scrollToSection(id) {
+	$(id).scrollIntoView({ block: 'start' });
+	if (id === 'page-main')
+		window.scrollTo(0, 0); // the title bar too
+}
+
+function openSection(id) {
+	setMenu(false);
+	if (!current) {
+		scrollToSection(id);
+		return;
+	}
+	jumpTo = id;
+	location.hash = hashOf(MAIN); // show() scrolls once the main screen is laid out
+}
+
+/** A section's row works while the section is shown (connected); told by the sections' own hidden attribute. */
+function sectionRows() {
+	for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ ($('menu').querySelectorAll('button[data-needs]')))
+		b.disabled = $(b.dataset.needs || '').hidden;
+}
+const sectionWatch = new MutationObserver(sectionRows);
+for (const id of new Set(SECTIONS.map((x) => x[2])))
+	if (id !== null)
+		sectionWatch.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
 
 function buildMenu() {
 	const m = $('menu');
@@ -40,9 +69,13 @@ function buildMenu() {
 	$('menubtn').setAttribute('aria-label', tr('Menu'));
 	const list = el('nav', { 'aria-label': tr('Menu') });
 	list.append(el('a', { href: hashOf(MAIN), onclick: () => setMenu(false) }, tr('Main screen')));
+	for (const [words, id, needs] of SECTIONS)
+		list.append(el('button', { type: 'button', class: 'sec', 'data-needs': needs, onclick: () => openSection(id) }, tr(words)));
+	list.append(el('div', { class: 'mh' }, tr('Tools')));
 	for (const p of rows)
-		list.append(el('a', { href: hashOf(p.id), onclick: () => setMenu(false), 'data-page': p.id }, tr(p.title)));
+		list.append(el('a', { href: hashOf(p.id), onclick: () => setMenu(false), 'data-page': p.id }, tr(p.menuTitle || p.title)));
 	m.append(list);
+	sectionRows();
 }
 
 // a stored change can show or hide a page (an experimental switch): the menu follows, built again only on a change
@@ -66,8 +99,12 @@ async function show() {
 	window.dispatchEvent(new Event('pageshown')); // the main screen is covered or back: its holders re-check (main-view.js)
 	if (main) {
 		document.title = 'Bluetooth GNSS';
+		if (jumpTo !== '')
+			scrollToSection(jumpTo);
+		jumpTo = '';
 		return;
 	}
+	jumpTo = '';
 	const p = PAGES.find((x) => x.id === r.page);
 	const ac = new AbortController();
 	current = { page: p, ac };
@@ -122,6 +159,13 @@ onLang(() => {
 	if (started)
 		void show();
 });
+
+/** The menu beside the screen from WIDE_PX on (a tablet), over it below. */
+function menuPlace() {
+	document.documentElement.classList.toggle('wide', wide.matches);
+	setMenu(false);
+}
+wide.addEventListener('change', menuPlace);
 
 $('menubtn').addEventListener('click', () => setMenu(!menuOpen));
 document.addEventListener('keydown', (e) => {
@@ -202,6 +246,7 @@ async function start() {
 	applyLook();
 	buildMenu();
 	started = true;
+	menuPlace();
 	document.documentElement.dataset.navStarted = '1'; // the start steps ran (test/support/page_harness.mjs waits for it)
 	await show();
 }

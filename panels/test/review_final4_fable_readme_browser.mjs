@@ -33,7 +33,8 @@ const answers = {
 const h = await harness();
 try {
 	const p = await h.open({ prefs: { app_lang: 'en' }, answers });
-	await p.page.click('#menubtn');
+	if (await p.page.isVisible('#menubtn')) // a wide screen has the menu beside the page
+		await p.page.click('#menubtn');
 	const rows = await p.page.$$eval('#menu a, #menu button', (l) => l.map((a) => (a.textContent || '').trim()));
 	if (rows.length < 8)
 		fail(`premise: the menu has ${rows.length} rows`);

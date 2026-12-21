@@ -49,7 +49,7 @@ const READ_CHUNK = 1024 * 1024;
 const LABEL_SIDE = { GP: 'r', GL: 'l', GA: 'b', GB: 't', GQ: 'tr', GI: 'bl' };
 
 const CSS = `
-.fm { position: relative; height: 70dvh; min-height: 320px; margin: 0 4px; }
+.fm { position: relative; height: 70vh; height: 70dvh; min-height: 320px; margin: 0 4px; }
 .fm .fmmap { position: absolute; inset: 0; border-radius: 6px; }
 .fm .fmtop { position: absolute; top: 0; left: 0; right: 64px; display: flex; flex-direction: column; gap: 4px; padding: 8px; pointer-events: none; }
 .fm .fmtop > * { pointer-events: auto; }

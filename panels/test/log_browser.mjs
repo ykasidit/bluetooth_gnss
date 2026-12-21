@@ -308,7 +308,8 @@ try {
 		await waitFor(p, () => window.__calls.some((c) => c.method === 'open_url'));
 		ok((await p.calls('open_url'))[0].args.url === 'https://github.com/ykasidit/bluetooth_gnss/issues', 'issue: address');
 		await p.page.waitForSelector('#issue_open');
-		await p.page.click('#menubtn');
+		if (await p.page.isVisible('#menubtn')) // a wide screen has the menu beside the page
+			await p.page.click('#menubtn');
 		const menu = await p.text('#menu');
 		const order = ['Log', 'Help', 'Report an issue', 'About'].map((x) => menu.indexOf(x));
 		ok(order.every((x, i) => x >= 0 && (i === 0 || x > order[i - 1])), `menu order: ${menu}`);

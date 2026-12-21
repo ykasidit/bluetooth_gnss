@@ -87,8 +87,15 @@ section h2 { font-size: 14px; margin: 0 0 6px; color: var(--dim); font-weight: 6
 #menubtn { font-size: 20px; }
 #menu { position: fixed; inset: 0 auto 0 0; width: min(300px, 85vw); background: var(--card); z-index: 20; overflow-y: auto;
 	box-shadow: 2px 0 12px rgba(0,0,0,.5); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
-#menu nav a { display: flex; align-items: center; min-height: 48px; padding: 0 16px; color: var(--fg); text-decoration: none; }
-#menu nav a:focus, #menu nav a:hover { background: var(--free); }
+#menu nav a, #menu nav .sec { display: flex; align-items: center; min-height: 48px; padding: 0 16px; color: var(--fg); text-decoration: none; }
+#menu nav .sec { width: 100%; padding-left: 28px; background: none; border: 0; border-radius: 0; text-align: left; }
+#menu nav .sec:disabled { opacity: .5; }
+#menu nav a:focus, #menu nav a:hover, #menu nav .sec:focus, #menu nav .sec:hover:enabled { background: var(--free); }
+#menu .mh { color: var(--dim); font-size: 13px; padding: 12px 16px 4px; border-top: 1px solid var(--line); }
+/* a wide screen: the menu stands beside the page (nav.js menuPlace) */
+html.wide body { padding-left: calc(280px + env(safe-area-inset-left)); }
+html.wide #menu { width: calc(280px + env(safe-area-inset-left)); box-sizing: border-box; box-shadow: none; border-right: 1px solid var(--line); padding-left: env(safe-area-inset-left); }
+html.wide #menubtn { display: none; }
 .pagebar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
 .pagebar h1 { font-size: 18px; margin: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
 .page { padding-bottom: 24px; }
@@ -139,7 +146,7 @@ h2.helph { margin-top: 14px; }
 .row.sub { padding-left: 24px; }
 .warnline { color: var(--warn); }
 .row .grow, .link .grow, details.fold > summary > .grow { flex: 1 1 auto; min-width: 0; }
-.row > button { flex: 0 0 auto; }
+.row > button { flex: 0 0 auto; max-width: 100%; } /* a long label wraps, never widens the page */
 .card > .link:first-child, .sect:first-child > .link:first-child { border-top: 0; }
 details.fold > summary { min-height: 48px; display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
 details.fold > summary::-webkit-details-marker { display: none; }
@@ -216,7 +223,6 @@ button.tile.pick:disabled { opacity: 0.5; }
 	<h1>Bluetooth GNSS</h1>
 	<span id="fixbadge" class="fix none" role="img" hidden></span>
 	<button id="disconnect" type="button" hidden>Disconnect</button>
-	<button id="style" type="button"></button>
 	<div id="link">Not connected</div>
 </header>
 <section id="prefsfail" role="alert" hidden></section>
@@ -277,7 +283,7 @@ button.tile.pick:disabled { opacity: 0.5; }
 	<div id="usedprns" hidden></div>
 </section>
 <section id="tripsec" class="conn" aria-labelledby="htrip" hidden><div class="sechead"><h2 id="htrip">Trip</h2><button id="tripreset" type="button"></button></div><div id="triprows"></div><p id="tripnote" class="dim"></p></section>
-<section id="mapsec" class="conn" aria-labelledby="hmap" hidden><div class="sechead"><h2 id="hmap">Map</h2><button id="mapopen" type="button">Open map</button></div>
+<section id="mapsec" class="conn" aria-labelledby="hmap" hidden><div class="sechead"><h2 id="hmap">Map</h2><button id="style" type="button"></button><button id="mapopen" type="button">Open map</button></div>
 	<div id="mapdemo" class="banner demo" hidden></div>
 	<div id="mapwait" class="dim" role="status">Waiting for the receiver's position</div>
 	<div id="map" hidden></div><div id="mapmsg" hidden></div></section>

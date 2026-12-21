@@ -75,7 +75,8 @@ async function checkScreen(p, where, width) {
 }
 
 async function openPage(p, id) {
-	await p.page.click('#menubtn');
+	if (await p.page.isVisible('#menubtn')) // a wide screen has the menu beside the page
+		await p.page.click('#menubtn');
 	await p.page.click(`#menu a[data-page="${id}"]`);
 	await p.page.waitForFunction((x) => location.hash.startsWith('#/' + x) && !document.getElementById('page').hidden, id, { timeout: 8000 });
 	await p.page.waitForTimeout(350);

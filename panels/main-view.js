@@ -170,7 +170,7 @@ function renderSky(sm) {
 	if (sky.getAttribute('aria-label') !== label)
 		sky.setAttribute('aria-label', label);
 	const placed = seen.size > 0;
-	sky.hidden = !placed;
+	sky.toggleAttribute('hidden', !placed); // an SVG element has no hidden property (final 4 F1)
 	const note = $('skynote');
 	note.hidden = !(placed && pref('sky_compass', false) === true);
 	setText(note, compassNote(C.shown, T));

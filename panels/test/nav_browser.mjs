@@ -10,7 +10,8 @@ const fail = (m) => {
 };
 try {
 	const p = await h.open({ answers: { app_info: { version: '2026.12.200' } } });
-	await p.page.click('#menubtn');
+	if (await p.page.isVisible('#menubtn')) // a wide screen has the menu beside the page
+		await p.page.click('#menubtn');
 	if (await p.page.locator('#menu').isHidden())
 		fail('the menu does not open');
 	await p.page.click('#menu a[href="#/about"]');
@@ -39,6 +40,21 @@ try {
 	if (lang !== 'ja')
 		fail('the stored language is not used: ' + lang);
 	await j.close();
+	// a wide screen (lib/home.dart wideLayoutWidth 900): the menu stands beside the page, always, and never covers it
+	const w = await h.open({ prefs: {}, answers: { app_info: { version: 'x' } }, viewport: { width: 1280, height: 720 } });
+	await w.page.waitForSelector('#menu nav a[data-page=about]', { state: 'visible' });
+	await w.page.click('#menu nav a[data-page=about]');
+	await w.page.waitForSelector('#page main.page');
+	const g = await w.page.evaluate(() => ({ menu: document.getElementById('menu').getBoundingClientRect().right, page: document.getElementById('page').getBoundingClientRect().left,
+		btn: document.getElementById('menubtn').getClientRects().length, wide: document.documentElement.scrollWidth,
+		off: [...document.querySelectorAll('#menu .sec')].map((b) => /** @type {HTMLButtonElement} */ (b).disabled) }));
+	if (g.menu > g.page || g.btn !== 0 || g.wide > 1280)
+		fail('the wide menu: ' + JSON.stringify(g));
+	if (g.off.join() !== [false, true, true, true, true, true, true].join())
+		fail('not connected, only Status can be jumped to: ' + g.off.join());
+	await w.page.setViewportSize({ width: 412, height: 800 });
+	await w.page.waitForSelector('#menu', { state: 'hidden' });
+	await w.close();
 	if (!process.exitCode)
 		console.log('ok: menu, pages, Back and the stored language');
 } finally {
