@@ -14,9 +14,7 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
   yet: next session starts with final round 4 (Fable + Opus reviewers, Opus fixes) on master, until a clean round.
 - Suites at the stop: engine 277 + 3, glue 30 + 5, Java 1159 (only test_ntrip_conn_mgr fails: internet), lint clean,
   panels 407 node tests and 42 browser checks, tool tests.
-- Open from the reports (not yet findings): trip figures have no reset call (no Java / Rust method); recording lists
-  duplicated in settings-logic.js / recording-logic.js; `map_base` values `offline` / `liberty` are web-only ids (a
-  settings file holding them is refused by the import check); Chromium 100 is the WebView floor (devices without
+- Open from the reports (not yet findings): Chromium 100 is the WebView floor (devices without
   the Play Store cannot update and only see the update message); insets padding, WebView pause, clipboard fallback,
   a missing WebView's native message: all unverified on a phone.
 

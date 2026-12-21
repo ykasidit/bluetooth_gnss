@@ -42,6 +42,7 @@ final class shell_calls {
     static final String VIEW_SAMPLES = "view_samples";
     static final String VIEW_CLEAR_TRACK = "view_clear_track";
     static final String VIEW_CLEAR_SAMPLES = "view_clear_samples";
+    static final String VIEW_CLEAR_TRIP = "view_clear_trip";
     static final String SETTINGS_FETCH = "settings_fetch";
     static final String SETTINGS_FETCH_CANCEL = "settings_fetch_cancel";
     static final String MAP_FILE_OPEN = "map_file_open";
@@ -49,7 +50,7 @@ final class shell_calls {
 
     static final Set<String> METHODS = Set.of(APP_INFO, OPEN_URL, SHARE_TEXT, SHARE_FILE, SHARE_FILES, KEEP_SCREEN_ON,
             COPY_TEXT, FILES_LIST, FILE_READ, FILE_WRITE, FILE_DELETE, FILE_RENAME, VIEW_TRACK, VIEW_SAMPLES, VIEW_CLEAR_TRACK,
-            VIEW_CLEAR_SAMPLES, SETTINGS_FETCH, SETTINGS_FETCH_CANCEL, MAP_FILE_OPEN, CLOSE_MAP_FILE);
+            VIEW_CLEAR_SAMPLES, VIEW_CLEAR_TRIP, SETTINGS_FETCH, SETTINGS_FETCH_CANCEL, MAP_FILE_OPEN, CLOSE_MAP_FILE);
 
     private shell_calls() {
     }
@@ -179,12 +180,16 @@ final class shell_calls {
                 NativeParser.view_clear(VIEW_WHICH_SAMPLES);
                 r.success(null);
                 return;
+            case VIEW_CLEAR_TRIP:
+                NativeParser.view_clear(VIEW_WHICH_TRIP);
+                r.success(null);
+                return;
             default:
                 files(h, call, r);
         }
     }
 
-    static final int VIEW_WHICH_TRACK = 1, VIEW_WHICH_SAMPLES = 2;
+    static final int VIEW_WHICH_TRACK = 1, VIEW_WHICH_SAMPLES = 2, VIEW_WHICH_TRIP = 3;
 
     static void files(shell_host h, app_call call, app_result r) {
         final String m = call.method;

@@ -7,6 +7,7 @@
 import { isFeetUnit, lenPerMetre, lenText } from './coord-format-logic.js';
 import { dartIntParse } from './view-text.js';
 import { DEMO_SOURCE, GIVE_UP_CHOICES, RECONNECT_INTERVALS, SOURCE_IDS, USB_BAUDS, demoName, giveUpOf, reconnectSecsOf, sourceOf } from './connect-args-logic.js';
+import { REC_FILE_TYPES, REC_GATE_ACC_CMS, REC_GATE_AGE_SS, REC_GATE_FIXES, REC_INTERVALS, REC_MAX_FILE_MBS, REC_MIN_SPEEDS, REC_SPACE_MBS, recAnyType, recNoShareable, recTypes } from './recording-logic.js';
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const str = (v) => (v === null || v === undefined ? '' : String(v));
@@ -172,32 +173,14 @@ export function receiverSummary(tr, get, bdMap) {
 
 // ---- recording options (lib/recording_logic.dart) ----
 
-export const REC_INTERVALS = [0, 1, 2, 5, 10, 30, 60];
-export const REC_MIN_SPEEDS = [0, 2, 5, 10, 20, 50];
-export const REC_MAX_FILE_MBS = [0, 10, 50, 100, 500, 1000];
-export const REC_SPACE_MBS = [0, 200, 500, 1000, 2000, 5000, 10000];
-export const REC_FILE_TYPES = { rec_csv: true, rec_raw: true, rec_gpx: false, rec_geojson: false, rec_kml: false, rec_nmea: false };
-export const REC_GATE_ACC_CMS = [0, 2, 5, 10, 50, 100, 200, 500, 1000];
-export const REC_GATE_FIXES = ['any', 'dgnss', 'float', 'fixed'];
-export const REC_GATE_AGE_SS = [0, 1, 2, 5, 10, 30, 60];
+// the lists, the file types and their rules are recording-logic.js's (one source)
+export { REC_FILE_TYPES, REC_GATE_ACC_CMS, REC_GATE_AGE_SS, REC_GATE_FIXES, REC_INTERVALS, REC_MAX_FILE_MBS, REC_MIN_SPEEDS, REC_SPACE_MBS, recNoShareable, recTypes };
 
 const pick = (v, offered) => {
 	const n = intOf(v);
 	return n !== null && offered.includes(n) ? n : 0;
 };
 export const pickOffered = pick;
-
-/** The file switches as sent to the service. @param {(k: string) => any} get */
-export function recTypes(get) {
-	const o = {};
-	for (const k of Object.keys(REC_FILE_TYPES)) {
-		const v = get(k);
-		o[k] = typeof v === 'boolean' ? v : REC_FILE_TYPES[k];
-	}
-	return o;
-}
-export const recAnyType = (t) => Object.values(t).some((v) => v);
-export const recNoShareable = (t) => t.rec_csv !== true && t.rec_gpx !== true && t.rec_kml !== true;
 
 export const intervalLabel = (tr, s) => (s === 0 ? tr('Every fix') : tr('Every {s} s', { s }));
 export const minSpeedLabel = (tr, k) => (k === 0 ? tr('Off') : `${k} km/h`);

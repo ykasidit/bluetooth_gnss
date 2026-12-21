@@ -773,6 +773,7 @@ export const JA_TEXT = {
 	"Report a translation on GitHub issues": "GitHub issues で翻訳を報告",
 	"Report an issue": "問題を報告",
 	"Reported by users to work with": "ユーザーから動作の報告がある機器とアプリ",
+	"Reset": "リセット",
 	"Reset all position offsets": "位置のオフセットをすべてリセット",
 	"Restart samples": "サンプルをやり直す",
 	"Resume": "再開",

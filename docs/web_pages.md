@@ -123,7 +123,7 @@ Flutter screen keeps its plugins.
 | `file_rename` | `{dir, from, to}` | `true`; never replaces a file |
 | `view_track` | `{after_ms?}` (any number; absent = everything) | `{gen, first_ms, rows: [[lat, lon, ms, new_seg], ...]}` |
 | `view_samples` | `{after_ms?}` | `{gen, first_ms, rows: [[lat, lon, alt or null, fix (0..8, -1 unknown), ms], ...]}` |
-| `view_clear_track` / `view_clear_samples` | - | `null` (the map's Clear track / the plot's Clear) |
+| `view_clear_track` / `view_clear_samples` / `view_clear_trip` | - | `null` (the map's Clear track / the plot's Clear / the Trip section's start again) |
 | `settings_fetch` | `{url, max_bytes? (1..1048576), timeout_ms? (1..20000), redirects_max? (0..3)}` (absent = the cap) | `{text}` or `{error, code?}`, `error` one of `timeout`, `tls`, `redirects`, `redirect to non-https`, `http` (with `code`, the status), `too big`, `not utf-8`, `network`, `cancelled` |
 | `settings_fetch_cancel` | - | `null`; the fetch in flight answers `{error: "cancelled"}` |
 | `map_file_open` | `{uri}` (the picked file's content URI, as `pick_map_file` gives it) | `{url: "https://appassets.androidplatform.net/mapfile/<gen>/{z}/{x}/{y}", kind: "mbtiles"\|"pmtiles", format: "png"\|"jpg"\|"webp", min_zoom, max_zoom, attribution}` or `{refused: "notMapFile"\|"vector"\|"unsupported"\|"noIndex"\|"corrupt"\|"notOpened"\|"closed"\|"busy"}` |

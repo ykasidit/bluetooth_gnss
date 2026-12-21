@@ -26,6 +26,7 @@ const answers = {
 	session_info: () => (window.__conn ? { reconnect_secs: 15 } : null),
 	get_bd_list: () => (window.__paired ? [{ addr: '00:11:22:33:44:55', name: 'Garmin GLO 2', major_class: -1, spp: true, type: 1 }] : []),
 	get_bd_map: () => (window.__paired ? { '00:11:22:33:44:55': 'Garmin GLO 2' } : {}),
+	view_clear_trip: () => { window.__tripCleared = true; return null; },
 	is_bt_connected: () => window.__conn === true,
 	connect: (a) => {
 		window.__args = a;
@@ -123,6 +124,9 @@ try {
 		const trip = await p.text('#triprows');
 		if (!trip.includes('2.50 km') || !trip.includes('01:05'))
 			fail(`${where}: trip rows: ${trip}`);
+		// the trip figures start again (lib/trip_view.dart's restart button)
+		await p.page.click('#tripreset');
+		await p.page.waitForFunction(() => window.__tripCleared === true, null, { timeout: 3000 }).catch(() => fail(`${where}: the Trip section's Reset asked nothing`));
 		if (!(await p.page.locator('#reccard').innerText()).trim())
 			fail(`${where}: no recording card on the connected screen`);
 		const order = await p.page.evaluate(() => ['glancesec', 'reccard', 'position', 'tripsec', 'corrections', 'ubloxcard', 'details']

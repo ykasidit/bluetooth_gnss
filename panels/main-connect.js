@@ -627,6 +627,8 @@ function staticWords() {
 	$('hmap').textContent = tr('Map');
 	$('hoff').textContent = tr('Offline maps');
 	$('htrip').textContent = tr('Trip');
+	$('tripreset').textContent = tr('Reset');
+	$('tripreset').setAttribute('aria-label', tr('Start the trip figures again'));
 	$('tripnote').textContent = tr(TRIP_NOTE);
 	$('glancesec').setAttribute('aria-label', tr('At a glance'));
 	$('hauto').textContent = tr('It works. Connect automatically next time?');
@@ -669,6 +671,7 @@ $('connect').addEventListener('click', () => void tapOnce());
 $('disconnect').addEventListener('click', () => void disconnect());
 $('sdisconnect').addEventListener('click', () => void disconnect());
 $('ccancel').addEventListener('click', () => void disconnect());
+$('tripreset').addEventListener('click', () => void callOr('view_clear_trip', null, null));
 $('autodone').addEventListener('click', () => void setPref('auto_offer_done', true));
 $('ar').addEventListener('change', () => void autoSwitch('reconnect', /** @type {HTMLInputElement} */ ($('ar'))));
 $('as').addEventListener('change', () => void autoSwitch('autostart', /** @type {HTMLInputElement} */ ($('as'))));

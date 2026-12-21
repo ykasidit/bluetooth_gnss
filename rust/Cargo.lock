@@ -204,7 +204,7 @@ dependencies = [
 [[package]]
 name = "clearevo_engine"
 version = "0.1.0"
-source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=907f38f586b43beeeb2fd43d6e482da7002c18b5#907f38f586b43beeeb2fd43d6e482da7002c18b5"
+source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=7d74e1400c1f1cf6f7694fa237e8b4bb37e8e391#7d74e1400c1f1cf6f7694fa237e8b4bb37e8e391"
 dependencies = [
  "aes-gcm",
  "anyhow",

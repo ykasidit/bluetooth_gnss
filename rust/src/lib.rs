@@ -229,7 +229,7 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_vie
     env.new_string(out).map(|s| s.into_inner()).unwrap_or(std::ptr::null_mut())
 }
 
-/// The map's Clear track (which 1) or the plot's Clear (2).
+/// The map's Clear track (which 1), the plot's Clear (2) or the trip figures' start again (3).
 #[no_mangle]
 pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_view_1clear(
     _env: JNIEnv,
@@ -239,6 +239,7 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_vie
     view_guarded(|v| match which {
         1 => clearevo_engine::view::view_clear_track(v),
         2 => clearevo_engine::view::view_clear_samples(v),
+        3 => clearevo_engine::view::view_clear_trip(v),
         _ => {}
     });
 }

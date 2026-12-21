@@ -69,6 +69,9 @@ public class test_view_rows {
         assertEquals("samples kept", 10, call("view_samples", null).getJSONArray("rows").length());
         test_shell_calls.call(new test_shell_calls.fake_host(), "view_clear_samples", null);
         assertEquals(sg + 1, call("view_samples", null).getLong("gen"));
+        assertTrue(new JSONObject(NativeParser.view_json()).getJSONObject("trip").getLong("session_ms") > 0);
+        test_shell_calls.call(new test_shell_calls.fake_host(), "view_clear_trip", null);
+        assertEquals(0, new JSONObject(NativeParser.view_json()).getJSONObject("trip").getLong("session_ms"));
         NativeParser.view_reset(3);
     }
 

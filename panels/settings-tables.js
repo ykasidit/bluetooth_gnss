@@ -384,12 +384,14 @@ export const SETTING_SPECS = {
 	"map_base": {
 		"kind": "choice",
 		"choices": [
+			"liberty",
 			"osm",
 			"topo",
 			"sat_recent",
 			"usgs",
 			"custom",
-			"file"
+			"file",
+			"offline"
 		]
 	},
 	"map_compass": {

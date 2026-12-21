@@ -372,3 +372,8 @@ test('the settings file check runs on a plain object only', () => {
 	assert.ok(settingsCheck({}).ok);
 	assert.equal(settingsCheck({ __proto__: null, x: 1 }).ok, false);
 });
+
+test('every base map the web screen can store passes the settings file check', async () => {
+	const { BASE_IDS } = await import('../map-logic.js');
+	assert.deepEqual([...SETTING_SPECS.map_base.choices].sort(), [...BASE_IDS].sort());
+});
