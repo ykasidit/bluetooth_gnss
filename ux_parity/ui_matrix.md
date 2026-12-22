@@ -162,3 +162,50 @@ about the future; leaving it out loses nothing a person needs today.
 8. Satellites of four systems in one blue; 10 px bar labels (I13, N04).
 9. Tick boxes where a switch is meant; numbers of the glance tiles at 20 px (I07, N05).
 10. Log: the lines start below the first screen at 360x640, at 11 px; tablet rows stretch 789 px (I16, I17, N10).
+
+## Round 2 (review-ui2, 2026-12-22): how the redesign feels, and what it broke
+
+Reviewer's second pass over the redesigned screen (commits cef8061, 79c9d6d): every page looked at as pictures at
+360x640 (EN, JA), 412x900 (navy, light), 1280x800 and text size 1.5, the main screen in its states (ready, last end,
+connecting, connected with a corrections stream, stale, no fix, alarm, DEMO), dialogs, empty states, keyboard order.
+One failing check per row, `panels/test/review_ui2_*_browser.mjs` (each `node test/<name>`, under 20 s, exit 1 on a
+FAIL; shared answers in `test/support/review_ui2.mjs`). The 44 rows of round 1 all pass on this branch. Reference
+columns as above; **M3** again from memory. "Ours" is what the check measured.
+
+| Row | Item | Reference | Ours | Target | Check |
+|---|---|---|---|---|---|
+| R2-01 | The open menu keeps the focus | M3 modal navigation drawer: the scrim blocks what is behind, focus returns to the opener. No open menu among the pictures (n.s.) | Tab (and a screen reader's next) leaves the last menu row for the dimmed screen: Menu, then Disconnect; nothing is inert or hidden from a screen reader; after Escape the focus stays behind, not on the menu button | focus stays in the menu; the screen behind is inert; closing returns the focus to the menu button | `review_ui2_menu_focus_browser.mjs` |
+| R2-02 | Help says what the screen does | n.s. (no help page among the pictures); the standing rule: public text is true | Help step 3: the big button is "Connect to" / "Choose receiver and connect" and a to-do step has "its own button". Since round 1 the big button reads "Show me how" / "Open app settings" / "Allow" / "Turn on" and the Mock location and blocked Permissions steps have no button | Help and the Setup list agree (EN and JA) | `review_ui2_help_steps_browser.mjs` |
+| R2-03 | An opened info text stays open | M3: a disclosure keeps its state (from memory); our own "Why?" stays open over the 2 s check; references n.s. | Settings: the text behind an info button closes when its own switch, or another switch of the card, is flipped (the section is drawn again; only folded groups are kept) | stays open until the person closes it or leaves the page | `review_ui2_info_redraw_browser.mjs` |
+| R2-04 | The map credit takes only the room of its words | SW: "(c) OpenStreetMap contributors" as small text in the map's corner, its controls clear of it; GC n.s.; M3's 48 dp is for a control with free room | the credit link is a 48 px high button over the map's lower right (172 px wide for the shortest credit, up to 80 % of the map): 28 px of map above the words do not pan or long-press, a tap there opens a web page, and it covers the lowest 4 px of "follow" at 360x640 | the map is the map up to the credit's words; "follow" is whole | `review_ui2_map_credit_browser.mjs` |
+| R2-05 | A dialog's buttons stay in sight | M3 dialog: title and actions fixed, the content scrolls. GC's "USB Vendor" chooser: title, list and its button in one view (a short list) | the app chooser (30 apps here) scrolls as one piece: OK and Cancel are 1200 px below, the title scrolls away | title and buttons in sight at any scroll position | `review_ui2_dialog_buttons_browser.mjs` |
+| R2-06 | A menu that does not fit looks cut | M3: a list that goes on shows it (a cut row, a scroll bar). No open menu among the pictures (n.s.) | 360x640: ends exactly under "Share live", Settings starts at the screen's last pixel (5 rows unseen). 1280x800: ends under Help (2 unseen). No row is cut, nothing says it scrolls | every row shows, or the edge cuts a row's words | `review_ui2_menu_cut_browser.mjs` |
+| R2-07 | A greyed-out row says why | M3: a disabled item is explained or left out (from memory); references n.s. | not connected: Position, Signal levels, Sky view, Trip, Map, Corrections are greyed out in the menu (6 of 18 rows) with no word why (EN, JA) | left out, or the menu says they work while connected | `review_ui2_menu_disabled_browser.mjs` |
+| R2-08 | Tablet columns close up | n.s. (no tablet picture); reviewer's judgement | with a receiver that is not a u-blox, Corrections stands alone beside an empty half; Receiver details / Sent to Android start a new row (the empty u-blox card keeps its grid place) | a card that shows nothing takes no room | `review_ui2_tablet_gap_browser.mjs` |
+| R2-09 | A settings page opens with a line or two | round 1's own limit (3 lines: BE's longest note, LF's settings rows are one line); Log and Receiver data were shortened | Output to other apps: 6 lines before the first switch and 5-line notes between them; Alarms: a 5-line note | <= 3 lines standing, the rest one tap away ("not yet tested" stays, short or behind the tap) | `review_ui2_intro_length_browser.mjs` |
+| R2-10 | Corrections off leads to its settings | BE: the NTRIP row of the first screen opens its configuration (one tap); LF: the gear on the first screen, then NTRIP Settings (two); round 1's own target "a heading, one line, one button" | the card is "State: Off" with nothing to tap; the way is Menu > Settings > scroll > Use RTK corrections | one tap on the card opens the corrections settings | `review_ui2_corr_off_browser.mjs` |
+
+### Looked at and found fine (no row)
+
+- The big button's next step (permissions, blocked permissions, Bluetooth off, mock, receiver, ready; USB / network /
+  DEMO sources skip the Bluetooth step; one tap at a time; the label and the step are read from the same list at the
+  tap). Only the Help text lags behind it (R2-02).
+- Icon-only buttons all have a name (hidden words and a tooltip); toggles say pressed; switches are native checkboxes
+  with role switch; no control under 48 px; nothing runs off the screen at text 1.5 on any page (EN, JA).
+- Trip / Position / Satellite table / Receiver details folds stay open over view updates; Settings' reconnect rows
+  appear when Reconnect is turned on and the focus stays on the switch.
+- States: stale and no fix dim the tiles and keep the badge true; the alarm card stands first with one filled
+  Silence; DEMO is named in the headline; the light look reads well; empty states say what to do.
+- Texts behind an info button: none is the only place of a warning that was a warning before (the experimental
+  page's "not yet tested" stands in its opening line; each feature's own sentence is one tap away).
+
+### Seen, not made a row (small, or the owner's call)
+
+- Text 1.5: the title bar is three lines ("Bluetooth / GNSS / Connected") beside the badge; a glance value breaks
+  before its unit ("0.020 / m"); longitude's "E" stands alone on a second line.
+- The Trip reset is now an icon alone (a turning arrow) that clears the figures at one tap, no question asked.
+- Recorded files, while empty, shows a lone refresh icon above the text.
+- Disconnect is left under the status, Record / Recorded files right under theirs; Offline maps' button sits
+  mid-row on a tablet.
+- Log: Copy / Share selection are greyed out until lines are selected; only their names say "selection".
+- Share live "Before you share" and Report an issue keep their whole text (what leaves the phone): left as is.
