@@ -263,3 +263,26 @@ card with a live stream, with a reason and with a USB radio, the Connecting scre
 - A recorded file's name breaks after a hyphen of its time stamp ("...01-02-" / "03_track.gpx").
 - The file menu is five equal buttons with Cancel first and Delete last; a list of named rows would read faster.
 - The corrections profile card shows six equal buttons (New, Copy, Rename, Delete, Import link, Share).
+
+## Round 4 (review-ui4, 2026-12-22): the round 3 fixes re-read, and the last states left out
+
+Attacked: the corrections card's button in every state (off, live, down with a reason, USB radio) and its dropped "-"
+rows; the folded u-blox card (closed by default, a send with its confirmation, the result line, typed base station
+fields and open folds over a redraw and over ten view updates); the menu while the link drops (rows stay, a tap on a
+row of a section that is gone only closes the menu, rows are right at the next opening); empty dialog bodies; 48 px
+fields; the Septentrio opening line and reply line; `color-scheme` in both looks (every field, choice, tick box and
+dialog on 21 pages: text against its background, no page under 4.5:1); file names. Sizes: 360x640 EN navy, 360x640 JA
+light at text 1.5, 1280x800 EN / JA light. New states: a running offline download, the Connecting screen with the
+shell's link message ("Connecting..." in the bar), the u-blox and Septentrio confirmation dialogs.
+
+| Row | Item | Reference | Ours | Target | Check |
+|---|---|---|---|---|---|
+| R4-01 | A download that starts is seen to start | the standing rule of the page reviews: an answer appears where the person looks; references n.s. (no download among the pictures) | Full-screen map > Offline maps at 360x640: "Download the area on the map" is the last thing on the screen; after the tap only its greying shows - Cancel (648 px), the progress bar (713) and "Downloading: 1.0 MB of 4.0 MB" (731) are under the edge (640). Fine at 1280x800 | progress and Cancel on the screen after the tap (scrolled into view, or above the button) | `review_ui4_offline_progress_browser.mjs` |
+
+Everything else attacked in this round held: no other row.
+
+### Seen, not made a row
+
+- After a u-blox or Septentrio send is confirmed, the keyboard focus is on nothing (the button that opened the dialog
+  was drawn again while it was open); a screen reader starts from the top. Older than the redesign.
+- The corrections card's "Settings" with a USB radio opens Settings at its top; the radio's rows are further down.
