@@ -23,7 +23,7 @@ import { mountRecordingCard } from './recording-card.js';
 import { mountUbloxCard } from './ublox-card.js';
 import { expFeature } from './experimental-logic.js';
 import { pickedRefusal } from './track-layers-logic.js';
-import { SHARE_ON, shareModel } from './share-logic.js';
+import { shareModel, shareOnText } from './share-logic.js';
 import { TRIP_NOTE, tripRows } from './trip-logic.js';
 
 const CHECK_MS = 2000;
@@ -503,7 +503,7 @@ function renderBanners() {
 	const demo = C.demoForBanners(s, get);
 	const out = [];
 	if (sharing) // a share goes on without a receiver and under other pages: it is never on unseen
-		out.push(['sharing', String(langGen), () => el('div', { class: 'banner', 'data-banner': 'sharing' }, el('div', null, tr(SHARE_ON)), button(tr('Share live'), () => {
+		out.push(['sharing', JSON.stringify([langGen, demo]), () => el('div', { class: 'banner', 'data-banner': 'sharing' }, el('div', null, tr(shareOnText(demo))), button(tr('Share live'), () => {
 			location.hash = hashOf('share');
 		}))]);
 	if (C.offsetsActive(sess)) {
@@ -591,7 +591,8 @@ function renderConnected() {
  *  session (final 2 F7). @param {boolean} connected */
 function renderDemo(connected) {
 	const d = connected ? s.demoSession : '';
-	const text = d === '' ? '' : d === 'sent' ? tr('DEMO - positions from a recorded file, SENT to other apps') : tr('DEMO - positions from a recorded file, shown here only');
+	const text = d === '' ? '' : d === 'sent' && sess('mock_send') === false ? tr('DEMO - positions from a recorded file')
+		: d === 'sent' ? tr('DEMO - positions from a recorded file, SENT to other apps') : tr('DEMO - positions from a recorded file, shown here only');
 	for (const id of ['demobanner', 'mapdemo']) {
 		const n = $(id);
 		if (n.textContent !== text)

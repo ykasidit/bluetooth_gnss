@@ -1,5 +1,6 @@
 package com.clearevo.bluetooth_gnss;
 
+import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
 import com.clearevo.libbluetooth_gnss_service.Log;
 import com.clearevo.libbluetooth_gnss_service.NativeParser;
 import com.clearevo.libbluetooth_gnss_service.chunked_input;
@@ -424,7 +425,9 @@ public final class share_sender {
                 }
                 final long v = NativeParser.view_version();
                 if (share_logic.data_due(now, last_data, v != version, viewers)) {
-                    final String view = share_logic.view_for_share(NativeParser.view_json());
+                    final bluetooth_gnss_service svc = bluetooth_gnss_service.curInstance;
+                    final String demo = svc == null ? "" : svc.demo_session();
+                    final String view = share_logic.shares_session(demo) ? share_logic.view_for_share(NativeParser.view_json(), !demo.isEmpty()) : null;
                     if (view != null)
                         send_d(j, out, key, share_logic.KIND, share_logic.PACK_ID, j.name, view, share_logic.SLOT_DATA);
                     last_data = now;

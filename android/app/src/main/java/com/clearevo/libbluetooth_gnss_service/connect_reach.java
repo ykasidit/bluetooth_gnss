@@ -107,7 +107,11 @@ public final class connect_reach {
         return demo_mock ? "sent" : "local";
     }
 
-    // notification title once the link is up
+    // notification title once the link is up; send: "Send positions to Android"
+    public static String connected_title(String source, boolean demo_mock, boolean send) {
+        return demo_mock && !send && bluetooth_gnss_service.SOURCE_DEMO.equals(source) ? "DEMO - replaying a file" : connected_title(source, demo_mock);
+    }
+
     public static String connected_title(String source, boolean demo_mock) {
         if (!bluetooth_gnss_service.SOURCE_DEMO.equals(source))
             return "Connected";

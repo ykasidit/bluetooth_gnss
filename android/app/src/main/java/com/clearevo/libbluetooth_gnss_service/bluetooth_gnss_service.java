@@ -2477,7 +2477,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         // for the next session while it is still connecting (R28-B1)
                         if (closing || gen != m_link_gen)
                             return;
-                        updateNotification(connect_reach.connected_title(m_source, m_demo_mock), dev_label(), "");
+                        updateNotification(connect_reach.connected_title(m_source, m_demo_mock, mock_opts.or_default(m_mock_opts).send), dev_label(), "");
                         open_app_after_connect();
                     }
                 }
@@ -4419,6 +4419,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             out_object.put("mock_send_off", true);
             break send;
         }
+        if (mock_app_lost(mono_ms())) {
+            out_object.put("mock_location_set_ts", 0L);
+            break send;
+        }
         LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         String lost_provider = null;
         for (String provider : providers_to_mock) {
@@ -4645,6 +4649,25 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     long m_next_mock_activation_ms = 0;
     static final String MOCK_REFUSED_KEY = "mock activation refused";
     boolean m_mock_refused = false; // under m_mock_lock: the last activation try registered nothing
+
+    static final long MOCK_APPOP_CHECK_MS = 5000;
+    long m_next_appop_check_ms = 0; // under m_mock_lock
+
+    // Another mock location app (or None) chosen while we send: Android 10+ then drops our positions without an
+    // exception, so the choice is asked again while mocking. True = ours no longer: deactivated here, and the
+    // activation tries go on (it can be chosen again). Under m_mock_lock.
+    private boolean mock_app_lost(long now_ms) {
+        if (now_ms < m_next_appop_check_ms)
+            return false;
+        m_next_appop_check_ms = now_ms + MOCK_APPOP_CHECK_MS;
+        final Integer mode = mock_appop_mode();
+        if (mock_app_selected(mode))
+            return false;
+        log(TAG, "setMock: no longer the selected mock location app (appop " + mode + ") - nothing is sent");
+        deactivate_mock_location();
+        m_next_mock_activation_ms = now_ms + MOCK_ACTIVATION_RETRY_MS;
+        return true;
+    }
 
     private void activate_mock_location() {
         synchronized (m_mock_lock) {
@@ -5173,10 +5196,14 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     }
 
     void notif_post() {
-        if (!is_mock_location_active() || m_handler == null)
+        if (m_handler == null)
             return;
         m_handler.post(() -> {
-            if (is_mock_location_active() && !closing)
+            if (closing)
+                return;
+            if (!is_mock_location_active())
+                surface_publish(); // nothing is sent and the title says so; the widget's fix word still follows
+            else
                 updateNotification(status_readouts.notif_title(m_notif_no_fix, m_notif_silent),
                         status_readouts.notif_text(m_notif_no_fix || m_notif_silent ? null : m_notif_fix, dev_label()), "");
         });

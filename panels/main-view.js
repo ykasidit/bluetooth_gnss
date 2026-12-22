@@ -59,7 +59,28 @@ function renderGlance() {
 		setText(t.children[1], unit ? `${value} ${unit}` : value);
 		t.classList.toggle('old', !live);
 	});
+	fitTiles(box);
 }
+
+/** One long word ("Autonomous" at a large text size) shrinks to its tile, never over the one beside it. The sizes are
+ *  read together after all writes: one layout. */
+function fitTiles(box) {
+	const vals = /** @type {HTMLElement[]} */ ([...box.querySelectorAll('.tv')]);
+	for (const v of vals) {
+		if (v.dataset.fit !== undefined && v.dataset.fit !== fitKey(v)) {
+			v.style.fontSize = '';
+			delete v.dataset.fit;
+		}
+	}
+	const over = vals.map((v) => (v.clientWidth > 0 ? v.scrollWidth / v.clientWidth : 1));
+	vals.forEach((v, i) => {
+		if (over[i] > 1) {
+			v.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(v).fontSize) / over[i] * 10) / 10}px`;
+			v.dataset.fit = fitKey(v);
+		}
+	});
+}
+const fitKey = (v) => `${v.textContent.length} ${window.innerWidth}`;
 
 // ---- Position
 

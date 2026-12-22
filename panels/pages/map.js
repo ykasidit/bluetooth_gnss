@@ -648,7 +648,8 @@ function renderBanners(S, ui) {
 	}
 	const d = demoNow(S);
 	if (d !== '' && S.link !== 'idle') {
-		const t = d === 'sent' ? tr('DEMO - positions from a recorded file, SENT to other apps') : tr('DEMO - positions from a recorded file, shown here only');
+		const t = d === 'sent' && sessionSend(S) === false ? tr('DEMO - positions from a recorded file')
+			: d === 'sent' ? tr('DEMO - positions from a recorded file, SENT to other apps') : tr('DEMO - positions from a recorded file, shown here only');
 		kids.push(['demo', t, () => el('div', { class: 'fmbanner' }, t)]);
 	}
 	syncKeyed(ui.banners, ui.bannerKeep, /** @type {[string, string, () => Node][]} */ (kids));

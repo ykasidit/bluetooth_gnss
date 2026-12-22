@@ -73,6 +73,11 @@ public final class share_logic {
         return viewers > 0 && changed && now - last_ms >= DATA_MS;
     }
 
+    /** A DEMO shown on this phone only (connect_reach.demo_session "local") is not shared either. */
+    public static boolean shares_session(String demo_session) {
+        return !demo_session.equals("local");
+    }
+
     public static boolean hello_due(long now, long last_ms) {
         return last_ms < 0 || now - last_ms >= HELLO_MS;
     }
@@ -149,6 +154,11 @@ public final class share_logic {
      * engine is not sent).
      */
     public static @Nullable String view_for_share(@Nullable String view_json) {
+        return view_for_share(view_json, false);
+    }
+
+    /** demo: the session is a DEMO replay sent to other apps: the viewer is told ("demo": true). */
+    public static @Nullable String view_for_share(@Nullable String view_json, boolean demo) {
         if (view_json == null)
             return null;
         try {
@@ -157,6 +167,8 @@ public final class share_logic {
                 return null;
             final JSONObject o = new JSONObject();
             o.put("view_v", v.get("view_v"));
+            if (demo)
+                o.put("demo", true);
             for (String k : new String[]{"send", "mock_line", "position_live"})
                 if (v.has(k))
                     o.put(k, v.get(k));

@@ -6,7 +6,7 @@ import { call, callOr } from '../bridge.js';
 import { tr } from '../lang.js';
 import { button, card, dialog, el, notice } from '../ui.js';
 import { every } from '../sync.js';
-import { CONSENT, NAME_MAX, POLL_MS, UNTICKED, WARNING, cleanName, consentOutcome, droppedText, shareModel, startRefusal, stateText } from '../share-logic.js';
+import { CONSENT, NAME_MAX, POLL_MS, SHARE_DEMO, UNTICKED, WARNING, cleanName, consentOutcome, droppedText, shareModel, startRefusal, stateText } from '../share-logic.js';
 import { copyText } from '../clip.js';
 
 
@@ -78,7 +78,11 @@ async function poll(S) {
 	const st = await callOr('share_status', null, null, { signal: S.signal });
 	if (S.signal.aborted)
 		return;
+	const demo = await callOr('demo_session', null, '', { signal: S.signal });
+	if (S.signal.aborted)
+		return;
 	S.model = shareModel(st);
+	S.els.demo.hidden = !(S.model.on && demo === 'local');
 	paint(S);
 }
 
@@ -145,6 +149,7 @@ export const page = {
 		const S = shareState(signal);
 		const e = S.els;
 		e.state = el('p', { id: 'share_state', role: 'status' });
+		e.demo = el('p', { id: 'share_demo', role: 'status', hidden: true }, tr(SHARE_DEMO));
 		e.dropped = el('p', { id: 'share_dropped', class: 'err', hidden: true });
 		e.name = /** @type {HTMLInputElement} */ (el('input', { id: 'share_name', type: 'text', maxlength: String(NAME_MAX * 2), autocomplete: 'off' }));
 		e.link = el('p', { id: 'share_link', class: 'linktext' });
@@ -159,7 +164,7 @@ export const page = {
 		root.append(card(tr('Share live'),
 			el('p', null, tr('Show this screen, your position included, live to anyone you send a link.')),
 			el('p', { class: 'dim' }, tr('End-to-end encrypted: the relay at clearevo.com passes it on but cannot read it.')),
-			e.state, e.dropped,
+			e.state, e.demo, e.dropped,
 			el('label', { for: 'share_name' }, tr('Name the viewers see')), e.name,
 			el('div', { class: 'brow' }, e.start, e.stop),
 			e.linkBox),

@@ -101,6 +101,7 @@ final class ui_text_ja {
         {"Not sending location", "位置を送信していません"},
         {"Bluetooth GNSS - Active...", "Bluetooth GNSS - 動作中..."},
         {"Logging stopped: storage almost full", "ログを停止しました: ストレージがほぼいっぱいです"},
+        {"DEMO - replaying a file", "デモ - ファイルを再生中"},
         {"DEMO - replayed file sent to other apps", "デモ - 再生中のファイルを他のアプリに送信中"},
         {"DEMO - replaying a file, nothing sent to other apps", "デモ - ファイルを再生中、他のアプリには何も送りません"},
         {"Tap to connect your receiver", "タップして受信機に接続"},

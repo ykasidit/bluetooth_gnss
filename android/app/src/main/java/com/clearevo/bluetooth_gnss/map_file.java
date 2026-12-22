@@ -294,6 +294,13 @@ final class map_file {
                 mbtiles_copy.prune(src.copy_dir, null); // read in place: the last MBTiles copy has had its use
             return open_pmtiles(gen, src.ch, src.closer);
         }
+        final HashMap<String, Object> a = open_copy(h, gen, uri, src, free_min);
+        if (src.copy_dir != null && a.containsKey("refused") && gen == gens.get())
+            mbtiles_copy.prune(src.copy_dir, null); // a refused file's copy is of no use
+        return a;
+    }
+
+    static HashMap<String, Object> open_copy(shell_host h, long gen, String uri, source src, long free_min) {
         final db mb;
         try {
             mb = h.mbtiles(src.copy_dir == null ? src.path

@@ -23,6 +23,10 @@ export const CONSENT = 'I understand: anyone with the link can see my position w
 
 /** The main screen's banner while a share runs. */
 export const SHARE_ON = 'Live sharing is on: anyone with the link can see this device\'s position while a receiver is connected.';
+/** share_logic.shares_session: a DEMO shown on this phone only is not shared either. */
+export const SHARE_DEMO = 'Live sharing waits: a DEMO replay shown here only is not shared.';
+/** @param {string|null|undefined} demo demo_session's answer */
+export const shareOnText = (demo) => (demo === 'local' ? SHARE_DEMO : SHARE_ON);
 
 /** A name as share_logic.clean_name keeps it (the page shows what the phone will send). */
 export function cleanName(s) {
