@@ -33,7 +33,7 @@ await review(async ({ h, check }) => {
 	check(a.length === 0, `an alarm that goes on is not announced again: ${a.length} times, ${JSON.stringify(a[0] || '')}`);
 	await p.close();
 
-	const q = await h.open({ answers: { ...ANSWERS, session_info: { recording: 'on' } }, viewport: PHONE });
+	const q = await h.open({ answers: { ...ANSWERS, session_info: { recording: true } }, viewport: PHONE });
 	await q.send(VIEW);
 	await q.page.waitForSelector('.reccard');
 	const rec = (n) => ({ logfile_location: 'a.csv', logfile_paused: false, logfile_location_n_bytes: 1000 * n, logfile_rx_n_bytes: 5000 * n,
