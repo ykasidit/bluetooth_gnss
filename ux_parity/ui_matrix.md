@@ -286,3 +286,14 @@ Everything else attacked in this round held: no other row.
 - After a u-blox or Septentrio send is confirmed, the keyboard focus is on nothing (the button that opened the dialog
   was drawn again while it was open); a screen reader starts from the top. Older than the redesign.
 - The corrections card's "Settings" with a USB radio opens Settings at its top; the radio's rows are further down.
+
+## Round 5 (review-ui5, 2026-12-22): the round 4 fix, and one walk as a first-time user
+
+The walk: first run, Allow, Turn on, Choose receiver and connect, the picker, Show me how, the guide, Connect,
+Connecting, connected, the menu, the full map, the log, Settings, Disconnect, at 412x900 EN and 360x640 JA. Every
+step's big button did what it said, one call each, no page ran off the screen.
+
+| Row | Item | Reference | Ours | Target | Check |
+|---|---|---|---|---|---|
+| R5-01 | The guide keeps its text off the edge | N03 (16 px; M3 compact margin) | the mock location guide's opening paragraph and the notes under its steps start at the screen's first pixel (0 px), EN and JA; its cards stand 28 px in. No other page fails N03 | 16 px | `review_ui5_guide_edge_browser.mjs` |
+| R5-02 | A running download is in sight however its panel is reached | round 4's own rule (R4-01) | fixed where a download begins with the panel open (typing is not pulled away, a second download scrolls again). At 360x640 the panel still shows only the greyed-out button when it is opened from the main screen's "Choose area" while a download runs, or opened after a download began with it closed: Cancel 668 px, bar 733, words 751 of 640 | progress and Cancel on the screen when the panel shows with a download running | `review_ui5_offline_reopen_browser.mjs` |
