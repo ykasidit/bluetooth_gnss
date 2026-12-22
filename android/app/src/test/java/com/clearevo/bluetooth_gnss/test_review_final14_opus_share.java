@@ -28,6 +28,7 @@ public class test_review_final14_opus_share {
         final test_share t = new test_share();
         t.setup();
         final bluetooth_gnss_service was = bluetooth_gnss_service.curInstance;
+        final boolean was_active = test_review_final14_opus.mock_active();
         try {
             bluetooth_gnss_service.curInstance = test_review_final14_opus.demo_sent_svc();
             t.use_relay();
@@ -42,6 +43,7 @@ public class test_review_final14_opus_share {
             assertTrue("nothing the viewer gets says DEMO: " + v, all.contains("demo"));
         } finally {
             bluetooth_gnss_service.curInstance = was;
+            test_review_final14_opus.mock_active(was_active); // shared by every test of this JVM
             t.tear();
         }
     }
