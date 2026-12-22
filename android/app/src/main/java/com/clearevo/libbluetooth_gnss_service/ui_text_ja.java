@@ -111,6 +111,7 @@ final class ui_text_ja {
         {"Android did not allow the location service to start (app in the background, or location permission off) - open Bluetooth GNSS to connect", "Android は位置情報サービスの開始を許可しませんでした (アプリがバックグラウンドにあるか、位置情報の権限がオフ) - 接続するには Bluetooth GNSS を開いてください"},
         {"{problem} - open Bluetooth GNSS to connect", "{problem} - 接続するには Bluetooth GNSS を開いてください"},
         {"Could not read the connect settings", "接続の設定を読み込めませんでした"},
+        {"The receiver link was lost", "受信機との接続が切れました"},
         {"No connect settings", "接続の設定がありません"},
         {"No Bluetooth device selected", "Bluetooth デバイスが選ばれていません"},
         {"From {dev}", "{dev} から"},

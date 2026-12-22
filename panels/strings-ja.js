@@ -574,6 +574,7 @@ export const JA_TEXT = {
 	"No app on this phone opened the link. Open it on another device: {url}": "この端末にはリンクを開けるアプリがありません。別の端末で開いてください: {url}",
 	"No app on this phone opened {url}": "この端末には {url} を開けるアプリがありません",
 	"No apps found.": "アプリが見つかりません。",
+	"The receiver link was lost": "受信機との接続が切れました",
 	"No connect settings": "接続の設定がありません",
 	"No data": "データなし",
 	"Not sent": "未送信",

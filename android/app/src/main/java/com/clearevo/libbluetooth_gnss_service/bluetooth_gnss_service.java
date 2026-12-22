@@ -399,9 +399,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             try {
                 final HashMap<String, Object> connectArgs = args_of_start(intent);
                 if (connectArgs == null) {
-                    start_problem = "No connect settings";
+                    if (start_problem == null)
+                        start_problem = "No connect settings";
                 } else {
                     log(TAG, "onStartCommand args: "+args_for_log(connectArgs));
+                    session_started(connectArgs);
                     m_source = parse_source(connectArgs.get(BT_ARG_SOURCE));
                     m_bdaddr = normalize_bdaddr((String) connectArgs.get(BT_ARG_BDADDR)); // Android wants upper case
                     if (SOURCE_BT.equals(m_source) && (m_bdaddr == null || m_bdaddr.isEmpty())) {
@@ -1228,6 +1230,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         // ended as "link back" (R24-B1); the next start resets it
         m_link_lost = true;
         log(TAG, "auto-reconnect: gave up after " + tries + " tries");
+        session_ended();
         close_log_files(); // kept open over the lost link (track_rules.keep_files_on_close)
         if (m_ntrip_away_ns != 0)
             close_ntrip(); // kept over the lost link
@@ -2270,6 +2273,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final boolean wait_ended = m_reconnect_wait_ended && !is_trying_bt_connect();
         m_reconnect_wait_ended = false;
         log(TAG, "close()0"); // the only breadcrumb of a close (L23: 4 lines per drop before)
+        if (m_link_lost && !is_auto_reconnecting())
+            session_ended();
         m_link_up_ns = 0;
         link_wake(false);
         deactivate_mock_location();
@@ -3833,6 +3838,30 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return refused_gen == current_gen && !was_foreground;
     }
 
+    // what a restart by Android needs to know of this session (session_record)
+    void session_started(HashMap<String, Object> args) {
+        try {
+            final Context c = getApplicationContext();
+            session_record.write_start(c.getFilesDir(), args, com.clearevo.bluetooth_gnss.Util.load_last_connect_args(c));
+        } catch (Exception e) {
+            session_record_failed(e);
+        }
+    }
+
+    // link lost with no more tries: over, also when Android ends the process later
+    void session_ended() {
+        try {
+            session_record.write_ended(getApplicationContext().getFilesDir());
+        } catch (Exception e) {
+            session_record_failed(e);
+        }
+    }
+
+    private static void session_record_failed(Exception e) {
+        if (e instanceof java.io.IOException) // else: no context (JVM tests)
+            Log.repeat(TAG, "session_record", "session record not written: " + e.getClass().getSimpleName()); // never the message: a path
+    }
+
     /** What this start connects with. Android's own restart of an ended session carries none (restart_policy): the saved
      *  connect settings, which hold what was changed while connected. Null: there are none. */
     HashMap<String, Object> args_of_start(Intent intent) throws Exception {
@@ -3844,7 +3873,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
         final HashMap<String, Object> a;
         try {
-            a = com.clearevo.bluetooth_gnss.Util.load_last_connect_args(getApplicationContext());
+            final String rec = session_record.read(getApplicationContext().getFilesDir());
+            if (session_record.ended(rec)) {
+                log(TAG, "started again by Android, but the session had ended before (link lost, no more tries): not connecting");
+                start_problem = "The receiver link was lost";
+                return null;
+            }
+            a = new HashMap<>(session_record.restart_args(com.clearevo.bluetooth_gnss.Util.load_last_connect_args(getApplicationContext()), rec));
         } catch (Exception e) {
             log(TAG, "started again by Android, no saved connect settings: " + e.getClass().getSimpleName());
             return null;
@@ -5293,6 +5328,11 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         close_log_files(); // close() kept them if it ran while auto-reconnect was still on
         close_ntrip(); // close() kept it the same way
         outputs_stop("service stopped");
+        try {
+            session_record.clear(getApplicationContext().getFilesDir()); // stopped, not killed: nothing to start again
+        } catch (Exception e) {
+            session_record_failed(e);
+        }
         try {
             com.clearevo.bluetooth_gnss.surface_shell.publish(getApplicationContext(), surface_rules.NONE);
         } catch (Throwable tr) {

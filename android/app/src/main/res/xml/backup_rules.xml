@@ -6,6 +6,7 @@
 <full-backup-content>
     <exclude domain="file" path="share.json" />
     <exclude domain="file" path="share.json.tmp" />
+    <exclude domain="file" path="session_start.json" />
     <exclude domain="file" path="maps" />
     <exclude domain="file" path="geoid" />
     <exclude domain="external" path="." />
