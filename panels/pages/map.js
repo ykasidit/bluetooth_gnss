@@ -1234,6 +1234,9 @@ export const page = {
 		offlineShow(ui, ctx.params.offline === '1'); // the main screen's "Choose the area on the full map"
 		fit();
 		window.addEventListener('resize', fit, { signal });
+		const bar = new ResizeObserver(fit); // the bar above it can change its lines
+		bar.observe(/** @type {HTMLElement} */ (document.querySelector('header')));
+		signal.addEventListener('abort', () => bar.disconnect(), { once: true });
 		const offs = [];
 		offs.push(onView((v, link) => {
 			const was = S.link;

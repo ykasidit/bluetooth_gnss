@@ -398,6 +398,10 @@ export const page = {
 		if (signal.aborted)
 			return;
 		render(S, root, signal);
+		window.addEventListener('resize', () => { // turned: the chart is drawn for its new width
+			if (!document.querySelector('dialog[open]'))
+				render(S, root, signal);
+		}, { signal });
 		// at most once a second, only while the page is open; the page ends it with an abort (nav takes that)
 		await every(POLL_MS, () => tick(S, root, signal), { signal, first: POLL_MS });
 	},

@@ -89,14 +89,21 @@ watchPrefs(() => {
 		buildMenu();
 });
 
+/** @returns {HTMLElement[]} the open page's controls in their order (the same in every language) */
+const controls = () => Array.from($('page').querySelectorAll('select, input, button, a[href], textarea, summary'));
+
 /** Back to where the screen was: its rows can come after it is opened, so this waits for the height, at most
  *  SCROLL_BACK_MS, and ends at the person's own touch. */
 const SCROLL_BACK_MS = 2000;
-async function scrollBack(y, signal) {
+async function scrollBack(y, signal, focusAt = -1) {
 	for (let left = SCROLL_BACK_MS; left > 0; left -= 50) {
 		window.scrollTo(0, y);
-		if (Math.abs(window.scrollY - y) < 2)
+		const f = focusAt < 0 ? null : controls()[focusAt];
+		if (Math.abs(window.scrollY - y) < 2 && (focusAt < 0 || f)) {
+			if (f)
+				f.focus({ preventScroll: true });
 			return;
+		}
 		try {
 			await sleep(50, signal);
 		} catch {
@@ -113,7 +120,9 @@ async function show() {
 	const here = location.hash === '' ? hashOf(MAIN) : location.hash;
 	leftAt.set(from, window.scrollY);
 	shownHash = here;
-	const back = goingBack ? leftAt.get(shownHash) || 0 : 0;
+	const again = from === here; // the same page drawn again (another language): it stays where it is, focus too
+	const focusAt = again ? controls().indexOf(/** @type {HTMLElement} */ (document.activeElement)) : -1;
+	const back = goingBack || again ? leftAt.get(shownHash) || 0 : 0;
 	goingBack = false;
 	scrollAc.abort();
 	scrollAc = new AbortController();
@@ -144,8 +153,8 @@ async function show() {
 	const root = el('main', { class: 'page', 'aria-label': tr(p.title) });
 	host.append(el('div', { class: 'pagebar' }, el('button', { type: 'button', class: 'back', 'aria-label': tr('Back'), onclick: () => goBack() }, '<'), el('h1', null, tr(p.title))), root);
 	window.scrollTo(0, 0);
-	if (back > 0)
-		void scrollBack(back, scrollAc.signal);
+	if (back > 0 || focusAt >= 0)
+		void scrollBack(back, scrollAc.signal, focusAt);
 	try {
 		await p.mount(root, { signal: ac.signal, sub: r.sub, params: r.params, go });
 	} catch (e) {

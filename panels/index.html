@@ -27,7 +27,7 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.35
 button, input, select, textarea { font-family: inherit; }
 body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 header { padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-header h1 { font-size: 17px; margin: 0; flex: 1 1 auto; }
+header h1 { font-size: 17px; margin: 0; flex: 1 1 0; min-width: min-content; } /* two lines on a narrow phone, so the bar stays one row */
 #link { color: var(--dim); width: 100%; }
 button { min-height: 48px; min-width: 48px; background: var(--card); color: var(--fg); border: 1px solid var(--free);
 	border-radius: 6px; padding: 0 14px; font: inherit; }
@@ -160,6 +160,7 @@ dialog.full .fbody { padding: 0 12px 16px; }
 .streams { display: flex; flex-direction: column; gap: 4px; }
 button.stream { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 6px 12px; overflow-wrap: anywhere; }
 .streammap { height: calc(100vh - 230px); min-height: 240px; border-radius: 6px; }
+#stream_map_picked { position: sticky; bottom: 0; z-index: 3; background: var(--bg); padding: 4px 0; } /* on screen under a map taller than it */
 .picked { display: flex; align-items: center; gap: 10px; padding: 8px 0; overflow-wrap: anywhere; }
 .search input { width: 100%; box-sizing: border-box; min-height: 44px; background: var(--bg); color: var(--fg); border: 1px solid var(--free); border-radius: 6px; padding: 0 8px; font: inherit; }
 dialog input[type=text], dialog input[type=url] { width: 100%; box-sizing: border-box; min-height: 44px; background: var(--bg); color: var(--fg); border: 1px solid var(--free); border-radius: 6px; padding: 0 8px; font: inherit; }
@@ -195,7 +196,8 @@ button.wide { width: 100%; min-height: 52px; }
 .prow .pv { text-align: right; overflow-wrap: anywhere; }
 .pv.old { opacity: 0.5; }
 details.card summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; }
-.fix { font-size: 13px; font-weight: 700; padding: 3px 8px; border-radius: 6px; border: 1.2px solid var(--dim); color: var(--dim); }
+.fix { box-sizing: border-box; min-width: 82px; text-align: center; /* one width for every word: the bar never moves with the fix */
+	font-size: 13px; font-weight: 700; padding: 3px 8px; border-radius: 6px; border: 1.2px solid var(--dim); color: var(--dim); }
 .fix.best { border-color: var(--ok); color: var(--ok); }
 .fix.good { border-color: var(--used); color: var(--used); }
 .fix.bad { border-color: var(--warn); color: var(--warn); }

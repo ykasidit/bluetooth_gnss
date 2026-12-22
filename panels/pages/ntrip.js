@@ -210,6 +210,8 @@ async function copyLink(link, signal) {
 		notice(tr('Link copied'));
 }
 
+let askNo = 0; // the last ask's number, given back with its answer; it goes on over visits of the page (a late answer)
+
 /** The caster the page shows now: an answer is taken only while it is the one asked. */
 const casterNow = () => JSON.stringify([get('ntrip_host'), get('ntrip_port'), get('ntrip_profile_active')]);
 
@@ -222,11 +224,11 @@ async function listStreamsOf(ps, testOnly) {
 		return;
 	}
 	ps.chooser = !testOnly;
-	ps.ask++;
+	askNo++;
 	ps.asked = casterNow();
 	ps.setResult(tr('Asking the caster...'));
 	try {
-		await call('get_mountpoint_list', { ...args, ask: ps.ask }, { signal: ps.signal });
+		await call('get_mountpoint_list', { ...args, ask: askNo }, { signal: ps.signal });
 	} catch (e) {
 		if (ps.signal.aborted)
 			return;
@@ -268,8 +270,8 @@ export const page = {
 			testResult.hidden = s === '';
 		};
 		// chooser: the next answer opens the chooser (the last ask was Choose stream, not Test)
-		// ask: the number of the last ask, sent back with its answer; asked: the caster an answer is awaited from, null = none
-		const ps = { signal, setResult, chooser: false, ask: 0, asked: null, render: () => {} };
+		// asked: the caster an answer is awaited from, null = none
+		const ps = { signal, setResult, chooser: false, asked: null, render: () => {} };
 		const body = el('div');
 		const listStreams = (testOnly) => listStreamsOf(ps, testOnly);
 
@@ -346,7 +348,7 @@ export const page = {
 			for (;;) {
 				await answers.ready({ signal });
 				const ev = answers.take();
-				if (ps.asked === null || (Number.isInteger(ev.callback_ask) && ev.callback_ask !== ps.ask))
+				if (ps.asked === null || (Number.isInteger(ev.callback_ask) && ev.callback_ask !== askNo))
 					continue; // the answer to an earlier ask
 				const same = ps.asked === casterNow();
 				ps.asked = null;
