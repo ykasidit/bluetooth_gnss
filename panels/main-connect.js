@@ -577,9 +577,10 @@ function renderConnected() {
 	syncRows($('drows'), [...(qstarz ? [] : info), ...paramRows(qstarz ? C.QSTARZ_ROWS : C.DETAIL_ROWS, p, live),
 		...(qstarz ? [] : [{ key: 'packets', label: tr('Packets'), value: C.packetsText(p.rx_pkts, p.rx_bad, T) }])]);
 	syncRows($('srows'), paramRows(C.SENT_ROWS, p, live));
-	show('follow', !['off', 'demoLocal', 'shownStale'].includes(send.state));
+	const real = s.demoSession === ''; // a replay has no receiver to walk away with, and is not one to connect at each start
+	show('follow', real && !['off', 'demoLocal', 'shownStale'].includes(send.state));
 	renderTrip(v.trip);
-	show('autooffer', send.state === 'sending' && get('auto_offer_done') !== true);
+	show('autooffer', real && send.state === 'sending' && get('auto_offer_done') !== true);
 	const b = C.fixBadgeOf(fixQualityOf(p), send.fix_word_live === true, T);
 	const fb = $('fixbadge');
 	fb.textContent = b.word;

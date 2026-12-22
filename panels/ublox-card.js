@@ -323,8 +323,19 @@ export function mountUbloxCard(host, signal) {
 			keepFocus(host, () => host.replaceChildren(...(visible ? [card(tr('u-blox receiver'), ...body(gen, writes))] : [])));
 			if (host.firstElementChild)
 				host.firstElementChild.classList.add('ubx');
+			seeResult('#ubx_base_result', st.baseResult);
+			seeResult('#ubx_result', st.result);
 		}
 		renderRate();
+	}
+
+	/** A new answer is brought into view: the card is longer than the screen and the finger is on a button above. */
+	const told = /** @type {Record<string, string>} */ ({});
+	function seeResult(id, text) {
+		const e = host.querySelector(id);
+		if (e && text !== told[id])
+			e.scrollIntoView({ block: 'center' });
+		told[id] = text;
 	}
 
 	const offEngine = listen('engine', (ev) => {

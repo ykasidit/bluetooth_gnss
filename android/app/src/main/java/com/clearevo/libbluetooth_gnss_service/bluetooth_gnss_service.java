@@ -395,13 +395,13 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             } catch (Throwable tr) {
                 log(TAG, "start_foreground failed: " + tr);
             }
-        } else if (intent != null) {
+        } else {
             try {
-                HashMap<String, Object> connectArgs = (HashMap<String, Object>) intent.getSerializableExtra("args");
-                if (connectArgs == null)
-                    throw new Exception("no args in intent");
-                log(TAG, "onStartCommand args: "+args_for_log(connectArgs));
-                {
+                final HashMap<String, Object> connectArgs = args_of_start(intent);
+                if (connectArgs == null) {
+                    start_problem = "No connect settings";
+                } else {
+                    log(TAG, "onStartCommand args: "+args_for_log(connectArgs));
                     m_source = parse_source(connectArgs.get(BT_ARG_SOURCE));
                     m_bdaddr = normalize_bdaddr((String) connectArgs.get(BT_ARG_BDADDR)); // Android wants upper case
                     if (SOURCE_BT.equals(m_source) && (m_bdaddr == null || m_bdaddr.isEmpty())) {
@@ -439,12 +439,6 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 log(TAG, msg);
                 start_problem = "Could not read the connect settings";
             }
-
-        } else {
-            String msg = "bluetooth_gnss_service: startservice: null intent - cannot start...";
-            log(TAG, msg);
-            toast(msg);
-            start_problem = "No connect settings";
         }
 
         // started with startForegroundService(): Android kills the app if no path calls startForeground
@@ -3839,12 +3833,34 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return refused_gen == current_gen && !was_foreground;
     }
 
+    /** What this start connects with. Android's own restart of an ended session carries none (restart_policy): the saved
+     *  connect settings, which hold what was changed while connected. Null: there are none. */
+    @Nullable HashMap<String, Object> args_of_start(@Nullable Intent intent) throws Exception {
+        if (intent != null) {
+            final HashMap<String, Object> a = (HashMap<String, Object>) intent.getSerializableExtra("args");
+            if (a == null)
+                throw new Exception("no args in intent");
+            return a;
+        }
+        final HashMap<String, Object> a;
+        try {
+            a = com.clearevo.bluetooth_gnss.Util.load_last_connect_args(getApplicationContext());
+        } catch (Exception e) {
+            log(TAG, "started again by Android, no saved connect settings: " + e.getClass().getSimpleName());
+            return null;
+        }
+        log(TAG, "started again by Android after it ended the app: connecting with the saved settings");
+        a.put(connect_reach.ARG_STARTED_BY, "restart"); // not the person's own tap: no app is opened after connecting
+        return a;
+    }
+
     // onStartCommand result: a session whose process Android ended (an update of Android System WebView ends every
     // process that loaded it, low memory) is started again. Android 12+ mostly refuses the location service then:
     // the refusal is caught and posts "open Bluetooth GNSS to connect", so a session never ends without a word.
-    // A session that was stopped (stopSelf / stopService) is not started again.
+    // A session that was stopped (stopSelf / stopService) is not started again. Sticky, not "redeliver": Android waits
+    // twice the age of a start it keeps (ActiveServices.scheduleServiceRestartLocked), hours after a drive.
     static int restart_policy(int sdk) {
-        return START_REDELIVER_INTENT;
+        return START_STICKY;
     }
 
     // notification title/text for the end of onStartCommand
@@ -4667,6 +4683,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             return false;
         log(TAG, "setMock: no longer the selected mock location app (appop " + mode + ") - nothing is sent");
         deactivate_mock_location();
+        m_gms_ok = false; // asked again at the next activation; true would find the loss again every 5 s
         m_next_mock_activation_ms = now_ms + MOCK_ACTIVATION_RETRY_MS;
         return true;
     }
