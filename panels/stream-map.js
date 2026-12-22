@@ -20,6 +20,7 @@ const glOk = () => {
 	}
 };
 
+const PIN_TAP_PX = 24;
 const fc = (features) => ({ type: 'FeatureCollection', features });
 const pt = (lon, lat, props) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: props });
 
@@ -58,10 +59,22 @@ async function mapOnce(box, s, cmd, signal) {
 	box.__map = m; // the browser checks find the pins through it
 	m.on('style.load', () => f.styled.set(true));
 	m.on('error', (e) => cmd.push({ k: 'err', url: e && e.error && typeof e.error.url === 'string' ? e.error.url : null }));
-	m.on('click', 'pins', (e) => {
-		const ft = e && e.features && e.features[0];
-		if (ft && ft.properties && typeof ft.properties.mount === 'string')
-			cmd.push({ k: 'pick', mount: ft.properties.mount });
+	m.on('click', (e) => {
+		if (!m.getLayer('pins'))
+			return;
+		// the pin nearest to the finger within a 48 px target
+		const { x, y } = e.point;
+		let best = null, bestD = PIN_TAP_PX;
+		for (const ft of m.queryRenderedFeatures([[x - PIN_TAP_PX, y - PIN_TAP_PX], [x + PIN_TAP_PX, y + PIN_TAP_PX]], { layers: ['pins'] })) {
+			const q = m.project(ft.geometry.coordinates);
+			const d = Math.hypot(q.x - x, q.y - y);
+			if (d <= bestD && ft.properties && typeof ft.properties.mount === 'string') {
+				best = ft.properties.mount;
+				bestD = d;
+			}
+		}
+		if (best !== null)
+			cmd.push({ k: 'pick', mount: best });
 	});
 	m.on('webglcontextlost', () => f.lost.set(true));
 	m.on('webglcontextrestored', () => f.restored.set(true));

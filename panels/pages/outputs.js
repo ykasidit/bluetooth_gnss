@@ -85,7 +85,7 @@ function renderSettings(memo, box, go) {
 	const missing = k('missing', () => note('', 'ntrip_srv_missing'));
 	const anyOut = server || client || other;
 	const noSentence = !NMEA_OUT_KINDS.some(([kk]) => pref(nmeaOutKindPref(kk)) !== false);
-	const sentences = k('sentences', () => el('details', { id: 'nmea_out_sentences' }, el('summary', null, tr('Sentences to send')),
+	const sentences = k('sentences', () => el('details', { id: 'nmea_out_sentences', class: 'fold' }, el('summary', null, tr('Sentences to send')),
 		...NMEA_OUT_KINDS.map(([kk, label]) => switchRow(nmeaOutKindPref(kk), tr(label)))));
 	const kids = [
 		k('intro', () => note(tr("The receiver's own NMEA sentences, as they arrive, for apps that read NMEA over TCP. Test offsets are not applied; binary data (UBX, RTCM) is not sent. Every position sent to Android also carries extras for GIS apps (DOP, accuracy, RTK status, satellites)."))),

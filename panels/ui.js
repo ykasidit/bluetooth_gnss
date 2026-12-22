@@ -244,7 +244,16 @@ export function button(label, fn, o = {}) {
 }
 
 let noticeEl = null;
+/** @type {HTMLDialogElement[]} */
+const openDialogs = [];
 let noticeAc = null;
+
+/** Where a notice is seen: a modal dialog is above the whole page, so the notice goes into the top one. */
+function noticePlace() {
+	const at = openDialogs[openDialogs.length - 1] || document.body;
+	if (noticeEl && noticeEl.parentNode !== at)
+		at.append(noticeEl);
+}
 
 async function hideNotice(ms, signal) {
 	try {
@@ -259,8 +268,8 @@ async function hideNotice(ms, signal) {
 export function notice(text, ms = 4000) {
 	if (!noticeEl) {
 		noticeEl = el('div', { id: 'notice', role: 'status', 'aria-live': 'polite' });
-		document.body.append(noticeEl);
 	}
+	noticePlace();
 	noticeEl.textContent = text;
 	noticeEl.hidden = false;
 	if (noticeAc)
@@ -304,6 +313,8 @@ export async function dialog(title, body, buttons, { signal } = {}) {
 	const closer = () => close(null);
 	closers.push(closer);
 	d.showModal();
+	openDialogs.push(d);
+	noticePlace();
 	try {
 		await done.wait(true, { signal });
 	} catch {
@@ -311,6 +322,8 @@ export async function dialog(title, body, buttons, { signal } = {}) {
 	} finally {
 		dialogOpen--;
 		closers.splice(closers.indexOf(closer), 1);
+		openDialogs.splice(openDialogs.indexOf(d), 1);
+		noticePlace();
 		d.close();
 		d.remove();
 	}
@@ -351,6 +364,8 @@ export async function fullDialog(title, build, { signal, closeLabel, extra } = /
 	const closer = () => close(null);
 	closers.push(closer);
 	d.showModal();
+	openDialogs.push(d);
+	noticePlace();
 	try {
 		await done.wait(true, { signal });
 	} catch {
@@ -358,6 +373,8 @@ export async function fullDialog(title, build, { signal, closeLabel, extra } = /
 	} finally {
 		dialogOpen--;
 		closers.splice(closers.indexOf(closer), 1);
+		openDialogs.splice(openDialogs.indexOf(d), 1);
+		noticePlace();
 		d.close();
 		d.remove();
 	}

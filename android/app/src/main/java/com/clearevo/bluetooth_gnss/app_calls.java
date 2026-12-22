@@ -242,6 +242,7 @@ public final class app_calls {
             } else if (call.method.equals("get_mountpoint_list")) {
                 // host, port, user, password, TLS and request version of the profile shown
                 final ntrip_cfg cfg = ntrip_cfg.from_args(call.arguments());
+                final Object ask = call.argument("ask"); // the page's number of this ask, given back with its answer
                 new Thread() {
                     public void run() {
                         ArrayList<String> ret = new ArrayList<String>(); //init with empty list in case get fails
@@ -260,6 +261,8 @@ public final class app_calls {
                         cbmap.put("callback_error", err);
                         cbmap.put("callback_src", "get_mountpoint_list");
                         cbmap.put("callback_payload", ret);
+                        if (ask != null)
+                            cbmap.put("callback_ask", ask);
                         Message msg = m_handler.obtainMessage(MESSAGE_SETTINGS_MAP, cbmap);
                         msg.sendToTarget();
                     }

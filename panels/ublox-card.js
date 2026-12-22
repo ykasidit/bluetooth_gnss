@@ -33,7 +33,7 @@ export function ubxStyle() {
 .ubx .ro .k { color: var(--dim); }
 .ubx .ro .v { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ubx .btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0; }
-.ubx button[aria-pressed=true] { border-color: var(--used); background: var(--free); }
+.ubx button[aria-pressed=true] { border-color: var(--used); background: var(--sel); }
 .ubx button:disabled { opacity: 0.5; }
 .ubx .res { margin-top: 6px; }
 .ubx label.f { display: block; color: var(--dim); font-size: 13px; margin-top: 6px; }

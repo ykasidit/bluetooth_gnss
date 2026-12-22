@@ -210,6 +210,9 @@ async function copyLink(link, signal) {
 		notice(tr('Link copied'));
 }
 
+/** The caster the page shows now: an answer is taken only while it is the one asked. */
+const casterNow = () => JSON.stringify([get('ntrip_host'), get('ntrip_port'), get('ntrip_profile_active')]);
+
 /** Test / Choose stream: ask the caster for its stream list (the answer comes on the settings channel). */
 async function listStreamsOf(ps, testOnly) {
 	const args = ntripArgs(get);
@@ -219,9 +222,11 @@ async function listStreamsOf(ps, testOnly) {
 		return;
 	}
 	ps.chooser = !testOnly;
+	ps.ask++;
+	ps.asked = casterNow();
 	ps.setResult(tr('Asking the caster...'));
 	try {
-		await call('get_mountpoint_list', args, { signal: ps.signal });
+		await call('get_mountpoint_list', { ...args, ask: ps.ask }, { signal: ps.signal });
 	} catch (e) {
 		if (ps.signal.aborted)
 			return;
@@ -263,7 +268,8 @@ export const page = {
 			testResult.hidden = s === '';
 		};
 		// chooser: the next answer opens the chooser (the last ask was Choose stream, not Test)
-		const ps = { signal, setResult, chooser: false, render: () => {} };
+		// ask: the number of the last ask, sent back with its answer; asked: the caster an answer is awaited from, null = none
+		const ps = { signal, setResult, chooser: false, ask: 0, asked: null, render: () => {} };
 		const body = el('div');
 		const listStreams = (testOnly) => listStreamsOf(ps, testOnly);
 
@@ -317,11 +323,18 @@ export const page = {
 				gga.push(switchRow('ntrip_rec', tr('Save corrections data while recording'), tr('The RTCM bytes from the caster go to a _rtcm.bin file beside the recording, under the same space limit.')));
 				kids.push(card(tr('Send a position to the caster (GGA)'), ...gga));
 			}
+			// a choice draws the page again: the focus stays on the control it was made with
+			const focusKey = document.activeElement instanceof HTMLElement && body.contains(document.activeElement)
+				? document.activeElement.closest('[data-key]')?.getAttribute('data-key') : null;
 			body.replaceChildren(...kids);
+			if (focusKey)
+				/** @type {HTMLElement|null} */ (body.querySelector(`[data-key="${focusKey}"]`)?.querySelector('select, input, button'))?.focus({ preventScroll: true });
 		};
 		ps.render = render;
 		// another profile is shown: the last Test was about another caster (R11-A5)
 		const offSwitch = onProfileSwitch(() => {
+			ps.chooser = false; // what was asked was the other caster's list
+			ps.asked = null;
 			setResult('');
 			render();
 		});
@@ -333,6 +346,15 @@ export const page = {
 			for (;;) {
 				await answers.ready({ signal });
 				const ev = answers.take();
+				if (ps.asked === null || (Number.isInteger(ev.callback_ask) && ev.callback_ask !== ps.ask))
+					continue; // the answer to an earlier ask
+				const same = ps.asked === casterNow();
+				ps.asked = null;
+				if (!same) { // another profile or host by now: this list is not its caster's
+					ps.chooser = false;
+					setResult('');
+					continue;
+				}
 				const open = ps.chooser;
 				ps.chooser = false;
 				const payload = Array.isArray(ev.callback_payload) ? ev.callback_payload : [];

@@ -13,7 +13,7 @@ import { correctionsLinkRows, correctionsRows, radioLabel, rtcmTypeLines, sectio
 import { fixIndex, fixQualityOf, floatSeconds, floatSinceStep, receiverCorrRows, rtkHints, rtkInputsOf, streamExtras, streamSystemLine,
 	streamSystems } from './rtk-logic.js';
 import { confirmImport, get } from './ntrip-shell.js';
-import { el } from './ui.js';
+import { el, syncChildren } from './ui.js';
 
 export const POLL_MS = 2000; // the Dart screen's 2 s check
 
@@ -81,8 +81,11 @@ async function pollOnce(c) {
 	const fix = live ? fixIndex(fixQualityOf(params)) : -1;
 	const now = Date.now(); // the float clock counts the person's minutes, as the Dart screen's DateTime.now()
 	c.floatSince = floatSinceStep(c.floatSince, fix, now);
-	c.box.replaceChildren(...correctionsNodes({ status, connected, packets: Number.isInteger(n) ? n : 0, params, sats, live,
-		floatS: floatSeconds(c.floatSince, now), fix }));
+	const kids = correctionsNodes({ status, connected, packets: Number.isInteger(n) ? n : 0, params, sats, live,
+		floatS: floatSeconds(c.floatSince, now), fix });
+	// a row that says the same keeps its node (TalkBack's focus and a selection stay)
+	const old = [...c.box.childNodes];
+	syncChildren(c.box, kids.map((k, i) => (old[i] && old[i].isEqualNode(k) ? old[i] : k)));
 	if (c.line) {
 		const t = statusLineOf(get, status, connected, lang());
 		c.line.hidden = t === null;

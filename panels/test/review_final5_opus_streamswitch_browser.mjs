@@ -17,7 +17,7 @@ await review(async ({ h, check }) => {
 	await p.page.click('#profile_change');
 	await p.page.locator('dialog button', { hasText: 'Caster B' }).click();
 	await p.page.waitForFunction(() => window.__prefs.ntrip_host === 'b.example');
-	const before = (await p.prefs()).ntrip_mountpoint;
+	const before = 'MB'; // B's own (its values are stored one by one: reading it here could still see A's)
 	await p.event('settings', { callback_src: 'get_mountpoint_list', callback_payload: ROW });
 	await p.page.waitForTimeout(500);
 	const row = p.page.locator('dialog button', { hasText: 'ONLY_A' });
@@ -28,5 +28,15 @@ await review(async ({ h, check }) => {
 	}
 	const P = await p.prefs();
 	check(P.ntrip_host === 'b.example' && P.ntrip_mountpoint === before, `profile B keeps its own stream (${before}): ${P.ntrip_host} / ${P.ntrip_mountpoint}, caster A's list ${open ? 'opened' : 'not opened'} over it`);
+	// two asks in a row: only the answer to the last one is taken (Java gives the ask's number back)
+	await p.page.click('#stream_test');
+	await p.page.click('#stream_choose');
+	const asks = (await p.calls('get_mountpoint_list')).slice(-2).map((c) => c.args.ask);
+	await p.event('settings', { callback_src: 'get_mountpoint_list', callback_payload: ROW, callback_ask: asks[0] });
+	await p.page.waitForTimeout(300);
+	check(await row.count() === 0, 'the answer to the earlier ask opens nothing');
+	await p.event('settings', { callback_src: 'get_mountpoint_list', callback_payload: ROW, callback_ask: asks[1] });
+	await row.first().waitFor({ timeout: 3000 });
+	check(true, 'the answer to the last ask opens the chooser');
 	await p.close();
 });

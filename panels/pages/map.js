@@ -49,17 +49,17 @@ const READ_CHUNK = 1024 * 1024;
 const LABEL_SIDE = { GP: 'r', GL: 'l', GA: 'b', GB: 't', GQ: 'tr', GI: 'bl' };
 
 const CSS = `
-.fm { position: relative; height: 70vh; height: 70dvh; min-height: 320px; margin: 0 4px; }
+.fm { position: relative; height: 70vh; height: 70dvh; min-height: 330px; margin: 0 4px; }
 .fm .fmmap { position: absolute; inset: 0; border-radius: 6px; }
 .fm .fmtop { position: absolute; top: 0; left: 0; right: 64px; display: flex; flex-direction: column; gap: 4px; padding: 8px; pointer-events: none; }
 .fm .fmtop > * { pointer-events: auto; }
-.fm .fmhint, .fm .fmnote { background: rgba(11,22,38,.85); color: var(--fg); padding: 4px 8px; border-radius: 4px; font-size: 13px; align-self: flex-start; overflow-wrap: anywhere; }
+.fm .fmhint, .fm .fmnote { background: rgba(11,22,38,.85); color: #e6edf5; padding: 4px 8px; border-radius: 4px; font-size: 13px; align-self: flex-start; overflow-wrap: anywhere; }
 .fm .fmbanner { background: #5c1a1a; color: #fff; padding: 6px 8px; border-radius: 6px; font-size: 14px; }
 .fm .fmbtn { position: absolute; display: flex; flex-direction: column; gap: 8px; }
 .fm .fmbtn button { min-width: 48px; min-height: 48px; padding: 0; font-size: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
-.fm .fmbtn button.on { border-color: var(--used); background: var(--free); }
+.fm .fmbtn button.on { border-color: var(--used); background: var(--sel); }
 .fm .fmlayers { top: 12px; right: 12px; }
-.fm .fmzoom { bottom: 72px; right: 12px; }
+.fm .fmzoom { bottom: 44px; right: 12px; }
 .fm .fmnorth { bottom: 72px; left: 12px; }
 .fm .fmcredit { position: absolute; right: 0; bottom: 0; background: rgba(255,255,255,.85); color: #111; font-size: 11px; padding: 2px 6px; max-width: 80%; overflow-wrap: anywhere; }
 .fm .fmcredit button { min-height: 24px; min-width: 0; padding: 0; background: none; border: 0; color: #0b4f8a; text-decoration: underline; font-size: 11px; }

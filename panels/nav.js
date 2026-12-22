@@ -18,6 +18,10 @@ const ids = PAGES.map((p) => p.id);
 let current = null; // { page, ac }
 let depth = 0; // pages pushed in this run (Back goes back while > 0)
 let menuOpen = false; // over the screen; the menu beside a wide screen is never "open" (Back does not close it)
+let shownHash = ''; // the address of the screen shown now
+const leftAt = new Map(); // address -> how far down it was when it was left (one number each, the app's own pages)
+let goingBack = false; // Back opens the next screen where it was left
+let scrollAc = new AbortController();
 let jumpTo = ''; // the section to scroll to once the main screen is shown
 const wide = window.matchMedia(`(min-width: ${WIDE_PX}px)`);
 
@@ -85,8 +89,34 @@ watchPrefs(() => {
 		buildMenu();
 });
 
+/** Back to where the screen was: its rows can come after it is opened, so this waits for the height, at most
+ *  SCROLL_BACK_MS, and ends at the person's own touch. */
+const SCROLL_BACK_MS = 2000;
+async function scrollBack(y, signal) {
+	for (let left = SCROLL_BACK_MS; left > 0; left -= 50) {
+		window.scrollTo(0, y);
+		if (Math.abs(window.scrollY - y) < 2)
+			return;
+		try {
+			await sleep(50, signal);
+		} catch {
+			return;
+		}
+	}
+}
+for (const ev of ['pointerdown', 'wheel', 'keydown'])
+	window.addEventListener(ev, () => scrollAc.abort(), { passive: true });
+
 async function show() {
 	const r = routeOf(location.hash, ids);
+	const from = shownHash;
+	const here = location.hash === '' ? hashOf(MAIN) : location.hash;
+	leftAt.set(from, window.scrollY);
+	shownHash = here;
+	const back = goingBack ? leftAt.get(shownHash) || 0 : 0;
+	goingBack = false;
+	scrollAc.abort();
+	scrollAc = new AbortController();
 	if (current) {
 		current.ac.abort();
 		current = null;
@@ -101,6 +131,8 @@ async function show() {
 		document.title = 'Bluetooth GNSS';
 		if (jumpTo !== '')
 			scrollToSection(jumpTo);
+		else if (from !== shownHash)
+			void scrollBack(back, scrollAc.signal);
 		jumpTo = '';
 		return;
 	}
@@ -112,6 +144,8 @@ async function show() {
 	const root = el('main', { class: 'page', 'aria-label': tr(p.title) });
 	host.append(el('div', { class: 'pagebar' }, el('button', { type: 'button', class: 'back', 'aria-label': tr('Back'), onclick: () => goBack() }, '<'), el('h1', null, tr(p.title))), root);
 	window.scrollTo(0, 0);
+	if (back > 0)
+		void scrollBack(back, scrollAc.signal);
 	try {
 		await p.mount(root, { signal: ac.signal, sub: r.sub, params: r.params, go });
 	} catch (e) {
@@ -142,12 +176,16 @@ function goBack() {
 		setMenu(false);
 	else if (a === 'history_back') {
 		depth--;
+		goingBack = true;
 		history.back();
-	} else if (a === 'go_main')
+	} else if (a === 'go_main') {
+		goingBack = true;
 		location.hash = hashOf(MAIN);
+	}
 	return a === 'leave';
 }
 
+history.scrollRestoration = 'manual'; // show() does it
 let started = false; // until start() shows the first page, an address change is shown by it (one mount, not two)
 window.addEventListener('hashchange', () => {
 	if (started)

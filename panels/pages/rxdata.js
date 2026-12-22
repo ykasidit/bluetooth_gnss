@@ -29,7 +29,7 @@ function style() {
 .rx .tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .rx .chips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; }
 .rx .chips button { white-space: nowrap; font-variant-numeric: tabular-nums; flex: 0 0 auto; }
-.rx button[aria-pressed=true] { border-color: var(--used); background: var(--free); }
+.rx button[aria-pressed=true] { border-color: var(--used); background: var(--sel); }
 .rx button:disabled { opacity: 0.5; }
 .rx .list { height: 55vh; min-height: 200px; overflow-y: auto; background: var(--bg); border: 1px solid var(--free); border-radius: 6px; margin: 8px; position: relative; }
 .rx .ln { display: block; width: 100%; text-align: left; min-height: 0; padding: 1px 8px; margin: 0; border: 0; border-radius: 0; background: none;

@@ -28,12 +28,15 @@ async function ask(method, args, fallback, signal) {
 
 const POLL_MS = 1000;
 const NS = 'http://www.w3.org/2000/svg';
-const COL = { fix: '#4ec98a', float: '#e0a84e', other: '#4ec4e0', ring: '#e6edf5', ell: '#c58af9', grid: '#3b5470', dim: '#8aa0b8' };
-const DEV = ['#64B5F6', '#FFB74D', '#BA68C8'];
+// the look's colours (index.html); the ellipse and the East / North / Up lines have a set for each look (CSS below)
+const COL = { fix: 'var(--ok)', float: 'var(--warn)', other: 'var(--used)', ring: 'var(--fg)', ell: 'var(--sc-ell)', grid: 'var(--free)', dim: 'var(--dim)' };
+const DEV = ['var(--sc-e)', 'var(--sc-n)', 'var(--sc-u)'];
 
 const CSS = `
+.sc { --sc-ell: #c58af9; --sc-e: #64b5f6; --sc-n: #ffb74d; --sc-u: #ba68c8; }
+html[data-theme=light] .sc { --sc-ell: #7b1fa2; --sc-e: #1565c0; --sc-n: #a04000; --sc-u: #7b1fa2; }
 .sc .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 8px; }
-.sc .chips button[aria-pressed=true] { border-color: var(--used); background: var(--free); }
+.sc .chips button[aria-pressed=true] { border-color: var(--used); background: var(--sel); }
 .sc .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 8px 8px; }
 .sc .grid2 { display: grid; grid-template-columns: 1fr; }
 @media (min-width: 900px) { .sc .grid2 { grid-template-columns: 1fr 1fr; align-items: start; } }
@@ -67,6 +70,9 @@ const svgText = (x, y, t, attrs = {}) => {
 };
 
 const fixCol = (f) => (f === FIX_RTK_FIXED ? COL.fix : f === FIX_RTK_FLOAT ? COL.float : COL.other);
+
+/** The chart's width inside its card (two columns from 900 px on: the CSS above). */
+const chartWidth = (root) => Math.max(240, Math.round(root.clientWidth / (window.innerWidth >= 900 ? 2 : 1)) - 36);
 
 function scatterSvg(s, u) {
 	const size = 400, c = size / 2, half = c - 4;
@@ -109,8 +115,9 @@ function scatterSvg(s, u) {
 	return g;
 }
 
-function deviationSvg(s, u) {
-	const W = 600, H = 180, left = 56, bottom = 16;
+/** W: the width it is drawn at in px, so its text keeps its shape. */
+function deviationSvg(s, u, W) {
+	const H = 180, left = 56, top = 10, bottom = 16; // top: room for the top label
 	const w = W - left - 4, h = H - bottom;
 	let maxAbs = 0;
 	for (let i = 0; i < s.n; i++) {
@@ -119,10 +126,10 @@ function deviationSvg(s, u) {
 			maxAbs = Math.max(maxAbs, Math.abs(s.u[i]));
 	}
 	const yM = niceUp(Math.max(maxAbs * lenPerMetre(u), 0.001)) / lenPerMetre(u);
-	const y = (m) => h / 2 - m / yM * (h / 2);
+	const y = (m) => (h + top) / 2 - m / yM * ((h - top) / 2);
 	const t0 = s.ms[0], span = Math.max(1, s.ms[s.n - 1] - t0);
 	const x = (ms) => left + (ms - t0) / span * w;
-	const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', class: 'dev', role: 'img',
+	const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'dev', role: 'img',
 		'aria-label': tr('East, north and up deviation over {spanMs} seconds', { spanMs: Math.round(s.spanMs / 1000) }) });
 	for (const m of [-yM, 0, yM]) {
 		g.append(svg('line', { x1: left, y1: y(m), x2: left + w, y2: y(m), stroke: COL.grid }));
@@ -273,7 +280,7 @@ function render(S, root, signal) {
 			: tr('No samples in this window{solution}.', { solution: S.fixedOnly ? tr(' with an RTK fixed solution') : '' }))
 		: el('div', null, scatterSvg(st, u), legend(st)));
 	fill(ui.right, st === null ? null : statsCard(st, u, cf),
-		st === null || st.n < 2 ? null : card(tr('Deviation from the mean over time'), deviationSvg(st, u), chartLegend()));
+		st === null || st.n < 2 ? null : card(tr('Deviation from the mean over time'), deviationSvg(st, u, chartWidth(root)), chartLegend()));
 	// the stored points (with their buttons) are drawn again only when they or their units change
 	const key = `${storedText(S.stored)}|${pref('len_unit')}|${pref('coord_format')}|${pref('time_ref')}`;
 	if (key !== ui.storedKey) {
