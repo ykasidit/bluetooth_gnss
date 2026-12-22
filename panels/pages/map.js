@@ -27,6 +27,8 @@ import { compassEventOf, compassNote, compassStep, declDue, mapBearingFor, mapTu
 import { storedParse } from '../plot-logic.js';
 import { onLiveArgs, pushLiveArgs } from '../live-push.js';
 import { mapKept } from '../map-kept.js';
+import { localStamp, recKindLabel, recordedKind, sessionRecFilesOf } from '../recording-logic.js';
+import { hashOf } from '../router-logic.js';
 import { mockShiftNotices } from '../mock-options-logic.js';
 import { TRACK_MAX, trackFollow, trackLoad } from '../track-copy.js';
 
@@ -970,7 +972,9 @@ function filesSection(S, cmd, signal) {
 		const key = 'log/' + f.name;
 		listed.add(key);
 		const L = layerOf(key);
-		const row = toggle(f.name, L ? layerInfoText(L.data, '', tr) : null, !!L, (on) => {
+		const sub = [tr(recKindLabel(recordedKind(f.name))), localStamp(f.mtime_ms) + (S.sheet && S.sheet.open.has(f.name) ? tr(', recording now') : ''),
+			...(L ? [layerInfoText(L.data, '', tr)] : [])].join(' - ');
+		const row = toggle(f.name, sub, !!L, (on) => {
 			if (on)
 				void addLayerShown(S, cmd, 'log', f.name, f.name, true, signal);
 			else
@@ -1074,7 +1078,7 @@ async function openSheet(S, cmd, signal) {
 	const ac = new AbortController();
 	const stop = () => ac.abort();
 	signal.addEventListener('abort', stop, { once: true });
-	S.sheet = { box, recs: null, close: stop };
+	S.sheet = { box, recs: null, open: new Set(), close: stop };
 	renderSheet(S, cmd, signal);
 	void loadRecs(S, cmd, signal);
 	try {
@@ -1087,7 +1091,9 @@ async function openSheet(S, cmd, signal) {
 
 async function loadRecs(S, cmd, signal) {
 	const l = await listRecordings(signal);
+	const info = await ask('session_info', null, null, signal);
 	if (S.sheet && !signal.aborted) {
+		S.sheet.open = sessionRecFilesOf(info);
 		S.sheet.recs = l;
 		renderSheet(S, cmd, signal);
 	}
@@ -1332,8 +1338,12 @@ export const page = {
 		void trackLoad(S, repaint, signal);
 		void sessionLoad(S, cmd, signal);
 		const asked = layersParam(ctx.params, LAYERS_MAX); // Recorded files "Show on map", a track file opened with the app
-		if (asked.length)
+		if (asked.length) {
 			S.follow = false;
+			// asked once: Back to this map or another language must not bring back what the person took off (final 12 F2)
+			const rest = Object.fromEntries(Object.entries(ctx.params).filter(([k]) => k !== 'layers'));
+			history.replaceState(history.state, '', hashOf('fullmap', [], rest));
+		}
 		for (const L of asked)
 			void addLayerShown(S, cmd, L.dir, L.name, L.label, L.dir === 'log', signal);
 		const imp = await ask('take_track_import', null, null, signal); // a file opened with or shared to this app

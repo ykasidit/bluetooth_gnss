@@ -27,9 +27,13 @@ async function pairedList(signal) {
 	return m && typeof m === 'object' ? Object.entries(m).map(([addr, name]) => ({ addr, name: String(name), majorClass: -1, spp: false, type: 0 })) : [];
 }
 
-/** The choice is made: tell the trace (no address), back to the main screen, connect when asked to. */
-async function chosen(params) {
+/** The choice is made: tell the trace (no address), back to where the picker was opened, connect when asked to. */
+async function chosen({ params, back }) {
 	void callOr('dlog', { msg: `receiver chosen, source ${A.sourceOf(get('source'))}` }, null);
+	if (params.from === 'settings') { // Settings > Receiver > Change: back to its row, as Dart's sheet over Settings
+		back();
+		return;
+	}
 	location.replace(location.pathname + location.search + '#/');
 	if (params.then === 'connect')
 		await pickedThenConnect();
@@ -54,11 +58,11 @@ async function btPart(box, ctx, ps) {
 	async function pick(addr) {
 		await setPref('source', 'bt');
 		await setPref('target_bdaddr', addr);
-		await chosen(ctx.params);
+		await chosen(ctx);
 	}
 	async function pickDemo() {
 		await setPref('source', A.DEMO_SOURCE);
-		await chosen(ctx.params);
+		await chosen(ctx);
 	}
 	const dev = (d) => {
 		const addr = d.addr === last ? tr('Last used - {addr}', { addr: shortAddr(d.addr) }) : shortAddr(d.addr);
@@ -100,7 +104,7 @@ function bleScan(pairedAddrs, ctx) {
 		await setPref('ble_scan_name', d.name);
 		await setPref('source', 'bt');
 		await setPref('target_bdaddr', d.addr);
-		await chosen(ctx.params);
+		await chosen(ctx);
 	}
 	async function run() {
 		head.disabled = true;
@@ -168,7 +172,7 @@ async function usbPart(box, ctx) {
 		await setPref('usb_product_name', usbName(d, T));
 		await setPref('usb_baud', /** @type {HTMLSelectElement} */ (baud).value);
 		await setPref('usb_port', String(port));
-		await chosen(ctx.params);
+		await chosen(ctx);
 	}
 	async function refresh() {
 		const l = await callOr('list_usb_devices', null, [], { signal: ctx.signal });
@@ -197,7 +201,7 @@ function tcpPart(box, ctx) {
 		await setPref('source', 'tcp');
 		await setPref('tcp_host', A.dartTrim(host.value));
 		await setPref('tcp_port', A.dartTrim(port.value));
-		await chosen(ctx.params);
+		await chosen(ctx);
 	}
 	fill(box, el('p', null, tr('A receiver or bridge that sends NMEA over TCP on your network.')),
 		el('div', { class: 'row col' }, el('label', { for: 'tcphost' }, tr('Address')), host),
@@ -220,7 +224,7 @@ async function serialPart(box, ctx) {
 		await setPref('source', 'serial');
 		await setPref('serial_path', p);
 		await setPref('serial_baud', /** @type {HTMLSelectElement} */ (baud).value);
-		await chosen(ctx.params);
+		await chosen(ctx);
 	}
 	async function refresh() {
 		const l = await callOr('list_serial_ports', null, [], { signal: ctx.signal });

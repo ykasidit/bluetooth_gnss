@@ -156,7 +156,7 @@ async function show() {
 	if (back > 0 || focusAt >= 0)
 		void scrollBack(back, scrollAc.signal, focusAt);
 	try {
-		await p.mount(root, { signal: ac.signal, sub: r.sub, params: r.params, go });
+		await p.mount(root, { signal: ac.signal, sub: r.sub, params: r.params, go, back: () => void goBack() });
 	} catch (e) {
 		if (!ac.signal.aborted) // a page that failed to open says so instead of staying blank
 			root.append(el('p', { class: 'err' }, tr('This page could not be opened.')), el('p', { class: 'dim' }, String(e && e.message || e).slice(0, 200)));

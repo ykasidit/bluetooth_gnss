@@ -243,7 +243,7 @@ async function mountMain(root, ctx) {
 	// a sub-page of this page, or [page id] for a page of its own
 	const linkCard = (title, sub, to, ids) => el('section', { class: 'card' }, linkRow(el('strong', null, phraseText(title)), sub,
 		() => (Array.isArray(to) ? ctx.go(to[0]) : ctx.go('settings', [to])), ids));
-	const recvRow = actionRow(tr('Receiver'), '-', tr('Change'), () => ctx.go('picker'), { key: 'source', signal: ctx.signal });
+	const recvRow = actionRow(tr('Receiver'), '-', tr('Change'), () => ctx.go('picker', [], { from: 'settings' }), { key: 'source', signal: ctx.signal });
 	const reach = section((k) => /^(reconnect|open_app|ask_gsv)/.test(k), () => reachRows(ctx));
 	const demo = section(['demo_uri', 'demo_name', 'demo_mock'], () => demoRows(ctx));
 	const radio = section((k) => k === CORR_SRC || k.startsWith('usb_radio') || k.startsWith('exp_'), () => radioRows(ctx));

@@ -3,7 +3,25 @@
 import { callOr } from '../bridge.js';
 import { openUrl } from './help.js';
 import { tr } from '../lang.js';
-import { button, card, el } from '../ui.js';
+import { select, sleep } from '../sync.js';
+import { button, card, dialog, el } from '../ui.js';
+
+// the licence texts packed with the app (the Flutter About dialog's View licenses)
+const LICENSES = [['B612', 'fonts/B612-OFL.txt'], ['IBM Plex Sans', 'fonts/IBMPlex-OFL.txt'], ['MapLibre GL JS', 'vendor/maplibre-gl.LICENSE.txt'], ['qrcode', 'vendor/qrcode.LICENSE.txt']];
+
+const READ_MS = 5000; // a file of the app itself
+
+async function licenses(signal) {
+	const parts = [];
+	for (const [name, path] of LICENSES) {
+		// the page's signal: select ends its own once the answer began, and the text is read after that
+		const r = await select(signal, { got: () => fetch(path, { signal }), slow: (s) => sleep(READ_MS, s) });
+		const t = r.key === 'got' ? await select(signal, { got: () => r.value.text(), slow: (s) => sleep(READ_MS, s) }) : r;
+		parts.push(el('h3', null, name), el('pre', { class: 'lic' }, t.key === 'got' ? t.value : tr('Could not read the file.')));
+	}
+	signal.throwIfAborted();
+	await dialog(tr('View licenses'), parts, [[null, tr('Close'), { main: true }]], { signal });
+}
 
 export const page = {
 	id: 'about',
@@ -23,7 +41,9 @@ export const page = {
 			el('p', null, tr('Free software under the GNU General Public License, version 2.')),
 			el('p', null, tr("Bluetooth GNSS connects an external GPS/GNSS receiver and gives its position to your other apps through Android's mock location. Free and open source (GPL v2).")),
 			el('p', null, tr('For app developers: position JSON is also broadcast with the intent "com.clearevo.libbluetooth_gnss_service.POSITION_UPDATE".')),
+			el('p', { class: 'dim' }, tr('Fonts: B612 (Airbus / The B612 Project Authors) and IBM Plex, SIL Open Font License 1.1; see View licenses.')),
 			el('p', { class: 'dim' }, tr('Parts of this app were written with Claude (an AI model), directed, guided and reviewed by the developer.')),
-			el('div', { class: 'brow helpb' }, button(tr('Project homepage'), homepage, { id: 'about_home' }))));
+			el('div', { class: 'brow helpb' }, button(tr('Project homepage'), homepage, { id: 'about_home' }),
+				button(tr('View licenses'), () => licenses(signal), { id: 'about_lic' }))));
 	},
 };
