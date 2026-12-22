@@ -17,8 +17,8 @@ import { crosses180, fileText, jobShare, jobText, planOk, planText, regionOf, ru
 import { offlineCancel, offlineDelete, offlineGet, offlineMapStyle, offlineNow, onOfflineChange } from '../offline-maps.js';
 import { sysName } from '../sky-logic.js';
 import { BASE_CUSTOM, BASE_FILE, BASE_IDS, BASE_OFFLINE, BASE_OSM, BASE_SAT, CUSTOM_URL_EXAMPLE, KEY_PRESETS,
-	LAYERS_MAX, LAYER_COLORS, LAYER_POINTS_MAX, OFFSET_KEYS, PREF_MAP_BASE, PREF_MAP_CUSTOM_CREDIT, PREF_MAP_CUSTOM_URL,
-	PREF_MAP_FILE_NAME, PREF_MAP_FILE_URI, PREF_MAP_LAST_VIEW, TRACK_COLOR, accuracyCircleNote, accuracyRadius, baseCredit, baseStyle,
+	BASE_LIBERTY, LAYERS_MAX, LAYER_COLORS, LAYER_POINTS_MAX, OFFSET_KEYS, PREF_MAP_BASE, PREF_MAP_CUSTOM_CREDIT, PREF_MAP_CUSTOM_URL,
+	PREF_MAP_FILE_NAME, PREF_MAP_FILE_URI, PREF_MAP_LAST_VIEW, TRACK_COLOR, accuracyCircleNote, accuracyRadius, baseCredit, styleCredit, baseStyle,
 	baseLabel, baseNeedsNetwork, baseNote, baseOf, baseStored, boundsOf, creditLink, customTemplate, customUrlError, dayText,
 	demoSessionOf, freeColor, hasKeyPlaceholder, headingOf, lastViewOf, lastViewText, layerGeo, layerInfoText, layersParam, mapFileRefusalText,
 	mapHint, mapOffsetQuestion, offsetNotice, offsetText, offsetsActive, pressOffset, recLayerKind, ringOf, satLatest, satStep, systemsNote,
@@ -88,7 +88,7 @@ function state() {
 	return {
 		map: null, puck: null, sysMarks: new Map(), ptMarks: [], view: null, link: 'idle', follow: true, placed: false,
 		lastView: lv, base: baseOf(pref(PREF_MAP_BASE)), satDay: satLatest(Date.now()), file: null, fileName: '', fileErr: null,
-		fileOpening: false, fileGen: 0, offStyle: offlineMapStyle(), offPlanKey: null, styleFailed: [], styleId: null, track: [], trackAsked: false,
+		fileOpening: false, fileGen: 0, offStyle: offlineMapStyle(), offPlanKey: null, styleFailed: [], styleId: null, track: [], trackN: null, trackAt: 0, trackAsked: false,
 		layers: [], stored: storedParse(pref('stored_points')), show: { acc: true, sys: true, track: true, stored: true },
 		compass: null, decl: null, declS: { asking: false, at: null }, sessMock: null, demo: '', fingers: new Set(), styled: false, reading: false, readFree: new Flag(true), zoomTo: 0, zoomUntil: 0, press: null, paintQueued: false,
 		sheet: null, bearing: 0,
@@ -118,10 +118,13 @@ function styleCtx(S) {
 	return { customUrl: pref(PREF_MAP_CUSTOM_URL, ''), customCredit: pref(PREF_MAP_CUSTOM_CREDIT, ''), satDay: S.satDay, file: S.file, offline: S.offStyle };
 }
 
+/** The base drawn: with no saved map the offline base is the street map, its credit and its fallback included. */
+const drawnBase = (S) => (S.base === BASE_OFFLINE && !S.offStyle ? BASE_LIBERTY : S.base);
+
 function styleOf(S) {
-	if (S.styleFailed.includes(S.base) && baseNeedsNetwork(S.base))
-		return { id: BASE_OSM, style: baseStyleOf(S, BASE_OSM) };
-	return { id: S.base, style: baseStyleOf(S, S.base) };
+	const base = drawnBase(S);
+	const id = S.styleFailed.includes(base) && baseNeedsNetwork(base) ? BASE_OSM : base;
+	return { id, style: baseStyleOf(S, id) };
 }
 
 function baseStyleOf(S, id) {
@@ -132,7 +135,7 @@ function creditText(S) {
 	const id = styleOf(S).id;
 	if (id === BASE_CUSTOM && customTemplate(pref(PREF_MAP_CUSTOM_URL, '')) === null)
 		return baseCredit(BASE_OSM, {}, tr);
-	return baseCredit(id, { customCredit: pref(PREF_MAP_CUSTOM_CREDIT, ''), fileCredit: S.file && S.file.credit }, tr);
+	return baseCredit(id, { customCredit: pref(PREF_MAP_CUSTOM_CREDIT, ''), fileCredit: S.file && S.file.credit, offlineCredit: styleCredit(S.offStyle) }, tr);
 }
 
 // ---- the map loop (one writer of S.map and its markers)
@@ -458,9 +461,9 @@ function mapCommand(S, ui, c, cur) {
 			const styleUrl = typeof st.style === 'string' ? st.style : null;
 			if (c.url !== null ? c.url !== styleUrl : cur.f.read.v)
 				return; // a tile, glyph or sprite error, or an old style's
-			if (!baseNeedsNetwork(S.base) || S.styleFailed.includes(S.base))
+			if (!baseNeedsNetwork(drawnBase(S)) || S.styleFailed.includes(drawnBase(S)))
 				return;
-			S.styleFailed.push(S.base); // the base's style could not be read: OSM tiles (sky-logic mapFallback's rule)
+			S.styleFailed.push(drawnBase(S)); // the base's style could not be read: OSM tiles (sky-logic mapFallback's rule)
 			setStyle(S, cur);
 			paint(S, ui);
 			break;
@@ -1089,15 +1092,27 @@ async function compassSet(S, cmd, on, signal) {
 
 // ---- the session track (Java view_track for the history, then the view state's newest point)
 
-function trackFollow(S, v) {
+const VIEW_GAP_MS = 3000; // the shell sends no view state while the screen is hidden
+
+/** The newest point of each view state; when states were missed the engine's whole track is read again. */
+function trackFollow(S, v, cmd, signal) {
 	const t = v && v.track && typeof v.track === 'object' ? v.track : null;
 	if (!t)
 		return;
+	const now = performance.now();
+	const missed = S.trackN !== null && (t.n < S.trackN || t.n > S.trackN + 1 || now - S.trackAt > VIEW_GAP_MS);
+	S.trackN = t.n;
+	S.trackAt = now;
 	if (t.n === 0) {
 		S.track = [];
 		return;
 	}
 	const last = Array.isArray(t.last) ? t.last : null;
+	if (missed && last && Number.isFinite(last[2]) && (S.track.length === 0 || last[2] !== S.track[S.track.length - 1][2])) {
+		S.track = [last];
+		void trackLoad(S, cmd, signal);
+		return;
+	}
 	const newest = S.track.length ? S.track[S.track.length - 1][2] : -Infinity;
 	if (last && Number.isFinite(last[2]) && last[2] > newest) {
 		S.track.push(last);
@@ -1287,7 +1302,7 @@ export const page = {
 			const was = S.link;
 			S.view = v;
 			S.link = link;
-			trackFollow(S, v);
+			trackFollow(S, v, cmd, signal);
 			if (was !== link)
 				void sessionLoad(S, cmd, signal);
 			if (!S.paintQueued) {

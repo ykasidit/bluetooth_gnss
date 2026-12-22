@@ -138,12 +138,13 @@ export function customTemplate(raw) {
 
 /** A map file's own attribution as one plain line (MBTiles metadata often holds HTML links). @param {any} raw */
 export function fileCreditText(raw) {
-	const s = String(raw ?? '').replace(/<[^>]*>/g, '').replaceAll('&copy;', '\u00A9').replaceAll('&amp;', '&').replace(/\s+/g, ' ').trim();
+	const s = String(raw ?? '').replace(/<[^>]*>/g, '').replaceAll('&copy;', '\u00A9').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#39;', '\'')
+		.replaceAll('&amp;', '&').replace(/\s+/g, ' ').trim();
 	return s.length > CREDIT_MAX ? s.slice(0, CREDIT_MAX - 3) + '...' : s;
 }
 
 /** The credit line on the map for a base: the source's own words. @param {string} id
- *  @param {{ customCredit?: string, fileCredit?: string }} [o] @param {Tr} [t] */
+ *  @param {{ customCredit?: string, fileCredit?: string, offlineCredit?: string }} [o] @param {Tr} [t] */
 export function baseCredit(id, o = {}, t = EN) {
 	switch (id) {
 		case BASE_TOPO: return TOPO_CREDIT;
@@ -157,10 +158,20 @@ export function baseCredit(id, o = {}, t = EN) {
 			const c = fileCreditText(o.fileCredit);
 			return c === '' ? t('Tiles: your map file') : c;
 		}
-		case BASE_OFFLINE: return t('Tiles: your map file');
+		case BASE_OFFLINE: {
+			const c = fileCreditText(o.offlineCredit);
+			return c === '' ? t('Tiles: your map file') : c;
+		}
 		case BASE_LIBERTY: return LIBERTY_CREDIT;
 		default: return OSM_CREDIT;
 	}
+}
+
+/** The credits of an offline style's saved maps (offline-logic.js offlineStyle), each once. @param {any} style */
+export function styleCredit(style) {
+	const src = style && typeof style === 'object' && style.sources ? Object.values(style.sources) : [];
+	const all = src.map((x) => (x && typeof x.attribution === 'string' ? x.attribution : '')).filter((x) => x !== '' && x !== 'Offline map');
+	return [...new Set(all)].join(', ');
 }
 
 /** The page a credit opens, or null. @param {string} id */
