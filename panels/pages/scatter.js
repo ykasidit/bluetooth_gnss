@@ -71,7 +71,7 @@ const svgText = (x, y, t, attrs = {}) => {
 const fixCol = (f) => (f === FIX_RTK_FIXED ? COL.fix : f === FIX_RTK_FLOAT ? COL.float : COL.other);
 
 /** The chart's width inside its card (two columns from 900 px on: the CSS above). */
-const chartWidth = (root) => Math.max(240, Math.round(root.clientWidth / (window.innerWidth >= 900 ? 2 : 1)) - 36);
+const chartWidth = (root) => Math.max(240, Math.round(root.clientWidth / (window.innerWidth >= 900 ? 2 : 1)) - 56);
 
 function scatterSvg(s, u) {
 	const size = 400, c = size / 2, half = c - 4;

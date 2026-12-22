@@ -10,7 +10,7 @@ import { call, callOr, on as onShell } from './bridge.js';
 import { onLang, phrases, tr, trFrom } from './lang.js';
 import { pref, prefsLoaded, setPref, watchPrefs } from './prefs.js';
 import { button, chev, el, fill, notice, syncKeyed, syncRows } from './ui.js';
-import { icon, setLabel } from './icons.js';
+import { icon, setIcon, setLabel } from './icons.js';
 import { holdCompass } from './main-view.js';
 import * as C from './connect-logic.js';
 import * as A from './connect-args-logic.js';
@@ -295,8 +295,19 @@ async function connectNow() {
 	render();
 }
 
+/** The big button on an open Setup step: do that step. @returns {boolean} whether there was one */
+function stepTap() {
+	const step = nextStep();
+	if (!step)
+		return false;
+	void step.act(); // the 2 s check shows what came of it
+	return true;
+}
+
 async function connectTap() {
 	try {
+		if (stepTap())
+			return;
 		const d = C.tapDecision(s);
 		if (d === 'pick')
 			location.hash = '#/picker?then=connect';
@@ -348,25 +359,50 @@ const show = (id, on) => {
 	$(id).hidden = !on;
 };
 
+/** The one thing the first open Setup step asks for: the big button does it (null: Connect itself is on it).
+ *  @returns {{ id: string, label: string, icon: string, act: () => any }|null} */
+function nextStep() {
+	const r = s.checklist.find((x) => x.mark === 'todo');
+	if (!r || C.connectLabel(s, T) !== null)
+		return null;
+	switch (r.id) {
+		case 'permissions':
+			return r.blocked ? { id: r.id, label: tr('Open app settings'), icon: 'settings', act: () => openSystem('open_app_settings') }
+				: { id: r.id, label: tr('Allow'), icon: 'check_circle', act: () => callOr('request_permissions', null, null) };
+		case 'bluetooth':
+			return { id: r.id, label: tr('Turn on'), icon: 'bluetooth_connected', act: turnOnBluetooth };
+		case 'mock':
+			return { id: r.id, label: tr('Show me how'), icon: 'menu_book', act: () => {
+				location.hash = '#/guide';
+			} };
+		default:
+			return null;
+	}
+}
+
+/** A step's own buttons: the ones the big button above does not have. */
 function rowActions(r) {
 	const bt = A.sourceOf(get('source')) === 'bt';
+	const above = nextStep();
 	if (r.mark === 'todo')
 		switch (r.id) {
 			case 'permissions':
-				return [r.blocked ? null : button(tr('Allow'), () => callOr('request_permissions', null, null), { main: true }),
+				if (above && above.id === r.id)
+					return r.blocked ? [] : [button(tr('Open app settings'), () => openSystem('open_app_settings'))];
+				return [r.blocked ? null : button(tr('Allow'), () => callOr('request_permissions', null, null)),
 					button(tr('Open app settings'), () => openSystem('open_app_settings'))];
 			case 'bluetooth':
-				return [button(tr('Turn on'), turnOnBluetooth, { main: true }), button(tr('Use USB or network'), () => {
+				return [above && above.id === r.id ? null : button(tr('Turn on'), turnOnBluetooth), button(tr('Use USB or network'), () => {
 					location.hash = '#/picker';
 				})];
 			case 'receiver':
 				return [button(tr('Choose'), () => {
 					location.hash = '#/picker';
-				}), bt ? button(tr('Pair a receiver'), () => openSystem('open_phone_blueooth_settings'), { main: r.blocked }) : null];
+				}), bt ? button(tr('Pair a receiver'), () => openSystem('open_phone_blueooth_settings')) : null];
 			case 'mock':
-				return [button(tr('Show me how'), () => {
+				return above && above.id === r.id ? [] : [button(tr('Show me how'), () => {
 					location.hash = '#/guide';
-				}, { main: true })];
+				})];
 			case 'battery':
 				return [button(tr('Open battery settings'), () => openSystem('open_battery_optimization_settings'))];
 			default:
@@ -397,17 +433,25 @@ function checkRow(r, i) {
  *  press on its button that spans the 2 s check still clicks). */
 function renderChecklist() {
 	const bt = A.sourceOf(get('source')) === 'bt';
+	const step = nextStep(), above = step && step.id;
 	syncKeyed($('checkrows'), checkKeep, s.checklist.map((r, i) => [r.id,
-		JSON.stringify([langGen, i, r.mark, r.title, r.detail, r.blocked === true, bt]), () => checkRow(r, i)]));
+		JSON.stringify([langGen, i, r.mark, r.title, r.detail, r.blocked === true, bt, above === r.id]), () => checkRow(r, i)]));
 	show('checklist', s.checklist.length > 0);
 }
 
 function renderIdle() {
 	const label = C.connectLabel(s, T);
 	const b = $('connect');
-	setLabel(b, label || tr('Connect'));
-	b.disabled = label === null;
-	b.hidden = label === null; // the open Setup step has the one thing to do then
+	const step = nextStep();
+	const words = label || (step && step.label);
+	setLabel(b, words || tr('Connect'));
+	const ic = step ? step.icon : 'bluetooth_connected';
+	if (b.dataset.shown !== ic) {
+		b.dataset.shown = ic;
+		setIcon(b, ic);
+	}
+	b.disabled = !words;
+	b.hidden = !words;
 	$('istatus').textContent = trFrom(s.status);
 	// kept while it says the same (final 2 F1): an opened "Why?" stays open over the 2 s check
 	const line = s.state === C.READY ? C.idleNoSendText(s.idleSend, T) : null;
@@ -535,14 +579,19 @@ function paramRows(rows, p, live) {
 	});
 }
 
+/** @type {HTMLElement[]} */
+let tripEls = [];
+
 /** The Trip section (lib/trip_view.dart) from the view state's trip figures; rows kept, only changed text written. */
 function renderTrip(trip) {
 	const rows = tripRows(trip, { speedUnit: get('speed_unit'), lenUnit: get('len_unit'), country: phoneCountry() }, T);
-	const box = $('triprows');
-	if (box.children.length !== rows.length)
-		box.replaceChildren(...rows.map(() => el('div', { class: 'prow' }, el('span'), el('span', { class: 'pv' }))));
+	if (tripEls.length !== rows.length) {
+		tripEls = rows.map(() => el('div', { class: 'prow' }, el('span'), el('span', { class: 'pv' })));
+		$('triprows').replaceChildren(...tripEls.slice(0, 2)); // distance and session time; the rest one tap away
+		$('triprows2').replaceChildren(...tripEls.slice(2));
+	}
 	rows.forEach(([label, value, unit], i) => {
-		const r = box.children[i];
+		const r = tripEls[i];
 		const text = unit ? `${value} ${unit}` : value;
 		if (r.children[0].textContent !== label)
 			r.children[0].textContent = label;
@@ -640,10 +689,11 @@ function staticWords() {
 	setLabel($('disconnect'), tr('Disconnect'));
 	setLabel($('sdisconnect'), tr('Disconnect'));
 	setLabel($('hposmore'), tr('All position values'));
+	setLabel($('htripmore'), tr('All trip values'));
 	$('hdetails').textContent = tr('Receiver details');
 	$('hsent').textContent = tr('Sent to Android (advanced)');
 	$('hfollow').textContent = tr('Check that your map app follows');
-	$('pfollow').textContent = tr('Open your map app. Leave this phone or tablet where it is and walk away with the receiver: the position in the map app must move with you. If it stays, that app is not using the mock location.');
+	$('pfollow').textContent = tr('Leave this phone or tablet here with your map app open and walk away with the receiver: the position must move with you. If it stays, that app is not using the mock location.');
 	$('hpos').textContent = tr('Position');
 	$('hsky').textContent = tr('Sky view');
 	$('hbars').textContent = tr('Signal levels');
@@ -656,8 +706,8 @@ function staticWords() {
 	$('glancesec').setAttribute('aria-label', tr('At a glance'));
 	$('hauto').textContent = tr('It works. Connect automatically next time?');
 	$('autodone').textContent = tr('Done');
-	$('autoreconnect').replaceChildren(tr('Reconnect if the link drops'));
-	$('autostartl').replaceChildren(tr('Connect when the device starts'), el('div', { class: 'rs' }, tr('On Android 14 and later Android may refuse this after a restart; a notification then offers Tap to connect.')));
+	$('autoreconnect').replaceChildren(el('div', { class: 'rt' }, tr('Reconnect if the link drops')));
+	$('autostartl').replaceChildren(el('div', { class: 'rt' }, tr('Connect when the device starts')), el('div', { class: 'rs' }, tr('Android 14+ may refuse: a notification then offers Tap to connect.')));
 	$('ar').checked = get('reconnect') === true;
 	$('as').checked = get('autostart') === true;
 }

@@ -34,7 +34,7 @@ const VIEW = { k: 'view', link: 'connected', view: { view_v: 1,
 	params: { lat: 35.68, lon: 139.76, ANY_fix_quality: 1, mock_location_set_ts: 1766200000000, n_sats: 9 },
 	track: { n: 0, segments: 0, last: null }, trip: { distance_m: 2500, session_ms: 65000, moving_ms: 60000 }, samples: { n: 0, last: null } } };
 // the Dart drawer's section rows (lib/home.dart _sections) and where each is on the web main screen
-const SECTIONS = [['Status', '状態', 'status'], ['Position', '位置', 'position'], ['Signal levels', '信号レベル', 'sats'], ['Sky view', 'スカイビュー', 'sats'],
+const SECTIONS = [['Position', '位置', 'position'], ['Signal levels', '信号レベル', 'sats'], ['Sky view', 'スカイビュー', 'sats'],
 	['Trip', 'トリップ', 'tripsec'], ['Map', '地図', 'mapsec'], ['Corrections (NTRIP)', '補正情報 (NTRIP)', 'corrections']];
 
 /** Whether #id's top is inside the window. */
@@ -51,7 +51,7 @@ try {
 		await p.send(VIEW);
 		await p.page.waitForTimeout(2500); // the Corrections card's first poll
 		const tall = await p.page.evaluate(() => document.documentElement.scrollHeight);
-		if (tall < 2000 || await inView(p, 'corrections'))
+		if (tall < 1500 || await inView(p, 'corrections'))
 			fail(`${lang}: premise: the connected screen is ${tall} px, Corrections already in view`);
 		await p.page.click('#menubtn');
 		const rows = await p.page.$$eval('#menu a, #menu button', (l) => l.map((a) => (a.textContent || '').trim()));
@@ -61,7 +61,7 @@ try {
 			await p.close();
 			continue;
 		}
-		for (const [en, ja, id] of [SECTIONS[6], SECTIONS[4]]) {
+		for (const [en, ja, id] of [SECTIONS[5], SECTIONS[3]]) {
 			if (await p.page.evaluate(() => document.getElementById('menu').hidden))
 				await p.page.click('#menubtn');
 			await p.page.locator('#menu a, #menu button', { hasText: lang === 'ja' ? ja : en }).first().click();

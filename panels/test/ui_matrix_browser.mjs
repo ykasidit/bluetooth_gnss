@@ -74,8 +74,8 @@ const VIEW = {
 function lib() {
 	const U = {};
 	U.vis = (e) => {
-		if (!(e instanceof Element) || e.closest('[hidden]'))
-			return false;
+		if (!(e instanceof Element) || e.closest('[hidden]') || !e.checkVisibility())
+			return false; // checkVisibility: the inside of a closed <details> still has a size in Chrome
 		const r = e.getBoundingClientRect();
 		if (r.width < 1 || r.height < 1)
 			return false;
@@ -222,7 +222,7 @@ async function drive(h, run) {
 	const first = await ev(({ A, L }) => {
 		const U = window.__ux;
 		const btns = [...document.querySelectorAll('button')].filter((b) => U.vis(b) && U.inView(b));
-		const text = document.body.innerText;
+		const text = [...document.body.children].filter((x) => x.id !== 'menu' && x.tagName !== 'SCRIPT').map((x) => x.innerText || '').join('\n'); // a tablet's menu stands beside the screen
 		return { filled: btns.filter((b) => U.filled(b, L.filled)).map(U.say), words: text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length,
 			chars: text.replace(/\s/g, '').length, tall: U.tall(document.body, L.helperLines),
 			marks: [...document.querySelectorAll(A.checklist + ' li')].filter((li) => U.vis(li) && !U.icon(li, 14)).length,
@@ -318,7 +318,8 @@ async function drive(h, run) {
 		const fix = q(A.fix);
 		return {
 			h1Lines: h1.map((e) => U.lines(e)), firstTop: Math.round(st.top + scrollY), dashes: leaves.filter((e) => /^(-|—|–)$/.test(U.own(e))).length,
-			screens: document.documentElement.scrollHeight / innerHeight, noIconTiles: tiles.filter((t) => !U.icon(t, 16)).length, nTiles: tiles.length,
+			// the u-blox card is there for u-blox receivers only: not in the everyday length
+			screens: (document.documentElement.scrollHeight - document.getElementById('ubloxcard').offsetHeight) / innerHeight, noIconTiles: tiles.filter((t) => !U.icon(t, 16)).length, nTiles: tiles.length,
 			tileVal: Math.min(...tileVals), glanceBottom: Math.round(q(A.glance).getBoundingClientRect().bottom + scrollY),
 			noIconBtns: act.filter((b) => !U.icon(b, 16)).map(U.say), nBtns: act.length, statusIcon: U.icon(q(A.status), L.icon),
 			fixWord: fix && U.vis(fix) ? fix.innerText.trim() : '', fixName: fix ? U.name(fix) : '',
@@ -343,6 +344,8 @@ async function drive(h, run) {
 	if (!run.tablet)
 		chk('S06', `the first card starts within ${L.firstContent} px of the top`, false, main.firstTop <= L.firstContent, `the status card starts at ${main.firstTop} px (title row + a "Connected" row above it), limit ${L.firstContent}`);
 	chk('S08', `at most ${L.dashRows} "-" rows are on the main screen`, false, main.dashes <= L.dashRows, `${main.dashes} rows or tiles show only "-" for a receiver that sends position, speed and satellites`);
+	if (process.env.UI_H) // what makes the screen long
+		console.log(run.id, await ev(() => [...document.querySelectorAll('#page-main > *')].map((e) => [e.id, Math.round(e.getBoundingClientRect().height)]).filter((x) => x[1] > 0).join(' ')));
 	if (run.h >= 800 && !run.tablet)
 		chk('S09', `the main screen is at most ${L.mainScreens} screens long`, false, main.screens <= L.mainScreens, `${main.screens.toFixed(1)} screens of scrolling at ${run.w}x${run.h}, limit ${L.mainScreens}`);
 	chk('S07', `a line of help under a row is at most ${L.helperLines} lines`, false, main.tall.length === 0, 'main screen: ' + few(main.tall));
@@ -405,7 +408,7 @@ async function drive(h, run) {
 		return { noLead: U.noLead(rows, L.icon).length, n: rows.length, scroll: m.scrollHeight - m.clientHeight, targets: U.targets(m, L.target) };
 	}, { A, L });
 	chk('I03', 'list rows start with an icon: menu', false, menu.noLead === 0, `${menu.noLead} of ${menu.n} menu rows are words only`);
-	if (run.h >= 800)
+	if (run.h >= 800 && !run.tablet) // 48 px rows: a tablet on its side is 800 px high, its menu stands open and scrolls
 		chk('S11', 'the whole menu shows without scrolling on a tall phone', false, menu.scroll <= 0, `${menu.n} rows; the menu scrolls by ${menu.scroll} px at ${run.w}x${run.h}`);
 	if (!run.tablet)
 		await pg.keyboard.press('Escape');

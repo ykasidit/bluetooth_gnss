@@ -18,7 +18,7 @@ const rowText = (p) => p.page.locator('#page [data-key="source"] .rs').innerText
 try {
 	const p = await h.open({ hash: '#/settings', prefs: { source: 'demo', demo_uri: 'content://x/1', demo_name: 'oldtrack.nmea' }, answers: { get_bd_map: {}, dlog: null } });
 	await p.page.waitForFunction(() => /oldtrack\.nmea/.test(document.querySelector('#page [data-key="source"] .rs')?.textContent || ''));
-	await p.page.click('#page [data-key="demo_uri"] button');
+	await p.page.click('#page [data-key="demo_uri"] button:not(.info)');
 	await p.page.waitForSelector('dialog input[type=radio]');
 	await p.page.locator('dialog input[type=radio]').first().check(); // the bundled track
 	await p.page.click('dialog button.main');

@@ -50,8 +50,8 @@ try {
 		off: [...document.querySelectorAll('#menu .sec')].map((b) => /** @type {HTMLButtonElement} */ (b).disabled) }));
 	if (g.menu > g.page || g.btn !== 0 || g.wide > 1280)
 		fail('the wide menu: ' + JSON.stringify(g));
-	if (g.off.join() !== [false, true, true, true, true, true, true].join())
-		fail('not connected, only Status can be jumped to: ' + g.off.join());
+	if (g.off.join() !== [true, true, true, true, true, true].join())
+		fail('not connected, no section can be jumped to: ' + g.off.join());
 	await w.page.setViewportSize({ width: 412, height: 800 });
 	await w.page.waitForSelector('#menu', { state: 'hidden' });
 	await w.close();

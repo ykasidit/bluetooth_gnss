@@ -10,7 +10,7 @@ import { icon } from './icons.js';
 import { lang, tr, trFrom } from './lang.js';
 import { every } from './sync.js';
 import { prefsLoaded } from './prefs.js';
-import { correctionsLinkRows, correctionsRows, radioLabel, rtcmTypeLines, sectionHead, statusLineOf } from './ntrip-logic.js';
+import { correctionsLinkRows, correctionsRows, radioLabel, radioSession, rtcmTypeLines, sectionHead, statusLineOf } from './ntrip-logic.js';
 import { fixIndex, fixQualityOf, floatSeconds, floatSinceStep, receiverCorrRows, rtkHints, rtkInputsOf, streamExtras, streamSystemLine,
 	streamSystems } from './rtk-logic.js';
 import { confirmImport, get } from './ntrip-shell.js';
@@ -24,6 +24,9 @@ const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const rd = (label, value, o = {}) => el('div', { class: 'rd' + (o.dim ? ' old' : ''), 'data-row': o.id || null },
 	el('span', { class: 'l' }, label), el('span', { class: 'v' }, value + (o.unit ? ' ' + o.unit : '')));
 
+/** Corrections are off here and in this connection, and nothing came: there is nothing to show but that. */
+const offCard = (s, st, differ) => get('disable_ntrip') === true && !differ && !st.connected && st.packets === 0 && !(typeof s.reason === 'string' && s.reason !== '') && !radioSession(s);
+
 /** The section's nodes for one poll. @param {{ status: Record<string, any>, connected: boolean, packets: number,
  *  params: Record<string, any>, sats: any[], live: boolean, floatS: number|null, fix: number }} st */
 export function correctionsNodes(st) {
@@ -32,6 +35,8 @@ export function correctionsNodes(st) {
 	const head = sectionHead(get, s, st.connected, st.packets, L, radioLabel(get, L));
 	const out = [el('div', { class: 'hic' }, icon('cell_tower'), el('h2', null, tr('Corrections (NTRIP)')))];
 	out.push(rd(head.rows[0][0], head.rows[0][1], { id: 'state' }));
+	if (offCard(s, st, head.differ)) // switched off: one line, no rows of "-"
+		return out;
 	if (head.differ)
 		out.push(el('p', { class: 'warn', id: 'corrections_settings_differ' }, tr("The corrections settings differ from this connection's. They apply from the next connection.")));
 	for (const [l, v] of head.rows.slice(1))

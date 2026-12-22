@@ -61,6 +61,9 @@ try {
 		const first = (await p.calls('settings_args')).length;
 		if (first < 1)
 			fail('the saved connect settings were not given to Java at the start');
+		if (await p.page.locator('[data-key="reconnect_interval_secs"]').count())
+			fail('how often to reconnect is asked while reconnecting is off');
+		await p.page.click('[data-key="reconnect"] input');
 		await p.page.selectOption('[data-key="reconnect_interval_secs"] select', { label: '30 seconds' });
 		await settle(p);
 		if ((await p.prefs()).reconnect_interval_secs !== 30)
@@ -85,7 +88,7 @@ try {
 		if ((await p.prefs()).demo_mock !== true)
 			fail('the DEMO question answered yes did not store it');
 		// an app to open after connecting
-		await p.page.click('[data-key="open_app"] button');
+		await p.page.click('[data-key="open_app"] button:not(.info)');
 		await p.page.click('dialog label:has-text("Maps")');
 		await dialogBtn(p, 'OK');
 		await settle(p);

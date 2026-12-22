@@ -46,23 +46,26 @@ function reachRows(ctx) {
 	const fam = el('details', { class: 'row col fold', 'data-key': 'ask_gsv_families' },
 		el('summary', null, el('span', { class: 'grow' }, el('div', { class: 'rt' }, tr(ASK_GSV_GROUP_TITLE)),
 			el('div', { class: 'rs' }, gsvOn ? tr('{n} of {total} ticked', { n: askGsvFamiliesOn(s), total: ASK_GSV_FAMILIES.length }) : tr('Not used while the request above is off'))), chev()),
-		...ASK_GSV_FAMILIES.map(([id, name, note]) => switchRow(askGsvFamilyPref(id), name, tr(note), { disabled: !gsvOn })));
+		...ASK_GSV_FAMILIES.map(([id, name, note]) => switchRow(askGsvFamilyPref(id), name, id === 'mtk' ? brief('Sets the whole sentence list: may also turn on GLL, VTG, ZDA.', note) : tr(note), { disabled: !gsvOn })));
 	return [
 		switchRow('reconnect', phraseText('Reconnect if the link drops'), reconnectSubtitle(tr, reconnectSecsOf(s('reconnect_interval_secs')), giveUpOf(s('reconnect_max_tries')))),
-		choiceRow('reconnect_interval_secs', tr('Try again every'), RECONNECT_INTERVALS.map((n) => [n, tr('{n} seconds', { n })])),
-		choiceRow('reconnect_max_tries', tr('Give up'), GIVE_UP_CHOICES.map((n) => [n, giveUpLabel(tr, n)])),
+		...(s('reconnect') !== true ? [] : [choiceRow('reconnect_interval_secs', tr('Try again every'), RECONNECT_INTERVALS.map((n) => [n, tr('{n} seconds', { n })])),
+		choiceRow('reconnect_max_tries', tr('Give up'), GIVE_UP_CHOICES.map((n) => [n, giveUpLabel(tr, n)]))]),
 		openAppRow(ctx),
-		switchRow(ASK_GSV_PREF, phraseText('Ask the receiver for satellite data when it sends none'), tr(ASK_GSV_NOTE)),
+		switchRow(ASK_GSV_PREF, phraseText('Ask the receiver for satellite data when it sends none'), brief('Once per connection. Never sends a save or reset command.', ASK_GSV_NOTE)),
 		fam,
 	];
 }
+
+/** A row's few words, the whole text behind its info button. */
+const brief = (short, full) => ({ short: tr(short), more: tr(full) });
 
 function openAppRow(ctx) {
 	const pkg = String(get('open_app') || '');
 	const label = String(get('open_app_label') || '');
 	const sub = pkg === ''
-		? tr('None. Opens the app you choose once, when a connection you started comes up (not after a reconnect). If Bluetooth GNSS is not on screen then, Android does not allow it: a notification offers the app instead.')
-		: tr('{label}. Opened once when a connection you started comes up; if Bluetooth GNSS is not on screen then, a notification offers it.', { label: label === '' ? pkg : label });
+		? brief('None. Opens once when your connection comes up.', 'None. Opens the app you choose once, when a connection you started comes up (not after a reconnect). If Bluetooth GNSS is not on screen then, Android does not allow it: a notification offers the app instead.')
+		: { short: label === '' ? pkg : label, more: tr('{label}. Opened once when a connection you started comes up; if Bluetooth GNSS is not on screen then, a notification offers it.', { label: label === '' ? pkg : label }) };
 	return actionRow(phraseText('Open an app after connecting'), sub, tr('Choose'), () => chooseApp(ctx), { key: 'open_app', signal: ctx.signal });
 }
 
@@ -265,7 +268,7 @@ async function mountMain(root, ctx) {
 	root.append(
 		card('', links.node, later.node),
 		iconCard('satellite_alt', tr('Receiver'), recvRow, reach.node, switchRow('autostart', phraseText('Connect when the device starts'),
-			tr('On Android 14 and later Android may refuse this after a restart; a notification then offers Tap to connect.'))),
+			tr('Android 14+ may refuse: a notification then offers Tap to connect.'))),
 		iconCard('play_circle', tr('DEMO replay'), demo.node),
 		iconCard('target', tr('Accuracy shown to apps'), textRow('device_cep', tr('Receiver accuracy, CEP (m)'), {
 			sub: tr('From the receiver\'s spec sheet. Used with HDOP when the receiver does not report its accuracy (NMEA GST or u-blox PUBX).'),

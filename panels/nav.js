@@ -84,10 +84,10 @@ function buildMenu() {
 	m.replaceChildren();
 	$('menubtn').setAttribute('aria-label', tr('Menu'));
 	const list = el('nav', { 'aria-label': tr('Menu') });
-	list.append(el('a', { href: hashOf(MAIN), onclick: () => setMenu(false), 'data-main': true }, icon('bluetooth_connected'), tr('Main screen')));
+	list.append(el('a', { href: hashOf(MAIN), onclick: () => openSection('page-main'), 'data-main': true }, icon('bluetooth_connected'), tr('Main screen')));
 	for (const [words, id, needs, ic] of SECTIONS)
 		list.append(el('button', { type: 'button', class: 'sec', 'data-needs': needs, onclick: () => openSection(id) }, icon(ic), tr(words)));
-	list.append(el('div', { class: 'mh' }, tr('Tools')));
+	list.append(el('div', { class: 'mh', role: 'separator' }));
 	for (const p of rows)
 		list.append(el('a', { href: hashOf(p.id), onclick: () => setMenu(false), 'data-page': p.id }, icon(p.icon || 'info'), tr(p.menuTitle || p.title)));
 	m.append(list);

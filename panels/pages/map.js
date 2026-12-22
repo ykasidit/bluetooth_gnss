@@ -67,8 +67,9 @@ const CSS = `
 .fm .fmlayers { top: 12px; right: 12px; }
 .fm .fmzoom { bottom: 44px; right: 12px; }
 .fm .fmnorth { bottom: 72px; left: 12px; }
-.fm .fmcredit { position: absolute; right: 0; bottom: 0; background: rgba(255,255,255,.85); color: #111; font-size: 11px; padding: 2px 6px; max-width: 80%; overflow-wrap: anywhere; }
-.fm .fmcredit button { min-height: 24px; min-width: 0; padding: 0; background: none; border: 0; color: #0b4f8a; text-decoration: underline; font-size: 11px; }
+.fm .fmcredit { position: absolute; right: 0; bottom: 0; color: #111; font-size: 11px; max-width: 80%; display: flex; align-items: flex-end; justify-content: flex-end; overflow-wrap: anywhere; }
+.fm .fmcredit > span, .fm .fmcredit button > span { background: rgba(255,255,255,.85); padding: 2px 6px; }
+.fm .fmcredit button { min-height: 48px; min-width: 0; padding: 0; align-items: flex-end; background: none; border: 0; color: #0b4f8a; text-decoration: underline; font-size: 11px; }
 .fmpuck { width: 48px; height: 48px; }
 .fmsys { position: relative; width: 10px; height: 10px; border: 1.5px solid #fff; }
 .fmsys span { position: absolute; background: rgba(0,0,0,.55); color: #fff; font-size: 10px; padding: 0 3px; white-space: nowrap; }
@@ -267,7 +268,7 @@ function paint(S, ui) {
 	// the credit (a button when it links) is built again only when it changes: paint runs per view state (final 2 gate)
 	const link = creditLink(styleOf(S).id), ctext = creditText(S);
 	syncKeyed(ui.credit, ui.creditKeep, [[link ? 'link' : 'text', JSON.stringify([link, ctext]),
-		() => (link ? el('button', { type: 'button', onclick: () => void openLink(link) }, ctext) : document.createTextNode(ctext))]]);
+		() => (link ? el('button', { type: 'button', onclick: () => void openLink(link) }, el('span', null, ctext)) : el('span', null, ctext))]]);
 	renderBanners(S, ui);
 	if (!m)
 		return;
