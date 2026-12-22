@@ -33,6 +33,9 @@ await review(async ({ check, open }) => {
 			.filter((x) => x.n > 4).map((x) => `${x.n} lines: "${x.t}..."`);
 		return { n: fields.length, low, long };
 	}, sel);
+	await pg.evaluate(() => document.querySelectorAll('#ubloxcard details').forEach((d) => {
+		d.open = true;
+	}));
 	const u = await measure('#ubloxcard');
 	check(u.n > 10, `premise: the u-blox card shows its controls (${u.n})`);
 	check(u.low.length === 0, `u-blox card: every field and button is 48 px high; lower: ${u.low.join(', ') || 'none'}`);

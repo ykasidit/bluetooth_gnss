@@ -180,7 +180,7 @@ export const page = {
 			const box = el('input', { type: 'checkbox', 'aria-label': f.name });
 			box.addEventListener('change', () => toggle(box, f.name));
 			return el('div', { class: 'row recrow', role: 'listitem', 'data-name': f.name }, el('label', { class: 'tick' }, box),
-				el('div', { class: 'grow' }, el('div', { class: 'rt recname' }, f.name),
+				el('div', { class: 'grow' }, el('div', { class: 'rt recname' }, ...f.name.split(/(?=_)/).map((x) => el('span', null, x))),
 					el('div', { class: 'rs' }, `${tr(recKindLabel(f.kind))}, ${sizeText(f.bytes)}`, el('br'), sub2)),
 				button(tr('More'), () => menuFor(f), { icon: 'more_vert', only: true }));
 		}

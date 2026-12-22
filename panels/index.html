@@ -17,9 +17,9 @@ Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 @font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
 @font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Medium.ttf"); font-weight: 500 600; }
 @font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Bold.ttf"); font-weight: 700; }
-:root { --bg: #070f18; --card: #0a1626; --fg: #cdd9e5; --dim: #a7bccf; --used: #2aa9e0; --free: #3b5470; --ok: #5fd39a; --warn: #ffb74d;
+:root { color-scheme: dark; --bg: #070f18; --card: #0a1626; --fg: #cdd9e5; --dim: #a7bccf; --used: #2aa9e0; --free: #3b5470; --ok: #5fd39a; --warn: #ffb74d;
 	--err: #ff8a80; --line: #1c3550; --sel: #24435f; --alert: #4a2130; --bar: #0a1626; --tonal: #17304a; --press: #2b4a68; --onused: #04121d; --usedpress: #6cc6ec; --link: #5cc0ea; --font: "B612", system-ui, sans-serif; }
-html[data-theme=light] { --bg: #f4fbf8; --card: #e3ebe8; --fg: #161d1c; --dim: #3f4947; --used: #006a60; --free: #6f7977; --ok: #256b29;
+html[data-theme=light] { color-scheme: light; --bg: #f4fbf8; --card: #e3ebe8; --fg: #161d1c; --dim: #3f4947; --used: #006a60; --free: #6f7977; --ok: #256b29;
 	--warn: #974507; --err: #ba1a1a; --line: #bec9c6; --sel: #b9d6cf; --alert: #ffdad6; --bar: #e3ebe8; --tonal: #cce4dd; --press: #a9cdc3; --onused: #ffffff; --usedpress: #00897b; --link: #00594f; }
 /* one colour per satellite system (sky, bars, table): the same everywhere; shape and words say it too */
 .sysGP { --sc: #7ccf5a; } .sysGL { --sc: #4fb8f0; } .sysGA { --sc: #b39dff; } .sysGB, .sysBD { --sc: #ff8fc0; } .sysGQ { --sc: #ffd54f; } .sysGI { --sc: #ffb27d; }
@@ -183,6 +183,7 @@ dialog { background: var(--bar); color: var(--fg); border: 0; border-radius: 24p
 dialog::backdrop { background: rgba(0,0,0,.6); }
 dialog[open]:not(.full) { display: flex; flex-direction: column; } /* the title and the buttons stay in sight, the text between them scrolls */
 dialog:not(.full) > .dbody { overflow-y: auto; min-height: 96px; flex: 0 1 auto; }
+dialog:not(.full) > .dbody:empty { display: none; }
 dialog:not(.full) > :not(.dbody) { flex: 0 0 auto; }
 dialog h2 { font-size: 20px; line-height: 1.25; margin: 0 0 12px; }
 #notice { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--fg);
@@ -280,6 +281,7 @@ button.tile.pick:disabled { opacity: 0.5; }
 .recdot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--dim); vertical-align: middle; }
 .recdot.on { background: var(--warn); border-color: var(--warn); }
 .recname { overflow-wrap: anywhere; }
+.recname > span { display: inline-block; max-width: 100%; } /* a line breaks before a _, not in the date */
 .recbar { justify-content: flex-start; margin: 8px; }
 .recn { align-self: center; flex: 1 1 100%; }
 .recprog { width: 100%; }

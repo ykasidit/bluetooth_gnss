@@ -45,6 +45,8 @@ function menuFit() {
 function setMenu(open) {
 	const was = menuOpen;
 	menuOpen = open && !wide.matches;
+	if (was !== menuOpen)
+		sectionRows();
 	for (const n of document.querySelectorAll('header, #page-main, #page'))
 		/** @type {HTMLElement} */ (n).inert = menuOpen; // Tab and TalkBack stay in the menu
 	$('menu').hidden = !menuOpen && !(wide.matches && started);
@@ -85,7 +87,10 @@ function sectionRows() {
 		b.hidden = $(b.dataset.needs || '').hidden;
 	menuFit();
 }
-const sectionWatch = new MutationObserver(sectionRows);
+const sectionWatch = new MutationObserver(() => {
+	if (!menuOpen) // no row moves under the finger while the menu is open
+		sectionRows();
+});
 for (const id of new Set(SECTIONS.map((x) => x[2])))
 	if (id !== null)
 		sectionWatch.observe($(id), { attributes: true, attributeFilter: ['hidden'] });

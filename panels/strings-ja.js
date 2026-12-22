@@ -1371,6 +1371,8 @@ export const JA_TEXT = {
 	"A paired device (a PC, a data logger) connects to this phone's Bluetooth serial port and reads the sentences. Up to 8 at once. Anyone paired with this phone can connect.": "ペアリング済みのデバイス (PC、データロガー) がこのスマートフォンの Bluetooth シリアルポートに接続してセンテンスを読み取ります。同時に 8 台まで。このスマートフォンとペアリングしていれば誰でも接続できます。",
 	"Septentrio receiver": "Septentrio 受信機",
 	"Text sent to the receiver:": "受信機に送るテキスト:",
+	"Receiver settings": "受信機の設定",
+	"Septentrio setup commands. Not yet tested by the developer on a real receiver.": "Septentrio 受信機の設定コマンドです。開発者は実際の受信機でまだテストしていません。",
 	"Setup commands for a Septentrio receiver. Not yet tested by the developer on a real Septentrio receiver. The commands are the ones Septentrio's own open-source driver sends and a published base setup guide prints; each is shown before it is sent.": "Septentrio 受信機の設定コマンドです。開発者は実際の Septentrio 受信機でまだテストしていません。コマンドは Septentrio 自身のオープンソースドライバーが送るものと、公開されているベース局設定ガイドに載っているものです。それぞれ送信前に表示します。",
 	"Receiver port for output and corrections": "出力と補正情報に使う受信機のポート",
 	"The connector of the receiver the phone is linked to (a Bluetooth module is usually on a COM port).": "スマートフォンがつながっている受信機のコネクタ (Bluetooth モジュールは通常 COM ポートにあります)。",

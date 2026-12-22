@@ -68,6 +68,10 @@ export async function installUbx(page) {
 			return [...f, a, c];
 		};
 		window.__frame = frame;
+		const unfold = () => document.querySelectorAll('.ubx details:not([open])').forEach((d) => {
+			d.open = true; // the person opened the card's groups
+		});
+		new MutationObserver(unfold).observe(document.body, { childList: true, subtree: true });
 		window.__ubxLine = (b) => ({ k: 'ubx', id: 'UBX', t: hex(b) });
 		window.__ack = (d, ok = true) => window.__ubxLine(frame(0x05, ok ? 0x01 : 0x00, [d[2], d[3]]));
 	});

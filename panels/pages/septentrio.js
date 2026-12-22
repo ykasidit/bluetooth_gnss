@@ -6,7 +6,7 @@
 import { tr } from '../lang.js';
 import { pref, watchPrefs } from '../prefs.js';
 import { isAbort } from '../sync.js';
-import { card, dialog, el, keepFocus } from '../ui.js';
+import { brief, card, dialog, el, keepFocus, lead } from '../ui.js';
 import { expAllowed } from '../experimental-logic.js';
 import { dlog, tapIoFor } from '../rx-tap.js';
 import { numField, ubxStyle } from '../ublox-card.js';
@@ -91,7 +91,7 @@ export const page = {
 			const btn = (label, plan, key) => el('button', { type: 'button', 'data-key': key, disabled: off, onclick: () => void apply(plan()) }, label);
 			const section = (title, sub, ...buttons) => [el('h3', null, title), sub ? el('p', { class: 'dim' }, sub) : null, el('div', { class: 'btns' }, ...buttons)];
 			const c = card('',
-				el('p', { class: 'dim' }, tr("Setup commands for a Septentrio receiver. Not yet tested by the developer on a real Septentrio receiver. The commands are the ones Septentrio's own open-source driver sends and a published base setup guide prints; each is shown before it is sent.")),
+				lead(brief('Septentrio setup commands. Not yet tested by the developer on a real receiver.', "Setup commands for a Septentrio receiver. Not yet tested by the developer on a real Septentrio receiver. The commands are the ones Septentrio's own open-source driver sends and a published base setup guide prints; each is shown before it is sent."), tr('Septentrio receiver')),
 				on ? null : el('p', { id: 'exp_septentrio_off' }, tr('Experimental, turned off. Turn it on in Settings > Experimental features.')),
 				el('h3', null, el('label', { for: 'sept_port' }, tr('Receiver port for output and corrections'))),
 				choice('sept_port', st.port, S.SEPT_PORTS.map((p) => [p, p]), tr('Receiver port for output and corrections'), (v) => {

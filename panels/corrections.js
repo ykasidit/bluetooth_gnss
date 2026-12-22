@@ -35,9 +35,9 @@ export function correctionsNodes(st) {
 	const head = sectionHead(get, s, st.connected, st.packets, L, radioLabel(get, L));
 	const off = offCard(s, st, head.differ);
 	const out = [el('div', { class: 'hic' }, icon('cell_tower'), el('h2', { class: 'grow' }, tr('Corrections (NTRIP)')),
-		off ? button(tr('Set up'), () => {
-			location.hash = '#/ntrip';
-		}, { id: 'corrsetup' }) : null)];
+		button(off ? tr('Set up') : tr('Settings'), () => {
+			location.hash = radioSession(s) ? '#/settings' : '#/ntrip';
+		}, { id: 'corrsetup' }))];
 	out.push(rd(head.rows[0][0], head.rows[0][1], { id: 'state' }));
 	if (off) // switched off: one line, no rows of "-"
 		return out;
@@ -48,7 +48,8 @@ export function correctionsNodes(st) {
 	if (!st.connected && typeof s.reason === 'string' && s.reason !== '')
 		out.push(rd(tr('Why'), trFrom(s.reason), { id: 'why' }));
 	for (const [l, v] of [...correctionsRows(s, st.connected, L), ...correctionsLinkRows(s, st.connected, L)])
-		out.push(rd(l, v));
+		if (st.connected || v !== '-') // a stream that is down has no rows of "-"
+			out.push(rd(l, v));
 	const sys = streamSystems(s.systems);
 	if (sys.length) {
 		out.push(el('div', { class: 'rs sub' }, tr('Systems and bands in the stream')));
@@ -64,7 +65,8 @@ export function correctionsNodes(st) {
 			out.push(el('div', { class: 'v line' }, t));
 	}
 	for (const [l, v, u] of receiverCorrRows(st.params, L))
-		out.push(rd(l, v, { unit: u, dim: !st.live }));
+		if (st.connected || v !== '-')
+			out.push(rd(l, v, { unit: u, dim: !st.live }));
 	const hints = rtkHints(rtkInputsOf(get, s, st), L);
 	if (hints.length) {
 		out.push(el('div', { class: 'rs sub' }, tr('RTK check')));

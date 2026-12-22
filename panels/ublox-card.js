@@ -11,7 +11,7 @@ import { callOr, listen } from './bridge.js';
 import { tr } from './lang.js';
 import { pref, watchPrefs } from './prefs.js';
 import { isAbort } from './sync.js';
-import { iconCard, dialog, el, keepFocus } from './ui.js';
+import { chev, iconCard, dialog, el, keepFocus } from './ui.js';
 import { onView } from './view-feed.js';
 import { paramsStep, rxSendStatusText } from './rx-data-logic.js';
 import { expAllowed } from './experimental-logic.js';
@@ -37,9 +37,8 @@ export function ubxStyle() {
 .ubx button:disabled { opacity: 0.5; }
 .ubx .res { margin-top: 6px; }
 .ubx label.f { display: block; color: var(--dim); font-size: 13px; margin-top: 6px; }
-.ubx input.f, .ubx select.f { width: 100%; max-width: min(320px, 100%); box-sizing: border-box; min-height: 44px; background: var(--bg); color: var(--fg);
+.ubx input.f, .ubx select.f { width: 100%; max-width: min(320px, 100%); box-sizing: border-box; min-height: 48px; background: var(--bg); color: var(--fg);
 	border: 1px solid var(--free); border-radius: 6px; padding: 0 8px; font: inherit; }
-.ubx hr { border: 0; border-top: 1px solid var(--free); margin: 12px 0 4px; }
 .bytes { font-family: monospace; font-size: 12px; overflow-wrap: anywhere; margin: 2px 0; user-select: text; }
 .prel { white-space: pre-line; }
 `));
@@ -226,11 +225,11 @@ export function mountUbloxCard(host, signal) {
 	const btn = (label, fn, o = {}) => el('button', { type: 'button', disabled: st.busy || o.disabled, 'data-key': o.key, onclick: () => void fn() }, label);
 	const btnRow = (...b) => el('div', { class: 'btns' }, ...b);
 	const base = (p) => run(p, 'ublox_base', true);
+	const fold = (key, title, kids) => el('details', { class: 'fold', 'data-fold': key }, el('summary', null, el('span', { class: 'grow' }, title), chev()), ...kids);
 
 	function baseSection(gen) {
 		const port = portOf();
-		const out = [el('hr'), el('h3', null, tr('Base station')),
-			el('p', { class: 'dim' }, tr('Turns this receiver into a base that sends RTCM corrections. Not yet tested by the developer on a real u-blox receiver.'))];
+		const out = [el('p', { class: 'dim' }, tr('Turns this receiver into a base that sends RTCM corrections. Not yet tested by the developer on a real u-blox receiver.'))];
 		if (!expAllowed('ublox_base', get)) {
 			out.push(el('p', { class: 'dim', id: 'exp_ublox_base_off' }, tr('Experimental, turned off. Turn it on in Settings > Experimental features.')));
 			return out;
@@ -268,6 +267,7 @@ export function mountUbloxCard(host, signal) {
 		const kids = [ro(tr('Receiver'), `${model}, ${pv}`),
 			ro(tr('Configured with'), gen === U.GEN_LEGACY ? 'CFG-RATE / CFG-MSG' : gen === U.GEN_VALSET ? 'CFG-VALSET' : '-')];
 		rateEl = null;
+		const set = [];
 		if (!writes) {
 			kids.push(el('p', { class: 'dim', id: 'exp_ublox_off' }, tr('Changing u-blox receiver settings is an experimental feature, turned off. Turn it on in Settings > Experimental features.')));
 		} else if (gen === U.GEN_UNKNOWN) {
@@ -275,29 +275,30 @@ export function mountUbloxCard(host, signal) {
 		} else {
 			const port = portOf();
 			const plan = (label, p) => btn(label, () => run(p, 'ublox', false), { disabled: !p });
-			kids.push(el('p', { class: 'dim' }, tr('Each change is shown with its exact bytes before it is sent. Changes last until the receiver is powered off unless you save them to its flash.')));
+			set.push(el('p', { class: 'dim' }, tr('Each change is shown with its exact bytes before it is sent. Changes last until the receiver is powered off unless you save them to its flash.')));
 			if (gen === U.GEN_VALSET)
-				kids.push(el('h3', null, tr('Receiver port the phone is connected to')),
+				set.push(el('h3', null, tr('Receiver port the phone is connected to')),
 					el('p', { class: 'dim' }, tr('Generation 9 receivers set messages per port; the app cannot tell which one this link uses.')),
 					el('div', { class: 'btns', role: 'group', 'aria-label': tr('Receiver port the phone is connected to') }, ...U.PORTS.map((p) =>
 						el('button', { type: 'button', 'aria-pressed': String(p === port), disabled: st.busy, 'data-port': p, onclick: () => {
 							st.port = p;
 							renderCard(true);
 						} }, U.PORT_LABELS[p]))));
-			kids.push(el('h3', null, tr('Output rate')), btnRow(...U.UBX_RATES_HZ.map((hz) => plan(`${hz} Hz`, U.ubxPlanRate(gen, hz, tr)))));
+			set.push(el('h3', null, tr('Output rate')), btnRow(...U.UBX_RATES_HZ.map((hz) => plan(`${hz} Hz`, U.ubxPlanRate(gen, hz, tr)))));
 			rateEl = el('span', { class: 'v' }, '');
-			kids.push(el('div', { class: 'ro' }, el('span', { class: 'k' }, tr('Measured rate')), rateEl));
+			set.push(el('div', { class: 'ro' }, el('span', { class: 'k' }, tr('Measured rate')), rateEl));
 			for (const m of U.ubxMsgs(tr))
-				kids.push(el('h3', null, m.name), el('p', { class: 'dim' }, m.id === 'pubx' ? tr('{what}. The app also asks for it at each connection (CFG-MSG).', { what: m.what }) : m.what),
+				set.push(el('h3', null, m.name), el('p', { class: 'dim' }, m.id === 'pubx' ? tr('{what}. The app also asks for it at each connection (CFG-MSG).', { what: m.what }) : m.what),
 					el('div', { class: 'btns', 'data-msg': m.id }, plan(tr('On'), U.ubxPlanMsg(gen, m.id, true, port, tr)), plan(tr('Off'), U.ubxPlanMsg(gen, m.id, false, port, tr))));
-			kids.push(el('h3', null, tr('Keep after power off')), el('p', { class: 'dim' }, tr("Writes the receiver's current configuration to its flash.")),
+			set.push(el('h3', null, tr('Keep after power off')), el('p', { class: 'dim' }, tr("Writes the receiver's current configuration to its flash.")),
 				btnRow(plan(tr('Save to flash'), U.ubxPlanSave(gen, tr))),
 				el('h3', null, tr('Configuration file')),
 				el('p', { class: 'dim' }, tr('A u-center configuration file (Tools > GNSS Configuration): every message is shown with its bytes, then sent one at a time.')),
 				btnRow(btn(tr('Send a u-center file'), sendFile, { key: 'ubx_file_send' })));
+			kids.push(fold('set', tr('Receiver settings'), set));
 		}
 		if (gen !== U.GEN_UNKNOWN)
-			kids.push(...baseSection(gen));
+			kids.push(fold('base', tr('Base station'), baseSection(gen)));
 		if (st.result)
 			kids.push(el('p', { class: 'res', id: 'ubx_result', role: 'status' }, st.result));
 		return kids;
@@ -319,7 +320,12 @@ export function mountUbloxCard(host, signal) {
 		const key = JSON.stringify([visible, gen, v.rx_model, v.rx_protver, writes, expAllowed('ublox_base', get), portOf(), document.documentElement.lang]);
 		if (force || key !== shape) {
 			shape = key;
-			keepFocus(host, () => host.replaceChildren(...(visible ? [iconCard('tune', tr('u-blox receiver'), ...body(gen, writes))] : [])));
+			const opened = [...host.querySelectorAll('details[open]')].map((d) => /** @type {HTMLElement} */ (d).dataset.fold);
+			keepFocus(host, () => {
+				host.replaceChildren(...(visible ? [iconCard('tune', tr('u-blox receiver'), ...body(gen, writes))] : []));
+				for (const d of host.querySelectorAll('details'))
+					d.open = opened.includes(d.dataset.fold); // what the person opened stays open
+			});
 			if (host.firstElementChild)
 				host.firstElementChild.classList.add('ubx');
 			seeResult('#ubx_base_result', st.baseResult);

@@ -272,9 +272,13 @@ try {
 		ok(JSON.stringify(ren) === JSON.stringify([`${STAMP_A}_Field 3_location.csv`, `${STAMP_A}_Field 3_rx.txt`]), 'rename moves the recording: ' + ren);
 
 		// show on the map
+		await p.page.evaluate(() => window.addEventListener('hashchange', (e) => {
+			window.__maphash = new URL(e.newURL).hash;
+		}, { once: true }));
 		await menu(p, `${STAMP_A}_Field 3_location.csv`, 'Show on map');
-		await p.page.waitForFunction(() => location.hash.startsWith('#/fullmap'));
-		const hash = await p.page.evaluate(() => decodeURIComponent(location.hash));
+		// caught as it changes: the map takes the layer off its address at once
+		await p.page.waitForFunction(() => window.__maphash);
+		const hash = await p.page.evaluate(() => decodeURIComponent(window.__maphash));
 		ok(hash.includes(`layers=log:${STAMP_A}_Field 3_location.csv`), 'the map gets the layer: ' + hash);
 		await p.go('#/recorded');
 		await p.page.waitForSelector('.recrow');
