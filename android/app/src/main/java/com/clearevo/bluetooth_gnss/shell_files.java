@@ -180,7 +180,9 @@ final class shell_files {
                 return outcome.err(shell_logic.E_EXISTS, "a_folder");
             final long after = shell_logic.size_after(f.isFile() ? f.length() : 0, data.length, app);
             if (after < 0)
-                return outcome.err(shell_logic.E_TOO_BIG, "over_64_mib");
+                return outcome.err(shell_logic.E_TOO_BIG, "too_big");
+            if (root.getUsableSpace() - data.length < shell_logic.WRITE_FREE_MIN)
+                return outcome.err(shell_logic.E_IO, "storage_full");
             try (FileOutputStream o = new FileOutputStream(f, app)) {
                 o.write(data);
             }

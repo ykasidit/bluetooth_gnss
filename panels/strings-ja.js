@@ -1752,6 +1752,7 @@ export const JA_TEXT = {
 	"How long it is kept: the relay keeps the newest message for viewers who open the link later; its code sets no time limit. Stop replaces it with \"sharing stopped\". If the phone loses its connection first, the last position stays there.": "保存期間: 中継サーバーは、後からリンクを開く人のために最新のメッセージを保持します。そのコードには期限がありません。停止すると「共有を停止しました」に置き換わります。先にスマートフォンの接続が切れた場合は、最後の位置が残ります。",
 	"Sharing stops when you tap Stop or Disconnect. It goes on with the screen off while the app is connected.": "停止または切断をタップすると共有は止まります。アプリが接続している間は、画面が消えていても共有を続けます。",
 	"I understand: anyone with the link can see my position while I share.": "理解しました: 共有中は、リンクを持っている人なら誰でも私の位置を見られます。",
+	"Live sharing is on: anyone with the link can see this device's position while a receiver is connected.": "ライブ共有中です。受信機が接続されている間、リンクを持っている人なら誰でもこの端末の位置を見られます。",
 	"Not sharing": "共有していません",
 	"Starting...": "開始中...",
 	"Connecting to the relay...": "中継サーバーに接続中...",

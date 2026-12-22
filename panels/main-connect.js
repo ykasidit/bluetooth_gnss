@@ -21,6 +21,8 @@ import { hashOf } from './router-logic.js';
 import { appReady } from './app-start.js';
 import { mountRecordingCard } from './recording-card.js';
 import { mountUbloxCard } from './ublox-card.js';
+import { pickedRefusal } from './track-layers-logic.js';
+import { SHARE_ON, shareModel } from './share-logic.js';
 import { TRIP_NOTE, tripRows } from './trip-logic.js';
 
 const CHECK_MS = 2000;
@@ -99,12 +101,11 @@ async function summaryNow(signal) {
 function trackImport(imp) {
 	if (!imp || typeof imp !== 'object')
 		return;
-	if (imp.error === 'too_big') {
-		notice(tr('The file is larger than 200 MB.'));
+	const no = pickedRefusal(imp);
+	if (no !== null) {
+		notice(tr(no));
 		return;
 	}
-	if (typeof imp.path !== 'string')
-		return;
 	const name = imp.path.split('/').pop() || '';
 	location.hash = hashOf('fullmap', [], { layer: name, dir: 'track_layers', label: typeof imp.name === 'string' && imp.name !== '' ? imp.name : tr('A file you chose') });
 }
@@ -118,6 +119,7 @@ async function checkOnce(signal) {
 	s.btConnected = ans.connected;
 	ntripStatus = await callOr('ntrip_status', null, {}, { signal }) || {};
 	trackImport(await callOr('take_track_import', null, null, { signal })); // lib/connect.dart _pollNtrip: pollTrackImport
+	sharing = shareModel(await callOr('share_status', null, null, { signal })).on;
 	const want = screenOnWanted(ans.connected, get('keep_screen_on'));
 	if (want !== screenOn) {
 		screenOn = want;
@@ -487,9 +489,15 @@ async function turnOffMockOptions() {
 	await liveArgsNow();
 }
 
+let sharing = false; // the newest share_status (written by checkOnce)
+
 function renderBanners() {
 	const demo = C.demoForBanners(s, get);
 	const out = [];
+	if (sharing) // a share goes on without a receiver and under other pages: it is never on unseen
+		out.push(['sharing', String(langGen), () => el('div', { class: 'banner', 'data-banner': 'sharing' }, el('div', null, tr(SHARE_ON)), button(tr('Share live'), () => {
+			location.hash = hashOf('share');
+		}))]);
 	if (C.offsetsActive(sess)) {
 		const t = C.offsetNotice(sess('mock_send'), demo, T);
 		out.push(['offset', JSON.stringify([langGen, t]), () => el('div', { class: 'banner', 'data-banner': 'offset' }, el('div', null, t), button(tr('Remove offset'), removeOffsets))]);

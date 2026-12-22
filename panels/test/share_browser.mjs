@@ -116,6 +116,15 @@ try {
 		if (!t.includes(w))
 			fail('Japanese: no ' + w);
 	await j.close();
+	// a running share is never unseen: the main screen says so and leads to the page; gone when it is off
+	const m = await h.open({ answers: { ...answers, is_bt_connected: false, get_last_end: { reason: '', ts: 0 },
+		share_status: () => ({ state: window.__off ? 'off' : 'live', viewers: 0, consent: true, name: 'x', link: null }) } });
+	await m.page.waitForSelector('[data-banner=sharing]', { timeout: 8000 });
+	await m.page.click('[data-banner=sharing] button');
+	await m.page.waitForSelector('#share_stop', { state: 'attached' });
+	await m.page.evaluate(() => { window.__off = true; location.hash = '#/'; });
+	await m.page.waitForSelector('[data-banner=sharing]', { state: 'detached', timeout: 8000 }).catch(() => fail('the sharing banner stays after the share ended'));
+	await m.close();
 	if (!process.exitCode)
 		console.log('ok: share page - warning and tick, link, QR, stop, withdraw, EN/JA, phone and tablet');
 } finally {

@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12+ (android:dataExtractionRules): as backup_rules.xml, for cloud backup and device-to-device transfer.
      share.json (the share room's publisher token and key, share_store) stays on this phone. The
-     downloaded maps and the geoid model stay out of the cloud backup (over 25 MB nothing is backed up); the rest as before. -->
+     downloaded maps, the geoid model, the trace and the recordings (external) stay out of the cloud backup (over 25 MB nothing is backed up); the rest as before. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="share.json" />
         <exclude domain="file" path="share.json.tmp" />
         <exclude domain="file" path="maps" />
         <exclude domain="file" path="geoid" />
+        <exclude domain="external" path="." />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="share.json" />

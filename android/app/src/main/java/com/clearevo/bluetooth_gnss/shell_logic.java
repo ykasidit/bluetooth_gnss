@@ -29,7 +29,8 @@ public final class shell_logic {
 
     public static final int NAME_BYTES_MAX = 180; // as track_import.NAME_BYTES_MAX
     public static final int READ_MAX = 1024 * 1024; // one file_read
-    public static final long WRITE_FILE_MAX = 64L * 1024 * 1024; // a file the page writes
+    public static final long WRITE_FILE_MAX = 2048L * 1024 * 1024; // a file the page writes: a day of 10 Hz GPX passes 250 MB (final 6 F1)
+    public static final long WRITE_FREE_MIN = 50L * 1024 * 1024; // what a write must leave free on the storage
     public static final int LIST_MAX = 10000; // entries of one files_list
     public static final int SHARE_FILES_MAX = 100;
     public static final int URL_CHARS_MAX = 8192;

@@ -21,6 +21,9 @@ export const WARNING = Object.freeze([
 ]);
 export const CONSENT = 'I understand: anyone with the link can see my position while I share.';
 
+/** The main screen's banner while a share runs. */
+export const SHARE_ON = 'Live sharing is on: anyone with the link can see this device\'s position while a receiver is connected.';
+
 /** A name as share_logic.clean_name keeps it (the page shows what the phone will send). */
 export function cleanName(s) {
 	const ctl = (c) => c < 0x20 || (c >= 0x7f && c <= 0x9f) || c === 0x2028 || c === 0x2029;
