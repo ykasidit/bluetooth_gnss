@@ -1208,7 +1208,7 @@ function renderOffline(S, ui) {
 	const st = offlineNow(), o = ui.off;
 	const busy = running(st.job);
 	o.job.textContent = trFrom(jobText(st.job));
-	const share = jobShare(st.job);
+	const share = jobShare(st.job), begins = busy && o.prog.hidden;
 	o.prog.hidden = !busy;
 	if (share === null)
 		o.prog.removeAttribute('value'); // a bar with no value moves: the app is reading the index
@@ -1217,6 +1217,8 @@ function renderOffline(S, ui) {
 	o.cancel.hidden = !busy;
 	o.already.hidden = !st.already; // until the download it spoke of ends (R7S-4, R8-W1, R8-W2)
 	o.already.textContent = tr('A download is already running.');
+	if (begins)
+		o.job.scrollIntoView({ block: 'nearest' }); // how far it is and Cancel, under the button on a small phone
 	S.offPlanKey = null; // the button's state follows the job too: the loop writes it again
 	ui.cmd.push({ k: 'plan' });
 	const rows = st.files.concat(st.broken.map((f) => ({ ...f, broken: true }))).map((f) => {
