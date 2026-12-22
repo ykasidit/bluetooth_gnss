@@ -2,7 +2,6 @@ package com.clearevo.libbluetooth_gnss_service;
 
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -256,7 +255,7 @@ public final class nmea_out {
         }
         ss.setReuseAddress(true);
         // this device only unless the person allowed the network: the loopback address, never 0.0.0.0
-        ss.bind(new InetSocketAddress(s.cfg.lan ? null : InetAddress.getLoopbackAddress(), s.cfg.port), CLIENTS_MAX);
+        ss.bind(new InetSocketAddress(s.cfg.lan ? null : out_sinks.loopback4(), s.cfg.port), CLIENTS_MAX);
         ss.setSoTimeout(TICK_MS);
         s.bound_port = ss.getLocalPort();
         s.server_state = "listening";

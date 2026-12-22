@@ -97,6 +97,8 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         com.clearevo.libbluetooth_gnss_service.trace_shell.start(getApplicationContext(), "app");
         surface_shell.refresh(getApplicationContext()); // a killed process left its last drawing on the widget
+        final File cache = getCacheDir();
+        new Thread(() -> old_caches.remove(cache), "old_caches").start();
         maps_dir = offline_tiles.dir(getFilesDir());
         offline_map.listen(maps_listener);
         app.create();

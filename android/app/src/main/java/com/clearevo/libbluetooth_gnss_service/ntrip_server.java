@@ -4,7 +4,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -400,7 +399,7 @@ public final class ntrip_server {
             return false;
         }
         ss.setReuseAddress(true);
-        ss.bind(new InetSocketAddress(s.ccfg.lan ? null : InetAddress.getLoopbackAddress(), s.ccfg.port), out_sinks.CLIENTS_MAX);
+        ss.bind(new InetSocketAddress(s.ccfg.lan ? null : out_sinks.loopback4(), s.ccfg.port), out_sinks.CLIENTS_MAX);
         ss.setSoTimeout(out_sinks.TICK_MS);
         s.bound_port = ss.getLocalPort();
         s.caster_state = "listening";

@@ -16,6 +16,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * whose queue stayed full nmea_out_rules.STUCK_NS is closed by sweep(); at most CLIENTS_MAX.
  */
 public final class out_sinks {
+    /** 127.0.0.1, the address the screen names: Android's getLoopbackAddress() is ::1, which takes no IPv4 connection. */
+    static java.net.InetAddress loopback4() throws java.net.UnknownHostException {
+        return java.net.InetAddress.getByAddress("localhost", new byte[]{127, 0, 0, 1});
+    }
+
     private out_sinks() {
     }
 
