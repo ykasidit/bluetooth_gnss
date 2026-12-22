@@ -11,7 +11,7 @@ import { Channel, Flag, select, sleep } from '../sync.js';
 import { call, callOr, listen, post } from '../bridge.js';
 import { pref, setPref } from '../prefs.js';
 import { tr, trFrom } from '../lang.js';
-import { button, confirmDialog, dialog, el, notice, syncKeyed } from '../ui.js';
+import { button, confirmDialog, dialog, el, keepFocus, notice, syncKeyed } from '../ui.js';
 import { onView } from '../view-feed.js';
 import { crosses180, fileText, jobShare, jobText, planOk, planText, regionOf, running } from '../offline-logic.js';
 import { offlineCancel, offlineDelete, offlineGet, offlineMapStyle, offlineNow, onOfflineChange } from '../offline-maps.js';
@@ -90,7 +90,7 @@ function state() {
 		lastView: lv, base: baseOf(pref(PREF_MAP_BASE)), satDay: satLatest(Date.now()), file: null, fileName: '', fileErr: null,
 		fileOpening: false, fileGen: 0, offStyle: offlineMapStyle(), offPlanKey: null, styleFailed: [], styleId: null, track: [], trackAsked: false,
 		layers: [], stored: storedParse(pref('stored_points')), show: { acc: true, sys: true, track: true, stored: true },
-		compass: null, decl: null, declS: { asking: false, at: null }, sessMock: null, demo: '', fingers: new Set(), reading: false, readFree: new Flag(true), zoomTo: NaN, press: null, paintQueued: false,
+		compass: null, decl: null, declS: { asking: false, at: null }, sessMock: null, demo: '', fingers: new Set(), reading: false, readFree: new Flag(true), zoomTo: 0, zoomUntil: 0, press: null, paintQueued: false,
 		sheet: null, bearing: 0,
 	};
 }
@@ -235,6 +235,8 @@ function puckEl(fill, hd) {
 	}
 	return svg;
 }
+
+const ZOOM_EASE_MS = 200;
 
 /** A jump under a finger ends the swipe before it began, and one in an ease stops the zoom half way: the next position
  *  or compass reading after them moves the map again. */
@@ -395,6 +397,7 @@ function mapCommand(S, ui, c, cur) {
 			renderPlan(S, ui);
 			return;
 		case 'gesture':
+			S.zoomUntil = 0;
 			S.press = null;
 			if (S.follow) {
 				S.follow = false;
@@ -413,9 +416,11 @@ function mapCommand(S, ui, c, cur) {
 			return;
 		case 'zoom':
 			if (cur) {
-				// taps in a row count from where the last one goes
-				S.zoomTo = (cur.m.isZooming() && Number.isFinite(S.zoomTo) ? S.zoomTo : cur.m.getZoom()) + c.d;
-				cur.m.easeTo({ zoom: S.zoomTo, duration: 200 });
+				// taps in a row count from where the last one goes; a pinch between them ends that (F2 of final 8)
+				const from = performance.now() < S.zoomUntil ? S.zoomTo : cur.m.getZoom();
+				S.zoomTo = Math.min(cur.m.getMaxZoom(), Math.max(cur.m.getMinZoom(), from + c.d));
+				S.zoomUntil = performance.now() + ZOOM_EASE_MS;
+				cur.m.easeTo({ zoom: S.zoomTo, duration: ZOOM_EASE_MS });
 			}
 			return;
 		case 'north':
@@ -1005,22 +1010,11 @@ function sheetBody(S, cmd, signal) {
 	];
 }
 
-/** @returns {HTMLElement[]} */
-const sheetControls = (box) => Array.from(box.querySelectorAll('input, select, button, textarea'));
-
 function renderSheet(S, cmd, signal) {
 	if (!S.sheet || signal.aborted)
 		return;
-	const box = S.sheet.box, at = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement : null;
-	const nth = at ? sheetControls(box).indexOf(at) : -1;
-	box.replaceChildren(...sheetBody(S, cmd, signal));
-	if (!at)
-		return;
-	// the sheet is drawn again: the focus stays on the control it was made with
-	const all = sheetControls(box);
-	const to = (at.id && all.find((x) => x.id === at.id)) || all[nth];
-	if (to)
-		to.focus({ preventScroll: true });
+	const box = S.sheet.box;
+	keepFocus(box, () => box.replaceChildren(...sheetBody(S, cmd, signal)));
 }
 
 async function openSheet(S, cmd, signal) {

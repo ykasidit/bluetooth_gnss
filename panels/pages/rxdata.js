@@ -11,7 +11,7 @@ import { isAbort, sleep } from '../sync.js';
 import { dialog, el, notice, switchRow, syncChildren } from '../ui.js';
 import * as L from '../rx-data-logic.js';
 import { rxDecode } from '../rx-decode-logic.js';
-import { dlog, rxSend, tapClose, tapOpen } from '../rx-tap.js';
+import { dlog, rxSend, tapClose, tapOpen, tapPoll, tapReader } from '../rx-tap.js';
 import { clearShareTmp } from '../track-files.js';
 import { copyText } from '../clip.js';
 
@@ -430,10 +430,11 @@ export const page = {
 		// ---- the poll loop: one at a time, 250 ms after the previous answer ----
 
 		async function pollRun() {
+			const tap = tapReader();
 			try {
-				await tapOpen(signal);
+				await tapOpen(tap, signal);
 				for (;;) {
-					const p = L.rxPollFrom(await callOr('rx_tap_poll', null, null, { signal }));
+					const p = await tapPoll(tap, signal);
 					if (signal.aborted)
 						return;
 					if (p)
@@ -445,7 +446,7 @@ export const page = {
 				if (!isAbort(e))
 					throw e;
 			} finally {
-				void tapClose();
+				void tapClose(tap);
 			}
 		}
 

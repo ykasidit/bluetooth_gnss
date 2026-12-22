@@ -6,7 +6,7 @@
 import { tr } from '../lang.js';
 import { pref, watchPrefs } from '../prefs.js';
 import { isAbort } from '../sync.js';
-import { card, dialog, el } from '../ui.js';
+import { card, dialog, el, keepFocus } from '../ui.js';
 import { expAllowed } from '../experimental-logic.js';
 import { dlog, tapIoFor } from '../rx-tap.js';
 import { numField, ubxStyle } from '../ublox-card.js';
@@ -83,7 +83,8 @@ export const page = {
 			resultEl.textContent = st.result;
 		}
 
-		function renderPage() {
+		// the typed fields move into the new card: only inside keepFocus, which looks at the focus first
+		function buildPage() {
 			const on = expAllowed('septentrio', get);
 			const off = !on || st.busy;
 			const btn = (label, plan, key) => el('button', { type: 'button', 'data-key': key, disabled: off, onclick: () => void apply(plan()) }, label);
@@ -115,6 +116,10 @@ export const page = {
 				...section(tr('Keep after restart'), '', btn(tr('Save the configuration'), () => S.septPlanSave(tr), 'sept_save')));
 			c.classList.add('ubx');
 			root.replaceChildren(c, resultEl);
+		}
+
+		function renderPage() {
+			keepFocus(root, buildPage);
 			renderResult();
 		}
 

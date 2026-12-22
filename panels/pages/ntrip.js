@@ -16,7 +16,7 @@ import {
 import { activate, confirmImport, ensureProfiles, get, onProfileSwitch, saveActive } from '../ntrip-shell.js';
 import { chooseStream } from '../stream-chooser.js';
 import { pref, setPref } from '../prefs.js';
-import { button, card, choiceRow, confirmDialog, dialog, el, fullDialog, notice, switchRow, textRow } from '../ui.js';
+import { button, card, choiceRow, confirmDialog, dialog, el, fullDialog, keepFocus, notice, switchRow, textRow } from '../ui.js';
 import { copyText } from '../clip.js';
 
 const QR_QUIET = 4; // modules of quiet zone around a QR code (ISO/IEC 18004 asks for 4)
@@ -325,12 +325,7 @@ export const page = {
 				gga.push(switchRow('ntrip_rec', tr('Save corrections data while recording'), tr('The RTCM bytes from the caster go to a _rtcm.bin file beside the recording, under the same space limit.')));
 				kids.push(card(tr('Send a position to the caster (GGA)'), ...gga));
 			}
-			// a choice draws the page again: the focus stays on the control it was made with
-			const focusKey = document.activeElement instanceof HTMLElement && body.contains(document.activeElement)
-				? document.activeElement.closest('[data-key]')?.getAttribute('data-key') : null;
-			body.replaceChildren(...kids);
-			if (focusKey)
-				/** @type {HTMLElement|null} */ (body.querySelector(`[data-key="${focusKey}"]`)?.querySelector('select, input, button'))?.focus({ preventScroll: true });
+			keepFocus(body, () => body.replaceChildren(...kids));
 		};
 		ps.render = render;
 		// another profile is shown: the last Test was about another caster (R11-A5)

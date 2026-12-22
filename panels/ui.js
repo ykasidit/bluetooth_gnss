@@ -118,6 +118,30 @@ export function syncRows(box, rows) {
 	syncChildren(box, kids);
 }
 
+/** @returns {HTMLElement[]} */
+const controlsOf = (box) => Array.from(box.querySelectorAll('input, select, button, textarea, a[href], summary'));
+
+/** Runs draw() (it builds box's content again) and puts the focus back on the control it was on: the same node when it
+ *  is still there (a text being typed goes on), else the one with its id, its data-key, or its place.
+ *  @param {Element} box @param {() => void} draw */
+export function keepFocus(box, draw) {
+	const at = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement : null;
+	const key = at && at.closest('[data-key]')?.getAttribute('data-key');
+	const nth = at ? controlsOf(box).indexOf(at) : -1;
+	const sel = at instanceof HTMLInputElement && at.type === 'text' ? [at.selectionStart, at.selectionEnd] : null;
+	draw();
+	if (!at || document.activeElement === at)
+		return;
+	const all = controlsOf(box);
+	const to = all.find((x) => x === at) || (at.id && all.find((x) => x.id === at.id))
+		|| (key && all.find((x) => x.closest('[data-key]')?.getAttribute('data-key') === key)) || all[nth];
+	if (!to)
+		return;
+	to.focus({ preventScroll: true });
+	if (sel && to === at)
+		/** @type {HTMLInputElement} */ (at).setSelectionRange(sel[0], sel[1]);
+}
+
 /** A card with a heading. @param {string} title already translated @param {...any} kids */
 export function card(title, ...kids) {
 	return el('section', { class: 'card' }, title ? el('h2', null, title) : null, ...kids);
@@ -158,8 +182,9 @@ async function choiceChanged(s, key, choices, o) {
 		await setPref(key, v);
 		if (o.onChange)
 			await o.onChange(v);
-	} catch {
-		notice(tr('The setting could not be saved.'));
+	} catch (ex) {
+		if (!isAbort(ex)) // the page was left: the value is stored
+			notice(tr('The setting could not be saved.'));
 	}
 }
 
@@ -191,8 +216,9 @@ async function textChanged(inp, err, key, o) {
 		await setPref(key, v);
 		if (o.onChange)
 			await o.onChange(v);
-	} catch {
-		notice(tr('The setting could not be saved.'));
+	} catch (ex) {
+		if (!isAbort(ex)) // the page was left: the value is stored
+			notice(tr('The setting could not be saved.'));
 	}
 }
 

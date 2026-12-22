@@ -11,6 +11,8 @@ const ROW = ['STR;PIN;Bangkok;RTCM 3.2;1005(10),1077(1);2;GPS;NET;THA;13.75;100.
 await review(async ({ h, check }) => {
 	const p = await h.open({ prefs: PREFS, answers: { ...ANSWERS, files_list: [{ name: '2026-12-07_10-00-00_location.csv', bytes: 12345, mtime_ms: 1766200000000 }] }, viewport: PHONE, hash: '#/recorded' });
 	await p.page.waitForSelector('.recrow input');
+	await p.page.evaluate(() => document.fonts.ready); // the row stays where it is measured
+	await p.page.waitForTimeout(300);
 	const b = await p.page.locator('.recrow input').boundingBox();
 	await p.page.mouse.click(b.x + b.width / 2, b.y + b.height / 2 - 20); // inside a 48 px target around the box
 	check(await p.page.isChecked('.recrow input'), `Recorded files: a tap 20 px above the middle of the tick box ticks it (box ${b.width} x ${b.height})`);

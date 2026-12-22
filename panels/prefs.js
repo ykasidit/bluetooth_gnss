@@ -1,13 +1,14 @@
 // The app's settings for the web pages (batray_merge phase 4): the same stored keys as the Flutter screen (Android's
 // FlutterSharedPreferences, "flutter.pref_" + key, read and written by the Java shell: prefs_all / prefs_set). One
-// cache per page load; a change goes to Java first and the cache follows its answer, so the page never shows a value
-// that was not stored. Listeners get (key, value) after every stored change, also changes made by Java (settings
+// cache per page load; a change is in the cache at once (a tap that leaves a field and presses a button reads what was
+// typed) and goes back to the stored value when Java refuses it. Listeners get (key, value) after every stored change, also changes made by Java (settings
 // channel).
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { CallError, call, listen } from './bridge.js';
 import { APP_DEFAULTS } from './settings-tables.js';
 
-const cache = new Map();
+const cache = new Map(); // what the page reads
+const stored = new Map(); // what Java has answered for: a refused change goes back to it
 const watchers = new Set();
 let loaded = false;
 // the settings event Java sends back for this page's own prefs_set: key -> the values stored and not yet echoed
@@ -21,10 +22,21 @@ const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 export async function loadPrefs(opts) {
 	const all = await call('prefs_all', null, opts);
 	cache.clear();
+	stored.clear();
 	if (all && typeof all === 'object')
-		for (const k of Object.keys(all))
+		for (const k of Object.keys(all)) {
 			cache.set(k, all[k]);
+			stored.set(k, all[k]);
+		}
 	loaded = true;
+}
+
+/** value null / undefined = not stored */
+function put(m, key, value) {
+	if (value === null || value === undefined)
+		m.delete(key);
+	else
+		m.set(key, value);
 }
 
 export const prefsLoaded = () => loaded;
@@ -52,16 +64,16 @@ export async function setPref(key, value) {
 	const list = echoes.get(key) || [];
 	list.push(k);
 	echoes.set(key, list.slice(-8)); // bounded: Java may not echo every write
+	put(cache, key, value);
 	try {
 		await call('prefs_set', { key, value });
 	} catch (e) {
 		dropEcho(key, k);
+		if (valueKey(cache.get(key)) === k) // not changed again meanwhile
+			put(cache, key, stored.get(key));
 		throw e;
 	}
-	if (value === null)
-		cache.delete(key);
-	else
-		cache.set(key, value);
+	put(stored, key, value);
 	for (const fn of watchers)
 		fn(key, value);
 }
@@ -91,10 +103,8 @@ listen('settings', (d) => {
 		return;
 	if (dropEcho(d.key, valueKey(d.value)))
 		return;
-	if (d.value === null || d.value === undefined)
-		cache.delete(d.key);
-	else
-		cache.set(d.key, d.value);
+	put(cache, d.key, d.value);
+	put(stored, d.key, d.value);
 	for (const fn of watchers)
 		fn(d.key, d.value ?? null);
 });

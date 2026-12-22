@@ -11,7 +11,7 @@ import { callOr, listen } from './bridge.js';
 import { tr } from './lang.js';
 import { pref, watchPrefs } from './prefs.js';
 import { isAbort } from './sync.js';
-import { card, dialog, el } from './ui.js';
+import { card, dialog, el, keepFocus } from './ui.js';
 import { paramsStep, rxSendStatusText } from './rx-data-logic.js';
 import { expAllowed } from './experimental-logic.js';
 import { dlog, tapIoFor } from './rx-tap.js';
@@ -319,7 +319,7 @@ export function mountUbloxCard(host, signal) {
 		const key = JSON.stringify([visible, gen, v.rx_model, v.rx_protver, writes, expAllowed('ublox_base', get), portOf(), document.documentElement.lang]);
 		if (force || key !== shape) {
 			shape = key;
-			host.replaceChildren(...(visible ? [card(tr('u-blox receiver'), ...body(gen, writes))] : []));
+			keepFocus(host, () => host.replaceChildren(...(visible ? [card(tr('u-blox receiver'), ...body(gen, writes))] : [])));
 			if (host.firstElementChild)
 				host.firstElementChild.classList.add('ubx');
 		}

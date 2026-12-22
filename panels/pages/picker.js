@@ -7,7 +7,7 @@
 import { callOr } from '../bridge.js';
 import { tr } from '../lang.js';
 import { pref, setPref } from '../prefs.js';
-import { button, card, dialog, el, fill, tapAction } from '../ui.js';
+import { button, card, dialog, el, fill, keepFocus, tapAction } from '../ui.js';
 import * as A from '../connect-args-logic.js';
 import { pairedOf, shortAddr, sortPaired } from '../connect-logic.js';
 import { bleScanResult, sourceAllowed, startSource, usbDeviceSubtitle, usbName } from './picker-logic.js';
@@ -234,7 +234,7 @@ export const page = {
 		const beta = el('p', { class: 'rs' }, tr('Beta: new in this version and not yet tested with many receivers. If it does not work with yours, please report it (Menu > Report an issue).'));
 		async function draw() {
 			const part = el('div'); // this source's own box: a list that answers after another source was chosen fills nothing shown
-			fill(chips, ...A.SOURCE_IDS.map((id) => {
+			const kids = A.SOURCE_IDS.map((id) => {
 				const c = el('button', { type: 'button', class: 'chip', 'data-source': id, 'aria-pressed': String(id === source), disabled: !sourceAllowed(id, get) },
 					LABELS[id](), A.BETA_SOURCES.includes(id) ? el('span', { class: 'betatag' }, tr('BETA')) : null);
 				c.addEventListener('click', () => {
@@ -242,7 +242,8 @@ export const page = {
 					void draw();
 				});
 				return c;
-			}));
+			});
+			keepFocus(chips, () => fill(chips, ...kids));
 			beta.hidden = source === 'bt';
 			fill(body, part);
 			if (source === 'bt')

@@ -208,7 +208,7 @@ function advancedRows(ctx) {
 		['mock_alt_offset_meters', tr('Altitude offset (meters)'), tr('Example: -10.5')],
 	];
 	const rows = fields.map(([key, label, hint]) => {
-		const r = textRow(key, label, { check: (t) => validateDouble(tr, t), inputmode: 'decimal', placeholder: hint, onChange: () => pushLiveArgs(ctx.signal) });
+		const r = textRow(key, label, { check: (t) => validateDouble(tr, t), inputmode: 'decimal', placeholder: hint, onChange: () => pushLiveArgs() });
 		r.append(button(tr('Clear'), () => clearOffset(key, ctx.signal)));
 		return r;
 	});
