@@ -45,14 +45,14 @@ function waitOn(wakers, { ms, signal } = {}, value = 'set') {
  *  returns at once, so nothing is lost between a callback and the loop (the kernel's completion, not a bare event). */
 export class Flag {
   constructor(v = false) { this.v = v; this.w = []; }
-  set(v) { if (this.v === v) return; this.v = v; const w = this.w; this.w = []; for (const f of w) f(); }
+  set(v) { if (this.v === v) return; this.v = v; const w = this.w; this.w = []; for (const f of [...w]) f(); }
   wait(v, opts = {}) { return this.v === v ? (opts.signal && opts.signal.aborted ? Promise.reject(abortError()) : Promise.resolve('set')) : waitOn(this.w, opts, 'set'); }
 }
 
 /** A queue: a callback pushes, the loop awaits next(). Items pushed while nobody waits are kept. */
 export class Channel {
   constructor() { this.q = []; this.w = []; }
-  push(x) { this.q.push(x); const w = this.w; this.w = []; for (const f of w) f(); }
+  push(x) { this.q.push(x); const w = this.w; this.w = []; for (const f of [...w]) f(); }
   get size() { return this.q.length; }
   /** The arm for select(): resolves 'item' once something is queued, WITHOUT taking it; the loop take()s it after the
    *  select says this arm won. next() inside a select loses the item whenever another arm wins the same turn (a

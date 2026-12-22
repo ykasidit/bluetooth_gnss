@@ -138,7 +138,7 @@ Flutter screen keeps its plugins.
   `bad_name` (`not_recording`, `not_trace`, `link` for a link whose target is not such a name) and left out of
   `files_list` (`shell_logic.page_name_error`).
 - A name is any text without `/`, `\`, NUL or another control character (and no half of a surrogate pair), not
-  `.` or `..`, at most 180 bytes of UTF-8: any script (a recording's label, `track_import.safe_name`'s output). Its
+  `.` or `..`, at most 255 bytes of UTF-8: any script (a recording's label, `track_import.safe_name`'s output). Its
   canonical path must sit directly in the folder (a link that leads out is refused). `files_list` leaves out files
   whose names break this.
 - `file_delete` / `file_rename` refuse a file being written (`file_open`): the open recording's files (the service's

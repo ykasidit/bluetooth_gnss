@@ -90,7 +90,7 @@ function state() {
 		lastView: lv, base: baseOf(pref(PREF_MAP_BASE)), satDay: satLatest(Date.now()), file: null, fileName: '', fileErr: null,
 		fileOpening: false, fileGen: 0, offStyle: offlineMapStyle(), offPlanKey: null, styleFailed: [], styleId: null, track: [], trackAsked: false,
 		layers: [], stored: storedParse(pref('stored_points')), show: { acc: true, sys: true, track: true, stored: true },
-		compass: null, decl: null, declS: { asking: false, at: null }, sessMock: null, demo: '', fingers: new Set(), zoomTo: NaN, press: null, paintQueued: false,
+		compass: null, decl: null, declS: { asking: false, at: null }, sessMock: null, demo: '', fingers: new Set(), reading: false, readFree: new Flag(true), zoomTo: NaN, press: null, paintQueued: false,
 		sheet: null, bearing: 0,
 	};
 }
@@ -794,8 +794,20 @@ async function addLayer(S, cmd, dir, name, label, recorded, signal) {
 	renderSheet(S, cmd, signal);
 	let res;
 	try {
-		const bytes = await readWhole(dir, name, signal);
-		res = await parseLayer(bytes, name, signal);
+		// one file at a time: the shell answers a fifth read at once with "busy" (main_work.LIVE_MAX)
+		while (S.reading)
+			await S.readFree.wait(true, { signal });
+		if (!S.layers.includes(L))
+			return null; // removed while it waited
+		S.reading = true;
+		S.readFree.set(false);
+		try {
+			const bytes = await readWhole(dir, name, signal);
+			res = await parseLayer(bytes, name, signal);
+		} finally {
+			S.reading = false;
+			S.readFree.set(true);
+		}
 	} catch (e) {
 		if (signal.aborted)
 			return null;

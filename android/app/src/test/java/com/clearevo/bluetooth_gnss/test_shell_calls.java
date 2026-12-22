@@ -54,14 +54,14 @@ public class test_shell_calls {
         assertEquals("surrogate", shell_logic.name_error("x\ud800"));
         assertEquals("surrogate", shell_logic.name_error("\ude00x"));
         assertEquals("surrogate", shell_logic.name_error("\ud800\ud800"));
-        // 180 UTF-8 bytes
-        final String a180 = "a".repeat(180);
-        assertNull(shell_logic.name_error(a180));
-        assertEquals("too_long", shell_logic.name_error(a180 + "a"));
-        final String ja60 = "\u5317".repeat(60); // 3 bytes each = 180
-        assertNull(shell_logic.name_error(ja60));
-        assertEquals("too_long", shell_logic.name_error(ja60 + "a"));
-        assertEquals("too_long", shell_logic.name_error("\ud83d\ude00".repeat(46))); // 4 bytes each = 184
+        // 255 UTF-8 bytes
+        final String a255 = "a".repeat(255);
+        assertNull(shell_logic.name_error(a255));
+        assertEquals("too_long", shell_logic.name_error(a255 + "a"));
+        final String ja85 = "\u5317".repeat(85); // 3 bytes each = 255
+        assertNull(shell_logic.name_error(ja85));
+        assertEquals("too_long", shell_logic.name_error(ja85 + "a"));
+        assertEquals("too_long", shell_logic.name_error("\ud83d\ude00".repeat(64))); // 4 bytes each = 256
     }
 
     @Test

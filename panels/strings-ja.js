@@ -1745,6 +1745,8 @@ export const JA_TEXT = {
 	"Offline maps saved on this phone": "このスマートフォンに保存したオフライン地図",
 	"The map areas downloaded under Offline maps (the button below Map layers on the full-screen map). Read on this phone, nothing is downloaded.": "全画面地図の「オフライン地図」(地図レイヤーの下のボタン) でダウンロードした範囲です。このスマートフォン上で読み込み、何もダウンロードしません。",
 	"No offline map is saved yet: the street map is shown.": "オフライン地図はまだ保存されていません。道路地図を表示しています。",
+	"This name is too long. Make it shorter.": "名前が長すぎます。短くしてください。",
+	"At most {n} files can be shared at once. Select fewer.": "一度に共有できるファイルは {n} 個までです。選択を減らしてください。",
 	"Share live": "ライブ共有",
 	"What is shared: everything this screen shows - your position, its accuracy and speed, the satellites, the receiver's state - about once a second while you share.": "共有するもの: この画面に表示されるすべて (位置、その精度と速度、衛星、受信機の状態) を、共有中はおよそ 1 秒ごとに送ります。",
 	"Who can see it: anyone who has the link. The link holds the key; whoever you send it to can pass it on.": "見られる人: リンクを持っている人なら誰でも。リンクに鍵が含まれているため、送った相手がさらに他の人に渡すこともできます。",

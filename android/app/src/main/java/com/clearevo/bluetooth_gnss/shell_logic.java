@@ -27,7 +27,7 @@ public final class shell_logic {
     /** Only these take a file_write: the page's own scratch space, never the recordings. */
     public static final Set<String> WRITE_DIRS = Set.of(DIR_CACHE, DIR_SHARE_TMP);
 
-    public static final int NAME_BYTES_MAX = 180; // as track_import.NAME_BYTES_MAX
+    public static final int NAME_BYTES_MAX = 255; // Android's file systems; a 64-letter label of the Flutter build is up to 230
     public static final int READ_MAX = 1024 * 1024; // one file_read
     public static final long WRITE_FILE_MAX = 2048L * 1024 * 1024; // a file the page writes: a day of 10 Hz GPX passes 250 MB (final 6 F1)
     public static final long WRITE_FREE_MIN = 250L * 1000 * 1000; // left free by a write: a running recording stops under 200 MB

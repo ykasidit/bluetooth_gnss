@@ -74,6 +74,14 @@ export function recLabel(name) {
 	return m && m[2] !== undefined ? m[2] : '';
 }
 
+/** A text's length in UTF-8 bytes. */
+const utf8Bytes = (s) => [...s].reduce((n, c) => n + (c < '\u0080' ? 1 : c < '\u0800' ? 2 : c.length === 2 ? 4 : 3), 0);
+
+/** A file name's limit in UTF-8 bytes (shell_logic.NAME_BYTES_MAX). */
+const FILE_NAME_BYTES_MAX = 255;
+/** Files one share takes (shell_logic.SHARE_FILES_MAX). */
+export const SHARE_FILES_MAX = 100;
+
 /** Why label cannot be a recording's name, or null when it can (after trimming). t = tr(). @param {Tr} t
  *  @param {string} label */
 export function recLabelProblem(t, label) {
@@ -116,6 +124,8 @@ export function recRenamePlan(t, target, label, existing, open) {
 	}
 	if (!moves.length)
 		return { moves: [], problem: t('The recording already has this name.') };
+	if (moves.some(([, to]) => utf8Bytes(to) > FILE_NAME_BYTES_MAX))
+		return { moves: [], problem: t('This name is too long. Make it shorter.') };
 	const froms = new Set(moves.map(([f]) => f));
 	for (const [, to] of moves)
 		if (names.has(to) && !froms.has(to))
