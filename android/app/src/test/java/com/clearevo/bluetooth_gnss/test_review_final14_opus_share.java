@@ -43,7 +43,7 @@ public class test_review_final14_opus_share {
             assertTrue("nothing the viewer gets says DEMO: " + v, all.contains("demo"));
         } finally {
             bluetooth_gnss_service.curInstance = was;
-            test_review_final14_opus.mock_active(was_active); // shared by every test of this JVM
+            test_review_final14_opus.set_mock_active(was_active); // shared by every test of this JVM
             t.tear();
         }
     }

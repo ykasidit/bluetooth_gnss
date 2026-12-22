@@ -37,8 +37,10 @@ public class test_review_final14_opus {
         return bluetooth_gnss_service.g_mock_location_active;
     }
 
-    public static void mock_active(boolean v) {
+    public static boolean set_mock_active(boolean v) {
+        final boolean was = bluetooth_gnss_service.g_mock_location_active;
         bluetooth_gnss_service.g_mock_location_active = v;
+        return was;
     }
 
     @Before
