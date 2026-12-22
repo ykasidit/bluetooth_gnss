@@ -69,7 +69,8 @@ const CSS = `
 .fm .fmnorth { bottom: 72px; left: 12px; }
 .fm .fmcredit { position: absolute; right: 0; bottom: 0; color: #111; font-size: 11px; max-width: 80%; display: flex; align-items: flex-end; justify-content: flex-end; overflow-wrap: anywhere; }
 .fm .fmcredit > span, .fm .fmcredit button > span { background: rgba(255,255,255,.85); padding: 2px 6px; }
-.fm .fmcredit button { min-height: 48px; min-width: 0; padding: 0; align-items: flex-end; background: none; border: 0; color: #0b4f8a; text-decoration: underline; font-size: 11px; }
+.fm .fmcredit { pointer-events: none; } .fm .fmcredit span { pointer-events: auto; } /* above its words it is map */
+.fm .fmcredit button { min-height: 48px; min-width: 0; padding: 0; align-items: flex-end; pointer-events: none; background: none; border: 0; color: #0b4f8a; text-decoration: underline; font-size: 11px; }
 .fmpuck { width: 48px; height: 48px; }
 .fmsys { position: relative; width: 10px; height: 10px; border: 1.5px solid #fff; }
 .fmsys span { position: absolute; background: rgba(0,0,0,.55); color: #fff; font-size: 10px; padding: 0 3px; white-space: nowrap; }

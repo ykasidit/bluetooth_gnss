@@ -111,7 +111,7 @@ button.iconbtn[aria-pressed=true] { background: var(--sel); color: var(--link); 
 #sattab th:first-child, #sattab td:first-child { text-align: left; }
 .usedrow { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .usedrow .chip { border: 1px solid var(--sc, var(--used)); border-radius: 4px; padding: 1px 6px; font-size: 13px; }
-#map { height: 260px; border-radius: 6px; cursor: pointer; }
+#map { height: 240px; border-radius: 6px; cursor: pointer; }
 #mapwait { min-height: 120px; display: flex; align-items: center; justify-content: center; }
 .banner.demo { background: var(--card); border: 2px solid var(--warn); font-weight: 700; }
 #mapmsg { color: var(--dim); }
@@ -131,7 +131,6 @@ button.iconbtn[aria-pressed=true] { background: var(--sel); color: var(--link); 
 #menu nav [aria-current] { background: var(--sel); }
 #menu nav [aria-current] .ic { color: var(--link); }
 #menu nav .sec { width: 100%; background: none; text-align: left; }
-#menu nav .sec:disabled { opacity: .5; }
 #menu nav a:focus, #menu nav a:hover, #menu nav .sec:focus, #menu nav .sec:hover:enabled { background: var(--sel); }
 #menu .mh { height: 4px; margin: 4px 16px 0; border-top: 1px solid var(--line); }
 #scrim { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 19; }
@@ -144,6 +143,7 @@ html.wide #menubtn { display: none; }
 html.wide #page-main { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
 html.wide #page-main > * { grid-column: 1 / -1; min-width: 0; }
 html.wide #page-main > :is(#position, #sats, #tripsec, #mapsec, #corrections, #ubloxcard, #details, #sent) { grid-column: auto; }
+#ubloxcard:empty { display: none; }
 html.wide #page-main > #sats { grid-row: span 3; }
 .page p, .page .rs, .page .rt { overflow-wrap: anywhere; } /* a long name (an intent, a host, a file) wraps, never widens the page */
 .row { display: flex; align-items: center; gap: 4px 14px; min-height: 56px; padding: 6px 0; box-sizing: border-box; }
@@ -179,6 +179,9 @@ canvas.qr { display: block; width: min(260px, 70vw); height: auto; margin: 10px 
 .brow:empty { display: none; }
 dialog { background: var(--bar); color: var(--fg); border: 0; border-radius: 24px; padding: 20px; max-width: min(520px, 92vw); max-height: 85vh; overflow-y: auto; }
 dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog[open]:not(.full) { display: flex; flex-direction: column; } /* the title and the buttons stay in sight, the text between them scrolls */
+dialog:not(.full) > .dbody { overflow-y: auto; min-height: 96px; flex: 0 1 auto; }
+dialog:not(.full) > :not(.dbody) { flex: 0 0 auto; }
 dialog h2 { font-size: 20px; line-height: 1.25; margin: 0 0 12px; }
 #notice { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--fg);
 	color: var(--bg); padding: 12px 18px; border-radius: 12px; max-width: 90vw; z-index: 30; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
@@ -349,7 +352,7 @@ button.tile.pick:disabled { opacity: 0.5; }
 	</div>
 	<div id="usedprns" hidden></div>
 </section>
-<section id="tripsec" class="conn" aria-labelledby="htrip" hidden><div class="sechead" data-ic="route"><h2 id="htrip">Trip</h2><button id="tripreset" class="iconbtn" type="button" data-ic="replay"><span class="bl"></span></button></div><div id="triprows"></div><details id="tripmore" class="fold"><summary><span id="htripmore">All trip values</span></summary><div id="triprows2"></div><p id="tripnote" class="dim"></p></details></section>
+<section id="tripsec" class="conn" aria-labelledby="htrip" hidden><div class="sechead" data-ic="route"><h2 id="htrip">Trip</h2><button id="tripreset" type="button" data-ic="replay"><span class="bl"></span></button></div><div id="triprows"></div><details id="tripmore" class="fold"><summary><span id="htripmore">All trip values</span></summary><div id="triprows2"></div><p id="tripnote" class="dim"></p></details></section>
 <section id="mapsec" class="conn" aria-labelledby="hmap" hidden><div class="sechead" data-ic="map"><h2 id="hmap">Map</h2><button id="style" type="button" data-ic="layers"><span class="bl"></span></button><button id="mapopen" class="iconbtn" type="button" data-ic="open_in_full"><span class="bl">Open map</span></button></div>
 	<div id="mapdemo" class="banner demo" hidden></div>
 	<div id="mapwait" class="dim" role="status">Waiting for the receiver's position</div>

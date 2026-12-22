@@ -14,7 +14,7 @@ import { correctionsLinkRows, correctionsRows, radioLabel, radioSession, rtcmTyp
 import { fixIndex, fixQualityOf, floatSeconds, floatSinceStep, receiverCorrRows, rtkHints, rtkInputsOf, streamExtras, streamSystemLine,
 	streamSystems } from './rtk-logic.js';
 import { confirmImport, get } from './ntrip-shell.js';
-import { el, syncChildren } from './ui.js';
+import { button, el, syncChildren } from './ui.js';
 
 export const POLL_MS = 2000; // the Dart screen's 2 s check
 
@@ -33,9 +33,13 @@ export function correctionsNodes(st) {
 	const L = lang();
 	const s = st.status;
 	const head = sectionHead(get, s, st.connected, st.packets, L, radioLabel(get, L));
-	const out = [el('div', { class: 'hic' }, icon('cell_tower'), el('h2', null, tr('Corrections (NTRIP)')))];
+	const off = offCard(s, st, head.differ);
+	const out = [el('div', { class: 'hic' }, icon('cell_tower'), el('h2', { class: 'grow' }, tr('Corrections (NTRIP)')),
+		off ? button(tr('Set up'), () => {
+			location.hash = '#/ntrip';
+		}, { id: 'corrsetup' }) : null)];
 	out.push(rd(head.rows[0][0], head.rows[0][1], { id: 'state' }));
-	if (offCard(s, st, head.differ)) // switched off: one line, no rows of "-"
+	if (off) // switched off: one line, no rows of "-"
 		return out;
 	if (head.differ)
 		out.push(el('p', { class: 'warn', id: 'corrections_settings_differ' }, tr("The corrections settings differ from this connection's. They apply from the next connection.")));

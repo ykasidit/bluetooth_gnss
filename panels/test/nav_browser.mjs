@@ -47,7 +47,7 @@ try {
 	await w.page.waitForSelector('#page main.page');
 	const g = await w.page.evaluate(() => ({ menu: document.getElementById('menu').getBoundingClientRect().right, page: document.getElementById('page').getBoundingClientRect().left,
 		btn: document.getElementById('menubtn').getClientRects().length, wide: document.documentElement.scrollWidth,
-		off: [...document.querySelectorAll('#menu .sec')].map((b) => /** @type {HTMLButtonElement} */ (b).disabled) }));
+		off: [...document.querySelectorAll('#menu .sec')].map((b) => /** @type {HTMLButtonElement} */ (b).hidden) }));
 	if (g.menu > g.page || g.btn !== 0 || g.wide > 1280)
 		fail('the wide menu: ' + JSON.stringify(g));
 	if (g.off.join() !== [true, true, true, true, true, true].join())

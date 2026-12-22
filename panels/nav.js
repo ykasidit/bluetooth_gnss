@@ -26,13 +26,35 @@ let scrollAc = new AbortController();
 let jumpTo = ''; // the section to scroll to once the main screen is shown
 const wide = window.matchMedia(`(min-width: ${WIDE_PX}px)`);
 
+/** The menu's words run into the lower edge when it does not fit: a list that ends between two rows looks complete. */
+function menuFit() {
+	const m = $('menu');
+	const nav = /** @type {HTMLElement|null} */ (m.querySelector('nav'));
+	if (!nav || m.hidden)
+		return;
+	nav.style.paddingTop = '';
+	if (m.scrollHeight <= m.clientHeight)
+		return;
+	const at = m.getBoundingClientRect();
+	const mids = [...nav.querySelectorAll('a, button')].map((r) => r.getBoundingClientRect()).filter((r) => r.height > 0)
+		.map((r) => at.bottom - (r.top + r.height / 2) - m.scrollTop).filter((d) => d >= 0);
+	if (mids.length)
+		nav.style.paddingTop = `calc(8px + ${Math.round(Math.min(...mids))}px)`;
+}
+
 function setMenu(open) {
+	const was = menuOpen;
 	menuOpen = open && !wide.matches;
+	for (const n of document.querySelectorAll('header, #page-main, #page'))
+		/** @type {HTMLElement} */ (n).inert = menuOpen; // Tab and TalkBack stay in the menu
 	$('menu').hidden = !menuOpen && !(wide.matches && started);
 	$('menubtn').setAttribute('aria-expanded', String(menuOpen));
 	$('scrim').hidden = !menuOpen;
+	menuFit();
 	if (menuOpen)
 		/** @type {HTMLElement} */ ($('menu').querySelector('a,button')).focus();
+	else if (was)
+		$('menubtn').focus({ preventScroll: true });
 }
 
 /** A page in the menu now: its visible() says so (Septentrio only while its experimental switch is on, lib/home.dart).
@@ -57,10 +79,11 @@ function openSection(id) {
 	location.hash = hashOf(MAIN); // show() scrolls once the main screen is laid out
 }
 
-/** A section's row works while the section is shown (connected); told by the sections' own hidden attribute. */
+/** A section's row is there while the section is shown (connected); told by the sections' own hidden attribute. */
 function sectionRows() {
 	for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ ($('menu').querySelectorAll('button[data-needs]')))
-		b.disabled = $(b.dataset.needs || '').hidden;
+		b.hidden = $(b.dataset.needs || '').hidden;
+	menuFit();
 }
 const sectionWatch = new MutationObserver(sectionRows);
 for (const id of new Set(SECTIONS.map((x) => x[2])))
@@ -233,6 +256,7 @@ function menuPlace() {
 	setMenu(false);
 }
 wide.addEventListener('change', menuPlace);
+window.addEventListener('resize', menuFit);
 
 placeIcons();
 $('menubtn').addEventListener('click', () => setMenu(!menuOpen));

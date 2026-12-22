@@ -46,7 +46,7 @@ function reachRows(ctx) {
 	const fam = el('details', { class: 'row col fold', 'data-key': 'ask_gsv_families' },
 		el('summary', null, el('span', { class: 'grow' }, el('div', { class: 'rt' }, tr(ASK_GSV_GROUP_TITLE)),
 			el('div', { class: 'rs' }, gsvOn ? tr('{n} of {total} ticked', { n: askGsvFamiliesOn(s), total: ASK_GSV_FAMILIES.length }) : tr('Not used while the request above is off'))), chev()),
-		...ASK_GSV_FAMILIES.map(([id, name, note]) => switchRow(askGsvFamilyPref(id), name, id === 'mtk' ? brief('Sets the whole sentence list: may also turn on GLL, VTG, ZDA.', note) : tr(note), { disabled: !gsvOn })));
+		...ASK_GSV_FAMILIES.map(([id, name, note]) => switchRow(askGsvFamilyPref(id), name, GSV_SHORT[id] ? brief(GSV_SHORT[id], note) : tr(note), { disabled: !gsvOn })));
 	return [
 		switchRow('reconnect', phraseText('Reconnect if the link drops'), reconnectSubtitle(tr, reconnectSecsOf(s('reconnect_interval_secs')), giveUpOf(s('reconnect_max_tries')))),
 		...(s('reconnect') !== true ? [] : [choiceRow('reconnect_interval_secs', tr('Try again every'), RECONNECT_INTERVALS.map((n) => [n, tr('{n} seconds', { n })])),
@@ -56,6 +56,11 @@ function reachRows(ctx) {
 		fam,
 	];
 }
+
+const KEPT_BATTERY = 'Asks for GSV only. The receiver may keep it while its backup battery lasts.';
+/** The families whose receiver keeps the change, or whose command changes more: said in the row itself. */
+const GSV_SHORT = { mtk: 'Sets the whole sentence list: may also turn on GLL, VTG, ZDA. The receiver may keep it.', sirf: 'Asks for GSV only. The receiver keeps it after power-off.',
+	garmin: 'Asks for GSV only. The receiver may keep it after power-off.', airoha: KEPT_BATTERY, skytraq: KEPT_BATTERY };
 
 function openAppRow(ctx) {
 	const pkg = String(get('open_app') || '');

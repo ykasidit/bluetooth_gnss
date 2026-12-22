@@ -24,8 +24,9 @@ const look = (p, sel) => p.page.evaluate((s) => {
 	const d = document.querySelector('dialog'), e = d && d.querySelector(s);
 	if (!e)
 		return null;
-	const b = d.getBoundingClientRect(), r = e.getBoundingClientRect();
-	return { seen: r.top >= b.top - 1 && r.top < b.bottom, long: d.scrollHeight > d.clientHeight + 40, down: Math.round(d.scrollTop) };
+	const t = d.querySelector('.dbody'); // the text scrolls between the title and the buttons
+	const b = (t.contains(e) ? t : d).getBoundingClientRect(), r = e.getBoundingClientRect();
+	return { seen: r.top >= b.top - 1 && r.top < b.bottom, long: t.scrollHeight > t.clientHeight + 40, down: Math.round(t.scrollTop) };
 }, sel);
 
 const h = await harness();

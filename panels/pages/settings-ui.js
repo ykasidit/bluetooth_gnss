@@ -120,11 +120,17 @@ export function renderSection(s) {
 	const row = a && s.node.contains(a) ? a.closest('[data-key]') : null;
 	const key = row ? row.getAttribute('data-key') : null;
 	const open = [...s.node.querySelectorAll('details[open][data-key]')].map((d) => d.getAttribute('data-key'));
+	const told = [...s.node.querySelectorAll('[data-key] .info[aria-expanded=true]')].map((b) => b.closest('[data-key]')?.getAttribute('data-key') || '');
 	s.node.replaceChildren(...s.build().filter((x) => x !== null && x !== undefined && x !== false));
 	for (const k of open) {
 		const d = s.node.querySelector(`details[data-key="${CSS.escape(k)}"]`);
 		if (d)
 			/** @type {HTMLDetailsElement} */ (d).open = true; // a folded group the person opened stays open
+	}
+	for (const k of told) { // a text the person opened stays open
+		const b = s.node.querySelector(`[data-key="${CSS.escape(k)}"] .info`);
+		if (b)
+			/** @type {HTMLElement} */ (b).click();
 	}
 	if (key) {
 		const again = s.node.querySelector(`[data-key="${CSS.escape(key)}"] input, [data-key="${CSS.escape(key)}"] select, [data-key="${CSS.escape(key)}"] button`);
