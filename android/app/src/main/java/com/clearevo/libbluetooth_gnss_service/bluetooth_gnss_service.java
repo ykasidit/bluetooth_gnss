@@ -3835,7 +3835,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     /** What this start connects with. Android's own restart of an ended session carries none (restart_policy): the saved
      *  connect settings, which hold what was changed while connected. Null: there are none. */
-    @Nullable HashMap<String, Object> args_of_start(@Nullable Intent intent) throws Exception {
+    HashMap<String, Object> args_of_start(Intent intent) throws Exception {
         if (intent != null) {
             final HashMap<String, Object> a = (HashMap<String, Object>) intent.getSerializableExtra("args");
             if (a == null)
