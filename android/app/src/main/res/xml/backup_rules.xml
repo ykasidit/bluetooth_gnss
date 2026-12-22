@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 6-11 (android:fullBackupContent). Everything is backed up as before (the settings, the saved connect
      settings) except share.json: it holds the share room's publisher token and key (share_store), which must stay
-     on this phone - a restored copy on another phone would publish into the same room. -->
+     on this phone - a restored copy on another phone would publish into the same room, and
+     the downloaded maps and the imported geoid model: over the 25 MB quota Android backs up nothing at all. -->
 <full-backup-content>
     <exclude domain="file" path="share.json" />
     <exclude domain="file" path="share.json.tmp" />
+    <exclude domain="file" path="maps" />
+    <exclude domain="file" path="geoid" />
 </full-backup-content>

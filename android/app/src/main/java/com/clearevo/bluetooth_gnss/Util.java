@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.os.Build;
 
 
+import com.clearevo.libbluetooth_gnss_service.connect_reach;
 import com.clearevo.libbluetooth_gnss_service.Log;
 import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
 import com.google.gson.Gson;
@@ -170,6 +171,10 @@ public class Util {
         all_args.addAll(java.util.Arrays.asList(bluetooth_gnss_service.BT_CONNECT_ARGS));
         all_args.addAll(java.util.Arrays.asList(bluetooth_gnss_service.BT_MOCK_ARGS));
         all_args.addAll(java.util.Arrays.asList(bluetooth_gnss_service.NTRIP_CONNECT_ARGS));
+        // any app may send this intent: only the person's own switch (after its warning) sends a DEMO replay to Android
+        // as the phone's position, and the replayed file is the one the person picked (final 5 F2)
+        all_args.remove(connect_reach.ARG_DEMO_MOCK);
+        all_args.remove(connect_reach.ARG_DEMO_URI);
         for (String pk : all_args) {
             Object v = overrides.opt(pk);
             if (v != null && v != org.json.JSONObject.NULL) {

@@ -137,6 +137,11 @@ public class test_review_final3_fixes {
         assertTrue(full.contains("<exclude domain=\"file\" path=\"" + share_store.FILE + "\" />"));
         assertFalse("everything else as before: no include list", full.contains("<include"));
         final String rules = read("res/xml/data_extraction_rules.xml");
+        for (String big : new String[] {"maps", com.clearevo.libbluetooth_gnss_service.geoid_grid.DIR}) {
+            // over the 25 MB quota Android backs up nothing, the settings included
+            assertTrue(big, full.contains("<exclude domain=\"file\" path=\"" + big + "\" />"));
+            assertTrue(big, rules.substring(0, rules.indexOf("</cloud-backup>")).contains("<exclude domain=\"file\" path=\"" + big + "\" />"));
+        }
         for (final String part : new String[]{"cloud-backup", "device-transfer"}) {
             final int at = rules.indexOf("<" + part + ">"), end = rules.indexOf("</" + part + ">");
             assertTrue(part, at >= 0 && end > at);
