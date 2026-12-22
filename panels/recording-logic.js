@@ -314,6 +314,17 @@ export const REC_EVENT_KEYS = ['logfile_location', 'logfile_location_n_bytes', '
 	'logfile_files', 'logfile_files_n_bytes', 'rec_gated', 'rec_gate_why'];
 const ABSENT_IS_UNKNOWN = REC_EVENT_KEYS.slice(0, 7);
 
+/** No event comes after a session ends: once session_info says nothing is recorded the kept keys go, or a closed
+ *  recording stays "recording now" (final 11 F1). Returns whether something changed. @param {Record<string, any>} keep */
+export function recSessionStep(keep, info) {
+	if (!info || typeof info !== 'object' || sessionRecOf(info) !== REC_OFF)
+		return false; // no answer says nothing
+	const had = REC_EVENT_KEYS.filter((k) => keep[k] !== undefined && keep[k] !== null);
+	for (const k of had)
+		keep[k] = null;
+	return had.length > 0;
+}
+
 export function recEventStep(keep, ev) {
 	if (!ev || typeof ev !== 'object' || Array.isArray(ev))
 		return false;

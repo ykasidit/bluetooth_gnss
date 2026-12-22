@@ -12,6 +12,9 @@ import { jobShare, jobText, running, savedCount } from './offline-logic.js';
 import { offlineMapStyle, offlineNow, onOfflineChange } from './offline-maps.js';
 import { linkText, mockLineText, noteText, sendTitle } from './view-text.js';
 import { feedView } from './view-feed.js';
+import { TRACK_COLOR, accuracyRadius, ringOf, trackLines } from './map-logic.js';
+import { mapKept } from './map-kept.js';
+import { trackFollow, trackLoad } from './track-copy.js';
 import { onLang, tr, trFrom } from './lang.js';
 
 const RESTORE_WAIT_MS = 2000;
@@ -28,6 +31,9 @@ const $ = (id) => document.getElementById(id);
 const gl = probeGl();
 let linkNow = 'idle'; // the link the last view state said (the line under the title is drawn again on a language change)
 let map = null, marker = null, lastPos = null, posDirty = false, lastView = null;
+// the session's track and the accuracy circle on the preview, as Dart's (final 11 F5); styled: the map's own Flag
+const T = { track: /** @type {any[]} */ ([]), trackN: null, trackAt: 0 };
+let styled = /** @type {Flag|null} */ (null), accM = /** @type {number|null} */ (null), overKey = '';
 let mapDead = false, boxShown = false, needResize = false; // noMap's message is up; #map is on screen; it came back
 // the map is made only once there is a position and its box is laid out (Dart's preview built none before: final 3 F2a)
 const mapWanted = new Flag();
@@ -127,6 +133,8 @@ function render(view, link) {
 	}
 	mapBox();
 	const live = view.position_live === true;
+	trackFollow(T, view, () => undefined, life.signal);
+	accM = live && view.params ? accuracyRadius(view.params.mock_location_set_accuracy) : null;
 	if (marker)
 		try {
 			marker.getElement().style.opacity = live ? '1' : '0.45';
@@ -169,8 +177,39 @@ function frame() {
 			// a map being removed after a lost context; the next frame tries again
 		}
 	}
+	if (map && laidOut())
+		drawOver();
 }
 requestAnimationFrame(frame);
+
+const geo = (type, coordinates) => ({ type: 'Feature', properties: {}, geometry: { type, coordinates } });
+const fc = (features) => ({ type: 'FeatureCollection', features });
+
+/** The track and the accuracy circle, only when they changed; a new style has none (askStyle and a new map clear overKey). */
+function drawOver() {
+	if (!map || !styled || !styled.v)
+		return;
+	const last = T.track[T.track.length - 1];
+	const acc = accM !== null && lastPos && mapKept.show.acc ? [lastPos[0], lastPos[1], accM] : null;
+	const key = JSON.stringify([mapKept.show.track, T.track.length, last ? last[2] : 0, acc]);
+	if (key === overKey)
+		return;
+	try {
+		const line = (c, w) => ({ 'line-color': c, 'line-width': w });
+		if (!map.getSource('acc')) {
+			map.addSource('acc', { type: 'geojson', data: fc([]) });
+			map.addSource('track', { type: 'geojson', data: fc([]) });
+			map.addLayer({ id: 'acc', type: 'fill', source: 'acc', paint: { 'fill-color': '#4ec4e0', 'fill-opacity': 0.15 } });
+			map.addLayer({ id: 'track-case', type: 'line', source: 'track', paint: line('#fff', 6) });
+			map.addLayer({ id: 'track', type: 'line', source: 'track', paint: line(TRACK_COLOR, 3) });
+		}
+		map.getSource('acc').setData(fc(acc ? [geo('Polygon', [ringOf(acc[1], acc[0], acc[2])])] : []));
+		map.getSource('track').setData(fc(mapKept.show.track ? trackLines(T.track).map((l) => geo('LineString', l)) : []));
+		overKey = key;
+	} catch {
+		// a map being removed; the next one draws them again
+	}
+}
 
 // ---- map ----
 let mapMsgEn = ''; // the English of the map's message (drawn again on a language change)
@@ -209,7 +248,7 @@ function makeMap() {
 	// inline OSM style). picked: a setStyle was asked; byData: this request's read comes by styledata.
 	// an inline style (OSM tiles) has nothing to fetch: read at once and never timed (MapLibre loads it on a frame,
 	// which a hidden page does not draw: R9-W1)
-	const f = { lost: new Flag(), restored: new Flag(), read: new Flag(typeof mapStyle(styleId, offStyle) !== 'string'), picked: false,
+	const f = { lost: new Flag(), restored: new Flag(), styled: new Flag(), read: new Flag(typeof mapStyle(styleId, offStyle) !== 'string'), picked: false,
 		byData: false, since: performance.now(), gaveUp: false };
 	let m;
 	try {
@@ -226,6 +265,7 @@ function makeMap() {
 	m.on('error', (e) => {
 		mapCmd.push({ k: 'err', m, url: e && e.error && typeof e.error.url === 'string' ? e.error.url : null });
 	});
+	m.on('style.load', () => f.styled.set(true));
 	m.on('moveend', () => {
 		if (m === map)
 			lastView = { center: m.getCenter().toArray(), zoom: m.getZoom() };
@@ -248,6 +288,8 @@ function askStyle(cur) {
 	cur.f.since = performance.now();
 	cur.f.gaveUp = false;
 	cur.f.read.set(inline);
+	cur.f.styled.set(false); // the overlays go with the old style
+	overKey = '';
 	cur.m.setStyle(st, { diff: false });
 }
 
@@ -332,6 +374,8 @@ async function mapRun(signal) {
 		}
 		signal.throwIfAborted(); // the page is going: paint nothing
 		map = cur.m;
+		styled = cur.f.styled;
+		overKey = '';
 		marker = null;
 		posDirty = true;
 		$('mapmsg').hidden = true;
@@ -434,5 +478,6 @@ function staticWords() {
 onLang(() => staticWords());
 staticWords();
 
+void trackLoad(T, () => undefined, life.signal); // the path driven before this page was made
 void mapSupervise(life.signal);
 post({ k: 'ready' });

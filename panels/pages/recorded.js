@@ -8,7 +8,7 @@
 import { call, callOr, listen } from '../bridge.js';
 import { tr } from '../lang.js';
 import { pref } from '../prefs.js';
-import { SHARE_FILES_MAX, exportName, exportResultText, localStamp, openNames, recEventStep, recKindLabel, recKindMime, recLabel, recLayerFormat,
+import { SHARE_FILES_MAX, exportName, exportResultText, localStamp, openNames, recEventStep, recSessionStep, recKindLabel, recKindMime, recLabel, recLayerFormat,
 	recRenamePlan, recordedFiles, sessionRecFilesOf, shareOutcomeText, sizeText } from '../recording-logic.js';
 import { rinexEpoch, rinexEpochsOf, rinexHeader, rinexName, rinexScan, rinexScanEpoch, rinexStats, rinexWrite, ubxScan } from '../rinex-logic.js';
 import { CSV, GPX10, GPX11, KML, TRACK_FORMATS, csvEnd, csvFeed, csvReader, exportPoints, trackFormatLabel, trackFormatMime, trackStats,
@@ -437,6 +437,8 @@ export const page = {
 						return;
 					const was = [...st.session].sort(cmp).join('\n');
 					st.session = s;
+					if (recSessionStep(st.keep, info))
+						st.changed.set(true);
 					if ([...s].sort(cmp).join('\n') !== was || st.changed.v)
 						render();
 					st.changed.set(false);

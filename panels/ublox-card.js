@@ -12,6 +12,7 @@ import { tr } from './lang.js';
 import { pref, watchPrefs } from './prefs.js';
 import { isAbort } from './sync.js';
 import { card, dialog, el, keepFocus } from './ui.js';
+import { onView } from './view-feed.js';
 import { paramsStep, rxSendStatusText } from './rx-data-logic.js';
 import { expAllowed } from './experimental-logic.js';
 import { dlog, tapIoFor } from './rx-tap.js';
@@ -333,6 +334,12 @@ export function mountUbloxCard(host, signal) {
 			void sessionSource();
 		renderCard();
 	});
+	const offView = onView((v, link) => {
+		if (link === 'idle' && Object.keys(st.v).length > 0) {
+			st.v = {}; // the next session may be another receiver
+			renderCard();
+		}
+	});
 	const offPrefs = watchPrefs((k) => {
 		if (k.startsWith('exp_') || k === 'source')
 			renderCard();
@@ -340,6 +347,7 @@ export function mountUbloxCard(host, signal) {
 	signal.addEventListener('abort', () => {
 		offEngine();
 		offPrefs();
+		offView();
 		host.replaceChildren();
 	}, { once: true });
 	renderCard(true);

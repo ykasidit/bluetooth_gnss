@@ -86,6 +86,7 @@ export function mountDatum(box, signal) {
 			el('div', { class: 'rs' }, datumLabel(id, t)),
 			el('div', { class: 'rs' }, datumHelp(id, t)),
 			id === DATUM_CUSTOM && c ? el('div', { class: 'rs', id: 'mock_datum_custom_text' }, datumCustomText(c)) : null,
+			id === DATUM_CUSTOM ? button(tr('Change'), () => pick(DATUM_CUSTOM), { id: 'mock_datum_change' }) : null, // a select says nothing when the same choice is tapped
 			s));
 	};
 	async function pick(id) {

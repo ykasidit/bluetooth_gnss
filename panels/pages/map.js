@@ -26,6 +26,9 @@ import { BASE_CUSTOM, BASE_FILE, BASE_IDS, BASE_OFFLINE, BASE_OSM, BASE_SAT, CUS
 import { compassEventOf, compassNote, compassStep, declDue, mapBearingFor, mapTurnDue } from '../compass-logic.js';
 import { storedParse } from '../plot-logic.js';
 import { onLiveArgs, pushLiveArgs } from '../live-push.js';
+import { mapKept } from '../map-kept.js';
+import { mockShiftNotices } from '../mock-options-logic.js';
+import { TRACK_MAX, trackFollow, trackLoad } from '../track-copy.js';
 
 /** A call whose answer may be lost: the fallback on any failure, a stop included (a background step of the page
  *  must not reject when the page is left; it checks signal.aborted before it paints). */
@@ -42,7 +45,6 @@ const RESTORE_WAIT_MS = 2000;
 const RETRY_MS = 3000;
 const LONG_MS = 600; // a long press on the map
 const MOVE_PX = 10; // a press that moved this far is a drag
-const TRACK_MAX = 3600; // plot_logic.dart trackMax
 const SHEET_RECORDINGS_MAX = 12;
 const LAYER_FILE_MAX = 200 * 1024 * 1024; // as Java's import cap
 const READ_CHUNK = 1024 * 1024;
@@ -87,9 +89,9 @@ function state() {
 	const lv = lastViewOf(pref(PREF_MAP_LAST_VIEW));
 	return {
 		map: null, puck: null, sysMarks: new Map(), ptMarks: [], view: null, link: 'idle', follow: true, placed: false,
-		lastView: lv, base: baseOf(pref(PREF_MAP_BASE)), satDay: satLatest(Date.now()), file: null, fileName: '', fileErr: null,
+		lastView: lv, base: baseOf(pref(PREF_MAP_BASE)), satDay: mapKept.satDay === null ? satLatest(Date.now()) : Math.min(mapKept.satDay, satLatest(Date.now())), file: null, fileName: '', fileErr: null,
 		fileOpening: false, fileGen: 0, offStyle: offlineMapStyle(), offPlanKey: null, styleFailed: [], styleId: null, track: [], trackN: null, trackAt: 0, trackAsked: false,
-		layers: [], stored: storedParse(pref('stored_points')), show: { acc: true, sys: true, track: true, stored: true },
+		layers: mapKept.layers.filter((l) => l.geo), stored: storedParse(pref('stored_points')), show: mapKept.show,
 		compass: null, decl: null, declS: { asking: false, at: null }, sessMock: null, demo: '', fingers: new Set(), styled: false, reading: false, readFree: new Flag(true), zoomTo: 0, zoomUntil: 0, press: null, paintQueued: false,
 		sheet: null, bearing: 0,
 	};
@@ -97,7 +99,8 @@ function state() {
 
 // ---- words that depend on the session
 
-const sessionSend = (S) => (S.sessMock && Object.prototype.hasOwnProperty.call(S.sessMock, 'mock_send') ? S.sessMock.mock_send : pref('mock_send'));
+const sessOr = (S, k) => (S.sessMock && Object.prototype.hasOwnProperty.call(S.sessMock, k) ? S.sessMock[k] : pref(k));
+const sessionSend = (S) => sessOr(S, 'mock_send');
 const demoNow = (S) => (S.link !== 'idle' ? S.demo : demoSessionOf(pref('source'), pref('demo_mock')));
 const connected = (S) => S.link === 'connected';
 const marker = (S) => {
@@ -610,11 +613,14 @@ async function longPress(S, ui, at, signal) {
 		renderBanners(S, ui);
 }
 
+const OFFSETS_OFF = OFFSET_KEYS.map((k) => [k, '0.0']);
+const MOCK_OFF = [['mock_antenna_height_m', '0.0'], ['mock_hold_kmh', 0], ['mock_datum', 'off']]; // as the main screen's
 
-async function removeOffsets(S, ui, signal) {
+/** A banner's button: its options off, the running session told. */
+async function prefsOff(S, ui, kvs, signal) {
 	try {
-		for (const k of OFFSET_KEYS)
-			await setPref(k, '0.0');
+		for (const [k, v] of kvs)
+			await setPref(k, v);
 		await pushLiveArgs(signal);
 	} catch {
 		notice(tr('The setting could not be saved.'));
@@ -626,10 +632,17 @@ async function removeOffsets(S, ui, signal) {
 function renderBanners(S, ui) {
 	// kept while they read the same: paint runs per view state, Remove offset must take a press across it (final 2)
 	const kids = [];
-	if (offsetsActive((k) => (S.sessMock && Object.prototype.hasOwnProperty.call(S.sessMock, k) ? S.sessMock[k] : pref(k)))) { // the session's own (Tasker's config) first
+	if (offsetsActive((k) => sessOr(S, k))) { // the session's own (Tasker's config) first
 		const t = offsetNotice(sessionSend(S), demoNow(S), tr);
 		kids.push(['offset', JSON.stringify([t, tr('Remove offset')]), () => el('div', { class: 'fmbanner', role: 'status' }, el('div', null, t),
-			button(tr('Remove offset'), () => removeOffsets(S, ui, ui.signal)))]);
+			button(tr('Remove offset'), () => prefsOff(S, ui, OFFSETS_OFF, ui.signal)))]);
+	}
+	const datum = sessOr(S, 'mock_datum');
+	const lines = mockShiftNotices(tr, (k) => sessOr(S, k), { demo: demoNow(S), datumId: typeof datum === 'string' ? datum : 'off' });
+	if (lines.length) {
+		const t = lines.join('\n');
+		kids.push(['mock', JSON.stringify([t, tr('Turn off')]), () => el('div', { class: 'fmbanner', role: 'status' }, el('div', { class: 'pre' }, t),
+			button(tr('Turn off'), () => prefsOff(S, ui, MOCK_OFF, ui.signal)))]);
 	}
 	const d = demoNow(S);
 	if (d !== '' && S.link !== 'idle') {
@@ -994,9 +1007,35 @@ async function addLayerShown(S, cmd, dir, name, label, recorded, signal) {
 		notice(m);
 }
 
-function sheetBody(S, cmd, signal) {
+/** The sheet's lines that follow the session. */
+function sheetSubs(S) {
 	const v = S.view;
 	const by = v && v.pos && v.pos.by_sys && typeof v.pos.by_sys === 'object' ? Object.keys(v.pos.by_sys).filter((k) => k !== 'GN') : [];
+	return {
+		acc: accuracyCircleNote(sessionSend(S), demoNow(S), tr),
+		sys: by.length === 0
+			? tr('This receiver sends one combined position. Some receivers also send GPS-only, GLONASS-only, ... positions; they appear here when it does.')
+			: systemsNote(by.map(sysName).join(', '), sessionSend(S), demoNow(S), tr),
+		track: tr('This session\'s path: up to {trackMax} points, at most one a second; {pts} now. Kept in memory only.', { trackMax: TRACK_MAX, pts: S.track.length }),
+	};
+}
+
+/** The open sheet follows the session in place: a tap or a scroll across a view state goes on (final 11 F2). */
+function liveSheet(S) {
+	if (!S.sheet)
+		return;
+	for (const [k, t] of Object.entries(sheetSubs(S))) {
+		const n = S.sheet.box.querySelector(`[data-key="${k}"] .rs`);
+		if (n && n.textContent !== t)
+			n.textContent = t;
+	}
+	const clear = /** @type {HTMLButtonElement|null} */ (S.sheet.box.querySelector('#fmcleartrack'));
+	if (clear && clear.disabled !== (S.track.length === 0))
+		clear.disabled = S.track.length === 0;
+}
+
+function sheetBody(S, cmd, signal) {
+	const subs = sheetSubs(S);
 	const set = (k, on) => {
 		S.show[k] = on;
 		cmd.push({ k: 'paint' });
@@ -1004,11 +1043,9 @@ function sheetBody(S, cmd, signal) {
 	};
 	const n = S.track.length;
 	return [
-		toggle(tr('Accuracy circle'), accuracyCircleNote(sessionSend(S), demoNow(S), tr), S.show.acc, (on) => set('acc', on), 'acc'),
-		toggle(tr('Positions by system'), by.length === 0
-			? tr('This receiver sends one combined position. Some receivers also send GPS-only, GLONASS-only, ... positions; they appear here when it does.')
-			: systemsNote(by.map(sysName).join(', '), sessionSend(S), demoNow(S), tr), S.show.sys, (on) => set('sys', on), 'sys'),
-		toggle(tr('Track'), tr('This session\'s path: up to {trackMax} points, at most one a second; {pts} now. Kept in memory only.', { trackMax: TRACK_MAX, pts: n }), S.show.track, (on) => set('track', on), 'track'),
+		toggle(tr('Accuracy circle'), subs.acc, S.show.acc, (on) => set('acc', on), 'acc'),
+		toggle(tr('Positions by system'), subs.sys, S.show.sys, (on) => set('sys', on), 'sys'),
+		toggle(tr('Track'), subs.track, S.show.track, (on) => set('track', on), 'track'),
 		el('div', { class: 'bwrap' },
 			button(tr('Clear track'), () => clearTrack(S, cmd, signal), { disabled: n === 0, id: 'fmcleartrack' }),
 			button(tr('Position scatter'), () => {
@@ -1088,49 +1125,6 @@ async function compassSet(S, cmd, on, signal) {
 	S.ui.compass.textContent = compassNote(S.compass, tr);
 	if (!on)
 		cmd.push({ k: 'north' }); // back to north up when the option goes off
-}
-
-// ---- the session track (Java view_track for the history, then the view state's newest point)
-
-const VIEW_GAP_MS = 3000; // the shell sends no view state while the screen is hidden
-
-/** The newest point of each view state; when states were missed the engine's whole track is read again. */
-function trackFollow(S, v, cmd, signal) {
-	const t = v && v.track && typeof v.track === 'object' ? v.track : null;
-	if (!t)
-		return;
-	const now = performance.now();
-	const missed = S.trackN !== null && (t.n < S.trackN || t.n > S.trackN + 1 || now - S.trackAt > VIEW_GAP_MS);
-	S.trackN = t.n;
-	S.trackAt = now;
-	if (t.n === 0) {
-		S.track = [];
-		return;
-	}
-	const last = Array.isArray(t.last) ? t.last : null;
-	if (missed && last && Number.isFinite(last[2]) && (S.track.length === 0 || last[2] !== S.track[S.track.length - 1][2])) {
-		S.track = [last];
-		void trackLoad(S, cmd, signal);
-		return;
-	}
-	const newest = S.track.length ? S.track[S.track.length - 1][2] : -Infinity;
-	if (last && Number.isFinite(last[2]) && last[2] > newest) {
-		S.track.push(last);
-		if (S.track.length > TRACK_MAX)
-			S.track.splice(0, S.track.length - TRACK_MAX);
-	} else if (last && Number.isFinite(last[2]) && last[2] < newest) {
-		S.track = [last]; // the receiver's time went back or a new session: a new track
-	}
-}
-
-async function trackLoad(S, cmd, signal) {
-	const r = await ask('view_track', { after_ms: -1 }, null, signal);
-	if (signal.aborted || !r || !Array.isArray(r.rows))
-		return;
-	const rows = r.rows.filter((x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1]) && Number.isFinite(x[2]));
-	const newest = rows.length ? rows[rows.length - 1][2] : -Infinity;
-	S.track = rows.concat(S.track.filter((x) => x[2] > newest)).slice(-TRACK_MAX);
-	cmd.push({ k: 'paint' });
 }
 
 async function sessionLoad(S, cmd, signal) {
@@ -1293,6 +1287,7 @@ export const page = {
 		for (const ev of ['pointerup', 'pointercancel'])
 			window.addEventListener(ev, (e) => S.fingers.delete(/** @type {PointerEvent} */ (e).pointerId), { signal, capture: true });
 		window.addEventListener('blur', () => S.fingers.clear(), { signal });
+		const repaint = () => cmd.push({ k: 'paint' });
 		const offs = [];
 		offs.push(onLiveArgs(() => {
 			S.sessMock = null; // the session now runs as the settings say
@@ -1302,7 +1297,8 @@ export const page = {
 			const was = S.link;
 			S.view = v;
 			S.link = link;
-			trackFollow(S, v, cmd, signal);
+			trackFollow(S, v, repaint, signal);
+			liveSheet(S);
 			if (was !== link)
 				void sessionLoad(S, cmd, signal);
 			if (!S.paintQueued) {
@@ -1323,6 +1319,8 @@ export const page = {
 		signal.addEventListener('abort', () => {
 			for (const f of offs)
 				f();
+			mapKept.layers = S.layers;
+			mapKept.satDay = S.satDay === satLatest(Date.now()) ? null : S.satDay; // the newest day goes on being the newest
 			compassHold(S, cmd, false);
 			if (S.lastView) // where the map was left: the next open without a receiver position starts there
 				void setPref(PREF_MAP_LAST_VIEW, lastViewText(S.lastView.lat, S.lastView.lon, S.lastView.zoom));
@@ -1331,7 +1329,7 @@ export const page = {
 		}, { once: true });
 		if (S.base === BASE_FILE && typeof pref(PREF_MAP_FILE_URI) === 'string' && pref(PREF_MAP_FILE_URI) !== '')
 			void openFile(S, cmd, pref(PREF_MAP_FILE_URI), String(pref(PREF_MAP_FILE_NAME, '') || ''), signal);
-		void trackLoad(S, cmd, signal);
+		void trackLoad(S, repaint, signal);
 		void sessionLoad(S, cmd, signal);
 		const asked = layersParam(ctx.params, LAYERS_MAX); // Recorded files "Show on map", a track file opened with the app
 		if (asked.length)

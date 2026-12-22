@@ -195,9 +195,11 @@ function legend(s) {
 
 const chartLegend = () => el('div', { class: 'leg' }, ...[tr('East'), tr('North'), tr('Up')].map((n, i) => el('span', null, el('span', { class: 'k', style: `background:${DEV[i]};border-radius:0;height:3px;width:14px` }), n)));
 
+const kept = { windowS: 300, fixedOnly: false }; // lasts for the run, as in the Dart screen
+
 /** The page's state. */
 function state() {
-	return { samples: { gen: null, rows: [] }, after: -1, windowS: 300, fixedOnly: false, stored: storedParse(pref(STORED_KEY)), heightRef: '', viewN: 0, polled: false, drawn: '', st: null, ui: null };
+	return { samples: { gen: null, rows: [] }, after: -1, windowS: kept.windowS, fixedOnly: kept.fixedOnly, stored: storedParse(pref(STORED_KEY)), heightRef: '', viewN: 0, polled: false, drawn: '', st: null, ui: null };
 }
 
 /** The local copy of the samples, from Java when it answers, else from the view state's newest sample. */
@@ -242,11 +244,11 @@ function followView(S, v) {
 /** The page's parts, made once (render updates them in place: a tap that spans a redraw still clicks). */
 function skeleton(S, root, signal) {
 	const winBtns = plotWindows(tr).map(([secs, label]) => el('button', { type: 'button', 'data-win': secs, onclick: () => {
-		S.windowS = secs;
+		S.windowS = kept.windowS = secs;
 		render(S, root, signal);
 	} }, label));
 	const fixedBtn = el('button', { type: 'button', id: 'scfixed', onclick: () => {
-		S.fixedOnly = !S.fixedOnly;
+		S.fixedOnly = kept.fixedOnly = !S.fixedOnly;
 		render(S, root, signal);
 	} }, tr('RTK fixed only'));
 	const storeBtn = button(tr('Store point'), () => store(S, S.st, root, signal), { main: true, id: 'scstore' });

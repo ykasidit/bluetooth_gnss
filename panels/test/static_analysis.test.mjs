@@ -75,7 +75,7 @@ test('every eslint-disable directive carries a reason (-- why)', () => {
 });
 
 // the rustc side: a name that does not exist, a wrong argument count, an impossible comparison
-const HARD = new Set([2304, 2551, 2552, 2554, 2367, 2365, 2588, 2448, 2454, 2353, 2693, 2349]);
+const HARD = new Set([2304, 2305, 2307, 2614, 2724, 2551, 2552, 2554, 2367, 2365, 2588, 2448, 2454, 2353, 2693, 2349]);
 test('tsc --checkJs: no hard finding', () => {
 	const cfg = ts.getParsedCommandLineOfConfigFile(path.join(WEB, 'tsconfig.json'), {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(String(d.messageText)); } });
 	const program = ts.createProgram(cfg.fileNames, cfg.options);
@@ -122,7 +122,7 @@ test('house rules: the map has one loop, its state is written by the loop, and i
 			`app.js:${x.line} ${x.text} in ${x.owner}: only the map loop's own functions change, make or end a map`);
 	// every map / DOM listener: one Flag set, one push, or a listed measuring line
 	const listeners = A.callsWhere(sf, (c) => /\.(on|once)$/.test(c) && !/^document\./.test(c));
-	const allowed = ['webglcontextlost', 'webglcontextrestored', 'styledata', 'error', 'idle', 'moveend', 'movestart'];
+	const allowed = ['webglcontextlost', 'webglcontextrestored', 'styledata', 'style.load', 'error', 'idle', 'moveend', 'movestart'];
 	for (const l of listeners) {
 		const ev = l.node.arguments[0] && l.node.arguments[0].text;
 		assert.ok(allowed.includes(ev), `app.js:${l.line} a new map listener '${ev}': list it once it only sets a Flag or pushes`);

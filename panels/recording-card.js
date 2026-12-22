@@ -6,7 +6,7 @@
 import { callOr, listen } from './bridge.js';
 import { tr } from './lang.js';
 import { pref, setPref } from './prefs.js';
-import { REC_OFF, REC_ON, REC_PAUSED, cardRecState, recAnyType, recDetail, recEventStep, recGateText, recOpenFiles, recTitle, recTypes, sessionRecOf } from './recording-logic.js';
+import { REC_OFF, REC_ON, REC_PAUSED, cardRecState, recAnyType, recDetail, recEventStep, recSessionStep, recGateText, recOpenFiles, recTitle, recTypes, sessionRecOf } from './recording-logic.js';
 import { Flag, select, sleep } from './sync.js';
 import { button, el, notice, syncChildren } from './ui.js';
 
@@ -102,6 +102,7 @@ async function cardRun(root, st, ctx, signal) {
 		st.session = sessionRecOf(info);
 		if (signal.aborted)
 			return;
+		recSessionStep(st.keep, info);
 		paint(root, st, ctx);
 		await select(signal, { ev: (s) => st.changed.wait(true, { signal: s }), tick: (s) => sleep(POLL_MS, s) });
 		st.changed.set(false);
