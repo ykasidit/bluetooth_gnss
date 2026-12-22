@@ -709,6 +709,15 @@ public class test_share {
         assertEquals(share_sender.STARTED, share_sender.start(dir, null));
         assertTrue(wait_for(() -> "retry".equals(share_sender.status(dir).optString("state")), 5000));
         assertTrue(share_sender.status(dir).optString("why").length() > 0);
-        assertTrue(trace_text().contains("share: failed ("));
+        // the state is shown just before the line is written
+        assertTrue(wait_for(() -> trace_has("share: failed ("), 3000));
+    }
+
+    boolean trace_has(String part) {
+        try {
+            return trace_text().contains(part);
+        } catch (Exception e) {
+            return false;
+        }
     }
 }

@@ -77,6 +77,7 @@ public final class share_sender {
         final AtomicReference<shown> shown = new AtomicReference<>(new shown("starting", 0, null, ""));
         final AtomicReference<@Nullable Long> open_ns = new AtomicReference<>(null); // when this pass's socket came up; null = not yet
         final AtomicInteger sent = new AtomicInteger(), dropped = new AtomicInteger();
+        final AtomicReference<String @Nullable []> room = new AtomicReference<>(null); // {room, pub, key} once its socket opened
         final File dir;
         final String name;
         final long since_ms = System.currentTimeMillis(); // shown as a time, never a deadline
@@ -175,10 +176,13 @@ public final class share_sender {
             while (!j.stopped()) {
                 j.open_ns.set(null);
                 try {
-                    final String[] r = room(j);
+                    // a room this share was live in is not asked about again: one error answer at a reconnect had made a
+                    // new room and a new key, and the link sent to people was dead (final 9 F2)
+                    final String[] had = j.room.get();
+                    final String[] r = had != null ? had : room(j);
                     final String link = NativeParser.share_link(r[0], r[2]);
                     j.shown.set(new shown("connecting", 0, link, ""));
-                    serve(j, r[0], r[1], r[2], link);
+                    serve(j, r, link);
                     fails = after_socket(j, fails);
                 } catch (stopped_exception e) {
                     break;
@@ -369,7 +373,8 @@ public final class share_sender {
     }
 
     /** Open the room's socket and serve it until it ends; how long it was up (ms). */
-    static void serve(job j, String room, String pub, String key, @Nullable String link) throws IOException {
+    static void serve(job j, String[] r, @Nullable String link) throws IOException {
+        final String room = r[0], pub = r[1], key = r[2];
         final Socket s = open(j);
         try {
             final byte[] k16 = new byte[16];
@@ -382,11 +387,15 @@ public final class share_sender {
             s.setSoTimeout(share_logic.CONNECT_MS);
             final InputStream in = new BufferedInputStream(s.getInputStream());
             final String why = ws_logic.handshake_error(line(in), headers(in), k16);
-            if (why != null)
+            if (why != null) {
+                if (why.equals("status 404") || why.equals("status 403"))
+                    j.room.set(null); // the relay does not know this room (or its token) any more: ask again
                 throw new IOException("upgrade refused: " + why);
+            }
             s.setSoTimeout(share_logic.READ_TICK_MS);
             final long up_ns = System.nanoTime();
             j.open_ns.set(up_ns);
+            j.room.set(r);
             j.shown.set(new shown("live", 0, link, ""));
             Log.d(TAG, "share: socket open");
             final byte[] buf = new byte[share_logic.RECV_MAX + 16];

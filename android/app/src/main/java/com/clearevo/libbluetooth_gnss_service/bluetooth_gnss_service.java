@@ -5232,7 +5232,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     @Override
     public void onDestroy() {
         log(TAG, "onDestroy()");
-        if (m_last_start_id > 0) // a service that was only bound is let go each time the screen is hidden: the share goes on (final 5 F1)
+        // a service that is only bound, never started or its session ended (m_started: final 9 F1), is let go each time
+        // the screen is hidden: the share goes on (final 5 F1)
+        if (m_started)
             com.clearevo.bluetooth_gnss.share_sender.stop("service ended"); // never blocks
         view_feed.reset(1);
         stop_watch();

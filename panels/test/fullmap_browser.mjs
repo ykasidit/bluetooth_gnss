@@ -90,6 +90,7 @@ try {
 	// the layers sheet
 	await p.page.click('#fmlayersbtn');
 	await p.page.waitForSelector('dialog .fmsheet');
+	await waitText(p, 'dialog', /20261220-101010_track\.gpx/); // the recordings are read after the sheet opens
 	const sheet = await p.text('dialog');
 	for (const t of ['Map layers', 'Accuracy circle', 'Radius = the accuracy sent to Android', 'Sent by the receiver: GPS. Apps still get', 'Track', '3 now', 'Stored points', '2 stored',
 		'Base map', 'Street map (OpenFreeMap)', 'Topographic map (OpenTopoMap)', 'My own tile source', 'Recorded tracks', '20261220-101010_track.gpx', 'Files from other apps'])

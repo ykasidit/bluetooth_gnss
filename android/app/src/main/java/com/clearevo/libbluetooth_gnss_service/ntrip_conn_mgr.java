@@ -224,10 +224,17 @@ public class ntrip_conn_mgr {
                     open_socket();
                     String request_msg = gen_http_request_msg(m_mount_point, m_user, m_pass, m_tcp_server_host, m_tcp_server_port, versions[vi]);
                     Log.d(TAG, "request_msg: " + request_for_log(request_msg, m_tcp_server_host, m_mount_point));
-                    m_sock_os.write(request_msg.getBytes("ascii"));
-
                     //read HTTP Response header
-                    ArrayList<String> http_response_header_lines = read_is_get_lines_until(m_sock_is, HTTP_RESPONSE_HEADER_END_FLAG, MAX_HTTP_HEADER_LINES, HTTP_HEADER_READ_TIMEOUT_MILLIS);
+                    ArrayList<String> http_response_header_lines;
+                    try {
+                        m_sock_os.write(request_msg.getBytes("ascii"));
+                        http_response_header_lines = read_is_get_lines_until(m_sock_is, HTTP_RESPONSE_HEADER_END_FLAG, MAX_HTTP_HEADER_LINES, HTTP_HEADER_READ_TIMEOUT_MILLIS);
+                    } catch (java.net.SocketException e) {
+                        // a caster that closes with our header lines unread resets the connection: no answer either
+                        if (vi + 1 >= versions.length || closed)
+                            throw e;
+                        http_response_header_lines = new ArrayList<>();
+                    }
                     final String first = http_response_header_lines.isEmpty() ? null : http_response_header_lines.get(0);
                     if (vi + 1 < versions.length && !closed && try_older_version(first)) {
                         Log.d(TAG, "the caster did not take the NTRIP 2.0 request (" + (first == null ? "no answer" : "status " + ntrip_reason.status_code(first)) + "), sending 1.0");

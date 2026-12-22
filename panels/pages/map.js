@@ -90,7 +90,7 @@ function state() {
 		lastView: lv, base: baseOf(pref(PREF_MAP_BASE)), satDay: satLatest(Date.now()), file: null, fileName: '', fileErr: null,
 		fileOpening: false, fileGen: 0, offStyle: offlineMapStyle(), offPlanKey: null, styleFailed: [], styleId: null, track: [], trackAsked: false,
 		layers: [], stored: storedParse(pref('stored_points')), show: { acc: true, sys: true, track: true, stored: true },
-		compass: null, decl: null, declS: { asking: false, at: null }, sessMock: null, demo: '', fingers: new Set(), reading: false, readFree: new Flag(true), zoomTo: 0, zoomUntil: 0, press: null, paintQueued: false,
+		compass: null, decl: null, declS: { asking: false, at: null }, sessMock: null, demo: '', fingers: new Set(), styled: false, reading: false, readFree: new Flag(true), zoomTo: 0, zoomUntil: 0, press: null, paintQueued: false,
 		sheet: null, bearing: 0,
 	};
 }
@@ -157,6 +157,13 @@ function makeMap(S, box, cmd) {
 			f.read.set(true);
 		cmd.push({ k: 'paint' });
 	});
+	// the style itself is in (overlays can be added), whatever its tiles do: isStyleLoaded() is false while any tile
+	// is loading and nothing tells when that ends (final 9)
+	S.styled = false;
+	m.on('style.load', () => {
+		S.styled = true;
+		cmd.push({ k: 'paint' });
+	});
 	m.on('error', (e) => cmd.push({ k: 'err', m, url: e && e.error && typeof e.error.url === 'string' ? e.error.url : null }));
 	m.on('webglcontextlost', () => f.lost.set(true));
 	m.on('webglcontextrestored', () => f.restored.set(true));
@@ -188,6 +195,7 @@ function setStyle(S, cur) {
 	cur.f.since = performance.now();
 	cur.f.gaveUp = false;
 	cur.f.read.set(typeof st.style !== 'string');
+	S.styled = false;
 	cur.m.setStyle(st.style, { diff: false });
 }
 
@@ -324,11 +332,11 @@ function paint(S, ui) {
 	paintSources(S, m, v, p, live);
 }
 
-/** The GeoJSON overlays (accuracy circle, track, layers): only once the style is loaded; its styledata paints again. */
+/** The GeoJSON overlays (accuracy circle, track, layers): only once the style is loaded; its style.load paints again. */
 function paintSources(S, m, v, p, live) {
 	try {
-		if (!m.isStyleLoaded())
-			return; // the styledata of the new style paints again
+		if (!S.styled)
+			return; // style.load paints again
 		overlays(m);
 	} catch {
 		return; // a map being removed
