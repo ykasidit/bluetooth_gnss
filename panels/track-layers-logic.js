@@ -652,6 +652,8 @@ export function layerEnd(r) {
 export function pickedRefusal(r) {
 	if (!r || typeof r !== 'object')
 		return null;
+	if (r.error === 'no_space')
+		return 'Not enough free space on this device.';
 	if (r.error === 'too_big')
 		return 'The file is larger than 200 MB.';
 	if (typeof r.path !== 'string' || pickedName(r) === null)

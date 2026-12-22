@@ -1,5 +1,7 @@
 package com.clearevo.libbluetooth_gnss_service;
 
+import org.jspecify.annotations.Nullable;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -67,17 +69,46 @@ public final class track_import {
         return b.toString();
     }
 
-    /** Copies [in] to [dst]; false (and [dst] removed) when it is larger than [max] bytes. */
-    public static boolean copy_bounded(InputStream in, File dst, long max) throws IOException {
+    /** The copy would leave too little room on the disk. */
+    public static final class no_space_exception extends IOException {
+        no_space_exception() {
+            super("no_space");
+        }
+    }
+
+    /** copy_bounded without a floor for the free space. */
+    static boolean copy_bounded(InputStream in, File dst, long max) throws IOException {
+        return copy_bounded(in, dst, max, new File(dst.getAbsolutePath()).getParentFile(), 0);
+    }
+
+    static final long SPACE_CHECK_BYTES = 4 * 1024 * 1024; // the free space is asked each so many bytes
+
+    static long room_on(@Nullable File disk, long free_min) {
+        return disk == null ? Long.MAX_VALUE / 2 : disk.getUsableSpace() - free_min;
+    }
+
+    /**
+     * Copies [in] to [dst]; false (and [dst] removed) when it is larger than [max] bytes. It leaves [free_min] bytes
+     * free on [disk] (the folder of dst), else no_space_exception and [dst] removed.
+     */
+    public static boolean copy_bounded(InputStream in, File dst, long max, @Nullable File disk, long free_min) throws IOException {
         long n = 0;
         boolean ok = false;
         try (OutputStream out = new FileOutputStream(dst)) {
             final byte[] buf = new byte[64 * 1024];
+            long room = room_on(disk, free_min), asked = 0;
             int r;
             while ((r = in.read(buf)) > 0) {
                 n += r;
                 if (n > max)
                     return false;
+                if (n - asked >= SPACE_CHECK_BYTES) { // others write too
+                    out.flush();
+                    room = Math.min(room, room_on(disk, free_min) + n - r);
+                    asked = n;
+                }
+                if (n > room)
+                    throw new no_space_exception();
                 out.write(buf, 0, r);
             }
             ok = true;

@@ -14,7 +14,7 @@ import { rinexEpoch, rinexEpochsOf, rinexHeader, rinexName, rinexScan, rinexScan
 import { CSV, GPX10, GPX11, KML, TRACK_FORMATS, csvEnd, csvFeed, csvReader, exportPoints, trackFormatLabel, trackFormatMime, trackStats,
 	trackWriter, writerBegin, writerEnd, writerEndTrack, writerStartTrack, writerTake } from '../track-export-logic.js';
 import { LAYERS_MAX } from '../track-layers-logic.js';
-import { clearShareTmp, logFree, readAt, readFile, shareFile, shareFiles, shareWrite } from '../track-files.js';
+import { clearShareTmp, logFree, noSpace, readAt, readFile, shareFile, shareFiles, shareWrite } from '../track-files.js';
 import { Flag, select, sleep } from '../sync.js';
 import { button, card, dialog, el, notice, switchRow, syncKeyed } from '../ui.js';
 
@@ -328,7 +328,7 @@ export const page = {
 					notice(shareOutcomeText(tr, !sent, result));
 			} catch (e) {
 				if (!(e instanceof Cancelled) && !signal.aborted)
-					notice(tr('Could not share. See the Log page.'));
+					notice(noSpace(e) ? tr('Not enough free space on this device.') : tr('Could not share. See the Log page.'));
 			} finally {
 				if (!handed)
 					await clearShareTmp(); // a cancelled or failed export: its part made file goes
@@ -358,7 +358,7 @@ export const page = {
 					notice(shareOutcomeText(tr, !sent, tr('{n} epochs', { n: s.epochs })));
 			} catch (e) {
 				if (!(e instanceof Cancelled) && !signal.aborted)
-					notice(tr('Could not share. See the Log page.'));
+					notice(noSpace(e) ? tr('Not enough free space on this device.') : tr('Could not share. See the Log page.'));
 			} finally {
 				if (!handed)
 					await clearShareTmp(); // a cancelled or failed export: its part made file goes

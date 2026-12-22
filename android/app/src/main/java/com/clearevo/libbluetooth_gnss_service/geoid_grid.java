@@ -228,6 +228,13 @@ public final class geoid_grid {
      * so a wrong or too-large file never replaces a good model. The header, or null with why[0].
      */
     public static header install(java.io.InputStream in, File dir, String[] why) {
+        return install(in, dir, why, FREE_MIN);
+    }
+
+    static final long FREE_MIN = 250L * 1000 * 1000; // as beside a running recording, which stops under 200 MB
+
+    /** free_min: the room the copy leaves free on the disk. */
+    public static header install(java.io.InputStream in, File dir, String[] why, long free_min) {
         if (in == null || dir == null)
             return fail(why, "unreadable");
         if (!dir.isDirectory() && !dir.mkdirs())
@@ -235,7 +242,7 @@ public final class geoid_grid {
         final File tmp = new File(dir, FILE + ".new");
         boolean done = false;
         try {
-            if (!track_import.copy_bounded(in, tmp, MAX_BYTES))
+            if (!track_import.copy_bounded(in, tmp, MAX_BYTES, dir, free_min))
                 return fail(why, "larger than 1 GB");
             final reader r = open(tmp, why);
             if (r == null)
@@ -252,6 +259,8 @@ public final class geoid_grid {
             }
             done = true;
             return r.h;
+        } catch (track_import.no_space_exception e) {
+            return fail(why, "no_space");
         } catch (IOException e) {
             return fail(why, "unreadable");
         } finally {

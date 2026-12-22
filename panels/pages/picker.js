@@ -8,11 +8,13 @@ import { callOr } from '../bridge.js';
 import { tr } from '../lang.js';
 import { pref, setPref } from '../prefs.js';
 import { button, card, dialog, el, fill, keepFocus, tapAction } from '../ui.js';
+import { every } from '../sync.js';
 import * as A from '../connect-args-logic.js';
 import { pairedOf, shortAddr, sortPaired } from '../connect-logic.js';
 import { bleScanResult, sourceAllowed, startSource, usbDeviceSubtitle, usbName } from './picker-logic.js';
 import { pickedThenConnect } from '../main-connect.js';
 
+const PAIRED_MS = 2000; // as the main screen's check
 const get = (k) => pref(k, null);
 const T = (en, a) => tr(en, a);
 const LABELS = { bt: () => 'Bluetooth', usb: () => 'USB', tcp: () => tr('Network'), serial: () => tr('Serial port') };
@@ -39,12 +41,15 @@ function tile(title, sub, onPick, off) {
 	return b;
 }
 
-async function btPart(box, ctx) {
+/** The Bluetooth part; ps.again (page state) looks at the paired list again: a receiver paired in Android's settings
+ *  meanwhile appears by itself, as in the Dart screen. A scan's results and the focus stay. */
+async function btPart(box, ctx, ps) {
 	const all = await pairedList(ctx.signal);
 	if (ctx.signal.aborted)
 		return;
+	const paired = el('div');
+	let shown = JSON.stringify(all);
 	const last = String(get('target_bdaddr') ?? '');
-	const [likely, other] = sortPaired(all, last);
 	const bleOn = A.expAllowed('ble', get), raceOn = A.expAllowed('racebox', get);
 	async function pick(addr) {
 		await setPref('source', 'bt');
@@ -63,12 +68,26 @@ async function btPart(box, ctx) {
 			: tr('RaceBox: experimental, turned off. Turn it on in Settings > Experimental features.');
 		return tile(d.name, bleOff || raceOff ? addr + '\n' + why : addr, () => pick(d.addr), bleOff || raceOff);
 	};
-	fill(box, 
-		all.length === 0 ? el('p', null, tr("No paired Bluetooth devices yet. Switch the receiver on, then pair it in Android's Bluetooth settings.")) : null,
-		likely.length ? el('h2', null, tr('Likely GPS receivers')) : null, ...likely.map(dev),
-		other.length ? el('h2', null, tr('Other paired devices')) : null, ...other.map(dev),
+	function showPaired(l) {
+		const [likely, other] = sortPaired(l, last);
+		keepFocus(paired, () => fill(paired,
+			l.length === 0 ? el('p', null, tr("No paired Bluetooth devices yet. Switch the receiver on, then pair it in Android's Bluetooth settings.")) : null,
+			likely.length ? el('h2', null, tr('Likely GPS receivers')) : null, ...likely.map(dev),
+			other.length ? el('h2', null, tr('Other paired devices')) : null, ...other.map(dev)));
+	}
+	async function again() {
+		const l = await pairedList(ctx.signal);
+		const key = JSON.stringify(l);
+		if (ctx.signal.aborted || key === shown)
+			return;
+		shown = key;
+		showPaired(l);
+	}
+	ps.again = again;
+	showPaired(all);
+	fill(box, paired,
 		tile(tr('Not listed? Pair a new receiver'), tr("Opens Android's Bluetooth settings. Come back here when it is paired."), () => callOr('open_phone_blueooth_settings', null, false)),
-		tile(tr('Refresh the list'), '', () => btPart(box, ctx)),
+		tile(tr('Refresh the list'), '', () => btPart(box, ctx, ps)),
 		bleOn ? bleScan(all.map((d) => d.addr), ctx) : tile(tr('Scan for Bluetooth LE receivers'), tr('Experimental, turned off. Turn it on in Settings > Experimental features.'), () => null, true),
 		tile(tr('Try a DEMO (no receiver)'), tr('Replays a recorded track, labelled DEMO. Not sent to other apps unless you turn that on in Settings.'), pickDemo));
 }
@@ -232,6 +251,7 @@ export const page = {
 		const offLine = A.SOURCE_IDS.every((id) => sourceAllowed(id, get)) ? null
 			: el('p', { class: 'rs', 'data-id': 'exp_sources_off' }, tr('USB, Network and Serial port receivers are experimental. Turn them on in Settings > Experimental features.'));
 		const beta = el('p', { class: 'rs' }, tr('Beta: new in this version and not yet tested with many receivers. If it does not work with yours, please report it (Menu > Report an issue).'));
+		const ps = { again: /** @type {(() => Promise<void>)|null} */ (null) };
 		async function draw() {
 			const part = el('div'); // this source's own box: a list that answers after another source was chosen fills nothing shown
 			const kids = A.SOURCE_IDS.map((id) => {
@@ -244,10 +264,11 @@ export const page = {
 				return c;
 			});
 			keepFocus(chips, () => fill(chips, ...kids));
+			ps.again = null;
 			beta.hidden = source === 'bt';
 			fill(body, part);
 			if (source === 'bt')
-				await btPart(part, ctx);
+				await btPart(part, ctx, ps);
 			else if (source === 'usb')
 				await usbPart(part, ctx);
 			else if (source === 'serial')
@@ -257,5 +278,6 @@ export const page = {
 		}
 		root.append(card('', chips, offLine, beta, body));
 		await draw();
+		await every(PAIRED_MS, () => (ps.again ? ps.again() : Promise.resolve()), { signal: ctx.signal });
 	},
 };

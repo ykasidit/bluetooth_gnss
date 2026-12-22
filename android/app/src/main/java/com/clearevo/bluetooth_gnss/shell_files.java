@@ -159,8 +159,13 @@ final class shell_files {
         }
     }
 
-    /** {bytes}: the file's size after the write; the folder is made when missing. */
+    /** write() as beside a running recording. */
     static outcome write(File root, @Nullable Object name, @Nullable Object b64, @Nullable Object append) {
+        return write(root, name, b64, append, shell_logic.WRITE_FREE_MIN);
+    }
+
+    /** {bytes}: the file's size after the write; the folder is made when missing. free_min: the room it leaves free. */
+    static outcome write(File root, @Nullable Object name, @Nullable Object b64, @Nullable Object append, long free_min) {
         if (!(b64 instanceof String))
             return outcome.err(shell_logic.E_BAD_ARGS, "b64");
         if (append != null && !(append instanceof Boolean))
@@ -181,7 +186,7 @@ final class shell_files {
             final long after = shell_logic.size_after(f.isFile() ? f.length() : 0, data.length, app);
             if (after < 0)
                 return outcome.err(shell_logic.E_TOO_BIG, "too_big");
-            if (root.getUsableSpace() - data.length < shell_logic.WRITE_FREE_MIN)
+            if (root.getUsableSpace() - data.length < free_min)
                 return outcome.err(shell_logic.E_IO, "storage_full");
             try (FileOutputStream o = new FileOutputStream(f, app)) {
                 o.write(data);

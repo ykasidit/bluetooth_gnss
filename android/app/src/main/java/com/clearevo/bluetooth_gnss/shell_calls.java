@@ -217,7 +217,8 @@ final class shell_calls {
                 job = () -> shell_files.read(root, kind, call.argument("name"), call.argument("offset"), call.argument("len"));
                 break;
             case FILE_WRITE:
-                job = () -> shell_files.write(root, call.argument("name"), call.argument("b64"), call.argument("append"));
+                final long free_min = shell_logic.free_floor(h.busy_names(shell_logic.DIR_LOG));
+                job = () -> shell_files.write(root, call.argument("name"), call.argument("b64"), call.argument("append"), free_min);
                 break;
             case FILE_DELETE:
                 job = () -> shell_files.delete(root, kind, call.argument("name"), busy);

@@ -865,7 +865,9 @@ async function addPicked(S, cmd, r, signal) {
 	if (!r || typeof r !== 'object' || signal.aborted)
 		return;
 	let msg;
-	if (r.error === 'too_big')
+	if (r.error === 'no_space')
+		msg = tr('Not enough free space on this device.');
+	else if (r.error === 'too_big')
 		msg = tr('The file is larger than 200 MB.');
 	else if (typeof r.path !== 'string')
 		msg = tr('Could not read the file.');

@@ -773,7 +773,8 @@ public final class app_calls {
             Log.d(TAG, "handleExternalIntent: a track file for the map"); // never its name
             intent.setAction(null);
             intent.setData(null);
-            new Thread(() -> m_track_import = import_track(track), "track_import").start();
+            final long free_min = free_floor();
+            new Thread(() -> m_track_import = import_track(track, free_min), "track_import").start();
             return;
         }
 
@@ -865,8 +866,9 @@ public final class app_calls {
                 return;
             }
             final Handler main = new Handler(getMainLooper());
+            final long free_min = free_floor();
             new Thread(() -> {
-                final HashMap<String, Object> m = import_geoid(uri);
+                final HashMap<String, Object> m = import_geoid(uri, free_min);
                 main.post(() -> r.success(m));
             }, "geoid_import").start();
             return;
@@ -882,8 +884,9 @@ public final class app_calls {
                 return;
             }
             final Handler main = new Handler(getMainLooper());
+            final long free_min = free_floor();
             new Thread(() -> {
-                final HashMap<String, Object> m = import_track(uri);
+                final HashMap<String, Object> m = import_track(uri, free_min);
                 main.post(() -> r.success(m));
             }, "track_import").start();
             return;
@@ -1389,6 +1392,12 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
     static final int PICK_GEOID_FILE = 18; // WP18; 5 and 6 are WP19's, 7..17 left for other pickers
     app_result m_geoid_pick = null; // main thread only
 
+    // the room an import leaves free (main thread: the service's fields)
+    long free_floor() {
+        final bluetooth_gnss_service svc = Util.state_source(mBound, m_service, bluetooth_gnss_service.curInstance);
+        return shell_logic.free_floor(svc == null ? java.util.Set.of() : new java.util.HashSet<>(svc.rec_files_open()));
+    }
+
     File geoid_dir() {
         return new File(getFilesDir(), com.clearevo.libbluetooth_gnss_service.geoid_grid.DIR);
     }
@@ -1423,11 +1432,11 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
     }
 
     // off the main thread; the trace gets the grid size, never the file's name
-    HashMap<String, Object> import_geoid(Uri uri) {
+    HashMap<String, Object> import_geoid(Uri uri, long free_min) {
         final String[] why = new String[1];
         com.clearevo.libbluetooth_gnss_service.geoid_grid.header h = null;
         try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
-            h = com.clearevo.libbluetooth_gnss_service.geoid_grid.install(in, geoid_dir(), why);
+            h = com.clearevo.libbluetooth_gnss_service.geoid_grid.install(in, geoid_dir(), why, free_min);
         } catch (Throwable tr) {
             why[0] = "unreadable";
         }
@@ -1475,7 +1484,7 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
     }
 
     // copies a track file into the cache for the map (off the main thread); {path, name} or {error}
-    HashMap<String, Object> import_track(Uri uri) {
+    HashMap<String, Object> import_track(Uri uri, long free_min) {
         final HashMap<String, Object> m = new HashMap<>();
         String name = "";
         try (android.database.Cursor c = getContentResolver().query(uri, new String[] {android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
@@ -1495,7 +1504,7 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
             try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
                 if (in == null)
                     throw new java.io.IOException("no stream");
-                if (!com.clearevo.libbluetooth_gnss_service.track_import.copy_bounded(in, dst, com.clearevo.libbluetooth_gnss_service.track_import.MAX_BYTES)) {
+                if (!com.clearevo.libbluetooth_gnss_service.track_import.copy_bounded(in, dst, com.clearevo.libbluetooth_gnss_service.track_import.MAX_BYTES, dir, free_min)) {
                     Log.d(TAG, "track import: larger than the cap");
                     m.put("error", "too_big");
                     return m;
@@ -1505,6 +1514,9 @@ D/btgnss_mainactvty(15208): 	at com.clearevo.bluetooth_gnss.MainActivity$1.handl
             Log.d(TAG, "track import: copied " + dst.length() + " bytes"); // never the name or the path
             m.put("path", dst.getAbsolutePath());
             m.put("name", name);
+        } catch (com.clearevo.libbluetooth_gnss_service.track_import.no_space_exception e) {
+            Log.d(TAG, "track import: not enough free space");
+            m.put("error", "no_space");
         } catch (Throwable tr) {
             Log.d(TAG, "track import: failed: " + tr.getClass().getSimpleName());
             m.put("error", "unreadable");

@@ -30,7 +30,17 @@ public final class shell_logic {
     public static final int NAME_BYTES_MAX = 255; // Android's file systems; a 64-letter label of the Flutter build is up to 230
     public static final int READ_MAX = 1024 * 1024; // one file_read
     public static final long WRITE_FILE_MAX = 2048L * 1024 * 1024; // a file the page writes: a day of 10 Hz GPX passes 250 MB (final 6 F1)
-    public static final long WRITE_FREE_MIN = 250L * 1000 * 1000; // left free by a write: a running recording stops under 200 MB
+    // what a made file or an import leaves free: a running recording stops under 200 MB, else only room for the system
+    public static final long WRITE_FREE_MIN = 250L * 1000 * 1000, WRITE_FREE_MIN_IDLE = 20L * 1000 * 1000;
+
+    /** The room to leave free; busy: the names in the log folder that are being written (the trace is always one). */
+    public static long free_floor(Set<String> busy) {
+        for (String n : busy)
+            if (page_name_error(DIR_LOG, n) == null)
+                return WRITE_FREE_MIN; // a recording is open
+        return WRITE_FREE_MIN_IDLE;
+    }
+
     public static final int LIST_MAX = 10000; // entries of one files_list
     public static final int SHARE_FILES_MAX = 100;
     public static final int URL_CHARS_MAX = 8192;

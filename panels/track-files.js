@@ -54,6 +54,9 @@ export async function readFile(dir, name, onChunk, signal) {
 	}
 }
 
+/** True when Java refused a file_write for want of room (shell_files.write). */
+export const noSpace = (e) => !!e && typeof e.message === 'string' && e.message.includes('storage_full');
+
 /** A text file made in share_tmp, written in pieces (the first write replaces an old file of that name). */
 export function shareFile(name) {
 	return { name, held: [], size: 0, started: false, enc: new TextEncoder() };

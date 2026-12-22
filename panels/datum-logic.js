@@ -155,6 +155,8 @@ const GTX_REFUSALS = new Set(['size does not match the header', 'not a GTX heade
 
 /** A geoid model import refusal from Java (codes, never shown). */
 export function geoidErrorText(why, t) {
+	if (why === 'no_space')
+		return t('Not enough free space on this device.');
 	if (why === 'larger than 1 GB')
 		return t('The file is larger than 1 GB.');
 	if (GTX_REFUSALS.has(why))

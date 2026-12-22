@@ -5,7 +5,7 @@
 // sheet. Decisions in log-logic.js.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { call, callOr } from '../bridge.js';
-import { clearShareTmp } from '../track-files.js';
+import { clearShareTmp, noSpace } from '../track-files.js';
 import { dlog, logError } from '../app-log.js';
 import { tr } from '../lang.js';
 import { Flag, every, isAbort, select, sleep } from '../sync.js';
@@ -344,7 +344,7 @@ export const page = {
 				} else {
 					logError(`log: could not send the log file at ${stage}: ${shareFailText(e)}`);
 					stage = 'failed'; // not handed to an app: the file goes
-					fail(tr('Could not send the log file. Try Open a GitHub issue, or copy lines from the log.'));
+					fail(noSpace(e) ? tr('Not enough free space on this device.') : tr('Could not send the log file. Try Open a GitHub issue, or copy lines from the log.'));
 				}
 			} finally {
 				s.packing = false;

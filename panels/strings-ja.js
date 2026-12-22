@@ -608,6 +608,7 @@ export const JA_TEXT = {
 	"Not connected - trying again every 5 s": "未接続 - 5 秒ごとに再試行中",
 	"Not connected: no data comes in.": "未接続: データは届きません。",
 	"Not enough free space on this phone to pack the log (about {len} MB needed). Free some space, or use Open a GitHub issue.": "この端末にログをまとめるための空き容量がありません (約 {len} MB 必要)。空き容量を増やすか、「GitHub issue を開く」を使ってください。",
+	"Not enough free space on this device.": "この端末の空き容量が足りません。",
 	"Not enough free space to make the file (about {total} needed).": "ファイルを作る空き容量がありません (約 {total} 必要)。",
 	"Not listed? Pair a new receiver": "一覧にない場合: 新しい受信機をペア設定",
 	"Not recording": "記録していません",
