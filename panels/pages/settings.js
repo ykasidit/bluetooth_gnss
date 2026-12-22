@@ -7,7 +7,7 @@
 import { callOr } from '../bridge.js';
 import { tr, trFrom } from '../lang.js';
 import { pref, setPref } from '../prefs.js';
-import { button, card, chev, choiceRow, confirmDialog, dialog, el, iconCard, notice, switchRow, textRow } from '../ui.js';
+import { brief, button, card, chev, choiceRow, confirmDialog, dialog, el, iconCard, notice, switchRow, textRow } from '../ui.js';
 import { alarmArgs, alarmsOn, alarmsOnText } from '../alarm-logic.js';
 import { P_EXP_ON, expAllowed, expOffHint } from '../experimental-logic.js';
 import { OFFSET_KEYS, P_SEND, mockSendOf, testOffsetsHint } from '../mock-options-logic.js';
@@ -56,9 +56,6 @@ function reachRows(ctx) {
 		fam,
 	];
 }
-
-/** A row's few words, the whole text behind its info button. */
-const brief = (short, full) => ({ short: tr(short), more: tr(full) });
 
 function openAppRow(ctx) {
 	const pkg = String(get('open_app') || '');

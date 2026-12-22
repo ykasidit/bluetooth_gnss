@@ -16,7 +16,7 @@ export const WARNING = Object.freeze([
 	'Who can see it: anyone who has the link. The link holds the key; whoever you send it to can pass it on.',
 	'Where it goes: through the relay at clearevo.com. It is encrypted on this phone, so the relay cannot read it.',
 	'Viewers see the position on a map: their browser loads the map of that area from OpenFreeMap (tiles.openfreemap.org).',
-	'How long it is kept: the relay keeps the newest message for viewers who open the link later; its code sets no time limit. Stop replaces it with "sharing stopped". If the phone loses its connection first, the last position stays there.',
+	'How long it is kept: the relay keeps the newest message, with no time limit, until you tap Stop. If the phone loses its connection first, the last position stays there.',
 	'Sharing stops when you tap Stop or Disconnect. It goes on with the screen off while the app is connected.',
 ]);
 export const CONSENT = 'I understand: anyone with the link can see my position while I share.';

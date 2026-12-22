@@ -4,7 +4,7 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { tr } from '../lang.js';
 import { setPref } from '../prefs.js';
-import { card, choiceRow, el, notice, switchRow } from '../ui.js';
+import { brief, card, choiceRow, el, lead, notice, switchRow } from '../ui.js';
 import {
 	ACC_CMS, ALARM_KEYS, CORR_AGE_SECS, NOFIX_SECS, NTRIP_DOWN_SECS, PDOPS, RTK_NOTFIXED_SECS, SATS_MIN, accLabel, alarmArgs, alarmPresetsFor,
 	alarmsOn, alarmsOnText, countLabel, presetMatching, secsLabel,
@@ -66,7 +66,7 @@ function rows() {
 		choiceRow('alarm_acc_cm', tr('Accuracy worse than'), ACC_CMS.map((c) => [c, accLabel(tr, c, u)]), ch),
 		choiceRow('alarm_pdop', tr('PDOP above'), PDOPS.map((d) => [d, countLabel(tr, d)]), ch),
 		choiceRow('alarm_sats_min', tr('Satellites used fewer than'), SATS_MIN.map((s) => [s, countLabel(tr, s)]), ch),
-		el('div', { class: 'row rs' }, tr('Accuracy is the one sent to other apps (GST, else u-blox PUBX, else DOP x the receiver\'s CEP). Correction age is the receiver\'s own (GGA), else the time since the stream\'s last data.')),
+		lead(brief('Accuracy = the one sent to apps. Correction age = the receiver\'s own, else time since the last data.', 'Accuracy is the one sent to other apps (GST, else u-blox PUBX, else DOP x the receiver\'s CEP). Correction age is the receiver\'s own (GGA), else the time since the stream\'s last data.'), tr('Accuracy')),
 		switchRow('alarm_sound', tr('Sound'), tr('A tone at the alarm volume'), ch),
 		switchRow('alarm_vibrate', tr('Vibrate'), null, ch),
 		switchRow('alarm_notify', tr('Notification'), tr('When an alarm starts and clears, on the "Alarms" channel you can change in Android\'s settings'), ch),

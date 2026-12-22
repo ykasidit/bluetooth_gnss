@@ -63,6 +63,9 @@ export function syncChildren(node, kids) {
 		node.removeChild(/** @type {Node} */ (node.lastChild));
 }
 
+/** A few words on screen, the whole text behind the info button. @param {string} short @param {string} full English */
+export const brief = (short, full) => ({ short: tr(short), more: tr(full) });
+
 /** The nodes of a redrawn list, one per key: a node is built again only when its signature (everything its content
  *  depends on, the language included) changed; a key no longer listed is forgotten. Give the result to syncChildren:
  *  a row that did not change keeps its node, so a press on its button, an opened <details> and TalkBack's focus stay

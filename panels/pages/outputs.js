@@ -6,7 +6,7 @@ import { callOr } from '../bridge.js';
 import { tr } from '../lang.js';
 import { pref, watchPrefs } from '../prefs.js';
 import { sleep } from '../sync.js';
-import { chev, button, card, choiceRow, el, switchRow, syncChildren, textRow } from '../ui.js';
+import { brief, button, card, chev, choiceRow, el, lead, switchRow, syncChildren, textRow } from '../ui.js';
 import {
 	CASTER_DEFAULT_MOUNT, NMEA_OUT_KINDS, OUTPUT_POLL_MS, UDP_OUT_DEFAULT_HOST, expAllowedOf, extrasRows, nmeaOutKindPref,
 	ntripSrvMissing, outExtraArgs, outExtraStatusRows, outputStatusRows, validateNmeaOutHost, validateNmeaOutPort,
@@ -39,7 +39,7 @@ function udpBtSection(k) {
 	return [
 		k('udpbt_note', () => note(tr('Experimental, not yet tested by the developer with real devices. The same sentences as the TCP output (Sentences to send, below).'))),
 		ok ? null : k('udpbt_off', () => note(expOffHint(tr), 'exp_out_udp_bt_off')),
-		k(`udp_out_on/${ok}`, () => switchRow('udp_out_on', tr('NMEA UDP output'), tr('One datagram per read to the host and port below. 127.0.0.1 = apps on this phone only; an address ending in .255 = every device on the local network.'), { disabled: !ok })),
+		k(`udp_out_on/${ok}`, () => switchRow('udp_out_on', tr('NMEA UDP output'), brief('To the host and port below. 127.0.0.1 = apps on this phone only.', 'One datagram per read to the host and port below. 127.0.0.1 = apps on this phone only; an address ending in .255 = every device on the local network.'), { disabled: !ok })),
 		udp && ok ? k('udp_out_host', () => textRow('udp_out_host', tr('Host'), { placeholder: UDP_OUT_DEFAULT_HOST, inputmode: 'url', check: (v) => validateNtripSrvHost(v, t) })) : null,
 		udp && ok ? k('udp_out_port', () => textRow('udp_out_port', tr('Port'), { placeholder: '10110', inputmode: 'numeric', check: (v) => validateNmeaOutPort(v, t) })) : null,
 		k(`bt_out_on/${ok}`, () => switchRow('bt_out_on', tr('NMEA Bluetooth output'), { short: tr('A paired device reads the sentences. Anyone paired with this phone can connect.'), more: tr('Over this phone\'s Bluetooth serial port, for example a PC or a data logger. Up to 8 at once.') }, { disabled: !ok })),
@@ -52,7 +52,7 @@ function ntripServerSection(k, missing) {
 	const v1 = String(pref('ntrip_srv_version', '2')) === '1';
 	const caster = on('caster_on');
 	return [
-		k('srv_note', () => note(tr("Experimental, not yet tested by the developer with a real base receiver or caster. The receiver's own RTCM 3 frames (checked with their CRC) are sent; set the receiver up as a base first."))),
+		k('srv_note', () => lead(brief('Experimental, not tested with a real base or caster. Set the receiver up as a base first.', "Experimental, not yet tested by the developer with a real base receiver or caster. The receiver's own RTCM 3 frames (checked with their CRC) are sent; set the receiver up as a base first."), tr('NTRIP server'))),
 		ok ? null : k('srv_off', () => note(expOffHint(tr), 'exp_ntrip_server_off')),
 		k(`ntrip_srv_on/${ok}`, () => switchRow('ntrip_srv_on', tr('NTRIP server'), tr("Sends the receiver's RTCM corrections to an NTRIP caster, as a base station."), { disabled: !ok })),
 		...(srv && ok ? [
@@ -66,7 +66,7 @@ function ntripServerSection(k, missing) {
 			missing,
 			k('srv_retry', () => note(tr('After a failure it tries again after 5, 10, 20, 40, then every 60 seconds.'))),
 		] : []),
-		k(`caster_on/${ok}`, () => switchRow('caster_on', tr('Local NTRIP caster'), tr("NTRIP clients (a rover app on this phone, or on the network if allowed below) get the receiver's RTCM from this phone. Up to 8 at once."), { disabled: !ok })),
+		k(`caster_on/${ok}`, () => switchRow('caster_on', tr('Local NTRIP caster'), brief("NTRIP clients get the receiver's RTCM from this phone.", "NTRIP clients (a rover app on this phone, or on the network if allowed below) get the receiver's RTCM from this phone. Up to 8 at once."), { disabled: !ok })),
 		...(caster && ok ? [
 			k('caster_port', () => textRow('caster_port', tr('Caster port'), { placeholder: '2101', inputmode: 'numeric', check: (v) => validateNmeaOutPort(v, t) })),
 			k('caster_mount', () => textRow('caster_mount', tr('Mountpoint'), { placeholder: CASTER_DEFAULT_MOUNT, check: (v) => validateNtripSrvMount(v, t) })),
@@ -88,7 +88,7 @@ function renderSettings(memo, box, go) {
 	const sentences = k('sentences', () => el('details', { id: 'nmea_out_sentences', class: 'fold' }, el('summary', null, el('span', null, tr('Sentences to send')), chev()),
 		...NMEA_OUT_KINDS.map(([kk, label]) => switchRow(nmeaOutKindPref(kk), tr(label)))));
 	const kids = [
-		k('intro', () => note(tr("The receiver's own NMEA sentences, as they arrive, for apps that read NMEA over TCP. Test offsets are not applied; binary data (UBX, RTCM) is not sent. Every position sent to Android also carries extras for GIS apps (DOP, accuracy, RTK status, satellites)."))),
+		k('intro', () => lead(brief("The receiver's NMEA sentences as they arrive. No test offset, no UBX or RTCM.", "The receiver's own NMEA sentences, as they arrive, for apps that read NMEA over TCP. Test offsets are not applied; binary data (UBX, RTCM) is not sent. Every position sent to Android also carries extras for GIS apps (DOP, accuracy, RTK status, satellites)."), tr('Output to other apps'))),
 		k('nmea_out_server', () => switchRow('nmea_out_server', tr('NMEA TCP server'), tr('Apps on this phone connect to localhost (127.0.0.1) at the port below. Up to 8 at once.'))),
 		server ? k('nmea_out_port', () => textRow('nmea_out_port', tr('Server port'), { placeholder: '10110', inputmode: 'numeric', check: (v) => validateNmeaOutPort(v, t) })) : null,
 		server ? k('nmea_out_lan', () => switchRow('nmea_out_lan', tr('Allow other devices on the network'), { short: tr(LAN_WARN), more: '', warn: true })) : null,
