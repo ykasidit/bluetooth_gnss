@@ -13,11 +13,11 @@ const KEY = 'mock_lat_offset_meters';
 await review(async ({ h, check }) => {
 	for (const how of ['Android Back', 'the page\'s "<" button']) {
 		const p = await h.open({ prefs: {}, answers: ANSWERS, viewport: { width: 360, height: 2400 }, hash: '#/settings' });
-		await p.page.waitForSelector(`[data-key="${KEY}"] input`, { state: 'attached' });
+		await p.page.waitForSelector(`#page [data-key="${KEY}"] input`, { state: 'attached' });
 		await p.page.evaluate((k) => {
-			/** @type {HTMLDetailsElement} */ (document.querySelector(`[data-key="${k}"]`).closest('details')).open = true;
+			/** @type {HTMLDetailsElement} */ (document.querySelector(`#page [data-key="${k}"]`).closest('details')).open = true;
 		}, KEY);
-		await p.page.click(`[data-key="${KEY}"] input`);
+		await p.page.click(`#page [data-key="${KEY}"] input`);
 		await p.page.keyboard.press('Control+A');
 		await p.page.keyboard.type('5');
 		if (how === 'Android Back')

@@ -1259,6 +1259,8 @@ function offlineShow(ui, open) {
 	ui.offBtn.classList.toggle('on', open);
 	ui.offBtn.setAttribute('aria-pressed', String(open));
 	ui.fit();
+	if (open && !ui.off.prog.hidden)
+		ui.off.job.scrollIntoView({ block: 'nearest' }); // a download runs already: its progress and Cancel first
 }
 
 export const page = {
