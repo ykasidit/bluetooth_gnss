@@ -70,7 +70,7 @@ function paint(root, st, ctx) {
 	const dotCls = 'recdot ' + s;
 	if (P.dot.className !== dotCls)
 		P.dot.className = dotCls;
-	setText(P.title, tr(recTitle(s)));
+	setText(P.title, s === REC_ON ? tr('Recording|state') : tr(recTitle(s)));
 	setText(P.detail, recDetail(tr, s, st.keep.logfile_location_n_bytes, st.keep.logfile_rx_n_bytes, open));
 	setText(P.gate, gate || '');
 	P.gate.hidden = !gate;

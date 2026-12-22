@@ -36,7 +36,8 @@ function fill(s, args) {
 
 /** tr(): the text in `lang`. @param {string} lang @param {string} en @param {Record<string, any>} [args] */
 export function trIn(lang, en, args) {
-	const s = lang === LANG_JA && own(JA_TEXT, en) ? JA_TEXT[en] : en;
+	// "Recording|state": one English word with two Japanese ones; the mark is never shown
+	const s = lang === LANG_JA && own(JA_TEXT, en) ? JA_TEXT[en] : en.replace(/\|state$/, '');
 	return fill(s, args);
 }
 

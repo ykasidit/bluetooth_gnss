@@ -339,6 +339,8 @@ export async function dialog(title, body, buttons, { signal } = {}) {
 	const closer = () => close(null);
 	closers.push(closer);
 	d.showModal();
+	if (!(document.activeElement instanceof HTMLInputElement))
+		d.scrollTop = 0; // the focus goes to the first control: in a long text that is the button below it (final 13 F1)
 	openDialogs.push(d);
 	noticePlace();
 	try {

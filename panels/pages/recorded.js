@@ -259,7 +259,7 @@ export const page = {
 				acts.push(['rinex', tr('Make a RINEX file')]);
 			if (!busy)
 				acts.push(['rename', tr('Rename')], ['delete', tr('Delete')]);
-			const a = await dialog(f.name, busy ? [el('p', { class: 'dim' }, tr(', recording now').replace(/^, /, ''))] : [],
+			const a = await dialog(f.name, busy ? [el('p', { class: 'dim' }, tr('recording now'))] : [],
 				[[null, tr('Cancel')], ...acts], { signal });
 			if (a === 'map')
 				showOnMap([f]);

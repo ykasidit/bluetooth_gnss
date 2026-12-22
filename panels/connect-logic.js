@@ -453,7 +453,7 @@ export function connectingRecText(r, T) {
 }
 
 export function recTitle(r, T) {
-	return r === 'on' ? T('Recording') : r === 'paused' ? T('Recording paused') : T('Not recording');
+	return r === 'on' ? T('Recording|state') : r === 'paused' ? T('Recording paused') : T('Not recording');
 }
 
 /** One setup step for a screen reader. */
