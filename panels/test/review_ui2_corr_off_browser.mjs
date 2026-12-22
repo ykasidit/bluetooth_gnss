@@ -2,8 +2,8 @@
 // made the card one line while corrections are off ("State: Off"; the matrix's target: "a heading, one line, one
 // button"), but there is no button: from the card the way to a caster is Menu > Settings, scroll to "Corrections (RTK /
 // NTRIP)", "Use RTK corrections (NTRIP)" - nothing on the card says so. The NTRIP client in the brief opens its caster
-// settings from its first screen (two taps; the receiver app with NTRIP in the brief: one). One tap on the card (a button, a link, the row itself) must open the corrections
-// settings.
+// settings from its first screen (two taps; the receiver app with NTRIP in the brief: one). One tap on the card (a
+// button, a link, the row itself) must open the corrections settings.
 // Run: node test/review_ui2_corr_off_browser.mjs. Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { review } from './support/review_ui2.mjs';
 
