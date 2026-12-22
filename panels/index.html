@@ -159,6 +159,8 @@ html.wide #page-main > #sats { grid-row: span 3; }
 button.info { color: var(--dim); margin: 0 -10px; }
 .lead { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; margin: 4px 16px; color: var(--dim); font-size: 13px; }
 .lead > .grow { flex: 1 1 0; min-width: 0; }
+.card .lead, section .lead { margin: 4px 0; }
+.hic > .grow, .sechead > .grow { flex: 1 1 0; min-width: 0; }
 .tick { display: flex; align-items: center; justify-content: center; min-width: 48px; min-height: 48px; margin-left: -8px; } /* a tick box's 48 px target */
 input[type=checkbox], input[type=radio] { width: 24px; height: 24px; flex: 0 0 auto; accent-color: var(--used); margin: 0; }
 input[role=switch] { appearance: none; width: 52px; height: 32px; margin: 8px 0; border-radius: 16px; border: 2px solid var(--dim); background: var(--bg); box-sizing: border-box; position: relative; transition: background-color .15s; }
