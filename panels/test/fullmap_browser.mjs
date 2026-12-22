@@ -96,6 +96,8 @@ try {
 		'Base map', 'Street map (OpenFreeMap)', 'Topographic map (OpenTopoMap)', 'My own tile source', 'Recorded tracks', '20261220-101010_track.gpx', 'Files from other apps'])
 		if (!sheet.includes(t))
 			fail('sheet lacks: ' + t);
+	if (/undefined|null|NaN/.test(sheet))
+		fail('the sheet shows a value that is none: ' + sheet);
 	if (sheet.includes('_rx.txt'))
 		fail('the raw log is offered as a map layer');
 	if (!(await p.page.isChecked('#fmb_osm')))

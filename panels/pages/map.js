@@ -972,7 +972,8 @@ function filesSection(S, cmd, signal) {
 		const key = 'log/' + f.name;
 		listed.add(key);
 		const L = layerOf(key);
-		const sub = [tr(recKindLabel(recordedKind(f.name))), localStamp(f.mtime_ms) + (S.sheet && S.sheet.open.has(f.name) ? tr(', recording now') : ''),
+		const kind = recordedKind(f.name); // null: a track file not named by this version
+		const sub = [...(kind === null ? [] : [tr(recKindLabel(kind))]), localStamp(f.mtime_ms) + (S.sheet && S.sheet.open.has(f.name) ? tr(', recording now') : ''),
 			...(L ? [layerInfoText(L.data, '', tr)] : [])].join(' - ');
 		const row = toggle(f.name, sub, !!L, (on) => {
 			if (on)
