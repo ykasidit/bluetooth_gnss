@@ -6,6 +6,7 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { call, listen, on as onShell } from './bridge.js';
 import { onLang, tr } from './lang.js';
+import { icon, setLabel } from './icons.js';
 import { pref, setPref, watchPrefs } from './prefs.js';
 import { el, notice, syncChildren, syncKeyed } from './ui.js';
 import { Channel, TIMEOUT, isAbort } from './sync.js';
@@ -39,11 +40,18 @@ const look = () => V.lookOf((k) => pref(k, null), phoneCountry());
 const T = (en, a) => tr(en, a);
 
 function setText(node, text) {
+	if (node.querySelector && node.querySelector(':scope > .bl')) {
+		setLabel(node, text);
+		return;
+	}
 	if (node.textContent !== text)
 		node.textContent = text;
 }
 
 // ---- At a glance
+
+// in glanceTiles' order: fix, accuracy, satellites used, speed, altitude, HDOP
+const TILE_ICONS = ['my_location', 'target', 'satellite_alt', 'speed', 'landscape', 'change_history'];
 
 function renderGlance() {
 	const box = $('glance');
@@ -51,7 +59,7 @@ function renderGlance() {
 	if (box.children.length !== tiles.length) {
 		box.replaceChildren();
 		for (let i = 0; i < tiles.length; i++)
-			box.append(el('div', { class: 'tile' }, el('div', { class: 'tl' }), el('div', { class: 'tv' })));
+			box.append(el('div', { class: 'tile' }, el('div', { class: 'tl' }, icon(TILE_ICONS[i] || 'info'), el('span', { class: 'bl' })), el('div', { class: 'tv' })));
 	}
 	tiles.forEach(([label, value, unit, live], i) => {
 		const t = box.children[i];
@@ -84,16 +92,23 @@ const fitKey = (v) => `${v.textContent.length} ${window.innerWidth}`;
 
 // ---- Position
 
+const POS_FIRST = new Set(['lat', 'lon']);
+/** @type {HTMLElement[]} */
+let posEls = [];
+
 function renderPosition() {
 	const m = V.positionModel(view, look(), T);
-	const box = $('posrows');
 	const ids = m.rows.map((r) => r[0]).join(',');
+	const box = $('position');
 	if (box.dataset.ids !== ids) {
 		box.dataset.ids = ids;
-		box.replaceChildren(...m.rows.map(([id]) => el('div', { class: 'prow', 'data-row': id }, el('span'), el('span', { class: 'pv', id: id === 'lat' || id === 'lon' ? id : null }))));
+		posEls = m.rows.map(([id]) => el('div', { class: 'prow', 'data-row': id }, el('span'), el('span', { class: 'pv', id: id === 'lat' || id === 'lon' ? id : null })));
+		// the coordinates stand at once; the glance tiles have the rest a person looks for, every value is one tap away
+		$('posrows').replaceChildren(...posEls.filter((_, i) => POS_FIRST.has(m.rows[i][0])));
+		$('posrows2').replaceChildren(...posEls.filter((_, i) => !POS_FIRST.has(m.rows[i][0])));
 	}
 	m.rows.forEach(([, label, value, unit], i) => {
-		const r = box.children[i];
+		const r = posEls[i];
 		setText(r.children[0], label);
 		setText(r.children[1], unit ? `${value} ${unit}` : value);
 	});

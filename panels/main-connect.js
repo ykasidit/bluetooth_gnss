@@ -9,7 +9,8 @@ import { Channel, Flag, select, sleep } from './sync.js';
 import { call, callOr, on as onShell } from './bridge.js';
 import { onLang, phrases, tr, trFrom } from './lang.js';
 import { pref, prefsLoaded, setPref, watchPrefs } from './prefs.js';
-import { button, el, fill, notice, syncKeyed, syncRows } from './ui.js';
+import { button, chev, el, fill, notice, syncKeyed, syncRows } from './ui.js';
+import { icon, setLabel } from './icons.js';
 import { holdCompass } from './main-view.js';
 import * as C from './connect-logic.js';
 import * as A from './connect-args-logic.js';
@@ -361,7 +362,7 @@ function rowActions(r) {
 			case 'receiver':
 				return [button(tr('Choose'), () => {
 					location.hash = '#/picker';
-				}, { main: true }), bt ? button(tr('Pair a receiver'), () => openSystem('open_phone_blueooth_settings'), { main: r.blocked }) : null];
+				}), bt ? button(tr('Pair a receiver'), () => openSystem('open_phone_blueooth_settings'), { main: r.blocked }) : null];
 			case 'mock':
 				return [button(tr('Show me how'), () => {
 					location.hash = '#/guide';
@@ -378,16 +379,17 @@ function rowActions(r) {
 	return [];
 }
 
+const MARK = { done: 'check_circle', todo: 'error', notYet: 'radio_button_unchecked' };
 const WORD = { done: 'done', todo: 'to do', notYet: 'not yet' };
 
 function checkRow(r, i) {
 	const word = tr(WORD[r.mark]);
 	const title = phrases(r.title);
-	return el('li', { class: 'check ' + r.mark, 'data-id': r.id },
+	return el('li', { class: 'check ' + r.mark, 'data-id': r.id }, icon(MARK[r.mark]),
 		el('div', { role: 'group', 'aria-label': C.checkRowSpoken(i + 1, r.title, word, r.detail, T) },
-			el('div', { class: 'ct', 'aria-hidden': 'true' }, el('span', { class: 'mark' }, word), ' ', `${i + 1}. ${title ? title.join('') : r.title}`),
+			el('div', { class: 'ct', 'aria-hidden': 'true' }, el('span', { class: 'mark sr' }, word + ' '), `${i + 1}. ${title ? title.join('') : r.title}`),
 			r.detail ? el('div', { class: 'rs', 'aria-hidden': 'true' }, r.detail) : null),
-		r.id === 'permissions' && r.mark === 'todo' ? el('div', { class: 'rs pre' }, tr("• Nearby devices: to talk to a Bluetooth receiver.\n• Location: Android requires it for an app that provides location to other apps. This app reads your phone's own position only if you choose \"The phone's position\" as the position sent to a corrections caster.\n• Notifications (optional): to show the connection status.")) : null,
+		r.id === 'permissions' && r.mark === 'todo' ? el('details', { class: 'why2' }, el('summary', null, el('span', { class: 'why' }, tr('Why?')), chev()), el('div', { class: 'rs pre' }, tr("• Nearby devices: to talk to a Bluetooth receiver.\n• Location: Android requires it for an app that provides location to other apps. This app reads your phone's own position only if you choose \"The phone's position\" as the position sent to a corrections caster.\n• Notifications (optional): to show the connection status."))) : null,
 		el('div', { class: 'brow left' }, ...rowActions(r)));
 }
 
@@ -403,13 +405,14 @@ function renderChecklist() {
 function renderIdle() {
 	const label = C.connectLabel(s, T);
 	const b = $('connect');
-	b.textContent = label || tr('Connect');
+	setLabel(b, label || tr('Connect'));
 	b.disabled = label === null;
+	b.hidden = label === null; // the open Setup step has the one thing to do then
 	$('istatus').textContent = trFrom(s.status);
 	// kept while it says the same (final 2 F1): an opened "Why?" stays open over the 2 s check
 	const line = s.state === C.READY ? C.idleNoSendText(s.idleSend, T) : null;
 	syncKeyed($('idlesend'), idleKeep, line === null ? [] : line !== '' ? [['line', JSON.stringify([langGen, line]), () => el('p', { class: 'rs' }, line)]]
-		: [['why', String(langGen), () => el('details', null, el('summary', null, tr('Other apps get a position only while this app is connected.'), ' ', el('span', { class: 'why' }, tr('Why?'))),
+		: [['why', String(langGen), () => el('details', null, el('summary', null, el('span', { class: 'rs' }, tr('Other apps get a position only while this app is connected.'), ' ', el('span', { class: 'why' }, tr('Why?'))), chev()),
 			el('p', { class: 'rs pre' }, tr("• While Bluetooth GNSS is the mock location app, most apps get location only while it is connected to your receiver.\n• When disconnected, the internal GPS won't work for most apps.\n• To restore normal GPS, open Developer options > Select mock location app > None.")),
 			button(tr('Open Developer options'), () => openSystem('open_phone_developer_settings')))]]);
 	renderChecklist();
@@ -462,7 +465,7 @@ function renderAlarms() {
 		return /** @type {[string, string, () => Node]} */ ([`a${i}`, head, () => el('div', { class: 'alarm' }, el('div', { class: 'rt' }, head), el('div', { class: 'rs', 'aria-live': 'off' }, detail))]);
 	});
 	items.push(alarms.silenced ? ['silenced', String(langGen), () => el('p', null, tr('Silenced until a new alarm starts'))]
-		: ['silence', String(langGen), () => button(tr('Silence'), silenceAlarms, { id: 'silence' })]);
+		: ['silence', String(langGen), () => button(tr('Silence'), silenceAlarms, { id: 'silence', icon: 'notifications_active', main: true })]);
 	syncKeyed(box, alarmKeep, items);
 	// how long it has lasted ticks in place and is not read out (TalkBack hears an alarm once)
 	box.querySelectorAll('.alarm .rs').forEach((n, i) => {
@@ -508,13 +511,13 @@ function renderBanners() {
 		}))]);
 	if (C.offsetsActive(sess)) {
 		const t = C.offsetNotice(sess('mock_send'), demo, T);
-		out.push(['offset', JSON.stringify([langGen, t]), () => el('div', { class: 'banner', 'data-banner': 'offset' }, el('div', null, t), button(tr('Remove offset'), removeOffsets))]);
+		out.push(['offset', JSON.stringify([langGen, t]), () => el('div', { class: 'banner', 'data-banner': 'offset' }, el('div', null, t), button(tr('Remove offset'), removeOffsets, { icon: 'close' }))]);
 	}
 	const datum = s.sessionMock && typeof s.sessionMock.mock_datum === 'string' ? s.sessionMock.mock_datum : A.mockOptArgs(get).mock_datum;
 	const lines = C.mockShiftNotices(sess, demo, datum, T);
 	if (lines.length) {
 		const t = lines.join('\n');
-		out.push(['mock', JSON.stringify([langGen, t]), () => el('div', { class: 'banner', 'data-banner': 'mock' }, el('div', { class: 'pre' }, t), button(tr('Turn off'), turnOffMockOptions))]);
+		out.push(['mock', JSON.stringify([langGen, t]), () => el('div', { class: 'banner', 'data-banner': 'mock' }, el('div', { class: 'pre' }, t), button(tr('Turn off'), turnOffMockOptions, { icon: 'close' }))]);
 	}
 	syncKeyed($('banners'), bannerKeep, /** @type {[string, string, () => Node][]} */ (out));
 }
@@ -566,7 +569,7 @@ function renderConnected() {
 	const age = typeof send.age_s === 'number' ? send.age_s : 0;
 	$('sdetail').textContent = send.state === 'noRmc' && typeof send.pvt_off === 'string' && send.pvt_off !== ''
 		? tr('The receiver sends its position only as binary messages. To use them, turn on "{name}" in Settings > Experimental features.', { name: tr((expFeature(send.pvt_off) || { name: send.pvt_off }).name) })
-		: C.sendStateDetail(send.state, age, C.sourceShown(s, get), T);
+		: send.state === 'sending' ? '' : C.sendStateDetail(send.state, age, C.sourceShown(s, get), T); // sending: the line above has its age
 	const held = C.heldText(v.held_kmh, sess('mock_send'), T);
 	$('held').textContent = held || '';
 	show('held', held !== null);
@@ -615,6 +618,7 @@ function render() {
 		/** @type {HTMLElement} */ (e).hidden = st !== C.CONNECTED;
 	show('disconnect', st === C.CONNECTING || st === C.CONNECTED);
 	show('fixbadge', st === C.CONNECTED);
+	document.documentElement.classList.toggle('linked', st === C.CONNECTED); // a page's title leaves the badge its room
 	renderDemo(st === C.CONNECTED);
 	holdCompass(); // the Sky view may have been hidden or shown: the compass follows (final 2 F4)
 	renderAlarms();
@@ -632,9 +636,10 @@ function staticWords() {
 	$('loading').textContent = tr('Loading status...');
 	$('hsetup').textContent = tr('Setup');
 	$('glo').replaceChildren(el('h2', null, tr('Garmin GLO tips')), el('p', { class: 'pre' }, tr("• Blue light flashing slowly: waiting for this device. Solid blue: connected.\n• Green light flashing: searching for satellites. Solid green: position fix.\n• The GLO switches itself off after several minutes without a connection. Switch it on just before you tap Connect.\n(From Garmin's GLO 2 manual.)")));
-	$('ccancel').textContent = tr('Cancel');
-	$('disconnect').textContent = tr('Disconnect');
-	$('sdisconnect').textContent = tr('Disconnect');
+	setLabel($('ccancel'), tr('Cancel'));
+	setLabel($('disconnect'), tr('Disconnect'));
+	setLabel($('sdisconnect'), tr('Disconnect'));
+	setLabel($('hposmore'), tr('All position values'));
 	$('hdetails').textContent = tr('Receiver details');
 	$('hsent').textContent = tr('Sent to Android (advanced)');
 	$('hfollow').textContent = tr('Check that your map app follows');
@@ -645,7 +650,7 @@ function staticWords() {
 	$('hmap').textContent = tr('Map');
 	$('hoff').textContent = tr('Offline maps');
 	$('htrip').textContent = tr('Trip');
-	$('tripreset').textContent = tr('Reset');
+	setLabel($('tripreset'), tr('Reset'));
 	$('tripreset').setAttribute('aria-label', tr('Start the trip figures again'));
 	$('tripnote').textContent = tr(TRIP_NOTE);
 	$('glancesec').setAttribute('aria-label', tr('At a glance'));

@@ -3,9 +3,9 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 
 /** The main screen's sections in the menu (lib/home.dart _sections): [words, the element a tap scrolls to, the section
- *  that must be shown for the row to work; null = always]. */
-export const SECTIONS = Object.freeze([['Status', 'page-main', null], ['Position', 'position', 'position'], ['Signal levels', 'hbars', 'sats'],
-	['Sky view', 'sats', 'sats'], ['Trip', 'tripsec', 'tripsec'], ['Map', 'mapsec', 'mapsec'], ['Corrections (NTRIP)', 'corrections', 'corrections']]);
+ *  that must be shown for the row to work; null = always, its icon]. */
+export const SECTIONS = Object.freeze([['Status', 'page-main', null, 'speed'], ['Position', 'position', 'position', 'pin_drop'], ['Signal levels', 'hbars', 'sats', 'signal_cellular_alt'],
+	['Sky view', 'sats', 'sats', 'radar'], ['Trip', 'tripsec', 'tripsec', 'route'], ['Map', 'mapsec', 'mapsec', 'map'], ['Corrections (NTRIP)', 'corrections', 'corrections', 'cell_tower']]);
 /** From this width the menu stands beside the screen (lib/home.dart wideLayoutWidth). */
 export const WIDE_PX = 900;
 export const MAIN = 'main';

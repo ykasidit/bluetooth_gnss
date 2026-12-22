@@ -3,6 +3,7 @@
 // else the session's word (session_info every 2 s: a link that is back has no position yet, R5-A5). One loop per
 // mounted card; the event listener only updates the kept keys and sets a Flag.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
+import { setIcon, setLabel } from './icons.js';
 import { callOr, listen } from './bridge.js';
 import { tr } from './lang.js';
 import { pref, setPref } from './prefs.js';
@@ -45,16 +46,20 @@ function cardParts(root, st, ctx) {
 	const title = el('span', { class: 'rectitle' });
 	const detail = el('div', { class: 'recdetail' });
 	const gate = el('div', { class: 'dim recgate', hidden: true });
-	const record = button('', () => ctx.act('record'), { main: true, id: 'rec_record' });
-	const pause = button('', () => ctx.act(st.shown === REC_ON ? 'pause' : 'resume'), { id: 'rec_pause' });
-	const stop = button('', () => ctx.act('stop'), { id: 'rec_stop' });
-	const files = button('', () => ctx.open(), { id: 'rec_files' });
+	const record = button('', () => ctx.act('record'), { main: true, id: 'rec_record', icon: 'fiber_manual_record' });
+	const pause = button('', () => ctx.act(st.shown === REC_ON ? 'pause' : 'resume'), { id: 'rec_pause', icon: 'pause' });
+	const stop = button('', () => ctx.act('stop'), { id: 'rec_stop', icon: 'stop' });
+	const files = button('', () => ctx.open(), { id: 'rec_files', icon: 'folder_open' });
 	const acts = el('div', { class: 'brow recacts' });
 	root.replaceChildren(el('h2', null, dot, ' ', title), detail, gate, acts);
 	return { dot, title, detail, gate, record, pause, stop, files, acts };
 }
 
 function setText(n, t) {
+	if (n instanceof HTMLButtonElement) {
+		setLabel(n, t);
+		return;
+	}
 	if (n.textContent !== t)
 		n.textContent = t;
 }
@@ -76,6 +81,7 @@ function paint(root, st, ctx) {
 	P.gate.hidden = !gate;
 	setText(P.record, tr('Record'));
 	setText(P.pause, s === REC_ON ? tr('Pause') : tr('Resume'));
+	setIcon(P.pause, s === REC_ON ? 'pause' : 'play_arrow');
 	setText(P.stop, tr('Stop'));
 	setText(P.files, tr('Recorded files'));
 	syncChildren(P.acts, s === REC_OFF ? [P.record, P.files] : [P.pause, P.stop, P.files]);

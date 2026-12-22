@@ -4,12 +4,13 @@
 // link with the log's start header, the marked moment and its tail, or the whole trace gzipped through the share
 // sheet. Decisions in log-logic.js.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
+import { icon, setLabel } from '../icons.js';
 import { call, callOr } from '../bridge.js';
 import { clearShareTmp, noSpace, shareText } from '../track-files.js';
 import { dlog, logError } from '../app-log.js';
 import { tr } from '../lang.js';
 import { Flag, every, isAbort, select, sleep } from '../sync.js';
-import { button, closeTopDialog, confirmDialog, dialog, el, notice } from '../ui.js';
+import { button, closeTopDialog, confirmDialog, dialog, el, lead, notice } from '../ui.js';
 import { copyText } from '../clip.js';
 import {
 	MAX_LINES, MARK_LINE, TRACE_NAME, firstReadStart, gzipLogName, gzipNeedMb, gzipEstimate, gzipRoomOk, headerAfterRead,
@@ -153,6 +154,7 @@ export const page = {
 	id: 'log',
 	title: 'Log',
 	menu: 30,
+	icon: 'article',
 	async mount(root, { signal }) {
 		const s = {
 			lines: /** @type {string[]} */ ([]), pos: 0, midLine: false, carry: '', dec: new TextDecoder('utf-8'), gen: 0,
@@ -224,8 +226,8 @@ export const page = {
 				notice(noSpace(e) ? tr('Not enough free space on this device.') : tr('Could not share.'), FAIL_MS);
 			}
 		}
-		const copyBtn = keepSel(button(tr('Copy selection'), copySel, { disabled: true, id: 'logcopy' }));
-		const shareBtn = keepSel(button(tr('Share selection'), shareSel, { disabled: true, id: 'logshare' }));
+		const copyBtn = keepSel(button(tr('Copy selection'), copySel, { disabled: true, id: 'logcopy', icon: 'content_copy', only: true }));
+		const shareBtn = keepSel(button(tr('Share selection'), shareSel, { disabled: true, id: 'logshare', icon: 'share', only: true }));
 		document.addEventListener('selectionchange', () => {
 			const has = selectedText() !== '';
 			copyBtn.disabled = !has;
@@ -236,9 +238,9 @@ export const page = {
 			s.filterOnly = !s.filterOnly;
 			renderFilter();
 			renderAll();
-		}, { id: 'logfilter' });
+		}, { id: 'logfilter', icon: 'filter_alt', only: true });
 		const renderFilter = () => {
-			filterBtn.textContent = s.filterOnly ? tr('Showing matching lines only') : tr('Show matching lines only');
+			setLabel(filterBtn, s.filterOnly ? tr('Showing matching lines only') : tr('Show matching lines only'));
 			filterBtn.setAttribute('aria-pressed', String(s.filterOnly));
 		};
 		const followBtn = button('', () => {
@@ -246,15 +248,15 @@ export const page = {
 			renderFollow();
 			if (s.follow)
 				renderAll(); // the lines that came while paused
-		}, { id: 'logfollow' });
+		}, { id: 'logfollow', icon: 'vertical_align_bottom', only: true });
 		const renderFollow = () => {
-			followBtn.textContent = s.follow ? tr('Following new lines (tap to pause)') : tr('Paused (tap to follow new lines)');
+			setLabel(followBtn, s.follow ? tr('Following new lines (tap to pause)') : tr('Paused (tap to follow new lines)'));
 			followBtn.setAttribute('aria-pressed', String(s.follow));
 		};
 		renderFilter();
 		renderFollow();
 		const searchId = 'logsearch';
-		const search = el('input', { id: searchId, type: 'search', autocomplete: 'off', spellcheck: 'false' });
+		const search = el('input', { id: searchId, type: 'search', 'aria-label': tr('Search'), placeholder: tr('Search'), autocomplete: 'off', spellcheck: 'false' });
 		search.addEventListener('input', () => {
 			s.search = search.value;
 			renderAll();
@@ -391,10 +393,9 @@ export const page = {
 		}
 
 		root.append(
-			el('p', { class: 'dim' }, logPurpose()),
-			el('div', { class: 'brow logacts' }, button(tr('Report'), report, { main: true, id: 'logreport' }), button(tr('Mark problem'), mark, { id: 'logmark' }), button(tr('Delete the log'), clear, { id: 'logclear' })),
-			el('div', { class: 'row col logsearch' }, el('label', { for: searchId }, el('div', { class: 'rt' }, tr('Search'))), search),
-			el('div', { class: 'brow logview_acts' }, filterBtn, followBtn, copyBtn, shareBtn),
+			lead(logPurpose(), tr('Log')),
+			el('div', { class: 'brow logacts' }, button(tr('Report'), report, { main: true, id: 'logreport', icon: 'send' }), button(tr('Mark problem'), mark, { id: 'logmark', icon: 'flag' }), button(tr('Delete the log'), clear, { id: 'logclear', icon: 'delete', only: true })),
+			el('div', { class: 'bar1 logview_acts' }, el('div', { class: 'find' }, icon('search'), search), filterBtn, followBtn, copyBtn, shareBtn),
 			view);
 
 		// the reader: one loop, the page's signal ends it

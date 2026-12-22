@@ -19,7 +19,7 @@ const MODULES = ['app.js', 'offline-maps.js', 'main-view.js', 'main-connect.js',
 const SAME = new Set(['Bluetooth GNSS', '- Bluetooth GNSS', 'HDOP', 'PDOP', 'VDOP', 'C/N0', 'C/N0, dB-Hz', 'No.', 'N', 'E', 'S', 'W', 'GPS', 'GLONASS', 'Galileo',
 	'BeiDou', 'QZSS', 'NavIC', 'deg', 'm', 'km/h', 'mph', 'kn', 'https://example.org/map.pmtiles']);
 const letters = (s) => /[A-Za-z]{2,}/.test(s);
-const SHOW_CALLS = new Set(['setText', 'notice', 'showNote']);
+const SHOW_CALLS = new Set(['setText', 'setLabel', 'notice', 'showNote']);
 const SHOW_ATTRS = new Set(['aria-label', 'title', 'placeholder', 'text']);
 const SHOW_PROPS = new Set(['textContent', 'title', 'placeholder']);
 
@@ -66,7 +66,7 @@ function scan(file) {
 						if (ts.isPropertyAssignment(p) && SHOW_ATTRS.has(p.name.getText(sf).replace(/['"]/g, '')))
 							check(p, [p.initializer]);
 			} else if (SHOW_CALLS.has(c))
-				check(n, c === 'setText' ? n.arguments.slice(1) : n.arguments.slice(0, 1));
+				check(n, c === 'setText' || c === 'setLabel' ? n.arguments.slice(1) : n.arguments.slice(0, 1));
 			else if (/\.setAttribute$/.test(c) && n.arguments[0] && ts.isStringLiteral(n.arguments[0]) && SHOW_ATTRS.has(n.arguments[0].text))
 				check(n, n.arguments.slice(1));
 		}
@@ -109,7 +109,7 @@ test('index.html: every text is the same in every language or written by a modul
 		if (close)
 			stack.pop();
 		else if (!/\/$/.test(attrs) && !['input', 'br', 'img', 'meta', 'link'].includes(tag))
-			stack.push((/\bid="([^"]+)"/.exec(attrs) || [])[1] || null);
+			stack.push((/\bid="([^"]+)"/.exec(attrs) || [])[1] || (/\bclass="bl"/.test(attrs) ? stack[stack.length - 1] : null)); // .bl: the words of the element around it
 		const own = close ? null : (/\bid="([^"]+)"/.exec(attrs) || [])[1] || null;
 		for (const a of attrs.matchAll(/\b(aria-label|title|placeholder)="([^"]*)"/g))
 			if (letters(a[2]) && !SAME.has(a[2]) && !(own && mods.includes(`'${own}'`) && Object.prototype.hasOwnProperty.call(JA_TEXT, a[2])))

@@ -11,7 +11,7 @@ import { callOr, listen } from './bridge.js';
 import { tr } from './lang.js';
 import { pref, watchPrefs } from './prefs.js';
 import { isAbort } from './sync.js';
-import { card, dialog, el, keepFocus } from './ui.js';
+import { iconCard, dialog, el, keepFocus } from './ui.js';
 import { onView } from './view-feed.js';
 import { paramsStep, rxSendStatusText } from './rx-data-logic.js';
 import { expAllowed } from './experimental-logic.js';
@@ -34,7 +34,6 @@ export function ubxStyle() {
 .ubx .ro .k { color: var(--dim); }
 .ubx .ro .v { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ubx .btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0; }
-.ubx button[aria-pressed=true] { border-color: var(--used); background: var(--sel); }
 .ubx button:disabled { opacity: 0.5; }
 .ubx .res { margin-top: 6px; }
 .ubx label.f { display: block; color: var(--dim); font-size: 13px; margin-top: 6px; }
@@ -320,7 +319,7 @@ export function mountUbloxCard(host, signal) {
 		const key = JSON.stringify([visible, gen, v.rx_model, v.rx_protver, writes, expAllowed('ublox_base', get), portOf(), document.documentElement.lang]);
 		if (force || key !== shape) {
 			shape = key;
-			keepFocus(host, () => host.replaceChildren(...(visible ? [card(tr('u-blox receiver'), ...body(gen, writes))] : [])));
+			keepFocus(host, () => host.replaceChildren(...(visible ? [iconCard('tune', tr('u-blox receiver'), ...body(gen, writes))] : [])));
 			if (host.firstElementChild)
 				host.firstElementChild.classList.add('ubx');
 			seeResult('#ubx_base_result', st.baseResult);

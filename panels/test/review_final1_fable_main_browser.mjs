@@ -74,7 +74,9 @@ try {
 			fail(`F4: Coordinate format "dms" chosen (want ${la} / ${lo}), Position shows: ${JSON.stringify(pos.replace(/\n+/g, ' | '))}`);
 		else
 			ok('F4: Position is in the chosen coordinate format');
-		const missing = ['Altitude (MSL)', 'Ellipsoidal height', 'Geoid separation', 'Speed', 'Course', 'PDOP', 'HDOP', 'VDOP', 'UTM zone'].filter((w) => !pos.includes(w));
+		await p.page.click('#posmore summary'); // the values beside the coordinates are one tap away (UI round, Dec 2026)
+		const full = await p.text('#position');
+		const missing = ['Altitude (MSL)', 'Ellipsoidal height', 'Geoid separation', 'Speed', 'Course', 'PDOP', 'HDOP', 'VDOP', 'UTM zone'].filter((w) => !full.includes(w));
 		if (missing.length)
 			fail(`F4: the Position section lacks the Dart section's rows: ${missing.join(', ')}`);
 		else

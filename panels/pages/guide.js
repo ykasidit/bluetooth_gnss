@@ -26,6 +26,7 @@ export const page = {
 	title: 'Let Android use your receiver',
 	menuTitle: 'Mock location setup', // the row's words, as README and Help name it
 	menu: 70,
+	icon: 'mobile_share',
 	async mount(root, ctx) {
 		const { signal } = ctx;
 		const facts = G.deviceFacts(await callOr('device_info', null, null, { signal }));
@@ -49,7 +50,7 @@ export const page = {
 				if (!links.length)
 					return [];
 				return [...links.map((l) => button(tr('{kind}: {title} ({by})', { kind: l.kind === 'video' ? tr('Video') : tr('Guide'), title: l.title, by: l.by }),
-					() => open(l.url, l.kind, signal))), el('p', { class: 'rs' }, tr('Opens outside the app.'))];
+					() => open(l.url, l.kind, signal), { icon: l.kind === 'video' ? 'smart_display' : 'menu_book' })), el('p', { class: 'rs' }, tr('Opens outside the app.'))];
 			};
 			const step = (n, done, title, doneText, body, buttons, more) => {
 				const ph = phrases(title);

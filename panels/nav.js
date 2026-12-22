@@ -5,12 +5,13 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { callOr, on, post, inApp } from './bridge.js';
 import { applyLang, onLang, tr } from './lang.js';
+import { icon, placeIcons } from './icons.js';
 import { loadPrefs, watchPrefs } from './prefs.js';
 import { applyLook } from './look.js';
 import { appReady, startHooks } from './app-start.js';
 import { MAIN, SECTIONS, WIDE_PX, backAction, hashOf, routeOf } from './router-logic.js';
 import { PAGES } from './pages/registry.js';
-import { closeTopDialog, el, isDialogOpen } from './ui.js';
+import { closeTopDialog, el, fill, isDialogOpen } from './ui.js';
 import { Channel, isAbort, select, sleep } from './sync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -29,6 +30,7 @@ function setMenu(open) {
 	menuOpen = open && !wide.matches;
 	$('menu').hidden = !menuOpen && !(wide.matches && started);
 	$('menubtn').setAttribute('aria-expanded', String(menuOpen));
+	$('scrim').hidden = !menuOpen;
 	if (menuOpen)
 		/** @type {HTMLElement} */ ($('menu').querySelector('a,button')).focus();
 }
@@ -65,6 +67,16 @@ for (const id of new Set(SECTIONS.map((x) => x[2])))
 	if (id !== null)
 		sectionWatch.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
 
+/** The menu marks where the person is. */
+function menuHere() {
+	const at = current ? current.page.id : null;
+	for (const a of $('menu').querySelectorAll('a'))
+		if (at === null ? a.hasAttribute('data-main') : a.getAttribute('data-page') === at)
+			a.setAttribute('aria-current', 'page');
+		else
+			a.removeAttribute('aria-current');
+}
+
 function buildMenu() {
 	const m = $('menu');
 	const rows = PAGES.filter((x) => x.menu !== null && x.menu !== undefined && shownNow(x)).sort((a, b) => a.menu - b.menu);
@@ -72,14 +84,15 @@ function buildMenu() {
 	m.replaceChildren();
 	$('menubtn').setAttribute('aria-label', tr('Menu'));
 	const list = el('nav', { 'aria-label': tr('Menu') });
-	list.append(el('a', { href: hashOf(MAIN), onclick: () => setMenu(false) }, tr('Main screen')));
-	for (const [words, id, needs] of SECTIONS)
-		list.append(el('button', { type: 'button', class: 'sec', 'data-needs': needs, onclick: () => openSection(id) }, tr(words)));
+	list.append(el('a', { href: hashOf(MAIN), onclick: () => setMenu(false), 'data-main': true }, icon('bluetooth_connected'), tr('Main screen')));
+	for (const [words, id, needs, ic] of SECTIONS)
+		list.append(el('button', { type: 'button', class: 'sec', 'data-needs': needs, onclick: () => openSection(id) }, icon(ic), tr(words)));
 	list.append(el('div', { class: 'mh' }, tr('Tools')));
 	for (const p of rows)
-		list.append(el('a', { href: hashOf(p.id), onclick: () => setMenu(false), 'data-page': p.id }, tr(p.menuTitle || p.title)));
+		list.append(el('a', { href: hashOf(p.id), onclick: () => setMenu(false), 'data-page': p.id }, icon(p.icon || 'info'), tr(p.menuTitle || p.title)));
 	m.append(list);
 	sectionRows();
+	menuHere();
 }
 
 // a stored change can show or hide a page (an experimental switch): the menu follows, built again only on a change
@@ -131,11 +144,13 @@ async function show() {
 		current = null;
 	}
 	const main = r.page === MAIN;
+	document.documentElement.classList.toggle('onpage', !main); // the page's own bar is the one bar (index.html)
 	$('page-main').hidden = !main;
 	const host = $('page');
 	host.hidden = main;
 	host.replaceChildren();
 	window.dispatchEvent(new Event('pageshown')); // the main screen is covered or back: its holders re-check (main-view.js)
+	menuHere();
 	if (main) {
 		document.title = 'Bluetooth GNSS';
 		if (jumpTo !== '')
@@ -149,14 +164,19 @@ async function show() {
 	const p = PAGES.find((x) => x.id === r.page);
 	const ac = new AbortController();
 	current = { page: p, ac };
+	menuHere();
 	document.title = tr(p.title) + ' - Bluetooth GNSS';
 	const root = el('main', { class: 'page', 'aria-label': tr(p.title) });
-	host.append(el('div', { class: 'pagebar' }, el('button', { type: 'button', class: 'back', 'aria-label': tr('Back'), onclick: () => goBack() }, '<'), el('h1', null, tr(p.title))), root);
+	host.append(el('div', { class: 'pagebar' }, el('button', { type: 'button', class: 'back iconbtn', 'aria-label': tr('Back'), title: tr('Back'), onclick: () => goBack() }, icon('arrow_back')), el('h1', null, tr(p.title))), root);
 	window.scrollTo(0, 0);
 	if (back > 0 || focusAt >= 0)
 		void scrollBack(back, scrollAc.signal, focusAt);
 	try {
-		await p.mount(root, { signal: ac.signal, sub: r.sub, params: r.params, go, back: () => void goBack() });
+		await p.mount(root, { signal: ac.signal, sub: r.sub, params: r.params, go, back: () => void goBack(),
+			title: (t) => { // a sub-page names itself in the bar
+				fill(/** @type {Element} */ (host.querySelector('.pagebar h1')), t);
+				document.title = (t instanceof Node ? t.textContent : t) + ' - Bluetooth GNSS';
+			} });
 	} catch (e) {
 		if (!ac.signal.aborted) // a page that failed to open says so instead of staying blank
 			root.append(el('p', { class: 'err' }, tr('This page could not be opened.')), el('p', { class: 'dim' }, String(e && e.message || e).slice(0, 200)));
@@ -214,7 +234,9 @@ function menuPlace() {
 }
 wide.addEventListener('change', menuPlace);
 
+placeIcons();
 $('menubtn').addEventListener('click', () => setMenu(!menuOpen));
+$('scrim').addEventListener('click', () => setMenu(false));
 document.addEventListener('keydown', (e) => {
 	if (e.key === 'Escape' && menuOpen)
 		setMenu(false);

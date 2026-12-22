@@ -21,8 +21,8 @@ import { page as settings } from './settings.js';
 import { page as settingsfile } from './settingsfile.js';
 import { page as share } from './share.js';
 
-/** @typedef {{ signal: AbortSignal, sub: string[], params: Record<string, string>, go: (page: string, sub?: string[], params?: Record<string, string>) => void }} PageCtx */
-/** @typedef {{ id: string, title: string, menu: number|null, mount: (root: HTMLElement, ctx: PageCtx) => Promise<void>, visible?: () => boolean }} Page */
+/** @typedef {{ signal: AbortSignal, sub: string[], params: Record<string, string>, title: (t: string|Node) => void, go: (page: string, sub?: string[], params?: Record<string, string>) => void }} PageCtx */
+/** @typedef {{ id: string, title: string, menu: number|null, mount: (root: HTMLElement, ctx: PageCtx) => Promise<void>, visible?: () => boolean, icon?: string, menuTitle?: string }} Page */
 /** @type {Page[]} */
 export const PAGES = [
 	about,

@@ -150,6 +150,7 @@ export const page = {
 	id: 'recorded',
 	title: 'Recorded files',
 	menu: 25,
+	icon: 'folder_open',
 	async mount(root, ctx) {
 		const { signal } = ctx;
 		const st = { files: null, sel: new Set(), free: -1, logDir: '', keep: {}, session: new Set(), changed: new Flag(false) };
@@ -181,7 +182,7 @@ export const page = {
 			return el('div', { class: 'row recrow', role: 'listitem', 'data-name': f.name }, el('label', { class: 'tick' }, box),
 				el('div', { class: 'grow' }, el('div', { class: 'rt recname' }, f.name),
 					el('div', { class: 'rs' }, `${tr(recKindLabel(f.kind))}, ${sizeText(f.bytes)}`, el('br'), sub2)),
-				button(tr('More'), () => menuFor(f), { id: null }));
+				button(tr('More'), () => menuFor(f), { icon: 'more_vert', only: true }));
 		}
 
 		function render() {
@@ -195,18 +196,18 @@ export const page = {
 						for (const f of st.files || [])
 							st.sel.add(f.name);
 						render();
-					}, { id: 'rec_selall' })]);
-				items.push(['refresh', tr('Refresh'), () => button(tr('Refresh'), () => load(), { id: 'rec_refresh' })]);
+					}, { id: 'rec_selall', icon: 'select_all', only: true })]);
+				items.push(['refresh', tr('Refresh'), () => button(tr('Refresh'), () => load(), { id: 'rec_refresh', icon: 'refresh', only: true })]);
 			} else {
 				const n = tr('{n} selected', { n: sel.length });
 				items.push(['n', n, () => el('span', { class: 'recn', id: 'rec_n' }, n)],
-					['selmap', tr('Show selected on map'), () => button(tr('Show selected on map'), () => showOnMap(selected()), { id: 'rec_selmap' })],
-					['selshare', tr('Share selected'), () => button(tr('Share selected'), () => share(selected()), { id: 'rec_selshare' })],
-					['seldel', tr('Delete selected'), () => button(tr('Delete selected'), () => del(selected()), { id: 'rec_seldel' })],
+					['selmap', tr('Show selected on map'), () => button(tr('Show selected on map'), () => showOnMap(selected()), { id: 'rec_selmap', icon: 'map', only: true })],
+					['selshare', tr('Share selected'), () => button(tr('Share selected'), () => share(selected()), { id: 'rec_selshare', icon: 'share', only: true })],
+					['seldel', tr('Delete selected'), () => button(tr('Delete selected'), () => del(selected()), { id: 'rec_seldel', icon: 'delete', only: true })],
 					['selclear', tr('Clear selection'), () => button(tr('Clear selection'), () => {
 						st.sel.clear();
 						render();
-					}, { id: 'rec_selclear' })]);
+					}, { id: 'rec_selclear', icon: 'close', only: true })]);
 			}
 			syncKeyed(bar, barKeep, items);
 			if (files === null) {

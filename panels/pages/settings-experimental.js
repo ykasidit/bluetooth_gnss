@@ -6,7 +6,7 @@
 import { call } from '../bridge.js';
 import { tr } from '../lang.js';
 import { setPref } from '../prefs.js';
-import { button, card, el, notice, switchRow } from '../ui.js';
+import { button, card, el, lead, notice, switchRow } from '../ui.js';
 import { EXP_PREF_KEYS, EXP_SHOWN, P_EXP_ON, expOnIds, expPref, expTell } from '../experimental-logic.js';
 import { dlog } from '../app-log.js';
 import { followSections, get, phraseText, section } from './settings-ui.js';
@@ -34,10 +34,10 @@ function rows() {
 	const anyOn = master || EXP_SHOWN.some((f) => get(expPref(f.id)) === true);
 	const offBtn = button(phraseText('Turn off all experimental features'), offAll, { disabled: !anyOn, id: 'exp_off_all' });
 	return [
-		el('p', null, tr('These features have not been tested by the developer on real devices. They may not work, or may work only with some receivers. Each one moves out of this list once it is confirmed on a real device. Reports are welcome: Menu > Report an issue.')),
+		lead({ short: tr('Not yet tested by the developer on real devices. They may not work, or only with some receivers.'), more: tr('Each one moves out of this list once it is confirmed on a real device. Reports are welcome: Menu > Report an issue.') }, tr('Experimental features')),
 		switchRow(P_EXP_ON, tr('Experimental features'), master ? tr('On: the features ticked below can be used.') : tr('Off: none of the features below can be used.'), { onChange: tell }),
 		...EXP_SHOWN.map((f) => {
-			const r = switchRow(expPref(f.id), phraseText(f.name), tr(f.why), { disabled: !master, onChange: tell });
+			const r = switchRow(expPref(f.id), phraseText(f.name), { short: '', more: tr(f.why) }, { disabled: !master, onChange: tell });
 			r.classList.add('sub');
 			if (!master)
 				r.classList.add('off');

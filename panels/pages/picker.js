@@ -6,6 +6,7 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { callOr } from '../bridge.js';
 import { tr } from '../lang.js';
+import { icon } from '../icons.js';
 import { pref, setPref } from '../prefs.js';
 import { button, card, dialog, el, fill, keepFocus, tapAction } from '../ui.js';
 import { every } from '../sync.js';
@@ -17,6 +18,7 @@ import { pickedThenConnect } from '../main-connect.js';
 const PAIRED_MS = 2000; // as the main screen's check
 const get = (k) => pref(k, null);
 const T = (en, a) => tr(en, a);
+const SOURCE_ICONS = { bt: 'bluetooth', usb: 'usb', tcp: 'lan', serial: 'cable' };
 const LABELS = { bt: () => 'Bluetooth', usb: () => 'USB', tcp: () => tr('Network'), serial: () => tr('Serial port') };
 
 async function pairedList(signal) {
@@ -39,11 +41,13 @@ async function chosen({ params, back }) {
 		await pickedThenConnect();
 }
 
-function tile(title, sub, onPick, off) {
-	const b = el('button', { type: 'button', class: 'tile pick', disabled: off }, el('div', { class: 'rt' }, title), sub ? el('div', { class: 'rs pre' }, sub) : null);
+function tile(ic, title, sub, onPick, off) {
+	const b = el('button', { type: 'button', class: 'tile pick', disabled: off }, icon(ic), el('span', { class: 'grow' }, el('div', { class: 'rt' }, title), sub ? el('div', { class: 'rs pre' }, sub) : null));
 	b.addEventListener('click', () => void tapAction(b, onPick)); // a scan or pick the page was left in ends quietly
 	return b;
 }
+
+const titleOf = (b) => /** @type {HTMLElement} */ (b.querySelector('.rt'));
 
 /** The Bluetooth part; ps.again (page state) looks at the paired list again: a receiver paired in Android's settings
  *  meanwhile appears by itself, as in the Dart screen. A scan's results and the focus stay. */
@@ -70,7 +74,7 @@ async function btPart(box, ctx, ps) {
 		const raceOff = !raceOn && A.isRaceBoxName(d.name);
 		const why = bleOff ? tr('Bluetooth LE: experimental, turned off. Turn it on in Settings > Experimental features.')
 			: tr('RaceBox: experimental, turned off. Turn it on in Settings > Experimental features.');
-		return tile(d.name, bleOff || raceOff ? addr + '\n' + why : addr, () => pick(d.addr), bleOff || raceOff);
+		return tile('bluetooth', d.name, bleOff || raceOff ? addr + '\n' + why : addr, () => pick(d.addr), bleOff || raceOff);
 	};
 	function showPaired(l) {
 		const [likely, other] = sortPaired(l, last);
@@ -90,10 +94,10 @@ async function btPart(box, ctx, ps) {
 	ps.again = again;
 	showPaired(all);
 	fill(box, paired,
-		tile(tr('Not listed? Pair a new receiver'), tr("Opens Android's Bluetooth settings. Come back here when it is paired."), () => callOr('open_phone_blueooth_settings', null, false)),
-		tile(tr('Refresh the list'), '', () => btPart(box, ctx, ps)),
-		bleOn ? bleScan(all.map((d) => d.addr), ctx) : tile(tr('Scan for Bluetooth LE receivers'), tr('Experimental, turned off. Turn it on in Settings > Experimental features.'), () => null, true),
-		tile(tr('Try a DEMO (no receiver)'), tr('Replays a recorded track, labelled DEMO. Not sent to other apps unless you turn that on in Settings.'), pickDemo));
+		tile('add', tr('Not listed? Pair a new receiver'), tr("Opens Android's Bluetooth settings. Come back here when it is paired."), () => callOr('open_phone_blueooth_settings', null, false)),
+		tile('refresh', tr('Refresh the list'), '', () => btPart(box, ctx, ps)),
+		bleOn ? bleScan(all.map((d) => d.addr), ctx) : tile('bluetooth_searching', tr('Scan for Bluetooth LE receivers'), tr('Experimental, turned off. Turn it on in Settings > Experimental features.'), () => null, true),
+		tile('play_circle', tr('Try a DEMO (no receiver)'), tr('Replays a recorded track, labelled DEMO. Not sent to other apps unless you turn that on in Settings.'), pickDemo));
 }
 
 function bleScan(pairedAddrs, ctx) {
@@ -108,25 +112,25 @@ function bleScan(pairedAddrs, ctx) {
 	}
 	async function run() {
 		head.disabled = true;
-		head.firstChild.textContent = tr('Scanning for 10 seconds...');
+		titleOf(head).textContent = tr('Scanning for 10 seconds...');
 		const r = await callOr('ble_scan', { ms: 10000 }, null, { ms: 30000, signal: ctx.signal });
 		if (ctx.signal.aborted)
 			return;
 		const [found, problem] = bleScanResult(r, pairedAddrs, T);
 		void callOr('dlog', { msg: `ble scan: ${found.length} likely receivers${problem === null ? '' : ', with a problem'}` }, null);
 		head.disabled = false;
-		head.firstChild.textContent = tr('Scan for Bluetooth LE receivers');
+		titleOf(head).textContent = tr('Scan for Bluetooth LE receivers');
 		const raceOn = A.expAllowed('racebox', get);
 		fill(list, problem ? el('p', null, problem) : null,
 			found.length === 0 ? el('p', null, tr('No Bluetooth LE receiver found. Switch it on, keep it close, and scan again.')) : null,
 			...found.map((d) => {
 				const line = tr('Bluetooth LE{service} - {addr}', { service: d.nus ? tr(', UART service') : '', addr: shortAddr(d.addr) });
 				const off = A.isRaceBoxName(d.name) && !raceOn;
-				return tile(d.name, off ? line + '\n' + tr('RaceBox: experimental, turned off. Turn it on in Settings > Experimental features.') : line, () => pickFound(d), off);
+				return tile('bluetooth', d.name, off ? line + '\n' + tr('RaceBox: experimental, turned off. Turn it on in Settings > Experimental features.') : line, () => pickFound(d), off);
 			}));
 	}
-	const head = tile(tr('Scan for Bluetooth LE receivers'), tr('For receivers that connect without pairing (Bluetooth LE).'), run, false);
-	head.firstChild.classList.add('scanl');
+	const head = tile('bluetooth_searching', tr('Scan for Bluetooth LE receivers'), tr('For receivers that connect without pairing (Bluetooth LE).'), run, false);
+	titleOf(head).classList.add('scanl');
 	box.append(head, list);
 	return box;
 }
@@ -179,11 +183,11 @@ async function usbPart(box, ctx) {
 		if (ctx.signal.aborted)
 			return;
 		const devs = Array.isArray(l) ? l.filter((d) => d && typeof d === 'object') : [];
-		fill(list, devs.length === 0 ? tile(tr('No USB device found'), tr('Plug the receiver in (a USB OTG adapter may be needed), then refresh.'), () => null, true) : null,
-			...devs.map((d) => tile(usbName(d, T), usbDeviceSubtitle(d, T), () => choose(d), false)));
+		fill(list, devs.length === 0 ? tile('usb', tr('No USB device found'), tr('Plug the receiver in (a USB OTG adapter may be needed), then refresh.'), () => null, true) : null,
+			...devs.map((d) => tile('usb', usbName(d, T), usbDeviceSubtitle(d, T), () => choose(d), false)));
 	}
 	fill(box, el('label', { class: 'row col' }, el('div', { class: 'rt' }, tr('Baud rate')), el('div', { class: 'rs' }, tr("From the receiver's manual (often 9600 or 115200)")), baud),
-		list, msg, tile(tr('Refresh the list'), '', refresh, false));
+		list, msg, tile('refresh', tr('Refresh the list'), '', refresh, false));
 	await refresh();
 }
 
@@ -232,7 +236,7 @@ async function serialPart(box, ctx) {
 			return;
 		const ds = Array.isArray(l) ? l.filter((d) => d && typeof d === 'object') : [];
 		fill(ports, ds.length === 0 ? el('p', null, tr('No serial port found on this device.')) : null,
-			...ds.map((d) => tile(String(d.path ?? ''), d.open_to_apps === true ? tr('Apps may open it') : tr('Not open to apps on this device'), () => {
+			...ds.map((d) => tile('cable', String(d.path ?? ''), d.open_to_apps === true ? tr('Apps may open it') : tr('Not open to apps on this device'), () => {
 				path.value = String(d.path ?? '');
 				err.textContent = '';
 			}, false)));
@@ -248,6 +252,7 @@ export const page = {
 	id: 'picker',
 	title: 'Choose your receiver',
 	menu: null,
+	icon: 'bluetooth_searching',
 	async mount(root, ctx) {
 		let source = startSource(get);
 		const chips = el('div', { class: 'chips', role: 'group', 'aria-label': tr('Choose your receiver') });
@@ -259,7 +264,7 @@ export const page = {
 		async function draw() {
 			const part = el('div'); // this source's own box: a list that answers after another source was chosen fills nothing shown
 			const kids = A.SOURCE_IDS.map((id) => {
-				const c = el('button', { type: 'button', class: 'chip', 'data-source': id, 'aria-pressed': String(id === source), disabled: !sourceAllowed(id, get) },
+				const c = el('button', { type: 'button', class: 'chip', 'data-source': id, 'aria-pressed': String(id === source), disabled: !sourceAllowed(id, get) }, icon(SOURCE_ICONS[id]),
 					LABELS[id](), A.BETA_SOURCES.includes(id) ? el('span', { class: 'betatag' }, tr('BETA')) : null);
 				c.addEventListener('click', () => {
 					source = id;

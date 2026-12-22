@@ -24,6 +24,7 @@ export const page = {
 	id: 'septentrio',
 	title: 'Septentrio receiver',
 	menu: 22,
+	icon: 'tune',
 	/** In the menu only while the experimental switch is on (lib/home.dart). */
 	visible: () => expAllowed('septentrio', get),
 	async mount(root, { signal }) {

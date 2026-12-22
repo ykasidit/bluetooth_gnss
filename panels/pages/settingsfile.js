@@ -9,6 +9,7 @@ export const page = {
 	id: 'settingsfile',
 	title: 'Settings file',
 	menu: null,
+	icon: 'swap_vert',
 	async mount(root, { signal }) {
 		const managed = el('p', { class: 'dim', id: 'managed_set', hidden: true });
 		root.append(card('',

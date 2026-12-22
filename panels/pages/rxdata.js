@@ -4,11 +4,12 @@
 // or RTCM line to see its decoded fields; Save = the receiver log (log_bt_rx + rx_log_set). The u-blox card is on
 // the main screen (ublox-card.js), as in the Flutter screen.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
+import { icon, setIcon, setLabel } from '../icons.js';
 import { call, callOr, listen } from '../bridge.js';
 import { tr } from '../lang.js';
 import { pref, watchPrefs } from '../prefs.js';
 import { isAbort, sleep } from '../sync.js';
-import { dialog, el, notice, switchRow, syncChildren } from '../ui.js';
+import { lead, dialog, el, notice, switchRow, syncChildren } from '../ui.js';
 import * as L from '../rx-data-logic.js';
 import { rxDecode } from '../rx-decode-logic.js';
 import { dlog, rxSend, tapClose, tapOpen, tapPoll, tapReader } from '../rx-tap.js';
@@ -29,7 +30,6 @@ function style() {
 .rx .tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .rx .chips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; }
 .rx .chips button { white-space: nowrap; font-variant-numeric: tabular-nums; flex: 0 0 auto; }
-.rx button[aria-pressed=true] { border-color: var(--used); background: var(--sel); }
 .rx button:disabled { opacity: 0.5; }
 .rx .list { height: 55vh; min-height: 200px; overflow-y: auto; background: var(--bg); border: 1px solid var(--free); border-radius: 6px; margin: 8px; position: relative; }
 .rx .ln { display: block; width: 100%; text-align: left; min-height: 0; padding: 1px 8px; margin: 0; border: 0; border-radius: 0; background: none;
@@ -64,6 +64,7 @@ export const page = {
 	id: 'rxdata',
 	title: 'Receiver data',
 	menu: 20,
+	icon: 'terminal',
 	async mount(root, { signal }) {
 		style();
 		root.classList.add('rx');
@@ -80,10 +81,10 @@ export const page = {
 
 		// ---- the elements (made once; renders update them) ----
 		const statusEl = el('p', { class: 'dim', id: 'rx_status' });
-		const pauseBtn = el('button', { type: 'button', id: 'rx_pause' });
+		const pauseBtn = el('button', { type: 'button', id: 'rx_pause' }, icon('pause'), el('span', { class: 'bl' }));
 		const chipsEl = el('div', { class: 'chips', role: 'group', 'aria-label': tr('Show only these (tap again to show all)') });
 		const saveEl = el('p', { class: 'dim', id: 'rx_save' });
-		const sendToggle = el('button', { type: 'button', id: 'rx_send_open', 'aria-expanded': 'false' }, tr('Send to the receiver'));
+		const sendToggle = el('button', { type: 'button', id: 'rx_send_open', 'aria-expanded': 'false' }, icon('send'), el('span', { class: 'bl' }, tr('Send to the receiver')));
 		const sendBox = el('div', { id: 'rx_sendbox', hidden: true });
 		const listEl = el('div', { class: 'list', id: 'rx_list', role: 'log', 'aria-label': tr('Receiver data') });
 		const linesEl = el('div');
@@ -209,7 +210,8 @@ export const page = {
 
 		function renderStatus() {
 			statusEl.textContent = L.statusLineText(st, tr);
-			pauseBtn.textContent = st.paused ? tr('Paused (tap to show new lines)') : tr('Pause');
+			setLabel(pauseBtn, st.paused ? tr('Paused (tap to show new lines)') : tr('Pause'));
+			setIcon(pauseBtn, st.paused ? 'play_arrow' : 'pause');
 			pauseBtn.setAttribute('aria-pressed', String(st.paused));
 			saveEl.textContent = L.saveText({ save: pref('log_bt_rx', false) === true, connected: st.connected, name: st.p.logfile_rx, bytes: st.p.logfile_rx_n_bytes,
 				paused: st.p.logfile_paused, dir: st.logDir }, tr);
@@ -465,12 +467,12 @@ export const page = {
 		});
 		root.append(
 			el('section', { class: 'card' },
-				el('p', { class: 'dim' }, tr("What the receiver sends, as it arrives. Kept in this phone's memory only while this page is open (the last {rxLinesMax} lines); Save writes the receiver's data to a file.", { rxLinesMax: L.RX_LINES_MAX })),
+				lead(tr("What the receiver sends, as it arrives. Kept in this phone's memory only while this page is open (the last {rxLinesMax} lines); Save writes the receiver's data to a file.", { rxLinesMax: L.RX_LINES_MAX }), tr('Receiver data')),
 				statusEl,
 				el('div', { class: 'tools' }, pauseBtn,
-					el('button', { type: 'button', id: 'rx_copy', title: tr('Copy the shown lines'), onclick: () => void copy() }, tr('Copy the shown lines')),
-					el('button', { type: 'button', id: 'rx_share', title: tr('Share the shown lines as a text file'), onclick: () => void share() }, tr('Share the shown lines as a text file')),
-					el('button', { type: 'button', id: 'rx_clear', onclick: () => clear() }, tr('Clear'))),
+					el('button', { type: 'button', class: 'iconbtn', id: 'rx_copy', title: tr('Copy the shown lines'), onclick: () => void copy() }, icon('content_copy'), el('span', { class: 'bl' }, tr('Copy the shown lines'))),
+					el('button', { type: 'button', class: 'iconbtn', id: 'rx_share', title: tr('Share the shown lines as a text file'), onclick: () => void share() }, icon('share'), el('span', { class: 'bl' }, tr('Share the shown lines as a text file'))),
+					el('button', { type: 'button', class: 'iconbtn', id: 'rx_clear', title: tr('Clear'), onclick: () => clear() }, icon('delete'), el('span', { class: 'bl' }, tr('Clear')))),
 				chipsEl,
 				switchRow('log_bt_rx', tr('Save to a file'), tr('The same log as Settings > Save a log of positions and receiver data'), { onChange: (v) => setSave(v) }),
 				saveEl,

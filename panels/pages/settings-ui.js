@@ -6,7 +6,8 @@
 import { phrases, tr } from '../lang.js';
 import { pref, watchPrefs } from '../prefs.js';
 import { Channel, isAbort, select } from '../sync.js';
-import { button, dialog, el } from '../ui.js';
+import { icon } from '../icons.js';
+import { button, dialog, el, fieldHead, moreParts } from '../ui.js';
 
 /** The stored value (or the app's default): the `get` the logic modules take. @param {string} k */
 export const get = (k) => pref(k);
@@ -21,17 +22,18 @@ export function phraseText(en, args) {
 }
 
 /** A row that opens a sub-page or another page. @param {Node|string} title @param {string|null} sub
- *  @param {() => void} open @param {Record<string, any>} [attrs] */
-export function linkRow(title, sub, open, attrs = {}) {
-	return el('button', { type: 'button', class: 'link', onclick: open, ...attrs },
-		el('span', { class: 'grow' }, el('div', { class: 'rt' }, title), sub !== null && sub !== undefined ? el('div', { class: 'rs' }, sub) : null));
+ *  @param {() => void} open @param {Record<string, any>} [attrs] icon: a symbol before the words */
+export function linkRow(title, sub, open, { icon: ic, ...attrs } = {}) {
+	return el('button', { type: 'button', class: 'link', onclick: open, ...attrs }, ic ? icon(ic) : null,
+		el('span', { class: 'grow' }, el('div', { class: 'rt' }, title), sub !== null && sub !== undefined ? el('div', { class: 'rs' }, sub) : null), icon('chevron_right'));
 }
 
 /** A row with a text and a button at its end. @param {Node|string} title @param {string|null} sub
- *  @param {string} label @param {() => any} fn @param {{ key?: string, disabled?: boolean, id?: string, signal: AbortSignal }} o */
+ *  @param {string} label @param {() => any} fn @param {{ key?: string, disabled?: boolean, id?: string, icon?: string, signal: AbortSignal }} o */
 export function actionRow(title, sub, label, fn, o) {
 	const b = button(label, () => runQuiet(fn, o.signal), { disabled: o.disabled, id: o.id });
-	return el('div', { class: 'row', 'data-key': o.key }, el('div', { class: 'grow' }, el('div', { class: 'rt' }, title), sub !== null && sub !== undefined ? el('div', { class: 'rs' }, sub) : null), b);
+	const p = moreParts(sub, title instanceof Node ? title.textContent || '' : title);
+	return el('div', { class: 'row', 'data-key': o.key }, o.icon ? icon(o.icon) : null, el('div', { class: 'grow' }, el('div', { class: 'rt' }, title), p.sub), p.info, b, p.more);
 }
 
 let uid = 0;
@@ -78,7 +80,7 @@ export function flowChoiceRow(title, sub, choices, current, pick, o) {
 		s.append(op);
 	});
 	s.addEventListener('change', () => void flowPicked(s, st, choices, pick, o.signal));
-	return el('div', { class: 'row col', 'data-key': o.key }, el('label', { for: id }, el('div', { class: 'rt' }, title), sub ? el('div', { class: 'rs' }, sub) : null), s);
+	return el('div', { class: 'row col', 'data-key': o.key }, ...fieldHead(id, title, sub), s);
 }
 
 /** Pick one of a list in a dialog (radio buttons, then OK). Resolves the value, or null when cancelled.

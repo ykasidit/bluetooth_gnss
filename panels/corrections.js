@@ -6,6 +6,7 @@
 // take_ntrip_import), started once when this module loads in the app. Decisions: ntrip-logic.js, rtk-logic.js.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { callOr, inApp, on } from './bridge.js';
+import { icon } from './icons.js';
 import { lang, tr, trFrom } from './lang.js';
 import { every } from './sync.js';
 import { prefsLoaded } from './prefs.js';
@@ -29,7 +30,7 @@ export function correctionsNodes(st) {
 	const L = lang();
 	const s = st.status;
 	const head = sectionHead(get, s, st.connected, st.packets, L, radioLabel(get, L));
-	const out = [el('h2', null, tr('Corrections (NTRIP)'))];
+	const out = [el('div', { class: 'hic' }, icon('cell_tower'), el('h2', null, tr('Corrections (NTRIP)')))];
 	out.push(rd(head.rows[0][0], head.rows[0][1], { id: 'state' }));
 	if (head.differ)
 		out.push(el('p', { class: 'warn', id: 'corrections_settings_differ' }, tr("The corrections settings differ from this connection's. They apply from the next connection.")));

@@ -32,6 +32,7 @@ export const page = {
 	id: 'help',
 	title: 'Help',
 	menu: 80,
+	icon: 'help',
 	async mount(root, { signal, go }) {
 		const h = (t) => el('h2', { class: 'helph' }, tr(t));
 		const p = (t) => el('p', null, tr(t));
@@ -49,7 +50,7 @@ export const page = {
 			h('Getting started'),
 			p("1. Switch the receiver on and pair it in Android's Bluetooth settings."),
 			p('2. Set Bluetooth GNSS as the mock location app (once per phone).'),
-			row(button(tr('Mock location setup'), () => go('guide'), { id: 'help_guide' })),
+			row(button(tr('Mock location setup'), () => go('guide'), { id: 'help_guide', icon: 'mobile_share' })),
 			p('3. On the main screen, tap the big button ("Connect to" your receiver, or "Choose receiver and connect" the first time). If a step of the Setup list under it is marked to do, its own button opens the right page.'),
 			p('4. Open your map or navigation app as usual.'),
 			h('Reported by users to work with'),
@@ -61,8 +62,8 @@ export const page = {
 			p('• Walk-away test: leave the phone or tablet where it is and walk away with the receiver. The position in the map app must move.'),
 			p('• Another app (for example a GIS app with its own Bluetooth connection) may hold the receiver: a receiver usually talks to one app at a time.'),
 			p('• If the connection stops when the screen is off, exempt Bluetooth GNSS from battery optimization: in the list, show all apps, choose Bluetooth GNSS and turn its optimization off (the words differ between phones).'),
-			row(button(tr('Open battery optimization'), battery, { id: 'help_battery' })),
+			row(button(tr('Open battery optimization'), battery, { id: 'help_battery', icon: 'battery_status_good' })),
 			h('More help'),
-			row(button(tr('Troubleshooting (README)'), readme, { id: 'help_readme' }), button(tr('Report an issue'), issues, { id: 'help_issues' }))));
+			row(button(tr('Troubleshooting (README)'), readme, { id: 'help_readme', icon: 'menu_book' }), button(tr('Report an issue'), issues, { id: 'help_issues', icon: 'bug_report' }))));
 	},
 };

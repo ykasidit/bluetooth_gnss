@@ -8,7 +8,7 @@ import { every } from '../sync.js';
 import { callOr } from '../bridge.js';
 import { pref, setPref } from '../prefs.js';
 import { tr } from '../lang.js';
-import { button, card, confirmDialog, el, fill, notice } from '../ui.js';
+import { iconCard, button, card, confirmDialog, el, fill, notice } from '../ui.js';
 import { onView } from '../view-feed.js';
 import { rowsMerge } from '../map-logic.js';
 import { CHART_MAX_POINTS, ELLIPSE95, FIX_NAMES, FIX_RTK_FIXED, FIX_RTK_FLOAT, SAMPLES_MAX, STORED_KEY, STORED_MAX, fixShares, niceUp,
@@ -36,7 +36,6 @@ const CSS = `
 .sc { --sc-ell: #c58af9; --sc-e: #64b5f6; --sc-n: #ffb74d; --sc-u: #ba68c8; }
 html[data-theme=light] .sc { --sc-ell: #7b1fa2; --sc-e: #1565c0; --sc-n: #a04000; --sc-u: #7b1fa2; }
 .sc .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 8px; }
-.sc .chips button[aria-pressed=true] { border-color: var(--used); background: var(--sel); }
 .sc .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 8px 8px; }
 .sc .grid2 { display: grid; grid-template-columns: 1fr; }
 @media (min-width: 900px) { .sc .grid2 { grid-template-columns: 1fr 1fr; align-items: start; } }
@@ -168,7 +167,7 @@ function statsCard(s, u, cf) {
 	const [la, ns] = latFmt(s.meanLat, cf), [lo, ew] = lonFmt(s.meanLon, cf);
 	const span = s.spanMs / 1000;
 	const ell = s.ellA === null ? '-' : `${lenFine(s.ellA * ELLIPSE95, u)[0]} x ${lenFine(s.ellB * ELLIPSE95, u)[0]}`;
-	return card(tr('Statistics'),
+	return iconCard('target', tr('Statistics'),
 		readout(tr('Samples'), String(s.n), ''),
 		readout(tr('Over'), span < 120 ? span.toFixed(0) : (span / 60).toFixed(1), span < 120 ? 's' : 'min'),
 		readout(tr('Mean latitude'), la, ns),
@@ -251,14 +250,14 @@ function skeleton(S, root, signal) {
 		S.fixedOnly = kept.fixedOnly = !S.fixedOnly;
 		render(S, root, signal);
 	} }, tr('RTK fixed only'));
-	const storeBtn = button(tr('Store point'), () => store(S, S.st, root, signal), { main: true, id: 'scstore' });
-	const restartBtn = button(tr('Restart samples'), () => restart(S, root, signal), { id: 'screstart' });
+	const storeBtn = button(tr('Store point'), () => store(S, S.st, root, signal), { main: true, id: 'scstore', icon: 'pin_drop' });
+	const restartBtn = button(tr('Restart samples'), () => restart(S, root, signal), { id: 'screstart', icon: 'replay' });
 	const scatterBody = el('div');
 	const right = el('div');
 	const stored = el('div');
 	root.replaceChildren(el('div', { class: 'sc' }, el('div', { class: 'chips', role: 'group' }, ...winBtns, fixedBtn),
 		el('div', { class: 'acts' }, storeBtn, restartBtn),
-		el('div', { class: 'grid2' }, card(tr('Scatter around the mean'), scatterBody), right), stored));
+		el('div', { class: 'grid2' }, iconCard('scatter_plot', tr('Scatter around the mean'), scatterBody), right), stored));
 	return { winBtns, fixedBtn, storeBtn, restartBtn, scatterBody, right, stored, storedKey: '' };
 }
 
@@ -296,8 +295,8 @@ function storedCard(S, root, u, cf, signal) {
 	const off = -new Date().getTimezoneOffset();
 	const local = pref('time_ref') === 'local';
 	const head = l.length === 0 ? null : el('div', { class: 'acts' },
-		button(tr('Share all as CSV'), () => share(l, signal), { id: 'scshare' }),
-		button(tr('Delete all'), () => clearAll(S, root, signal), { id: 'scdelall' }));
+		button(tr('Share all as CSV'), () => share(l, signal), { id: 'scshare', icon: 'share' }),
+		button(tr('Delete all'), () => clearAll(S, root, signal), { id: 'scdelall', icon: 'delete' }));
 	const rows = l.map((p, i) => {
 		const [la, ns] = latFmt(p.lat, cf), [lo, ew] = lonFmt(p.lon, cf);
 		const bits = [];
@@ -311,10 +310,10 @@ function storedCard(S, root, u, cf, signal) {
 		return el('div', { class: 'pt', 'data-pt': i + 1 }, el('div', { class: 'c' }, String(i + 1)),
 			el('div', null, el('div', { class: 'c' }, `${la} ${ns}`), el('div', { class: 'c' }, `${lo} ${ew}`), el('div', { class: 'dim' }, bits.join(' | '))),
 			el('div', { class: 'b' },
-				labelled(button(tr('Copy'), () => copy(p, cf, i, signal), { id: `sccopy${i + 1}` }), tr('Copy point {i}', { i: i + 1 })),
-				labelled(button(tr('Delete'), () => del(S, root, i, signal), { id: `scdel${i + 1}` }), tr('Delete point {i}', { i: i + 1 }))));
+				labelled(button(tr('Copy'), () => copy(p, cf, i, signal), { id: `sccopy${i + 1}`, icon: 'content_copy', only: true }), tr('Copy point {i}', { i: i + 1 })),
+				labelled(button(tr('Delete'), () => del(S, root, i, signal), { id: `scdel${i + 1}`, icon: 'delete', only: true }), tr('Delete point {i}', { i: i + 1 }))));
 	});
-	return card(tr('Stored points'), head, l.length === 0
+	return iconCard('pin_drop', tr('Stored points'), head, l.length === 0
 		? el('p', { class: 'dim' }, tr('None yet. "Store point" keeps the mean of the samples shown above, with its spread, on this device (up to {storedPointsMax} points); they show on the map, numbered.', { storedPointsMax: STORED_MAX }))
 		: el('div', null, ...rows));
 }
@@ -391,6 +390,7 @@ export const page = {
 	id: 'scatter',
 	title: 'Position scatter',
 	menu: 15,
+	icon: 'scatter_plot',
 	async mount(root, { signal }) {
 		ensureCss();
 		const S = state();

@@ -4,7 +4,7 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { call, callOr } from '../bridge.js';
 import { tr } from '../lang.js';
-import { button, card, dialog, el, notice } from '../ui.js';
+import { iconCard, button, dialog, el, notice } from '../ui.js';
 import { every } from '../sync.js';
 import { CONSENT, NAME_MAX, POLL_MS, SHARE_DEMO, UNTICKED, WARNING, cleanName, consentOutcome, droppedText, shareModel, startRefusal, stateText } from '../share-logic.js';
 import { copyText } from '../clip.js';
@@ -145,6 +145,7 @@ export const page = {
 	id: 'share',
 	title: 'Share live',
 	menu: 35,
+	icon: 'share',
 	async mount(root, { signal }) {
 		const S = shareState(signal);
 		const e = S.els;
@@ -154,22 +155,22 @@ export const page = {
 		e.name = /** @type {HTMLInputElement} */ (el('input', { id: 'share_name', type: 'text', maxlength: String(NAME_MAX * 2), autocomplete: 'off' }));
 		e.link = el('p', { id: 'share_link', class: 'linktext' });
 		e.qr = /** @type {HTMLCanvasElement} */ (el('canvas', { id: 'share_qr', class: 'qr', 'aria-label': tr('QR code of the share link'), hidden: true }));
-		e.start = button(tr('Start sharing'), () => act(S, 'start'), { main: true, id: 'share_start' });
-		e.stop = button(tr('Stop sharing'), () => act(S, 'stop'), { id: 'share_stop' });
+		e.start = button(tr('Start sharing'), () => act(S, 'start'), { main: true, id: 'share_start', icon: 'share' });
+		e.stop = button(tr('Stop sharing'), () => act(S, 'stop'), { id: 'share_stop', icon: 'stop' });
 		e.withdraw = button(tr('Withdraw consent'), () => act(S, 'withdraw'), { id: 'share_withdraw' });
 		e.linkBox = el('div', { id: 'share_linkbox', hidden: true },
 			el('p', { class: 'dim' }, tr('Anyone with this link can see this phone live:')), e.link,
-			el('div', { class: 'brow' }, button(tr('Copy link'), () => act(S, 'copy'), { id: 'share_copy' }),
-				button(tr('Share link'), () => act(S, 'send'), { id: 'share_send' })), e.qr);
-		root.append(card(tr('Share live'),
+			el('div', { class: 'brow' }, button(tr('Copy link'), () => act(S, 'copy'), { id: 'share_copy', icon: 'content_copy' }),
+				button(tr('Share link'), () => act(S, 'send'), { id: 'share_send', icon: 'send' })), e.qr);
+		root.append(iconCard('share', tr('Share live'),
 			el('p', null, tr('Show this screen, your position included, live to anyone you send a link.')),
 			el('p', { class: 'dim' }, tr('End-to-end encrypted: the relay at clearevo.com passes it on but cannot read it.')),
 			e.state, e.demo, e.dropped,
 			el('label', { for: 'share_name' }, tr('Name the viewers see')), e.name,
 			el('div', { class: 'brow' }, e.start, e.stop),
 			e.linkBox),
-		card(tr('Before you share'), ...WARNING.map((l) => el('p', { class: 'dim' }, tr(l))),
-			el('div', { class: 'brow' }, e.withdraw, button(tr('New link next time'), () => act(S, 'forget'), { id: 'share_forget' }))));
+		iconCard('info', tr('Before you share'), ...WARNING.map((l) => el('p', { class: 'dim' }, tr(l))),
+			el('div', { class: 'brow' }, e.withdraw, button(tr('New link next time'), () => act(S, 'forget'), { id: 'share_forget', icon: 'refresh' }))));
 		paint(S);
 		await every(POLL_MS, () => poll(S), { signal, first: 0, onError: () => {} });
 	},

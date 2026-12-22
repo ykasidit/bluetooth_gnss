@@ -7,6 +7,7 @@
 // loop (mapRun) owns the map; its callbacks only set a Flag or push into `cmd`; a lost context rebuilds it; a style
 // that does not answer in 10 s falls back to OpenStreetMap tiles. Positions never reach the trace.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
+import { icon } from '../icons.js';
 import { Channel, Flag, select, sleep } from '../sync.js';
 import { call, callOr, listen, post } from '../bridge.js';
 import { pref, setPref } from '../prefs.js';
@@ -60,8 +61,9 @@ const CSS = `
 .fm .fmhint, .fm .fmnote { background: rgba(11,22,38,.85); color: #e6edf5; padding: 4px 8px; border-radius: 4px; font-size: 13px; align-self: flex-start; overflow-wrap: anywhere; }
 .fm .fmbanner { background: #5c1a1a; color: #fff; padding: 6px 8px; border-radius: 6px; font-size: 14px; }
 .fm .fmbtn { position: absolute; display: flex; flex-direction: column; gap: 8px; }
-.fm .fmbtn button { min-width: 48px; min-height: 48px; padding: 0; font-size: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
-.fm .fmbtn button.on { border-color: var(--used); background: var(--sel); }
+.fm .fmbtn button { width: 48px; min-height: 48px; padding: 0; background: var(--bar); border-radius: 50%; box-shadow: 0 1px 5px rgba(0,0,0,.5); }
+.fm .fmbtn button .ic { width: 24px; height: 24px; }
+.fm .fmbtn button.on { background: var(--used); color: var(--onused); }
 .fm .fmlayers { top: 12px; right: 12px; }
 .fm .fmzoom { bottom: 44px; right: 12px; }
 .fm .fmnorth { bottom: 72px; left: 12px; }
@@ -953,14 +955,14 @@ function baseSection(S, cmd, signal) {
 		} else if (id === BASE_CUSTOM) {
 			const set = customTemplate(pref(PREF_MAP_CUSTOM_URL, '')) !== null;
 			out.push(el('div', { class: 'bwrap' }, !set ? el('span', { class: 'rs' }, tr('Not set up: the street map is shown.')) : null,
-				button(set ? tr('Change the address') : tr('Enter the address'), () => editCustom(S, cmd, signal), { id: 'fmcustomedit' })));
+				button(set ? tr('Change the address') : tr('Enter the address'), () => editCustom(S, cmd, signal), { id: 'fmcustomedit', icon: 'edit' })));
 		} else if (id === BASE_FILE) {
 			const f = S.file;
 			out.push(el('div', null,
 				S.fileOpening ? el('div', { class: 'rs' }, tr('Opening...'), el('div', { class: 'rs' }, tr('A large MBTiles file takes a while the first time.'))) : null,
 				f ? el('div', { class: 'rs' }, tr('{name}: {kind}, zoom {min} to {max}', { name: S.fileName === '' ? tr('A file you chose') : S.fileName, kind: f.kind, min: f.minZoom, max: f.maxZoom })) : null,
 				S.fileErr !== null ? el('div', { class: 'err' }, S.fileErr) : null,
-				el('div', { class: 'bwrap' }, button(f ? tr('Choose another file') : tr('Choose a map file'), () => pickFile(S, cmd, signal), { id: 'fmfilepick' }))));
+				el('div', { class: 'bwrap' }, button(f ? tr('Choose another file') : tr('Choose a map file'), () => pickFile(S, cmd, signal), { id: 'fmfilepick', icon: 'folder_open' }))));
 		} else if (id === BASE_OFFLINE && S.offStyle === null) {
 			out.push(el('div', { class: 'rs' }, tr('No offline map is saved yet: the street map is shown.')));
 		}
@@ -1012,7 +1014,7 @@ function filesSection(S, cmd, signal) {
 		row.prepend(swatch(L));
 		out.push(row);
 	}
-	out.push(el('div', { class: 'bwrap' }, button(tr('Open a file'), () => openTrackFile(S, cmd, signal), { id: 'fmopenfile' }),
+	out.push(el('div', { class: 'bwrap' }, button(tr('Open a file'), () => openTrackFile(S, cmd, signal), { id: 'fmopenfile', icon: 'folder_open' }),
 		S.layers.length ? button(tr('Remove all'), () => {
 			S.layers = [];
 			cmd.push({ k: 'paint' });
@@ -1069,7 +1071,7 @@ function sheetBody(S, cmd, signal) {
 		toggle(tr('Positions by system'), subs.sys, S.show.sys, (on) => set('sys', on), 'sys'),
 		toggle(tr('Track'), subs.track, S.show.track, (on) => set('track', on), 'track'),
 		el('div', { class: 'bwrap' },
-			button(tr('Clear track'), () => clearTrack(S, cmd, signal), { disabled: n === 0, id: 'fmcleartrack' }),
+			button(tr('Clear track'), () => clearTrack(S, cmd, signal), { disabled: n === 0, id: 'fmcleartrack', icon: 'delete' }),
 			button(tr('Position scatter'), () => {
 				S.sheet && S.sheet.close();
 				S.go('scatter');
@@ -1259,6 +1261,7 @@ export const page = {
 	id: 'fullmap',
 	title: 'Full-screen map',
 	menu: 10,
+	icon: 'open_in_full',
 	async mount(root, ctx) {
 		const { signal } = ctx;
 		ensureCss();
@@ -1269,26 +1272,26 @@ export const page = {
 		const hint = el('div', { class: 'fmhint', role: 'status' });
 		const compass = el('div', { class: 'fmnote', hidden: pref('map_compass') !== true }, compassNote(null, tr));
 		const banners = el('div');
-		const follow = el('button', { type: 'button', id: 'fmfollow', onclick: () => cmd.push({ k: 'follow' }) }, '\u25ce');
+		const follow = el('button', { type: 'button', id: 'fmfollow', onclick: () => cmd.push({ k: 'follow' }) }, icon('my_location'));
 		const north = el('button', { type: 'button', id: 'fmnorth', 'aria-label': tr('North up'), title: tr('North up'), onclick: () => {
 			void compassSet(S, cmd, false, signal);
 			cmd.push({ k: 'north' });
-		} }, 'N');
+		} }, icon('navigation'));
 		const ui = { box, hint, compass, banners, follow, north: el('div', { class: 'fmbtn fmnorth', hidden: true }, north), credit: el('div', { class: 'fmcredit' }), signal, creditKeep: new Map(), bannerKeep: new Map(),
 			cmd, off: null, offBtn: null, fit: () => {} };
 		S.ui = ui;
 		ui.off = offlinePanel(S, ui);
 		ui.offBtn = el('button', { type: 'button', id: 'fmoffbtn', 'aria-label': tr('Offline maps'), title: tr('Offline maps'), 'aria-pressed': 'false',
-			onclick: () => offlineShow(ui, ui.off.box.hidden) }, '\u2193');
+			onclick: () => offlineShow(ui, ui.off.box.hidden) }, icon('download'));
 		const fm = el('div', { class: 'fm' });
 		root.append(fm, ui.off.box);
 		fm.append(box,
 			el('div', { class: 'fmtop' }, banners, compass, hint),
-			el('div', { class: 'fmbtn fmlayers' }, el('button', { type: 'button', id: 'fmlayersbtn', 'aria-label': tr('Map layers'), title: tr('Map layers'), onclick: () => void openSheet(S, cmd, signal) }, '\u2630'), ui.offBtn),
+			el('div', { class: 'fmbtn fmlayers' }, el('button', { type: 'button', id: 'fmlayersbtn', 'aria-label': tr('Map layers'), title: tr('Map layers'), onclick: () => void openSheet(S, cmd, signal) }, icon('layers')), ui.offBtn),
 			ui.north,
 			el('div', { class: 'fmbtn fmzoom' },
-				el('button', { type: 'button', id: 'fmzin', 'aria-label': tr('Zoom in'), title: tr('Zoom in'), onclick: () => cmd.push({ k: 'zoom', d: 1 }) }, '+'),
-				el('button', { type: 'button', id: 'fmzout', 'aria-label': tr('Zoom out'), title: tr('Zoom out'), onclick: () => cmd.push({ k: 'zoom', d: -1 }) }, '-'),
+				el('button', { type: 'button', id: 'fmzin', 'aria-label': tr('Zoom in'), title: tr('Zoom in'), onclick: () => cmd.push({ k: 'zoom', d: 1 }) }, icon('add')),
+				el('button', { type: 'button', id: 'fmzout', 'aria-label': tr('Zoom out'), title: tr('Zoom out'), onclick: () => cmd.push({ k: 'zoom', d: -1 }) }, icon('remove')),
 				follow),
 			ui.credit);
 		renderButtons(S, ui);
@@ -1304,7 +1307,7 @@ export const page = {
 		fit();
 		window.addEventListener('resize', fit, { signal });
 		const bar = new ResizeObserver(fit); // the bar above it can change its lines
-		bar.observe(/** @type {HTMLElement} */ (document.querySelector('header')));
+		bar.observe(/** @type {HTMLElement} */ (document.querySelector('#page > .pagebar')));
 		signal.addEventListener('abort', () => bar.disconnect(), { once: true });
 		// which fingers are down on the map: an up is heard anywhere (it can leave the map)
 		box.addEventListener('pointerdown', (e) => S.fingers.add(e.pointerId), { signal, capture: true });

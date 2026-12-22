@@ -3,7 +3,7 @@
 // Log page, whose Report carries the log.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { tr } from '../lang.js';
-import { button, card, el } from '../ui.js';
+import { iconCard, button, el } from '../ui.js';
 import { ISSUES_URL, openUrl } from './help.js';
 import { logPurpose } from './log.js';
 
@@ -11,14 +11,15 @@ export const page = {
 	id: 'issue',
 	title: 'Report an issue',
 	menu: 85,
+	icon: 'bug_report',
 	async mount(root, { signal, go }) {
 		async function open() {
 			await openUrl(ISSUES_URL, signal);
 		}
-		root.append(card(tr('Report an issue'),
-			el('div', { class: 'brow helpb' }, button(tr('Report an issue'), open, { main: true, id: 'issue_open' })),
+		root.append(iconCard('bug_report', tr('Report an issue'),
+			el('div', { class: 'brow helpb' }, button(tr('Report an issue'), open, { main: true, id: 'issue_open', icon: 'open_in_new' })),
 			el('p', { class: 'dim' }, logPurpose()),
-			el('div', { class: 'brow helpb' }, button(tr('Log'), () => go('log'), { id: 'issue_log' }))));
+			el('div', { class: 'brow helpb' }, button(tr('Log'), () => go('log'), { id: 'issue_log', icon: 'article' }))));
 		await open();
 	},
 };

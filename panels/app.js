@@ -16,6 +16,7 @@ import { TRACK_COLOR, accuracyRadius, ringOf, trackLines } from './map-logic.js'
 import { mapKept } from './map-kept.js';
 import { trackFollow, trackLoad } from './track-copy.js';
 import { onLang, tr, trFrom } from './lang.js';
+import { setLabel } from './icons.js';
 
 const RESTORE_WAIT_MS = 2000;
 const NO_WEBGL = 'Map needs WebGL - not available in this WebView';
@@ -109,9 +110,7 @@ function showNote(text) {
 }
 
 function setText(id, text) {
-	const e = $(id);
-	if (e.textContent !== text)
-		e.textContent = text;
+	setLabel($(id), text);
 }
 
 function render(view, link) {
@@ -234,7 +233,7 @@ function mapBox() {
 }
 
 function setStyleLabel() {
-	$('style').textContent = tr('Map: {name}', { name: tr(mapStyleName(styleId, offStyle !== null)) });
+	setText('style', tr('Map: {name}', { name: tr(mapStyleName(styleId, offStyle !== null)) }));
 }
 
 /** One map and its boundary: callbacks set its own Flags (so a removed map's late events touch nothing: A2) or push
@@ -468,7 +467,7 @@ $('mapopen').addEventListener('click', () => {
 function staticWords() {
 	setText('link', trFrom(linkText(linkNow)));
 	setStyleLabel();
-	setText('offopen', tr('Choose the area on the full map'));
+	setText('offopen', tr('Choose area'));
 	setText('mapopen', tr('Open map'));
 	setText('mapwait', tr('Waiting for the receiver\'s position'));
 	if (mapMsgEn !== '')

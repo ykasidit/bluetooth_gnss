@@ -5,6 +5,7 @@
 import { Flag, isAbort, sleep } from './sync.js';
 import { pref, setPref } from './prefs.js';
 import { tr } from './lang.js';
+import { icon } from './icons.js';
 
 /** An element: attrs (class, id, aria-*, data-*, type, ...; on<event>: a handler), then children (strings become text
  *  nodes, null / false are skipped). @param {string} tag @param {Record<string, any>|null} [attrs] @param {...any} kids */
@@ -38,6 +39,9 @@ export function el(tag, attrs, ...kids) {
 export function fill(node, ...kids) {
 	node.replaceChildren(...kids.flat().filter((c) => c !== null && c !== undefined && c !== false));
 }
+
+let uid = 0;
+const nextId = (p) => `${p}${++uid}`;
 
 /** Make node's children exactly kids, in order, moving or touching only those out of place: a child that stays where
  *  it was is never taken out of the document, so a tap on it that spans a redraw still clicks (Chrome sends no click
@@ -142,13 +146,59 @@ export function keepFocus(box, draw) {
 		/** @type {HTMLInputElement} */ (at).setSelectionRange(sel[0], sel[1]);
 }
 
-/** A card with a heading. @param {string} title already translated @param {...any} kids */
+/** The words that stand at once and the rest behind one tap: a text longer than SHORT_MAX is cut after its first
+ *  sentence (a row says in a line what it does; nothing is left out). @param {string} text */
+export function shortText(text) {
+	const max = /[\u3040-\u30ff\u4e00-\u9fff]/.test(text) ? 45 : 90;
+	if (text.length <= max || text.includes('\n'))
+		return { short: text, more: '' };
+	const m = /^.{12,}?(?:[.!?](?=\s+[A-Z"(])|\u3002(?=.))/s.exec(text);
+	return m ? { short: m[0], more: text.slice(m[0].length).trim() } : { short: text, more: '' };
+}
+
+/** A text with its rest behind an info button: [the short words, the button, the rest]; the last two null when there is
+ *  nothing more. sub: a string (cut by shortText) or { short, more }; a warning is given whole, warn: true (never behind
+ *  a tap). @param {string|{ short: string, more: string, warn?: boolean }|null|undefined} sub
+ *  @param {string} about what it is about (the button's name) */
+export function moreParts(sub, about) {
+	if (sub === null || sub === undefined || sub === '')
+		return { sub: null, info: null, more: null };
+	const t = typeof sub === 'string' ? { ...shortText(sub), warn: false } : sub;
+	const line = t.short === '' ? null : el('div', { class: t.warn ? 'rs warnline' : 'rs' }, t.short); // no short words: the title says it
+	if (t.more === '')
+		return { sub: line, info: null, more: null };
+	const more = el('div', { class: 'moretext', id: nextId('more'), hidden: true }, t.more);
+	const info = el('button', { type: 'button', class: 'iconbtn info', 'aria-expanded': 'false', 'aria-controls': more.id, 'aria-label': tr('More about: {title}', { title: about }) }, icon('info'));
+	info.addEventListener('click', () => {
+		more.hidden = !more.hidden;
+		info.setAttribute('aria-expanded', String(!more.hidden));
+	});
+	return { sub: line, info, more };
+}
+
+/** A page's opening line, the rest behind the info button. @param {string|{ short: string, more: string }} text @param {string} about */
+export function lead(text, about) {
+	const p = moreParts(text, about);
+	return el('div', { class: 'lead' }, el('div', { class: 'grow' }, p.sub), p.info, p.more);
+}
+
+/** The arrow of a folded group. */
+export const chev = () => {
+	const c = icon('keyboard_arrow_down');
+	c.classList.add('chev');
+	return c;
+};
+
+/** A card with a heading. @param {string|Node} title already translated @param {...any} kids */
 export function card(title, ...kids) {
 	return el('section', { class: 'card' }, title ? el('h2', null, title) : null, ...kids);
 }
 
-let uid = 0;
-const nextId = (p) => `${p}${++uid}`;
+/** A card whose heading has an icon. @param {string} ic @param {string|Node} title @param {...any} kids */
+export function iconCard(ic, title, ...kids) {
+	return el('section', { class: 'card' }, el('div', { class: 'hic' }, icon(ic), el('h2', null, title)), ...kids);
+}
+
 
 async function switchChanged(box, key, o) {
 	const v = box.checked;
@@ -166,14 +216,24 @@ async function switchChanged(box, key, o) {
 	}
 }
 
+const textOf = (t) => (t instanceof Node ? t.textContent || '' : String(t));
+
 /** A switch for a stored boolean. onChange runs after the value is stored. @param {string} key
- *  @param {string} title @param {string} [sub] @param {{ onChange?: (v: boolean) => any, disabled?: boolean, confirm?: (v: boolean) => Promise<boolean> }} [o] */
+ *  @param {string} title @param {string|{ short: string, more: string, warn?: boolean }} [sub] @param {{ onChange?: (v: boolean) => any, disabled?: boolean, confirm?: (v: boolean) => Promise<boolean> }} [o] */
 export function switchRow(key, title, sub, o = {}) {
 	const id = nextId('sw');
 	const box = el('input', { type: 'checkbox', id, role: 'switch', disabled: o.disabled });
 	box.checked = !!pref(key, false);
 	box.addEventListener('change', () => void switchChanged(box, key, o));
-	return el('div', { class: 'row', 'data-key': key }, el('label', { for: id, class: 'grow' }, el('div', { class: 'rt' }, title), sub ? el('div', { class: 'rs' }, sub) : null), box);
+	const p = moreParts(sub, textOf(title));
+	return el('div', { class: 'row', 'data-key': key }, el('label', { for: id, class: 'grow' }, el('div', { class: 'rt' }, title), p.sub), p.info, box, p.more);
+}
+
+/** What stands over a field: its label, one line, the rest behind the info button. @param {string} id @param {string|Node} title @param {any} sub */
+export function fieldHead(id, title, sub) {
+	const p = moreParts(sub, textOf(title));
+	const label = el('label', { for: id, class: 'grow' }, el('div', { class: 'rt' }, title), p.sub);
+	return p.info ? [el('div', { class: 'fhead' }, label, p.info), p.more] : [label];
 }
 
 async function choiceChanged(s, key, choices, o) {
@@ -201,7 +261,7 @@ export function choiceRow(key, title, choices, o = {}) {
 		s.append(op);
 	});
 	s.addEventListener('change', () => void choiceChanged(s, key, choices, o));
-	return el('div', { class: 'row col', 'data-key': key }, el('label', { for: id }, el('div', { class: 'rt' }, title), o.sub ? el('div', { class: 'rs' }, o.sub) : null), s);
+	return el('div', { class: 'row col', 'data-key': key }, ...fieldHead(id, title, o.sub), s);
 }
 
 async function textChanged(inp, err, key, o) {
@@ -234,7 +294,7 @@ export function textRow(key, title, o = {}) {
 	inp.value = cur === null || cur === undefined ? '' : String(cur);
 	inp.addEventListener('change', () => void textChanged(inp, err, key, o));
 	// the label stands above the field (R13-A: a long label never sits inside the field)
-	return el('div', { class: 'row col', 'data-key': key }, el('label', { for: id }, el('div', { class: 'rt' }, title), o.sub ? el('div', { class: 'rs' }, o.sub) : null), inp, err);
+	return el('div', { class: 'row col', 'data-key': key }, ...fieldHead(id, title, o.sub), inp, err);
 }
 
 /** Run a tap's action. An AbortError that ends it after its page was left (the node is no longer in the document:
@@ -261,9 +321,12 @@ async function pressed(b, state, fn) {
 	}
 }
 
-/** A button row. @param {string} label @param {() => any} fn @param {{ main?: boolean, disabled?: boolean, id?: string }} [o] */
+/** A button. icon: a symbol before its words; only: the icon alone is drawn (the words are its name and tooltip).
+ *  @param {string} label @param {() => any} fn @param {{ main?: boolean, disabled?: boolean, id?: string, icon?: string, only?: boolean, danger?: boolean }} [o] */
 export function button(label, fn, o = {}) {
-	const b = el('button', { type: 'button', class: o.main ? 'main' : null, disabled: o.disabled, id: o.id }, label);
+	const cls = [o.main ? 'main' : '', o.only ? 'iconbtn' : '', o.danger ? 'danger' : ''].filter((x) => x !== '').join(' ');
+	const b = el('button', { type: 'button', class: cls || null, disabled: o.disabled, id: o.id, title: o.only ? label : null },
+		o.icon ? [icon(o.icon), el('span', { class: 'bl' }, label)] : label);
 	const state = { busy: false };
 	b.addEventListener('click', () => void pressed(b, state, fn));
 	return b;
@@ -380,7 +443,7 @@ export async function fullDialog(title, build, { signal, closeLabel, extra } = /
 	};
 	const hid = nextId('fdl');
 	const d = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'full', 'aria-labelledby': hid }));
-	const bar = el('div', { class: 'pagebar' }, el('button', { type: 'button', class: 'back', 'aria-label': closeLabel || tr('Close'), onclick: () => close(null) }, 'X'),
+	const bar = el('div', { class: 'pagebar' }, el('button', { type: 'button', class: 'back iconbtn', 'aria-label': closeLabel || tr('Close'), onclick: () => close(null) }, icon('close')),
 		el('h1', { id: hid }, title), ...(extra ? extra(close) : []));
 	d.append(bar, el('div', { class: 'fbody' }, ...build(close)));
 	d.addEventListener('cancel', (e) => {

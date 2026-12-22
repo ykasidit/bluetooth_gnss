@@ -6,7 +6,7 @@ import { callOr } from '../bridge.js';
 import { tr } from '../lang.js';
 import { pref, watchPrefs } from '../prefs.js';
 import { sleep } from '../sync.js';
-import { button, card, choiceRow, el, switchRow, syncChildren, textRow } from '../ui.js';
+import { chev, button, card, choiceRow, el, switchRow, syncChildren, textRow } from '../ui.js';
 import {
 	CASTER_DEFAULT_MOUNT, NMEA_OUT_KINDS, OUTPUT_POLL_MS, UDP_OUT_DEFAULT_HOST, expAllowedOf, extrasRows, nmeaOutKindPref,
 	ntripSrvMissing, outExtraArgs, outExtraStatusRows, outputStatusRows, validateNmeaOutHost, validateNmeaOutPort,
@@ -42,7 +42,7 @@ function udpBtSection(k) {
 		k(`udp_out_on/${ok}`, () => switchRow('udp_out_on', tr('NMEA UDP output'), tr('One datagram per read to the host and port below. 127.0.0.1 = apps on this phone only; an address ending in .255 = every device on the local network.'), { disabled: !ok })),
 		udp && ok ? k('udp_out_host', () => textRow('udp_out_host', tr('Host'), { placeholder: UDP_OUT_DEFAULT_HOST, inputmode: 'url', check: (v) => validateNtripSrvHost(v, t) })) : null,
 		udp && ok ? k('udp_out_port', () => textRow('udp_out_port', tr('Port'), { placeholder: '10110', inputmode: 'numeric', check: (v) => validateNmeaOutPort(v, t) })) : null,
-		k(`bt_out_on/${ok}`, () => switchRow('bt_out_on', tr('NMEA Bluetooth output'), tr('A paired device (a PC, a data logger) connects to this phone\'s Bluetooth serial port and reads the sentences. Up to 8 at once. Anyone paired with this phone can connect.'), { disabled: !ok })),
+		k(`bt_out_on/${ok}`, () => switchRow('bt_out_on', tr('NMEA Bluetooth output'), { short: tr('A paired device reads the sentences. Anyone paired with this phone can connect.'), more: tr('Over this phone\'s Bluetooth serial port, for example a PC or a data logger. Up to 8 at once.') }, { disabled: !ok })),
 	];
 }
 
@@ -70,7 +70,7 @@ function ntripServerSection(k, missing) {
 		...(caster && ok ? [
 			k('caster_port', () => textRow('caster_port', tr('Caster port'), { placeholder: '2101', inputmode: 'numeric', check: (v) => validateNmeaOutPort(v, t) })),
 			k('caster_mount', () => textRow('caster_mount', tr('Mountpoint'), { placeholder: CASTER_DEFAULT_MOUNT, check: (v) => validateNtripSrvMount(v, t) })),
-			k('caster_lan', () => switchRow('caster_lan', tr('Allow other devices on the network'), tr(LAN_WARN))),
+			k('caster_lan', () => switchRow('caster_lan', tr('Allow other devices on the network'), { short: tr(LAN_WARN), more: '', warn: true })),
 		] : []),
 	];
 }
@@ -85,13 +85,13 @@ function renderSettings(memo, box, go) {
 	const missing = k('missing', () => note('', 'ntrip_srv_missing'));
 	const anyOut = server || client || other;
 	const noSentence = !NMEA_OUT_KINDS.some(([kk]) => pref(nmeaOutKindPref(kk)) !== false);
-	const sentences = k('sentences', () => el('details', { id: 'nmea_out_sentences', class: 'fold' }, el('summary', null, tr('Sentences to send')),
+	const sentences = k('sentences', () => el('details', { id: 'nmea_out_sentences', class: 'fold' }, el('summary', null, el('span', null, tr('Sentences to send')), chev()),
 		...NMEA_OUT_KINDS.map(([kk, label]) => switchRow(nmeaOutKindPref(kk), tr(label)))));
 	const kids = [
 		k('intro', () => note(tr("The receiver's own NMEA sentences, as they arrive, for apps that read NMEA over TCP. Test offsets are not applied; binary data (UBX, RTCM) is not sent. Every position sent to Android also carries extras for GIS apps (DOP, accuracy, RTK status, satellites)."))),
 		k('nmea_out_server', () => switchRow('nmea_out_server', tr('NMEA TCP server'), tr('Apps on this phone connect to localhost (127.0.0.1) at the port below. Up to 8 at once.'))),
 		server ? k('nmea_out_port', () => textRow('nmea_out_port', tr('Server port'), { placeholder: '10110', inputmode: 'numeric', check: (v) => validateNmeaOutPort(v, t) })) : null,
-		server ? k('nmea_out_lan', () => switchRow('nmea_out_lan', tr('Allow other devices on the network'), tr(LAN_WARN))) : null,
+		server ? k('nmea_out_lan', () => switchRow('nmea_out_lan', tr('Allow other devices on the network'), { short: tr(LAN_WARN), more: '', warn: true })) : null,
 		k('nmea_out_client', () => switchRow('nmea_out_client', tr('NMEA TCP client'), tr('Sends the sentences to an app or device that listens on a host and port.'))),
 		client ? k('nmea_out_client_host', () => textRow('nmea_out_client_host', tr('Host'), { placeholder: '192.168.1.20', inputmode: 'url', check: (v) => validateNmeaOutHost(v, t) })) : null,
 		client ? noHost : null,
@@ -103,7 +103,7 @@ function renderSettings(memo, box, go) {
 		k('applies', () => note(tr('These apply from the next connection. A DEMO replay is sent only when Send DEMO positions to other apps is on.'))),
 		k('status', () => el('div', { class: 'row' }, el('div', { class: 'grow' }, el('div', { class: 'rt' }, tr('Output status')),
 			el('div', { class: 'rs' }, tr('Apps connected and the extras of the last position'))),
-		button(tr('Output status'), () => go('outputs', ['status']), { id: 'output_status' }))),
+		button(tr('Output status'), () => go('outputs', ['status']), { id: 'output_status', icon: 'info' }))),
 	];
 	syncChildren(box, kids.filter((x) => x !== null));
 	noHost.hidden = String(pref('nmea_out_client_host', '') ?? '').trim() !== '';
@@ -140,6 +140,7 @@ export const page = {
 	id: 'outputs',
 	title: 'Output to other apps',
 	menu: null,
+	icon: 'output',
 	async mount(root, { signal, sub, go }) {
 		if (sub[0] === 'status') {
 			root.append(el('h2', null, tr('Output status')));

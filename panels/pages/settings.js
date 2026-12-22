@@ -7,7 +7,7 @@
 import { callOr } from '../bridge.js';
 import { tr, trFrom } from '../lang.js';
 import { pref, setPref } from '../prefs.js';
-import { button, card, choiceRow, confirmDialog, dialog, el, notice, switchRow, textRow } from '../ui.js';
+import { button, card, chev, choiceRow, confirmDialog, dialog, el, iconCard, notice, switchRow, textRow } from '../ui.js';
 import { alarmArgs, alarmsOn, alarmsOnText } from '../alarm-logic.js';
 import { P_EXP_ON, expAllowed, expOffHint } from '../experimental-logic.js';
 import { OFFSET_KEYS, P_SEND, mockSendOf, testOffsetsHint } from '../mock-options-logic.js';
@@ -45,7 +45,7 @@ function reachRows(ctx) {
 	const gsvOn = s(ASK_GSV_PREF) !== false;
 	const fam = el('details', { class: 'row col fold', 'data-key': 'ask_gsv_families' },
 		el('summary', null, el('span', { class: 'grow' }, el('div', { class: 'rt' }, tr(ASK_GSV_GROUP_TITLE)),
-			el('div', { class: 'rs' }, gsvOn ? tr('{n} of {total} ticked', { n: askGsvFamiliesOn(s), total: ASK_GSV_FAMILIES.length }) : tr('Not used while the request above is off')))),
+			el('div', { class: 'rs' }, gsvOn ? tr('{n} of {total} ticked', { n: askGsvFamiliesOn(s), total: ASK_GSV_FAMILIES.length }) : tr('Not used while the request above is off'))), chev()),
 		...ASK_GSV_FAMILIES.map(([id, name, note]) => switchRow(askGsvFamilyPref(id), name, tr(note), { disabled: !gsvOn })));
 	return [
 		switchRow('reconnect', phraseText('Reconnect if the link drops'), reconnectSubtitle(tr, reconnectSecsOf(s('reconnect_interval_secs')), giveUpOf(s('reconnect_max_tries')))),
@@ -241,39 +241,38 @@ function offsetsFollow(node) {
 
 async function mountMain(root, ctx) {
 	// a sub-page of this page, or [page id] for a page of its own
-	const linkCard = (title, sub, to, ids) => el('section', { class: 'card' }, linkRow(el('strong', null, phraseText(title)), sub,
-		() => (Array.isArray(to) ? ctx.go(to[0]) : ctx.go('settings', [to])), ids));
+	const linkCard = (title, sub, to, ids) => linkRow(phraseText(title), sub,
+		() => (Array.isArray(to) ? ctx.go(to[0]) : ctx.go('settings', [to])), ids);
 	const recvRow = actionRow(tr('Receiver'), '-', tr('Change'), () => ctx.go('picker', [], { from: 'settings' }), { key: 'source', signal: ctx.signal });
 	const reach = section((k) => /^(reconnect|open_app|ask_gsv)/.test(k), () => reachRows(ctx));
 	const demo = section(['demo_uri', 'demo_name', 'demo_mock'], () => demoRows(ctx));
 	const radio = section((k) => k === CORR_SRC || k.startsWith('usb_radio') || k.startsWith('exp_'), () => radioRows(ctx));
 	const links = section((k) => k.startsWith('alarm_') || k === P_EXP_ON || k === P_SEND || k === 'log_bt_rx' || k === 'use_ntrip' || k === 'len_unit', () => [
-		linkCard('Look', null, 'look', { id: 'go_look' }),
-		linkCard('Sent to Android', mockSendOf(get(P_SEND)) ? tr('Apps that use Android\'s location get the receiver\'s position.') : tr('Off: apps that use Android\'s location do not get the receiver\'s position. It is still shown here, recorded if recording is on, and sent by the NMEA output if that is on (it has its own switch).'), 'mock', { id: 'go_mock' }),
+		linkCard('Look', null, 'look', { id: 'go_look', icon: 'palette' }),
+		linkCard('Sent to Android', mockSendOf(get(P_SEND)) ? tr('Apps that use Android\'s location get the receiver\'s position.') : tr('Off: apps that use Android\'s location do not get the receiver\'s position. It is still shown here, recorded if recording is on, and sent by the NMEA output if that is on (it has its own switch).'), 'mock', { id: 'go_mock', icon: 'mobile_share' }),
 	]);
 	const later = section((k) => k.startsWith('alarm_') || k === P_EXP_ON || k === 'log_bt_rx' || k === 'use_ntrip', () => [
-		linkCard('Recording', tr('Save a log of positions and receiver data') + ': ' + (get('log_bt_rx') === true ? tr('On') : tr('Off')), 'recording', { id: 'go_recording' }),
-		linkCard('Output to other apps', null, ['outputs'], { id: 'go_outputs' }),
-		linkCard('Alarms', alarmsOnText(tr, alarmsOn(alarmArgs(get))), 'alarms', { id: 'go_alarms' }),
-		linkCard('Experimental features', get(P_EXP_ON) === true ? tr('On') : tr('Off'), 'experimental', { id: 'go_experimental' }),
-		linkCard('Settings file', null, ['settingsfile'], { id: 'go_file' }),
+		linkCard('Recording', tr('Save a log of positions and receiver data') + ': ' + (get('log_bt_rx') === true ? tr('On') : tr('Off')), 'recording', { id: 'go_recording', icon: 'save' }),
+		linkCard('Output to other apps', null, ['outputs'], { id: 'go_outputs', icon: 'output' }),
+		linkCard('Alarms', alarmsOnText(tr, alarmsOn(alarmArgs(get))), 'alarms', { id: 'go_alarms', icon: 'notifications_active' }),
+		linkCard('Experimental features', get(P_EXP_ON) === true ? tr('On') : tr('Off'), 'experimental', { id: 'go_experimental', icon: 'science' }),
+		linkCard('Settings file', null, ['settingsfile'], { id: 'go_file', icon: 'swap_vert' }),
 	]);
 	const adv = section([], () => advancedRows(ctx));
 	const corr = section(['use_ntrip'], () => [
-		linkRow(el('strong', null, tr('Use RTK corrections (NTRIP)')), get('use_ntrip') === true ? tr('On') : tr('Off'), () => ctx.go('ntrip'), { id: 'go_ntrip' }),
+		linkRow(tr('Use RTK corrections (NTRIP)'), get('use_ntrip') === true ? tr('On') : tr('Off'), () => ctx.go('ntrip'), { id: 'go_ntrip', icon: 'cell_tower' }),
 	]);
 	root.append(
-		card(tr('Receiver'), recvRow, reach.node, switchRow('autostart', phraseText('Connect when the device starts'),
+		card('', links.node, later.node),
+		iconCard('satellite_alt', tr('Receiver'), recvRow, reach.node, switchRow('autostart', phraseText('Connect when the device starts'),
 			tr('On Android 14 and later Android may refuse this after a restart; a notification then offers Tap to connect.'))),
-		links.node,
-		card(tr('DEMO replay'), demo.node),
-		card(tr('Accuracy shown to apps'), textRow('device_cep', tr('Receiver accuracy, CEP (m)'), {
+		iconCard('play_circle', tr('DEMO replay'), demo.node),
+		iconCard('target', tr('Accuracy shown to apps'), textRow('device_cep', tr('Receiver accuracy, CEP (m)'), {
 			sub: tr('From the receiver\'s spec sheet. Used with HDOP when the receiver does not report its accuracy (NMEA GST or u-blox PUBX).'),
 			check: (t) => validateDoublePositive(tr, t), inputmode: 'decimal', placeholder: tr('Example: 5'),
 		})),
-		card(tr('Corrections (RTK / NTRIP)'), el('div', { class: 'rs' }, tr('Only for receivers that accept RTK corrections, such as u-blox F9P based ones.')), corr.node, radio.node),
-		later.node,
-		card(tr('Advanced'), el('details', { class: 'fold' }, el('summary', null, el('span', { class: 'grow' }, tr('Advanced settings'))), adv.node)),
+		iconCard('cell_tower', tr('Corrections (RTK / NTRIP)'), el('div', { class: 'rs' }, tr('Only for receivers that accept RTK corrections, such as u-blox F9P based ones.')), corr.node, radio.node),
+		iconCard('tune', tr('Advanced'), el('details', { class: 'fold' }, el('summary', null, el('span', { class: 'grow' }, tr('Advanced settings')), chev()), adv.node)),
 	);
 	void runQuiet(() => receiverRow(ctx, recvRow), ctx.signal);
 	const offs = { keys: [...OFFSET_KEYS, P_SEND], update: () => offsetsFollow(adv.node) };
@@ -286,6 +285,7 @@ export const page = {
 	id: 'settings',
 	title: 'Settings',
 	menu: 40,
+	icon: 'settings',
 	async mount(root, ctx) {
 		const sub = ctx.sub[0];
 		if (sub === undefined) {
@@ -293,7 +293,7 @@ export const page = {
 			return;
 		}
 		if (Object.prototype.hasOwnProperty.call(SUBS, sub)) {
-			root.append(el('h2', { class: 'sh' }, phraseText(SUBS[sub])));
+			ctx.title(phraseText(SUBS[sub]));
 			await mountSub(sub, root, ctx);
 			return;
 		}

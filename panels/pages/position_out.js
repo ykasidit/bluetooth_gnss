@@ -170,6 +170,7 @@ export const page = {
 	id: 'position_out',
 	title: 'Sent to Android',
 	menu: null,
+	icon: 'mobile_share',
 	async mount(root, { signal }) {
 		const datum = el('div');
 		const geoid = el('div');

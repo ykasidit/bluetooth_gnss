@@ -16,7 +16,7 @@ import {
 import { activate, confirmImport, ensureProfiles, get, onProfileSwitch, saveActive } from '../ntrip-shell.js';
 import { chooseStream } from '../stream-chooser.js';
 import { pref, setPref } from '../prefs.js';
-import { button, card, choiceRow, confirmDialog, dialog, el, fullDialog, keepFocus, notice, switchRow, textRow } from '../ui.js';
+import { iconCard, button, card, choiceRow, confirmDialog, dialog, el, fullDialog, keepFocus, notice, switchRow, textRow } from '../ui.js';
 import { copyText } from '../clip.js';
 
 const QR_QUIET = 4; // modules of quiet zone around a QR code (ISO/IEC 18004 asks for 4)
@@ -250,6 +250,7 @@ export const page = {
 	id: 'ntrip',
 	title: 'Corrections (RTK / NTRIP)',
 	menu: null,
+	icon: 'cell_tower',
 	async mount(root, { signal }) {
 		await ensureProfiles();
 		if (signal.aborted)
@@ -284,16 +285,16 @@ export const page = {
 			const kids = [card('', el('p', { class: 'dim' }, tr('Only for receivers that accept RTK corrections, such as u-blox F9P based ones.')),
 				switchRow('use_ntrip', tr('Use RTK corrections (NTRIP)'), null, { onChange: (v) => useChanged(ps, v) }))];
 			if (use) {
-				kids.push(card(tr('Profile'),
+				kids.push(iconCard('folder_open', tr('Profile'),
 					el('div', { class: 'row' }, el('div', { class: 'grow' }, el('div', { class: 'rs', id: 'profile_label' }, profileLabel(prof, lang()) + profileCountText(at, saved.length, lang()))),
 						button(tr('Change'), () => chooseProfile(signal), { id: 'profile_change' })),
 					el('div', { class: 'brow left' },
-						button(tr('New'), () => newProfile(false), { id: 'profile_new' }),
-						button(tr('Copy'), () => newProfile(true), { id: 'profile_copy' }),
-						button(tr('Rename'), () => renameProfile(signal), { id: 'profile_rename' }),
-						button(tr('Delete'), () => deleteActive(signal), { id: 'profile_delete' }),
-						button(tr('Import link'), () => pasteImport(signal), { id: 'profile_import' }),
-						button(tr('Share'), () => showExport(signal), { id: 'profile_share' }))));
+						button(tr('New'), () => newProfile(false), { id: 'profile_new', icon: 'add' }),
+						button(tr('Copy'), () => newProfile(true), { id: 'profile_copy', icon: 'content_copy' }),
+						button(tr('Rename'), () => renameProfile(signal), { id: 'profile_rename', icon: 'edit' }),
+						button(tr('Delete'), () => deleteActive(signal), { id: 'profile_delete', icon: 'delete' }),
+						button(tr('Import link'), () => pasteImport(signal), { id: 'profile_import', icon: 'download' }),
+						button(tr('Share'), () => showExport(signal), { id: 'profile_share', icon: 'share' }))));
 				const src = [
 					choiceRow('ntrip_type', tr('Source type'), [[TYPE_NTRIP, tr('NTRIP caster')], [TYPE_TCP, tr('TCP stream (no login)')]], { onChange: () => render() }),
 					switchRow('ntrip_tls', tr('Secure connection (TLS)'), tr('Only if the caster offers TLS on this port')),
@@ -305,12 +306,12 @@ export const page = {
 				if (!tcp)
 					src.push(textRow('ntrip_user', tr('User')), textRow('ntrip_pass', tr('Password'), { secret: true }),
 						textRow('ntrip_mountpoint', tr('Stream (mount point)')),
-						el('div', { class: 'brow left' }, button(tr('Choose stream...'), () => listStreams(false), { main: true, id: 'stream_choose' }),
-							button(tr('Test'), () => listStreams(true), { id: 'stream_test' })),
+						el('div', { class: 'brow left' }, button(tr('Choose stream...'), () => listStreams(false), { main: true, id: 'stream_choose', icon: 'search' }),
+							button(tr('Test'), () => listStreams(true), { id: 'stream_test', icon: 'play_arrow' })),
 						testResult,
 						switchRow('list_nearest_streams_first', tr('Nearest streams first'), tr("Uses the receiver's position from this session, or the reference below")),
 						textRow('ref_lat_lon', tr('Reference position (lat, lon)'), { placeholder: tr('Example: 6.691289,101.674621'), check: refCheck }));
-				kids.push(card(tr('Caster'), ...src));
+				kids.push(iconCard('cell_tower', tr('Caster'), ...src));
 				const gga = [switchRow('ntrip_gga', tr('Send a position to the caster (GGA)'), tr('Network (VRS) streams need it; a single base usually does not'), { onChange: () => render() })];
 				if (get('ntrip_gga') !== false) {
 					const ggaSrc = String(get('ntrip_gga_src') ?? 'receiver');
@@ -323,7 +324,7 @@ export const page = {
 					gga.push(choiceRow('ntrip_gga_every', tr('Send every'), GGA_INTERVALS.map((s) => [String(s), `${s} s`])));
 				}
 				gga.push(switchRow('ntrip_rec', tr('Save corrections data while recording'), tr('The RTCM bytes from the caster go to a _rtcm.bin file beside the recording, under the same space limit.')));
-				kids.push(card(tr('Send a position to the caster (GGA)'), ...gga));
+				kids.push(iconCard('my_location', tr('Send a position to the caster (GGA)'), ...gga));
 			}
 			keepFocus(body, () => body.replaceChildren(...kids));
 		};
