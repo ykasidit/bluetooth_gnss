@@ -25,7 +25,7 @@ import { BASE_CUSTOM, BASE_FILE, BASE_IDS, BASE_OFFLINE, BASE_OSM, BASE_SAT, CUS
 	trackLines } from '../map-logic.js';
 import { compassEventOf, compassNote, compassStep, declDue, mapBearingFor, mapTurnDue } from '../compass-logic.js';
 import { storedParse } from '../plot-logic.js';
-import { pushLiveArgs } from '../live-push.js';
+import { onLiveArgs, pushLiveArgs } from '../live-push.js';
 
 /** A call whose answer may be lost: the fallback on any failure, a stop included (a background step of the page
  *  must not reject when the page is left; it checks signal.aborted before it paints). */
@@ -90,7 +90,7 @@ function state() {
 		lastView: lv, base: baseOf(pref(PREF_MAP_BASE)), satDay: satLatest(Date.now()), file: null, fileName: '', fileErr: null,
 		fileOpening: false, fileGen: 0, offStyle: offlineMapStyle(), offPlanKey: null, styleFailed: [], styleId: null, track: [], trackAsked: false,
 		layers: [], stored: storedParse(pref('stored_points')), show: { acc: true, sys: true, track: true, stored: true },
-		compass: null, decl: null, declS: { asking: false, at: null }, sessMock: null, demo: '', press: null, paintQueued: false,
+		compass: null, decl: null, declS: { asking: false, at: null }, sessMock: null, demo: '', fingers: new Set(), zoomTo: NaN, press: null, paintQueued: false,
 		sheet: null, bearing: 0,
 	};
 }
@@ -236,6 +236,10 @@ function puckEl(fill, hd) {
 	return svg;
 }
 
+/** A jump under a finger ends the swipe before it began, and one in an ease stops the zoom half way: the next position
+ *  or compass reading after them moves the map again. */
+const mayJump = (S, m) => S.fingers.size === 0 && !m.isZooming() && !m.isRotating();
+
 /** Everything drawn over the base, from S (the loop calls it; the hot path stays synchronous). */
 function paint(S, ui) {
 	const m = S.map;
@@ -269,7 +273,7 @@ function paint(S, ui) {
 		S.puck.setLngLat([v[1], v[0]]);
 		S.puck.setRotation(hd === null ? 0 : hd);
 		S.puck.getElement().setAttribute('aria-label', label);
-		if (S.follow) {
+		if (S.follow && mayJump(S, m)) {
 			if (!S.placed) {
 				m.jumpTo({ center: [v[1], v[0]], zoom: 18 });
 				S.placed = true;
@@ -408,8 +412,11 @@ function mapCommand(S, ui, c, cur) {
 				S.press = null;
 			return;
 		case 'zoom':
-			if (cur)
-				cur.m.easeTo({ zoom: cur.m.getZoom() + c.d, duration: 200 });
+			if (cur) {
+				// taps in a row count from where the last one goes
+				S.zoomTo = (cur.m.isZooming() && Number.isFinite(S.zoomTo) ? S.zoomTo : cur.m.getZoom()) + c.d;
+				cur.m.easeTo({ zoom: S.zoomTo, duration: 200 });
+			}
 			return;
 		case 'north':
 			if (cur)
@@ -461,7 +468,7 @@ function compassReading(S, ui, e, cur) {
 	if (!cur || S.compass.none)
 		return;
 	const want = mapBearingFor(S.compass.heading);
-	if (mapTurnDue(cur.m.getBearing(), want)) {
+	if (mayJump(S, cur.m) && mapTurnDue(cur.m.getBearing(), want)) {
 		cur.m.setBearing(want);
 		ui.north.hidden = Math.round(want) % 360 === 0;
 	}
@@ -603,7 +610,7 @@ async function removeOffsets(S, ui, signal) {
 function renderBanners(S, ui) {
 	// kept while they read the same: paint runs per view state, Remove offset must take a press across it (final 2)
 	const kids = [];
-	if (offsetsActive((k) => pref(k))) {
+	if (offsetsActive((k) => (S.sessMock && Object.prototype.hasOwnProperty.call(S.sessMock, k) ? S.sessMock[k] : pref(k)))) { // the session's own (Tasker's config) first
 		const t = offsetNotice(sessionSend(S), demoNow(S), tr);
 		kids.push(['offset', JSON.stringify([t, tr('Remove offset')]), () => el('div', { class: 'fmbanner', role: 'status' }, el('div', null, t),
 			button(tr('Remove offset'), () => removeOffsets(S, ui, ui.signal)))]);
@@ -986,9 +993,22 @@ function sheetBody(S, cmd, signal) {
 	];
 }
 
+/** @returns {HTMLElement[]} */
+const sheetControls = (box) => Array.from(box.querySelectorAll('input, select, button, textarea'));
+
 function renderSheet(S, cmd, signal) {
-	if (S.sheet && !signal.aborted)
-		S.sheet.box.replaceChildren(...sheetBody(S, cmd, signal));
+	if (!S.sheet || signal.aborted)
+		return;
+	const box = S.sheet.box, at = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement : null;
+	const nth = at ? sheetControls(box).indexOf(at) : -1;
+	box.replaceChildren(...sheetBody(S, cmd, signal));
+	if (!at)
+		return;
+	// the sheet is drawn again: the focus stays on the control it was made with
+	const all = sheetControls(box);
+	const to = (at.id && all.find((x) => x.id === at.id)) || all[nth];
+	if (to)
+		to.focus({ preventScroll: true });
 }
 
 async function openSheet(S, cmd, signal) {
@@ -1237,7 +1257,16 @@ export const page = {
 		const bar = new ResizeObserver(fit); // the bar above it can change its lines
 		bar.observe(/** @type {HTMLElement} */ (document.querySelector('header')));
 		signal.addEventListener('abort', () => bar.disconnect(), { once: true });
+		// which fingers are down on the map: an up is heard anywhere (it can leave the map)
+		box.addEventListener('pointerdown', (e) => S.fingers.add(e.pointerId), { signal, capture: true });
+		for (const ev of ['pointerup', 'pointercancel'])
+			window.addEventListener(ev, (e) => S.fingers.delete(/** @type {PointerEvent} */ (e).pointerId), { signal, capture: true });
+		window.addEventListener('blur', () => S.fingers.clear(), { signal });
 		const offs = [];
+		offs.push(onLiveArgs(() => {
+			S.sessMock = null; // the session now runs as the settings say
+			cmd.push({ k: 'paint' });
+		}));
 		offs.push(onView((v, link) => {
 			const was = S.link;
 			S.view = v;

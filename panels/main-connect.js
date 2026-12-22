@@ -21,6 +21,7 @@ import { hashOf } from './router-logic.js';
 import { appReady } from './app-start.js';
 import { mountRecordingCard } from './recording-card.js';
 import { mountUbloxCard } from './ublox-card.js';
+import { expFeature } from './experimental-logic.js';
 import { pickedRefusal } from './track-layers-logic.js';
 import { SHARE_ON, shareModel } from './share-logic.js';
 import { TRIP_NOTE, tripRows } from './trip-logic.js';
@@ -451,16 +452,23 @@ function renderAlarms() {
 		return;
 	const utc = get('time_ref') !== 'local';
 	// one node per alarm and one Silence button, kept while unchanged (final 2 F1)
+	const details = [];
 	const items = alarms.active.map((a, i) => {
 		const d = new Date(a.sinceMs);
 		const hms = utc ? [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()] : [d.getHours(), d.getMinutes(), d.getSeconds()];
 		const head = tr('ALARM - {text}', { text: trFrom(a.text) });
 		const detail = C.alarmDetail(a, C.sinceText(a.sinceMs, alarmNow || a.sinceMs, hms, utc, T), T);
-		return /** @type {[string, string, () => Node]} */ ([`a${i}`, JSON.stringify([head, detail]), () => el('div', { class: 'alarm' }, el('div', { class: 'rt' }, head), el('div', { class: 'rs' }, detail))]);
+		details.push(detail);
+		return /** @type {[string, string, () => Node]} */ ([`a${i}`, head, () => el('div', { class: 'alarm' }, el('div', { class: 'rt' }, head), el('div', { class: 'rs', 'aria-live': 'off' }, detail))]);
 	});
 	items.push(alarms.silenced ? ['silenced', String(langGen), () => el('p', null, tr('Silenced until a new alarm starts'))]
 		: ['silence', String(langGen), () => button(tr('Silence'), silenceAlarms, { id: 'silence' })]);
 	syncKeyed(box, alarmKeep, items);
+	// how long it has lasted ticks in place and is not read out (TalkBack hears an alarm once)
+	box.querySelectorAll('.alarm .rs').forEach((n, i) => {
+		if (n.textContent !== details[i])
+			n.textContent = details[i];
+	});
 }
 
 const sess = (k) => C.sessionOrPref(s, get, k);
@@ -557,7 +565,7 @@ function renderConnected() {
 	const live = send.values_live === true;
 	const age = typeof send.age_s === 'number' ? send.age_s : 0;
 	$('sdetail').textContent = send.state === 'noRmc' && typeof send.pvt_off === 'string' && send.pvt_off !== ''
-		? tr('The receiver sends its position only as binary messages. To use them, turn on "{name}" in Settings > Experimental features.', { name: tr(send.pvt_off) })
+		? tr('The receiver sends its position only as binary messages. To use them, turn on "{name}" in Settings > Experimental features.', { name: tr((expFeature(send.pvt_off) || { name: send.pvt_off }).name) })
 		: C.sendStateDetail(send.state, age, C.sourceShown(s, get), T);
 	const held = C.heldText(v.held_kmh, sess('mock_send'), T);
 	$('held').textContent = held || '';

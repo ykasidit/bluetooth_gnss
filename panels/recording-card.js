@@ -113,7 +113,6 @@ async function cardRun(root, st, ctx, signal) {
 export async function mountRecordingCard(root, signal, opts = {}) {
 	const st = { keep: {}, session: REC_OFF, changed: new Flag(false), parts: null, shown: REC_OFF };
 	root.classList.add('card', 'reccard');
-	root.setAttribute('aria-live', 'polite');
 	const off = listen('engine', (ev) => {
 		if (recEventStep(st.keep, ev))
 			st.changed.set(true);

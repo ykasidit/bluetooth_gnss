@@ -39,7 +39,7 @@ async function putTracked(before, k, v) {
 	await setPref(k, v);
 }
 
-export async function storeSettings(values, signal) {
+export async function storeSettings(values) {
 	const activeBefore = pref(ACTIVE_KEY, null);
 	// all or nothing (review P46): a write Java refuses puts back every key this import already stored, then throws
 	const before = new Map();
@@ -63,15 +63,18 @@ export async function storeSettings(values, signal) {
 		dlog(`settings: storing refused (${e && (e.code || e.name)}), ${back} of ${before.size} put back`);
 		throw e;
 	}
+	// what is stored is told to the service whatever becomes of the page: a new language draws it again, which ends its
+	// signal in the middle of this (each call has its own time limit)
+	const told = new AbortController().signal;
 	const p = pushesFor(Object.keys(values));
-	if (p.lang)
-		await pushLang(signal);
-	if (p.exp)
-		await pushExperimental(signal);
 	if (p.live)
-		await pushLiveArgs(signal);
+		await pushLiveArgs(told);
+	if (p.exp)
+		await pushExperimental(told);
 	if (p.alarms)
-		await pushAlarms(undefined, signal);
+		await pushAlarms(undefined, told);
+	if (p.lang)
+		await pushLang(told);
 }
 
 const shown = (k, v) => settingValueShown(k, v, (x) => pref(x, null), tr, langName);
@@ -107,7 +110,7 @@ export async function offerSettings(r, source, signal) {
 	if (ok !== true || signal.aborted)
 		return false;
 	try {
-		await storeSettings(r.values, signal);
+		await storeSettings(r.values);
 	} catch (e) {
 		if (isAbort(e))
 			throw e;
@@ -330,7 +333,7 @@ export async function applyManagedConfig(signal) {
 	dlog(managedLogText(read));
 	if (!read.ok)
 		return read;
-	await storeSettings(read.values, signal);
+	await storeSettings(read.values);
 	managedSet.splice(0, managedSet.length, ...Object.keys(read.values).sort());
 	return read;
 }

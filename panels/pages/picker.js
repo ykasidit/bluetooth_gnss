@@ -233,6 +233,7 @@ export const page = {
 			: el('p', { class: 'rs', 'data-id': 'exp_sources_off' }, tr('USB, Network and Serial port receivers are experimental. Turn them on in Settings > Experimental features.'));
 		const beta = el('p', { class: 'rs' }, tr('Beta: new in this version and not yet tested with many receivers. If it does not work with yours, please report it (Menu > Report an issue).'));
 		async function draw() {
+			const part = el('div'); // this source's own box: a list that answers after another source was chosen fills nothing shown
 			fill(chips, ...A.SOURCE_IDS.map((id) => {
 				const c = el('button', { type: 'button', class: 'chip', 'data-source': id, 'aria-pressed': String(id === source), disabled: !sourceAllowed(id, get) },
 					LABELS[id](), A.BETA_SOURCES.includes(id) ? el('span', { class: 'betatag' }, tr('BETA')) : null);
@@ -243,14 +244,15 @@ export const page = {
 				return c;
 			}));
 			beta.hidden = source === 'bt';
+			fill(body, part);
 			if (source === 'bt')
-				await btPart(body, ctx);
+				await btPart(part, ctx);
 			else if (source === 'usb')
-				await usbPart(body, ctx);
+				await usbPart(part, ctx);
 			else if (source === 'serial')
-				await serialPart(body, ctx);
+				await serialPart(part, ctx);
 			else
-				tcpPart(body, ctx);
+				tcpPart(part, ctx);
 		}
 		root.append(card('', chips, offLine, beta, body));
 		await draw();
