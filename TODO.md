@@ -50,6 +50,12 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
   tablets have been held on the release before it since then. Adding armeabi-v7a means building the
   Rust .so for it too (and a 32-bit Play upload). Owner's call; details in docs/pilot_spec.md "Fire tablets".
 
+### From the UI review (2026-12-22, `ux_parity/ui_matrix.md`)
+
+- [ ] Trip's Reset clears the trip at one tap, as before. Ask first?
+- [ ] A recorded file's menu and the corrections profile card are rows of equal buttons. Make them lists?
+- [ ] At text size 1.5 on a 360 px phone the title bar takes three lines. Accept, or shrink the title there?
+
 ## No Flutter (batray_merge phase 8, branch wp-p8; built 2026-12-20, not yet reviewed, nothing run on a phone)
 
 - [ ] **Test on a phone:** install over a Flutter build (2026.12.x from GitHub) and check every setting is still
@@ -201,8 +207,7 @@ From the owner's phase 0 handoff (2026-12-19), still open
 - [ ] Phase 0 gaps left on purpose: `MainActivity.handleExternalIntent` and the Android 12+ forward are not run on
       the JVM; the `config` extra through `StartConnectionReceiver` is not executed; `setMock`'s Location setters
       are not covered.
-- [ ] Web screen theme: `panels/index.html` `:root` is a near navy; bring it to the BatRay / `lib/app_theme.dart`
-      navy values. The panels use `system-ui`: carry over the owner's fonts (B612 default, IBM Plex Sans, Roboto).
+- [x] Web screen theme: navy values and the three fonts (B612 default, IBM Plex Sans, Roboto) are in `panels/`.
 - [ ] Idea (owner, 2026-12-19, no decision): a "make my own" editable-page UI, maybe later.
 - [ ] Ideas (owner, 2026-12-06, no decision, "just summarize"): the phone's own GNSS without an external receiver;
       RTK from the phone's raw measurements with an NTRIP caster; correcting a recorded track with a learned model;
