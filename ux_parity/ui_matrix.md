@@ -209,3 +209,57 @@ columns as above; **M3** again from memory. "Ours" is what the check measured.
   mid-row on a tablet.
 - Log: Copy / Share selection are greyed out until lines are selected; only their names say "selection".
 - Share live "Before you share" and Report an issue keep their whole text (what leaves the phone): left as is.
+
+## Round 3 (review-ui3, 2026-12-22): the round 2 fixes re-read, and the screens round 2 left out
+
+Two jobs. (1) The round 2 fixes as an adversary: the inert screen behind the menu (a page change, a dialog, a turn
+to a wide screen and the link dropping while the menu is open), the menu's upper padding, opened info texts over a
+redraw on every settings page, the dialogs (app chooser, DEMO warning, a text field, the map layers sheet at 360x640,
+640x360, 360x300 and text 1.5, EN and JA), the map credit. (2) What round 2 listed as not checked: JA at text 1.5 on
+all 21 pages, the stream chooser (list and map), both QR pages, the u-blox card and base station, the Septentrio
+page, the offline map panel, the layers sheet, Recorded files with files (its menu, a selection), the Corrections
+card with a live stream, with a reason and with a USB radio, the Connecting screen. Checks:
+`panels/test/review_ui3_*_browser.mjs`, one per row, each failing for the reason it states. References as before
+(r1 / r2 pictures); **n.s.** where they show nothing.
+
+| Row | Item | Reference | Ours | Target | Check |
+|---|---|---|---|---|---|
+| R3-01 | The open menu does not move under the finger | M3: a menu does not change while it is open (from memory); references n.s. | the section rows come and go with the link while the menu is open: the link drops, six rows vanish, Settings jumps from 641 px to 353 px (412x900); the focus on a section row is lost to nothing (the screen behind is inert) | the rows shown when the menu opened stay until it closes; the focus stays in the menu | `review_ui3_menu_jump_browser.mjs` |
+| R3-02 | A dialog without text has no hole | GC's chooser: title, rows, button, no empty band | round 2's least height of the dialog body (96 px) also holds for an empty body: Recorded files > More shows the file name, 120 px of nothing, then five buttons | the body is as high as what is in it | `review_ui3_dialog_empty_browser.mjs` |
+| R3-03 | Corrections while the stream is down | BE: NTRIP status as steps with ticks, the NTRIP row opens its configuration; LF: the state in large letters on its first screen | the card says why and (RTK check) "Check the caster, stream and login in Settings", with nothing to tap (round 2's Set up is on the off card only); six rows say only "-" | one tap to the corrections settings from the card in every state; at most 3 "-" rows (S08) | `review_ui3_corr_down_browser.mjs` |
+| R3-04 | Main screen length with a u-blox receiver set up | UA, UP: configuration on its own view, away from status; round 1's S09 (3 screens) | with "u-blox receiver settings" and "base station setup" on and a ZED-F9P: 5.3 screens at 412x900, the u-blox card alone 2.6 (all open: port, rate, six On / Off pairs, save, file, survey-in, fixed position, outputs) | 3 screens with folds closed: the card's groups fold, or set-up gets a page | `review_ui3_ublox_length_browser.mjs` |
+| R3-05 | The set-up screens follow the standing rules | the standing rules (48 px; 4 lines standing, `ui_texts_browser.mjs`) | 44 px: the Septentrio page's two choices and three position fields, the u-blox base station's six fields; the Septentrio page opens with 6 lines at 360 px | 48 px; at most 4 lines, the rest one tap away ("not yet tested" stays in the short part) | `review_ui3_exp_pages_browser.mjs` |
+| R3-06 | Tick boxes and radio buttons wear the dark look | BE, LF on dark: n.s.; M3 dark theme: an empty box is an outline | an unticked box (Recorded files) and an unchosen radio button (every pick list) are the browser's light ones: pure white inside, the brightest things on the navy screen | dark inside with a light edge in the dark look | `review_ui3_checkbox_look_browser.mjs` |
+
+### Round 2 fixes: read again and found right
+
+- Menu: Tab stays in it; the screen behind is inert and is released on Escape, a scrim tap, a row, a turn to >= 900 px
+  (the menu then stands beside the screen); a dialog that opens over the open menu works and the menu is as it was
+  after it; the upper padding (8 to 56 px, so that a row's words meet the lower edge) is set when the menu opens, on a
+  resize and when rows change, never while scrolling; it reads as a normal top margin at 360x640, 640x360 and on a
+  tablet. A page that changes under the open menu (a track file opened from another app) leaves the menu open over
+  the new page: as before the fix.
+- Info texts stay open over a redraw on Settings, Output to other apps, Sent to Android and the experimental list
+  (flip a switch, change a choice). One exception, small: the experimental page's own opening text closes when the
+  master switch is flipped.
+- Dialogs: title and buttons in sight, the body scrolls, a focused text field is in sight, in all five sizes tried;
+  full-screen dialogs (stream chooser, corrections share) unchanged. Only the empty body is new (R3-02).
+- Map credit: the map is map above the words; the words still open the page by tap and by keyboard (the target is
+  the words' 19 px: the price of the fix, accepted here).
+- Help, the Set up button, the tablet gap, the shorter openings: as fixed.
+
+### Looked at in this round and found fine
+
+- JA at text 1.5: no page of the 21 runs off the screen, no control under 48 px outside R3-05, dialogs fit.
+- Stream chooser: 28 streams with long names wrap inside their rows; the map view says how many have a position;
+  both QR pages keep the code whole with its quiet zone; Share live says "Sharing live - 2 viewers" above Stop.
+- Corrections card with a live stream and with a USB radio: values in every row but the receiver's two.
+- Recorded files: sizes, kinds, a selection bar with named icons; Connecting: name, advice, Cancel.
+
+### Seen, not made a row
+
+- The stream chooser's title ("Choose a stream:") shares its bar with "Show on a map" and breaks in two lines at
+  360 px; in Japanese at text 1.5 it breaks inside a word.
+- A recorded file's name breaks after a hyphen of its time stamp ("...01-02-" / "03_track.gpx").
+- The file menu is five equal buttons with Cancel first and Delete last; a list of named rows would read faster.
+- The corrections profile card shows six equal buttons (New, Copy, Rename, Delete, Import link, Share).

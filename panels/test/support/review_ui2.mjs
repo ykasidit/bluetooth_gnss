@@ -1,6 +1,6 @@
 // Shared by the review_ui2_*_browser.mjs checks (UI review round 2, reviewer Fable): the fake Java answers of a phone
 // that is set up with a paired receiver (window.__conn = true: a session runs; window.__mockOff / __btOff / __perm:
-// a Setup step is open), a connected view state, the ok / FAIL lines and the exit code.
+// a Setup step is open; window.__ntripDown: the service's ntrip_status), a connected view state, the ok / FAIL lines and the exit code.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { harness } from './page_harness.mjs';
 
@@ -11,7 +11,7 @@ export const ANSWERS = {
 	request_permissions: true, open_app_settings: true, request_enable_bluetooth: true,
 	is_bluetooth_on: () => !window.__btOff, is_mock_location_enabled: () => !window.__mockOff, battery_optimization_ignored: true, dev_options_enabled: true,
 	get_last_end: { reason: '', ts: 0 }, clear_last_end: true, alarm_status: { active: [], silenced: false },
-	ntrip_status: () => (window.__conn ? { session_on: false } : {}), is_ntrip_connected: false, get_ntrip_cb_count: 0,
+	ntrip_status: () => window.__ntripDown || (window.__conn ? { session_on: false } : {}), is_ntrip_connected: false, get_ntrip_cb_count: 0,
 	get_log_dir: '/data/log', dlog: null, keep_screen_on: null, demo_session: '', is_conn_thread_alive: false, is_auto_reconnecting: false,
 	session_info: () => (window.__conn ? { reconnect_secs: 15 } : null),
 	get_bd_list: [{ addr: '00:11:22:33:44:55', name: 'Garmin GLO 2', major_class: -1, spp: true, type: 1 }],
