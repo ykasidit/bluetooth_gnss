@@ -7,14 +7,16 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
 ## Where the work stands (2026-12-22)
 
 - All phases are built and on master. The final review loop (Opus + Fable reviewers, one failing test per finding) has
-  run 14 rounds; every finding so far is fixed (round 14: 9, two of them major). The next test APK follows it; do not
-  test 2026.12.201 (many of these fixes are not in it).
+  run 16 rounds; every finding is fixed (rounds 14 and 15 still held major ones; round 16, a narrow one over the
+  restart after a killed process, two minor). Its fix (`session_record`) was not reviewed again. The test build is
+  2026.12.220; do not test 2026.12.201.
 
 ## Decisions for the owner
 
 - [ ] An update of Android System WebView (or Chrome) ends every process that loaded it, a running session included
-      (final 14 F1; Android's rule, new with the web screen). Now the session is started again: on Android 14+ that is
-      mostly refused, and a notification says "open Bluetooth GNSS to connect" (before: nothing was said). The full cure
+      (final 14 F1; Android's rule, new with the web screen). Now Android is asked to start the session again
+      (after about a second by its source, not run on a phone): on Android 12+ that is mostly refused, and a notification
+      says "open Bluetooth GNSS to connect" (before: nothing was said). The full cure
       is the service in a process of its own: a large change. Wanted?
 - [ ] A Tasker broadcast on Android 12+ (Target "Broadcast Receiver") cannot open the app: it now posts "Tap to
       connect your receiver" and says to set Target to Activity. OK?
