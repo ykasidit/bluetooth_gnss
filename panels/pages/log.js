@@ -24,7 +24,7 @@ const WRITE_BATCH = 512 * 1024; // gzip output bytes per file_write
 const STEP_MS = 30000; // one compression step that takes longer has stalled
 const FAIL_MS = 10000; // a failure stays on screen this long
 
-export const logPurpose = () => tr("The app's steps. Kept on this phone and sent only when you tap Report. When something goes wrong, tap Mark problem, then Report.");
+export const logPurpose = () => ({ short: tr("The app's steps. Kept on this phone and sent only when you tap Report."), more: tr('When something goes wrong, tap Mark problem, then Report.') });
 export const logPrivacyNote = () => tr('The log holds no positions, passwords or Bluetooth addresses. It names your phone model and your receiver.');
 
 /** @param {string} b64 */

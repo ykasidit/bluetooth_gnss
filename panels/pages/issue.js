@@ -18,7 +18,7 @@ export const page = {
 		}
 		root.append(iconCard('bug_report', tr('Report an issue'),
 			el('div', { class: 'brow helpb' }, button(tr('Report an issue'), open, { main: true, id: 'issue_open', icon: 'open_in_new' })),
-			el('p', { class: 'dim' }, logPurpose()),
+			el('p', { class: 'dim' }, `${logPurpose().short} ${logPurpose().more}`),
 			el('div', { class: 'brow helpb' }, button(tr('Log'), () => go('log'), { id: 'issue_log', icon: 'article' }))));
 		await open();
 	},
