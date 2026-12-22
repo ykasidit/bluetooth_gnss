@@ -118,7 +118,7 @@ Flutter screen keeps its plugins.
 | `copy_text` | `{text}` | `true` (the clipboard; a fallback for `navigator.clipboard`) |
 | `files_list` | `{dir}` | `[{name, bytes, mtime_ms}]` regular files by name, at most 10000; a missing folder is `[]` |
 | `file_read` | `{dir, name, offset, len}` offset >= 0, 0 <= len <= 1 MiB | `{b64: "<standard base64>", total: <file size>}`; past the end `b64` is `""` |
-| `file_write` | `{dir, name, b64, append?}` dirs `cache`, `share_tmp` only | `{bytes: <file size after>}`; makes the folder; a file over 2 GiB after the write, or a write that would leave under 50 MiB free, is refused |
+| `file_write` | `{dir, name, b64, append?}` dirs `cache`, `share_tmp` only | `{bytes: <file size after>}`; makes the folder; a file over 2 GiB after the write, or a write that would leave under 250 MB free, is refused |
 | `file_delete` | `{dir, name}` | `true` |
 | `file_rename` | `{dir, from, to}` | `true`; never replaces a file |
 | `view_track` | `{after_ms?}` (any number; absent = everything) | `{gen, first_ms, rows: [[lat, lon, ms, new_seg], ...]}` |
