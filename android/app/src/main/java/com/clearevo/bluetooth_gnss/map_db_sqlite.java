@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
-/** map_file.db on Android's SQLite: the picked MBTiles file opened read only (its path is /proc/self/fd/<n>). */
+/** map_file.db on Android's SQLite: the picked MBTiles file opened read only (this app's copy of it, mbtiles_copy). */
 final class map_db_sqlite implements map_file.db {
     static final String LOOKUP = "SELECT tile_data FROM tiles WHERE zoom_level = CAST(? AS INTEGER) AND tile_column = CAST(? AS INTEGER)"
             + " AND tile_row = CAST(? AS INTEGER)";

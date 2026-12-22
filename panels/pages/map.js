@@ -677,7 +677,7 @@ async function openFile(S, cmd, uri, name, signal) {
 	void ask('close_map_file', null, null, signal);
 	let r;
 	try {
-		r = await call('map_file_open', { uri }, { ms: 60000, signal });
+		r = await call('map_file_open', { uri }, { ms: 1800000, signal });
 	} catch {
 		r = null;
 	}
@@ -940,7 +940,7 @@ function baseSection(S, cmd, signal) {
 		} else if (id === BASE_FILE) {
 			const f = S.file;
 			out.push(el('div', null,
-				S.fileOpening ? el('div', { class: 'rs' }, tr('Opening...')) : null,
+				S.fileOpening ? el('div', { class: 'rs' }, tr('Opening...'), el('div', { class: 'rs' }, tr('A large MBTiles file takes a while the first time.'))) : null,
 				f ? el('div', { class: 'rs' }, tr('{name}: {kind}, zoom {min} to {max}', { name: S.fileName === '' ? tr('A file you chose') : S.fileName, kind: f.kind, min: f.minZoom, max: f.maxZoom })) : null,
 				S.fileErr !== null ? el('div', { class: 'err' }, S.fileErr) : null,
 				el('div', { class: 'bwrap' }, button(f ? tr('Choose another file') : tr('Choose a map file'), () => pickFile(S, cmd, signal), { id: 'fmfilepick' }))));

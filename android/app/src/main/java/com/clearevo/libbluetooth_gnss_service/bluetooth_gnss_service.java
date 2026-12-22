@@ -5074,7 +5074,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         JSONObject jo = new JSONObject();
         for (String k :params_map.keySet()) {
             try {
-                jo.put(k, params_map.get(k));
+                final Object v = params_map.get(k);
+                jo.put(k, v == null ? null : JSONObject.wrap(v)); // Android writes a raw map or list as quoted toString text
             } catch (Exception e) {}
         }
 

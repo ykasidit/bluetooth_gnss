@@ -270,6 +270,25 @@ try {
 		await waitFor(p, () => window.__calls.some((c) => c.method === 'share_text'));
 		const c = (await p.calls('share_text'))[0].args;
 		ok(c.text === want && c.subject === 'Bluetooth GNSS log lines', `select: shared ${JSON.stringify(c).slice(0, 120)}`);
+		// more than one Android intent can carry goes as a file (final 13 F4)
+		const long = await p.page.evaluate(() => {
+			const sp = document.querySelectorAll('pre.logview span')[1];
+			sp.firstChild.textContent = 'x'.repeat(150000);
+			const r = document.createRange();
+			r.selectNodeContents(sp.firstChild);
+			const s = window.getSelection();
+			s.removeAllRanges();
+			s.addRange(r);
+			const n = window.__calls.length;
+			return n;
+		});
+		await waitFor(p, () => String(window.getSelection()).length > 100000);
+		await p.page.click('#logshare');
+		await waitFor(p, () => window.__calls.some((x) => x.method === 'share_file'));
+		const cs = (await p.page.evaluate((n) => window.__calls.slice(n), long));
+		const w = cs.find((x) => x.method === 'file_write'), f = cs.find((x) => x.method === 'share_file');
+		ok(!cs.some((x) => x.method === 'share_text') && w && atob(w.args.b64).length === 150000 && f.args.name === w.args.name && f.args.mime === 'text/plain',
+			'select: a long selection is not shared as a file');
 		await p.close();
 	}
 

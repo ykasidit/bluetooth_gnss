@@ -98,6 +98,21 @@ export async function shareFiles(files, subject, signal) {
 	return !!(a && a.shared === true);
 }
 
+export const SHARE_CHARS_MAX = 100000; // Java's share_text cap (shell_logic): a longer text goes as a file
+
+/** Shares a text: as text while one Android intent can carry it, else as a .txt file. @param {string} text
+ *  @param {string} subject @param {string} fileName @param {AbortSignal} signal */
+export async function shareText(text, subject, fileName, signal) {
+	if (text.length <= SHARE_CHARS_MAX) {
+		await call('share_text', { text, subject }, { ms: PICK_MS, signal });
+		return;
+	}
+	await clearShareTmp();
+	const f = shareFile(fileName);
+	await shareWrite(f, text, signal, true);
+	await shareFiles([{ dir: 'share_tmp', name: fileName, mime: 'text/plain' }], subject, signal);
+}
+
 /** Free bytes in the recordings' folder (usable_bytes); -1 when unknown. @param {AbortSignal} signal */
 export async function logFree(signal) {
 	const dir = await callOr('get_log_dir', null, '', { signal });

@@ -224,6 +224,21 @@ final class shell_files {
     }
 
     /** true; refused when either name is being written or the target exists (never replaced). */
+    /** A name in another letter case: Android's shared storage finds the file by both, so it goes through a third name. */
+    static void recase(File a, File b) throws IOException {
+        final java.nio.file.Path via = new File(a.getParentFile(), b.getName() + ".renaming").toPath();
+        Files.move(a.toPath(), via);
+        try {
+            if (b.exists())
+                Files.delete(via); // still there under the new name (a second name of the same file)
+            else
+                Files.move(via, b.toPath());
+        } catch (IOException e) {
+            Files.move(via, a.toPath()); // as it was
+            throw e;
+        }
+    }
+
     static outcome rename(File root, @Nullable Object from, @Nullable Object to, Set<String> busy) {
         return rename(root, null, from, to, busy);
     }
@@ -235,8 +250,12 @@ final class shell_files {
                 return outcome.err(shell_logic.E_FILE_OPEN, "being_written");
             if (!a.isFile())
                 return outcome.err(shell_logic.E_NOT_FOUND, "no_file");
-            if (b.exists())
-                return outcome.err(shell_logic.E_EXISTS, "target");
+            if (b.exists()) {
+                if (a.getName().equals(b.getName()) || !a.getName().equalsIgnoreCase(b.getName()) || !Files.isSameFile(a.toPath(), b.toPath()))
+                    return outcome.err(shell_logic.E_EXISTS, "target");
+                recase(a, b);
+                return outcome.ok(true);
+            }
             try {
                 Files.move(a.toPath(), b.toPath()); // no REPLACE_EXISTING: a target made meanwhile throws
             } catch (FileAlreadyExistsException e) {

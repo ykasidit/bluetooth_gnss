@@ -93,7 +93,7 @@ export function baseNote(id, t = EN) {
 		case BASE_SAT: return t('Landsat and Sentinel-2 images of one day, about {d} days old at the newest, worldwide. A pass every few days; clouds and gaps show the street map underneath. Coarse: one pixel is 30 m.', { d: SAT_LAG_DAYS });
 		case BASE_USGS: return t('Public domain aerial photos from the U.S. Geological Survey, up to zoom {z}. Outside the United States it shows only low-resolution images.', { z: USGS_MAX_ZOOM });
 		case BASE_CUSTOM: return t('A tile address you enter, for a source you have the right to use, for example sharper satellite images with your own MapTiler, Mapbox, Esri or Copernicus key. Its terms and its credit are yours to follow; the address is kept on this phone and never written to the log.');
-		case BASE_FILE: return t('An MBTiles or PMTiles file with raster tiles that you made or downloaded. Read on this phone, nothing is downloaded.');
+		case BASE_FILE: return t('An MBTiles or PMTiles file with raster tiles that you made or downloaded. Read on this phone, nothing is downloaded. An MBTiles file is copied into this app first and needs that much free space.');
 		case BASE_OFFLINE: return t('The map areas downloaded under Offline maps (the button below Map layers on the full-screen map). Read on this phone, nothing is downloaded.');
 		default: return t('A crisp street map drawn from vector tiles by OpenFreeMap (needs a network connection).');
 	}
@@ -284,6 +284,7 @@ export function mapFileRefusalText(why, t = EN) {
 		case 'notMapFile': return t('Not an MBTiles or PMTiles file.');
 		case 'vector': return t('This file holds vector tiles. Only files with image (raster) tiles can be shown.');
 		case 'unsupported': return t('This file uses a layout or compression this app does not read.');
+		case 'noSpace': return t('Not enough free space on this device.');
 		case 'noIndex': return t('This MBTiles file has no tile index, so every tile would read the whole file. Add the index with the tool that made it.');
 		default: return t('The file is damaged or incomplete.');
 	}

@@ -2,12 +2,14 @@ package com.clearevo.bluetooth_gnss;
 
 import com.clearevo.libbluetooth_gnss_service.Log;
 import com.clearevo.libbluetooth_gnss_service.NativeParser;
+import com.clearevo.libbluetooth_gnss_service.track_import;
 
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.jspecify.annotations.Nullable;
 
 import java.io.Closeable;
+import java.io.File;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.util.HashMap;
@@ -240,21 +242,33 @@ final class map_file {
         }
     }
 
-    /** A picked file as the host opened it: its channel, a path SQLite can open, what closes it. */
+    /** A picked file as the host opened it: its channel, what closes it, and either a path SQLite can open or the
+     *  folder an MBTiles file is copied to first (mbtiles_copy). */
     static final class source {
         final FileChannel ch;
-        final String path;
+        final String path; // "" with a copy_dir
         final Closeable closer;
+        final @Nullable File copy_dir;
 
         source(FileChannel ch, String path, Closeable closer) {
+            this(ch, path, closer, null);
+        }
+
+        source(FileChannel ch, String path, Closeable closer, @Nullable File copy_dir) {
             this.ch = ch;
             this.path = path;
             this.closer = closer;
+            this.copy_dir = copy_dir;
         }
     }
 
     /** map_file_open on a worker: the file by its first bytes, then its checks. `gen` from next_gen() at the call. */
     static HashMap<String, Object> open(shell_host h, long gen, String uri) {
+        return open(h, gen, uri, shell_logic.WRITE_FREE_MIN);
+    }
+
+    /** free_min: the room a copy of an MBTiles file leaves free (shell_logic.free_floor). */
+    static HashMap<String, Object> open(shell_host h, long gen, String uri, long free_min) {
         final source src;
         try {
             src = h.map_source(uri);
@@ -275,20 +289,30 @@ final class map_file {
             quiet_close(src.closer);
             return refused(map_file_logic.NOT_MAP_FILE);
         }
-        if (kind.equals(map_file_logic.PMTILES))
+        if (kind.equals(map_file_logic.PMTILES)) {
+            if (src.copy_dir != null)
+                mbtiles_copy.prune(src.copy_dir, null); // read in place: the last MBTiles copy has had its use
             return open_pmtiles(gen, src.ch, src.closer);
+        }
         final db mb;
         try {
-            mb = h.mbtiles(src.path);
+            mb = h.mbtiles(src.copy_dir == null ? src.path
+                    : mbtiles_copy.file(src.copy_dir, uri, src.ch, free_min, () -> gen == gens.get()).getPath());
+        } catch (track_import.no_space_exception e) {
+            quiet_close(src.closer);
+            return refused(NO_SPACE);
         } catch (Exception e) {
             quiet_close(src.closer);
-            return refused(map_file_logic.CORRUPT);
+            return gen == gens.get() ? refused(map_file_logic.CORRUPT) : refused_gone();
         }
         return open_mbtiles(gen, mb, src.closer);
     }
 
     /** The picked file could not be opened (gone, permission lost): the page asks the person to choose it again. */
     static final String NOT_OPENED = "notOpened";
+
+    /** No room for the app's copy of an MBTiles file. */
+    static final String NO_SPACE = "noSpace";
 
     static final byte[] NONE = new byte[0];
 

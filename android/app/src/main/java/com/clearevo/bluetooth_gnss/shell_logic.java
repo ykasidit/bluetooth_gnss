@@ -44,7 +44,9 @@ public final class shell_logic {
     public static final int LIST_MAX = 10000; // entries of one files_list
     public static final int SHARE_FILES_MAX = 100;
     public static final int URL_CHARS_MAX = 8192;
-    public static final int TEXT_CHARS_MAX = 1024 * 1024; // share_text / copy_text
+    public static final int TEXT_CHARS_MAX = 1024 * 1024; // copy_text
+    // share_text: a share intent carries its text twice as UTF-16 and Binder takes 1 MB for the whole process
+    public static final int SHARE_CHARS_MAX = 100_000;
 
     // error codes (the answer's "code")
     public static final String E_BAD_ARGS = "bad_args";

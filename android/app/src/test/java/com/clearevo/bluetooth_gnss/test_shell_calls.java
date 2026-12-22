@@ -288,7 +288,7 @@ public class test_shell_calls {
         }
     }
 
-    static final class fake_host implements shell_host {
+    static class fake_host implements shell_host {
         final HashMap<String, File> dirs = new HashMap<>();
         final Set<String> busy = new HashSet<>();
         final List<String> seen = new ArrayList<>();

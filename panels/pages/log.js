@@ -5,7 +5,7 @@
 // sheet. Decisions in log-logic.js.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { call, callOr } from '../bridge.js';
-import { clearShareTmp, noSpace } from '../track-files.js';
+import { clearShareTmp, noSpace, shareText } from '../track-files.js';
 import { dlog, logError } from '../app-log.js';
 import { tr } from '../lang.js';
 import { Flag, every, isAbort, select, sleep } from '../sync.js';
@@ -216,10 +216,12 @@ export const page = {
 			if (!t)
 				return;
 			try {
-				await call('share_text', { text: t, subject: 'Bluetooth GNSS log lines' }, { signal, ms: 600000 });
+				await shareText(t, 'Bluetooth GNSS log lines', 'bluetooth_gnss_log_lines.txt', signal);
 			} catch (e) {
-				if (!isAbort(e))
-					logError(`log: could not share the selected lines: ${shareFailText(e)}`);
+				if (isAbort(e))
+					return;
+				logError(`log: could not share the selected lines: ${shareFailText(e)}`);
+				notice(noSpace(e) ? tr('Not enough free space on this device.') : tr('Could not share.'), FAIL_MS);
 			}
 		}
 		const copyBtn = keepSel(button(tr('Copy selection'), copySel, { disabled: true, id: 'logcopy' }));
