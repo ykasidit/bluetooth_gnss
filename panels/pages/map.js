@@ -705,15 +705,22 @@ async function pickFile(S, cmd, signal) {
 	const name = typeof r.name === 'string' ? r.name : '';
 	await setPref(PREF_MAP_FILE_URI, r.uri);
 	await setPref(PREF_MAP_FILE_NAME, name);
-	await setBase(S, cmd, BASE_FILE, signal);
+	await setBase(S, cmd, BASE_FILE, signal, false);
 	await openFile(S, cmd, r.uri, name, signal);
 	if (S.fileErr !== null && !signal.aborted)
 		notice(S.fileErr);
 }
 
-async function setBase(S, cmd, id, signal) {
+/** open: the stored map file is opened when its base is chosen (not when a newly picked one follows). */
+async function setBase(S, cmd, id, signal, open = true) {
 	if (S.base === id)
 		return;
+	if (S.base === BASE_FILE) { // the app's copy of an MBTiles file goes with the choice
+		S.fileGen++;
+		S.fileOpening = false;
+		S.file = null;
+		void ask('close_map_file', { forget: true }, null, signal);
+	}
 	S.base = id;
 	try {
 		await setPref(PREF_MAP_BASE, baseStored(id));
@@ -724,6 +731,15 @@ async function setBase(S, cmd, id, signal) {
 		return;
 	cmd.push({ k: 'style' });
 	renderSheet(S, cmd, signal);
+	if (open)
+		openStored(S, cmd, signal);
+}
+
+/** The map file chosen earlier, while its base is the chosen one. */
+function openStored(S, cmd, signal) {
+	const uri = pref(PREF_MAP_FILE_URI);
+	if (S.base === BASE_FILE && typeof uri === 'string' && uri !== '')
+		void openFile(S, cmd, uri, String(pref(PREF_MAP_FILE_NAME, '') || ''), signal);
 }
 
 /** The person's own tile address and credit, stored only when the address is accepted. */
@@ -1335,8 +1351,7 @@ export const page = {
 			if (S.base === BASE_FILE)
 				void callOr('close_map_file', null, null);
 		}, { once: true });
-		if (S.base === BASE_FILE && typeof pref(PREF_MAP_FILE_URI) === 'string' && pref(PREF_MAP_FILE_URI) !== '')
-			void openFile(S, cmd, pref(PREF_MAP_FILE_URI), String(pref(PREF_MAP_FILE_NAME, '') || ''), signal);
+		openStored(S, cmd, signal);
 		void trackLoad(S, repaint, signal);
 		void sessionLoad(S, cmd, signal);
 		const asked = layersParam(ctx.params, LAYERS_MAX); // Recorded files "Show on map", a track file opened with the app

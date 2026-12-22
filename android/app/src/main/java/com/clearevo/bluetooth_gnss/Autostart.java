@@ -32,6 +32,7 @@ public class Autostart extends BroadcastReceiver {
                     Intent activityIntent = new Intent(context, MainActivity.class);
                     activityIntent.setAction("tasker.MOCK");
                     activityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    tap_notice.post(context, activityIntent); // a notification to tap: Android may block the next line without a word
                     context.startActivity(activityIntent);
                 } catch (Exception e) {
                     Log.d(TAG, "Autostart failed to launch activity: " + Log.getStackTraceString(e));

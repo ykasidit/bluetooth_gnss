@@ -1119,7 +1119,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     volatile String m_notif_text = "";
 
     // what the run record calls a session: connecting, connected or waiting to reconnect
-    boolean session_live() {
+    public boolean session_live() {
         return link_busy() || is_auto_reconnecting();
     }
 
@@ -3839,10 +3839,12 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         return refused_gen == current_gen && !was_foreground;
     }
 
-    // onStartCommand result: Android 14+ refuses a location FGS started in the background,
-    // which is what a redelivered start after process death is
+    // onStartCommand result: a session whose process Android ended (an update of Android System WebView ends every
+    // process that loaded it, low memory) is started again. Android 12+ mostly refuses the location service then:
+    // the refusal is caught and posts "open Bluetooth GNSS to connect", so a session never ends without a word.
+    // A session that was stopped (stopSelf / stopService) is not started again.
     static int restart_policy(int sdk) {
-        return sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ? START_NOT_STICKY : START_REDELIVER_INTENT;
+        return START_REDELIVER_INTENT;
     }
 
     // notification title/text for the end of onStartCommand

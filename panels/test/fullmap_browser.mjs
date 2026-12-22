@@ -217,6 +217,16 @@ try {
 		fail('an open file: ' + await fo.text('dialog .fmsheet'));
 	if (!(await waitText(fo, '.fmcredit', /^Me$/)))
 		fail('the file credit as plain text: ' + await fo.text('.fmcredit'));
+	// another base frees the app's copy of the file; back again opens it again (final 14 F2)
+	await fo.page.click('#fmb_osm');
+	await fo.page.waitForFunction(() => window.__calls.some((c) => c.method === 'close_map_file' && c.args && c.args.forget === true), null, { timeout: 5000 })
+		.catch(() => fail('leaving the file base does not free its copy'));
+	const opens = (await fo.calls('map_file_open')).length;
+	await fo.page.click('#fmb_file');
+	await fo.page.waitForFunction((n) => window.__calls.filter((c) => c.method === 'map_file_open').length === n + 1, opens, { timeout: 5000 })
+		.catch(() => fail('back on the file base the file is not opened again'));
+	if (!(await waitText(fo, 'dialog .fmsheet', /area\.mbtiles: MBTiles, zoom 0 to 12/)))
+		fail('the file opened again: ' + await fo.text('dialog .fmsheet'));
 	await fo.close();
 	ok('map file base: refused and opened');
 

@@ -788,6 +788,7 @@ public final class app_calls {
 
         if ("bluetooth.CONNECT".equals(action) || "tasker.MOCK".equals(action)) {
             Log.d(TAG, "handleExternalIntent: action=" + action);
+            tap_notice.cancel(getApplicationContext()); // the screen did open
             try {
                 final HashMap<String, Object> connectArgs = Util.load_last_connect_args(getApplicationContext());
 

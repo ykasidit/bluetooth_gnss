@@ -914,6 +914,7 @@ export const JA_TEXT = {
 	"TCP client": "TCP クライアント",
 	"TCP server": "TCP サーバー",
 	"TCP stream (no login)": "TCP ストリーム (ログインなし)",
+	"Android does not let a broadcast start the app. In Tasker, set the intent's Target to Activity.": "Android ではブロードキャストからアプリを起動できません。Tasker でインテントの「ターゲット」を Activity に設定してください。",
 	"Tap to connect your receiver": "タップして受信機に接続",
 	"Test": "テスト",
 	"Test offsets": "テスト用オフセット",

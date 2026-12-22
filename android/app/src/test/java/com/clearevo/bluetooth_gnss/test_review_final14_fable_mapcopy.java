@@ -53,6 +53,11 @@ public class test_review_final14_fable_mapcopy {
             }
 
             @Override
+            public File map_copy_dir() {
+                return d;
+            }
+
+            @Override
             public map_file.db mbtiles(String path) {
                 final test_map_file.fake_db q = new test_map_file.fake_db();
                 q.meta.put("format", "png");

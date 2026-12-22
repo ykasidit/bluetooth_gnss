@@ -262,6 +262,14 @@ final class map_file {
         }
     }
 
+    /** The app's copy of a picked MBTiles file goes: the file cannot be opened any more, or the person chose another
+     *  base map (nothing on screen would tell of the room it takes). Not when a newer open came. */
+    static void forget_copy(shell_host h, long gen) {
+        final File d = h.map_copy_dir();
+        if (d != null && gen == gens.get())
+            mbtiles_copy.prune(d, null);
+    }
+
     /** map_file_open on a worker: the file by its first bytes, then its checks. `gen` from next_gen() at the call. */
     static HashMap<String, Object> open(shell_host h, long gen, String uri) {
         return open(h, gen, uri, shell_logic.WRITE_FREE_MIN);
@@ -273,10 +281,13 @@ final class map_file {
         try {
             src = h.map_source(uri);
         } catch (Exception e) {
+            forget_copy(h, gen);
             return refused(NOT_OPENED);
         }
-        if (src == null)
+        if (src == null) {
+            forget_copy(h, gen);
             return refused(NOT_OPENED);
+        }
         final String kind;
         try {
             final long size = src.ch.size();

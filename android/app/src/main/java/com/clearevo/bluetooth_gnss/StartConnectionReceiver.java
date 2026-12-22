@@ -40,6 +40,7 @@ public class StartConnectionReceiver extends BroadcastReceiver {
                     if (intent.getExtras() != null) {
                         activityIntent.putExtras(intent.getExtras());
                     }
+                    tap_notice.post(context, activityIntent); // a notification to tap: Android may block the next line without a word
                     context.startActivity(activityIntent);
                 } catch (Exception e) {
                     Log.d(TAG, "StartConnectionReceiver failed to launch activity: " + Log.getStackTraceString(e));

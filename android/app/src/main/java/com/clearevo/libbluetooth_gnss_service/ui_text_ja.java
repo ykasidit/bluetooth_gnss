@@ -104,6 +104,7 @@ final class ui_text_ja {
         {"DEMO - replaying a file", "デモ - ファイルを再生中"},
         {"DEMO - replayed file sent to other apps", "デモ - 再生中のファイルを他のアプリに送信中"},
         {"DEMO - replaying a file, nothing sent to other apps", "デモ - ファイルを再生中、他のアプリには何も送りません"},
+        {"Android does not let a broadcast start the app. In Tasker, set the intent's Target to Activity.", "Android ではブロードキャストからアプリを起動できません。Tasker でインテントの「ターゲット」を Activity に設定してください。"},
         {"Tap to connect your receiver", "タップして受信機に接続"},
         {"Android did not let Bluetooth GNSS connect by itself after the restart. Tap here to connect.", "再起動後、Android は Bluetooth GNSS が自動で接続することを許可しませんでした。ここをタップして接続してください。"},
         {"Bluetooth GNSS not connected", "Bluetooth GNSS は未接続です"},

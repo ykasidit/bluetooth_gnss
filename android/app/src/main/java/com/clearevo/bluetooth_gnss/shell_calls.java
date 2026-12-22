@@ -171,6 +171,14 @@ final class shell_calls {
             }
             case CLOSE_MAP_FILE:
                 map_file.close();
+                if (Boolean.TRUE.equals(call.argument("forget"))) { // another base map was chosen
+                    final long at = map_file.gens.get();
+                    main_work.run(live, m, () -> {
+                        map_file.forget_copy(h, at);
+                        return true;
+                    }, false, out -> h.post(() -> r.success(null)));
+                    return;
+                }
                 r.success(null);
                 return;
             case SETTINGS_FETCH_CANCEL:

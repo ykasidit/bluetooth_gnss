@@ -40,6 +40,11 @@ interface shell_host {
     /** The picked map file (a content URI) opened for reading, or null. Called on a worker. */
     map_file.@Nullable source map_source(String uri) throws Exception;
 
+    /** The folder a picked MBTiles file is copied into (mbtiles_copy), or null: read in place. */
+    default @Nullable File map_copy_dir() {
+        return null;
+    }
+
     /** An MBTiles file opened read only (Android's SQLite). Called on a worker. */
     map_file.db mbtiles(String path) throws Exception;
 }

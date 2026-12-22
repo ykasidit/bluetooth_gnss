@@ -4,22 +4,22 @@ Open questions, decisions, checks and known gaps for the release after 2026.12.1
 Collected by Claude from CLAUDE.md (review rounds R1-R36, WP1-WP20) and `ux_parity/remaining_gaps.md`. Tick or
 delete an item when it is done; add new ones here, not only in CLAUDE.md.
 
-## Where the work stopped (2026-12-20, owner: stop at 85 % token use; Fable at its limit)
+## Where the work stands (2026-12-22)
 
-- Done and on master: phases 4 (every Flutter page ported to the web screen), 6 (sharing, not deployed), 7 (offline
-  maps; the area is chosen on the full-screen map), 8 (no Flutter / Dart; MainActivity hosts the web screen; Error
-  Prone + NullAway). Test build 2026.12.201, signed with the real key, not run on a phone.
-- Review loop NOT finished: phases 4+6 had one Opus + Sonnet round (9 findings, fixed); the final loop ran 3 rounds
-  of Fable + Opus reviewers (round 1: 9 findings, round 2: 10, round 3: 5; all fixed). No round has come back clean
-  yet: next session starts with final round 4 (Fable + Opus reviewers, Opus fixes) on master, until a clean round.
-- Suites at the stop: engine 277 + 3, glue 30 + 5, Java 1159 (only test_ntrip_conn_mgr fails: internet), lint clean,
-  panels 407 node tests and 42 browser checks, tool tests.
-- Open from the reports (not yet findings): Chromium 100 is the WebView floor (devices without
-  the Play Store cannot update and only see the update message); insets padding, WebView pause, clipboard fallback,
-  a missing WebView's native message: all unverified on a phone.
+- All phases are built and on master. The final review loop (Opus + Fable reviewers, one failing test per finding) has
+  run 14 rounds; every finding so far is fixed (round 14: 9, two of them major). The next test APK follows it; do not
+  test 2026.12.201 (many of these fixes are not in it).
 
 ## Decisions for the owner
 
+- [ ] An update of Android System WebView (or Chrome) ends every process that loaded it, a running session included
+      (final 14 F1; Android's rule, new with the web screen). Now the session is started again: on Android 14+ that is
+      mostly refused, and a notification says "open Bluetooth GNSS to connect" (before: nothing was said). The full cure
+      is the service in a process of its own: a large change. Wanted?
+- [ ] A Tasker broadcast on Android 12+ (Target "Broadcast Receiver") cannot open the app: it now posts "Tap to
+      connect your receiver" and says to set Target to Activity. OK?
+- [ ] A DEMO replay "shown here only" is not sent to a live share; one sent to other apps is, and the viewer says DEMO
+      (needs the viewer deployed from clearevo_online_tools public/btgnss). OK?
 - [ ] Reconnect wake lock (`RECONNECT_WAKE_MAX_MS`): 30 min per outage now, or 10. Play vitals counts it toward
       "excessive partial wake locks" (over 2 h in 24 h); with 10 min a phone with the screen off stops retrying
       after 10 min until something wakes it. Over 30 min, only AlarmManager would keep retrying.
@@ -162,6 +162,14 @@ receiver and no HM-10 module. Simulators make the other links testable for real,
 
 ## Unverified on a phone (not experimental)
 
+- [ ] MBTiles base map: pick a real file (copied into the app once; a large one takes a while), leave the base and
+      come back.
+- [ ] While connected, choose None under Developer options > Select mock location app: within 5 s the app says it is
+      not sending; choose Bluetooth GNSS again: it sends again.
+- [ ] NMEA output server at 127.0.0.1:10110 with another app on the same phone.
+- [ ] Update Android System WebView from the Play Store while connected: the session ends, a notification says so.
+- [ ] USB receiver (F9P, 1 Hz): watch "Packets ... bad" for checksum failures at the start of a burst (1 s read
+      timeout); change the font size while the app runs.
 - [ ] Japanese wording: not read by a native speaker.
 - [ ] Mock-location guide paths per brand (Sony marked "not from the maker"); no licensed screenshots ship yet.
 - [ ] Connect sequence races on a real BluetoothSocket (R25-R29): connect order, `close()` against the 100 ms

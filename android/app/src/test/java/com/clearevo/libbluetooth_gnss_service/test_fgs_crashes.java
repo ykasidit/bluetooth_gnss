@@ -47,9 +47,9 @@ public class test_fgs_crashes {
     }
 
     @Test
-    public void no_background_restart_on_android_14_and_up() {
-        assertEquals(Service.START_NOT_STICKY, bluetooth_gnss_service.restart_policy(34));
-        assertEquals(Service.START_NOT_STICKY, bluetooth_gnss_service.restart_policy(36));
+    public void a_killed_session_is_started_again_so_the_refusal_can_tell_the_person() { // final 14 F1
+        assertEquals(Service.START_REDELIVER_INTENT, bluetooth_gnss_service.restart_policy(34));
+        assertEquals(Service.START_REDELIVER_INTENT, bluetooth_gnss_service.restart_policy(36));
         assertEquals(Service.START_REDELIVER_INTENT, bluetooth_gnss_service.restart_policy(33));
     }
 }

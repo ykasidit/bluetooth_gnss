@@ -132,6 +132,12 @@ public final class connect_reach {
                 "Android did not allow the location service to start (app in the background, or location permission off) - open Bluetooth GNSS to connect"};
     }
 
+    /** A Tasker broadcast on Android 12+: the app's screen may not open from it, a tapped notification may. */
+    public static String[] broadcast_notice() {
+        return new String[] {"Tap to connect your receiver",
+                "Android does not let a broadcast start the app. In Tasker, set the intent's Target to Activity."};
+    }
+
     // ---- Bluetooth LE receiver found by a scan ----
     // the name to use: the paired name when Android knows it, else the scanned one; "" = none
     public static String bt_name(String paired_name, boolean scanned_le, Object scanned_name) {

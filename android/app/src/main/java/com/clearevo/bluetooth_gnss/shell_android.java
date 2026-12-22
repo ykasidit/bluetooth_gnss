@@ -157,7 +157,12 @@ final class shell_android implements shell_host {
             return null;
         // the stream owns the descriptor: closing it (or its channel) closes it once
         final android.os.ParcelFileDescriptor.AutoCloseInputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd);
-        return new map_file.source(in.getChannel(), "", in, new File(app.act.getApplicationContext().getNoBackupFilesDir(), "mapfile"));
+        return new map_file.source(in.getChannel(), "", in, map_copy_dir());
+    }
+
+    @Override
+    public File map_copy_dir() {
+        return new File(app.act.getApplicationContext().getNoBackupFilesDir(), "mapfile");
     }
 
     @Override
