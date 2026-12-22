@@ -104,7 +104,7 @@ try {
 			await setup(p, (1 << 20) + 300000); // over 1 MB: the header is before the tail
 			await openLog(p);
 			const t = await p.text('#page');
-			ok(lang === 'ja' ? /アプリ/.test(t) : t.includes("The app's steps, as they happen"), `${tag}: the purpose text: ${t.slice(0, 200)}`);
+			ok(lang === 'ja' ? /アプリ/.test(t) : t.includes("The app's steps. Kept on this phone"), `${tag}: the purpose text: ${t.slice(0, 200)}`);
 			const shown = await p.page.locator('pre.logview span').count();
 			ok(shown > 1000 && shown <= 10000, `${tag}: ${shown} lines shown`);
 			ok(!(await p.text('pre.logview')).includes('process start'), `${tag}: premise: the header is not in the tail`);
@@ -311,7 +311,7 @@ try {
 		const p = await h.open({ prefs, answers, hash: '#/help' });
 		await p.page.waitForSelector('#help_battery');
 		const t = await p.text('#page');
-		ok(lang === 'ja' ? t.includes('はじめに') || /受信機/.test(t) : t.includes('Choose receiver and connect') && t.includes('Sending location to your apps'), `help ${lang}: the main screen's words`);
+		ok(lang === 'ja' ? t.includes('はじめに') || /受信機/.test(t) : t.includes('tap the big button') && t.includes('Sending location to your apps'), `help ${lang}: the main screen's words`);
 		ok(!/\btabs?\b/.test(t), `help ${lang}: names a tab`);
 		await p.page.click('#help_battery');
 		await waitFor(p, () => window.__calls.some((c) => c.method === 'open_battery_optimization_settings'));
