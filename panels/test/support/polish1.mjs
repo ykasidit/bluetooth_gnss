@@ -161,7 +161,8 @@ export async function polish(body) {
 		const open = async ({ look = 'navy', reduced = false, prefs = {}, answers = null, ...rest } = {}) => {
 			let p;
 			if (answers) { // a check's own Java answers (a connect that is on its way): opened as review_ui2's open does
-				p = await t.h.open({ prefs: { ...PREFS, app_theme: look, ...prefs }, answers: { ...ANSWERS, ...answers }, viewport: rest.viewport || { width: 412, height: 900 } });
+				p = await t.h.open({ prefs: { ...PREFS, app_lang: rest.lang || 'en', app_theme: look, ...prefs }, answers: { ...ANSWERS, ...answers }, viewport: rest.viewport || { width: 412, height: 900 },
+					lang: rest.lang === 'ja' ? 'ja-JP' : 'en-US' });
 				await p.page.route(/^https:/, (r) => r.abort());
 				await p.page.evaluate((f) => Object.assign(window, f), rest.flags || {});
 				await p.page.waitForTimeout(2400);
