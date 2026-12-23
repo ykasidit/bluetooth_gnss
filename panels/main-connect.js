@@ -340,9 +340,25 @@ export async function pickedThenConnect() {
 export async function pickedThenSwitch(was) {
 	if (C.receiverKey(get, T) === was)
 		return;
-	if (s.state === C.CONNECTED || s.state === C.CONNECTING)
+	if (s.state !== C.CONNECTED && s.state !== C.CONNECTING) {
+		await pickedThenConnect();
+		return;
+	}
+	const mine = disconnects + 1; // this switch's own Disconnect
+	switching = mine;
+	try {
 		await disconnect();
-	const mine = disconnects;
+		await switchWhenEnded(mine);
+	} finally {
+		if (switching === mine) // else a newer switch owns it
+			switching = 0;
+	}
+	if (!life.signal.aborted)
+		render();
+}
+
+/** @param {number} mine this switch's count of Disconnect taps: another tap ends it */
+async function switchWhenEnded(mine) {
 	// the old link's thread lives on for a moment after Disconnect (a close in flight waits up to a second): a Connect
 	// before it ended is refused
 	const until = performance.now() + SWITCH_WAIT_MS;
@@ -353,11 +369,16 @@ export async function pickedThenSwitch(was) {
 			return; // the person tapped Cancel meanwhile
 	}
 	if (C.stateIndex(s.state) > C.stateIndex(C.READY))
-		notice(tr('The old connection is still ending. Tap Connect again in a moment.'), 8000);
-	else
+		notice(tr('The old connection has not ended yet. The Connect button comes back when it has.'), 8000);
+	else {
+		switching = 0;
 		await pickedThenConnect();
+	}
 }
 
+let switching = 0; // > 0: a switch waits for the old connection to end (the screen names neither receiver)
+/** @returns {boolean} */
+export const isConnected = () => s.state === C.CONNECTED;
 let disconnects = 0; // taps on Disconnect / Cancel: a switch that waits gives way to one
 async function disconnect() {
 	disconnects++;
@@ -491,6 +512,11 @@ function renderIdle() {
 }
 
 function renderConnecting() {
+	if (switching > 0) {
+		$('cname').textContent = tr('Changing receiver...');
+		$('clines').replaceChildren(el('p', null, tr('Ending the old connection first.')));
+		return;
+	}
 	const name = s.sessionReceiverName;
 	$('cname').textContent = name === '' ? tr('Connecting to your receiver...') : tr('Connecting to {name}...', { name });
 	const lines = [];

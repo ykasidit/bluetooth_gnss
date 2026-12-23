@@ -13,7 +13,7 @@ import { every } from '../sync.js';
 import * as A from '../connect-args-logic.js';
 import { pairedOf, receiverKey, shortAddr, sortPaired } from '../connect-logic.js';
 import { bleScanResult, sourceAllowed, startSource, usbDeviceSubtitle, usbName } from './picker-logic.js';
-import { pickedThenConnect, pickedThenSwitch } from '../main-connect.js';
+import { isConnected, pickedThenConnect, pickedThenSwitch } from '../main-connect.js';
 
 const PAIRED_MS = 2000; // as the main screen's check
 const get = (k) => pref(k, null);
@@ -72,7 +72,7 @@ async function btPart(box, ctx, ps) {
 		await chosen(ctx);
 	}
 	const dev = (d) => {
-		const mine = inUse && d.addr === last; // the running session's: a tap on it changes nothing
+		const mine = inUse && isConnected() && d.addr === last; // the running session's: a tap on it changes nothing
 		const addr = mine ? tr('In use - {addr}', { addr: shortAddr(d.addr) }) : d.addr === last ? tr('Last used - {addr}', { addr: shortAddr(d.addr) }) : shortAddr(d.addr);
 		const bleOff = !bleOn && A.usesBle(d.name, d.type, false);
 		const raceOff = !raceOn && A.isRaceBoxName(d.name);
