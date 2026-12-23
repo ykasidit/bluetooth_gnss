@@ -13,7 +13,6 @@ dev_options_enabled
 device_info
 disconnect
 dlog
-exit_app
 geoid_info
 geoid_remove
 get_bd_list

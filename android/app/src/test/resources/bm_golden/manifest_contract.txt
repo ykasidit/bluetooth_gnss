@@ -25,6 +25,7 @@ service .quick_tile exported=true permission=android.permission.BIND_QUICK_SETTI
   filter action(name=android.service.quicksettings.action.QS_TILE)
 receiver .status_widget exported=false
   filter action(name=android.appwidget.action.APPWIDGET_UPDATE)
+receiver .exit_receiver exported=false
 receiver .StartConnectionReceiver exported=true
   filter action(name=bluetooth.CONNECT) category(name=android.intent.category.DEFAULT)
 receiver .Autostart exported=true enabled=true

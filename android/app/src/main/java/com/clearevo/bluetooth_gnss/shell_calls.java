@@ -48,7 +48,9 @@ final class shell_calls {
     static final String MAP_FILE_OPEN = "map_file_open";
     static final String CLOSE_MAP_FILE = "close_map_file"; // Flutter's name too: the web screen's goes here (its own file)
 
-    static final Set<String> METHODS = Set.of(APP_INFO, OPEN_URL, SHARE_TEXT, SHARE_FILE, SHARE_FILES, KEEP_SCREEN_ON,
+    static final String EXIT_APP = "exit_app";
+
+    static final Set<String> METHODS = Set.of(EXIT_APP, APP_INFO, OPEN_URL, SHARE_TEXT, SHARE_FILE, SHARE_FILES, KEEP_SCREEN_ON,
             COPY_TEXT, FILES_LIST, FILE_READ, FILE_WRITE, FILE_DELETE, FILE_RENAME, VIEW_TRACK, VIEW_SAMPLES, VIEW_CLEAR_TRACK,
             VIEW_CLEAR_SAMPLES, VIEW_CLEAR_TRIP, SETTINGS_FETCH, SETTINGS_FETCH_CANCEL, MAP_FILE_OPEN, CLOSE_MAP_FILE);
 
@@ -180,6 +182,10 @@ final class shell_calls {
                     return;
                 }
                 r.success(null);
+                return;
+            case EXIT_APP:
+                r.success(true); // first: the screen is gone after it
+                h.exit_app();
                 return;
             case SETTINGS_FETCH_CANCEL:
                 settings_fetch.cancel();

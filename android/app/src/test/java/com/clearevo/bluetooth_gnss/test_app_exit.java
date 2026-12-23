@@ -77,4 +77,11 @@ public class test_app_exit {
         }
         assertFalse(app_exit.TOLD.isEmpty());
     }
+
+    @Test
+    public void the_menu_s_call_is_answered_and_ends_the_app() throws Exception {
+        final test_shell_calls.fake_host h = new test_shell_calls.fake_host();
+        assertEquals(Boolean.TRUE, test_shell_calls.call(h, "exit_app", null).value);
+        assertTrue(h.seen.toString(), h.seen.contains("exit"));
+    }
 }

@@ -351,6 +351,11 @@ public class test_shell_calls {
             seen.add("copy " + text);
         }
 
+        @Override
+        public void exit_app() {
+            seen.add("exit");
+        }
+
         /** map_file_open: uri -> a local file (the picked file's stand-in), and the MBTiles fake for a path. */
         final HashMap<String, File> map_files = new HashMap<>();
         final HashMap<String, map_file.db> dbs = new HashMap<>();
@@ -499,7 +504,7 @@ public class test_shell_calls {
         final String body = web.substring(0, web.indexOf("\n    }\n"));
         assertTrue(body, body.contains("if (shell_calls.METHODS.contains(call.method))\n                    shell_calls.handle(m_shell, call, result);"));
         assertTrue(c.contains("final shell_host m_shell = new shell_android(this);"));
-        assertEquals(Set.of("app_info", "open_url", "share_text", "share_file", "share_files", "keep_screen_on", "copy_text",
+        assertEquals(Set.of("exit_app", "app_info", "open_url", "share_text", "share_file", "share_files", "keep_screen_on", "copy_text",
                 "files_list", "file_read", "file_write", "file_delete", "file_rename", "view_track", "view_samples", "view_clear_track",
                 "view_clear_samples", "view_clear_trip", "settings_fetch", "settings_fetch_cancel", "map_file_open", "close_map_file"), shell_calls.METHODS);
         // not one of Flutter's methods (a name taken by both would be answered by the shell for the web only)

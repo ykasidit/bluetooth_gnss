@@ -176,4 +176,9 @@ final class shell_android implements shell_host {
         if (cm != null)
             cm.setPrimaryClip(ClipData.newPlainText("text", text));
     }
+
+    @Override
+    public void exit_app() {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> app_exit.run(app.getApplicationContext(), "menu"));
+    }
 }

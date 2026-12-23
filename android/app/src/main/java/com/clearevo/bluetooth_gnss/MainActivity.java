@@ -102,12 +102,12 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         config_was.setTo(getResources().getConfiguration());
         com.clearevo.libbluetooth_gnss_service.trace_shell.start(getApplicationContext(), "app");
+        surface_shell.refresh(getApplicationContext()); // a killed process left its last drawing on the widget
         com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service.g_exiting = false; // opened again after Exit app
         app_exit.screen_is(this);
         page_at = b == null ? "" : web_logic.page_kept(b.getString(PAGE_KEY));
         if (b != null)
             Log.d(TAG, "web screen: made again by Android, at " + (page_at.isEmpty() ? "the main screen" : page_at));
-        surface_shell.refresh(getApplicationContext()); // a killed process left its last drawing on the widget
         final File cache = getCacheDir();
         new Thread(() -> old_caches.remove(cache), "old_caches").start();
         maps_dir = offline_tiles.dir(getFilesDir());

@@ -125,6 +125,7 @@ Flutter screen keeps its plugins.
 | `view_samples` | `{after_ms?}` | `{gen, first_ms, rows: [[lat, lon, alt or null, fix (0..8, -1 unknown), ms], ...]}` |
 | `view_clear_track` / `view_clear_samples` / `view_clear_trip` | - | `null` (the map's Clear track / the plot's Clear / the Trip section's start again) |
 | `settings_fetch` | `{url, max_bytes? (1..1048576), timeout_ms? (1..20000), redirects_max? (0..3)}` (absent = the cap) | `{text}` or `{error, code?}`, `error` one of `timeout`, `tls`, `redirects`, `redirect to non-https`, `http` (with `code`, the status), `too big`, `not utf-8`, `network`, `cancelled` |
+| `exit_app` | - | `true`, then the session, the share and the screen end (`app_exit`) |
 | `settings_fetch_cancel` | - | `null`; the fetch in flight answers `{error: "cancelled"}` |
 | `map_file_open` | `{uri}` (the picked file's content URI, as `pick_map_file` gives it) | `{url: "https://appassets.androidplatform.net/mapfile/<gen>/{z}/{x}/{y}", kind: "mbtiles"\|"pmtiles", format: "png"\|"jpg"\|"webp", min_zoom, max_zoom, attribution}` or `{refused: "notMapFile"\|"vector"\|"unsupported"\|"noIndex"\|"corrupt"\|"notOpened"\|"closed"\|"busy"}` |
 | `close_map_file` | - | `null` (the web screen's own file; the Flutter screen's `close_map_file` stays its own) |
