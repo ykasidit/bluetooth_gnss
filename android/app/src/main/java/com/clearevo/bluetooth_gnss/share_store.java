@@ -18,6 +18,8 @@ public final class share_store {
     }
 
     public static final String FILE = "share.json";
+    /** The warning a consent was given to; a warning that names more is asked again (2: the path and the receiver's name). */
+    static final int CONSENT_V = 2;
 
     /** The stored values; a missing or unreadable file is "nothing stored, no consent". */
     public static final class saved {
@@ -48,7 +50,7 @@ public final class share_store {
             final JSONObject o = new JSONObject(text);
             final String room = o.optString("room", ""), pub = o.optString("pub", ""), key = o.optString("key", "");
             final boolean ok = share_logic.valid_id(room) && share_logic.valid_id(pub) && share_logic.valid_id(key);
-            return new saved(o.optBoolean("consent", false) && o.opt("consent") instanceof Boolean,
+            return new saved(o.optBoolean("consent", false) && o.opt("consent") instanceof Boolean && o.optInt("consent_v", 1) == CONSENT_V,
                     share_logic.clean_name(o.optString("name", "")), ok ? room : null, ok ? pub : null, ok ? key : null);
         } catch (JSONException e) {
             return NONE;
@@ -59,7 +61,7 @@ public final class share_store {
     public static String text_of(saved s) {
         final JSONObject o = new JSONObject();
         try {
-            o.put("consent", s.consent).put("name", s.name);
+            o.put("consent", s.consent).put("consent_v", CONSENT_V).put("name", s.name);
             if (s.has_room())
                 o.put("room", s.room).put("pub", s.pub).put("key", s.key);
         } catch (JSONException e) {

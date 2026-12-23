@@ -71,6 +71,7 @@ function onData(data) {
 }
 for (const k of ['view', 'note'])
 	onShell(k, onData);
+onShell('track', () => void trackLoad(T, () => undefined, life.signal)); // the live viewer got the path driven before it opened
 // the saved maps (offline-maps.js owns them): the short line, and the map shows the new set or leaves Offline
 onOfflineChange((what) => {
 	renderOffline();

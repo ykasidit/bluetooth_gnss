@@ -20,6 +20,9 @@ export function post(o) {
 /** Whether the page runs inside the app (a browser opening the file has no bridge). */
 export const inApp = () => !!(br && typeof br.postMessage === 'function');
 
+/** Whether this is the live viewer's copy of the screen (viewer-bridge.js): it shows the phone and changes nothing there. */
+export const isViewer = () => !!(br && br.viewer === true);
+
 function receive(data) {
 	let o;
 	try {

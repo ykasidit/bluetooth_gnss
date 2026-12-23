@@ -23,6 +23,7 @@ import androidx.webkit.WebViewFeature;
 import com.clearevo.libbluetooth_gnss_service.Log;
 import com.clearevo.libbluetooth_gnss_service.NativeParser;
 import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
+import com.clearevo.libbluetooth_gnss_service.flutter_prefs;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -418,6 +419,23 @@ public class MainActivity extends Activity {
         return bluetooth_gnss_service.curInstance;
     }
 
+    /** What a live share tells its viewers of the phone's look (share_logic.LOOK_KEYS): units, theme, region. */
+    static java.util.Map<String, String> share_look(android.content.Context app) {
+        final java.util.HashMap<String, String> m = new java.util.HashMap<>();
+        m.put("country", java.util.Locale.getDefault().getCountry());
+        final android.content.SharedPreferences sp = app.getSharedPreferences(flutter_prefs.FILE, MODE_PRIVATE);
+        for (String k : share_logic.LOOK_KEYS) {
+            try {
+                final String v = sp.getString(flutter_prefs.store_key(k), null);
+                if (v != null)
+                    m.put(k, v);
+            } catch (ClassCastException e) {
+                // stored as something else: the page takes its default too
+            }
+        }
+        return m;
+    }
+
     String link() {
         final bluetooth_gnss_service s = service();
         if (s == null)
@@ -565,6 +583,8 @@ public class MainActivity extends Activity {
             final JSONObject a0 = args;
             final File dir = getFilesDir();
             final String method = c.method;
+            final android.content.Context app = getApplicationContext();
+            share_sender.look = () -> share_look(app);
             main_work.run(share_live, method, () -> share_calls.answer(dir, method, a0), share_calls.fail("busy"),
                     (a) -> runOnUiThread(() -> {
                         if (same(page, web) && answered.compareAndSet(false, true))

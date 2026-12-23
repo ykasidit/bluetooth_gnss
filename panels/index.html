@@ -7,6 +7,7 @@ Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
 <title>Bluetooth GNSS</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <style>
@@ -162,6 +163,10 @@ html:not(.wide) #menu[hidden] { transform: translateX(-100%); pointer-events: no
 #scrim { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 19; transition: opacity var(--move) linear, display var(--move) allow-discrete; }
 #scrim[hidden] { opacity: 0; pointer-events: none; transition-duration: calc(var(--move) * .8); }
 @starting-style { #scrim:not([hidden]) { opacity: 0; } }
+/* the live viewer's copy of this screen (viewer-bridge.js): it shows the phone and has nothing that acts on it */
+html.viewer :is(#menubtn, #menu, #disconnect, #sdisconnect, #schange, #ccancel, #cchange, #idle, #checklist, #posshare, #skycompass, #tripreset, #silence,
+	#reccard, #corrections, #corrline, #ubloxcard, #offline, #autooffer, #follow, #fmoffbtn, #fmoff, #banners button, .fmbanner button) { display: none !important; }
+html.viewer.wide body { padding-left: 0; }
 /* a wide screen: the menu stands beside the page (nav.js menuPlace) */
 html.wide body { padding-left: calc(280px + env(safe-area-inset-left)); }
 html.wide #menu { width: calc(280px + env(safe-area-inset-left)); box-sizing: border-box; box-shadow: none; border-radius: 0; transition: none; border-right: 1px solid var(--line); padding-left: env(safe-area-inset-left); }
@@ -478,7 +483,8 @@ button.tile.pick[aria-current] .rs { color: var(--ok); font-weight: 600; }
 		missing.push('dialog');
 	if (missing.length === 0) {
 		// in this order, as the parser would run them (async = false keeps the order)
-		['app-log.js', 'app.js', 'main-connect.js', 'main-view.js'].forEach(function (src) {
+		// in a frame this is the live viewer's copy of the screen (clearevo.com/btgnss/): viewer-bridge.js answers for Java
+		(window.parent === window ? [] : ['viewer-bridge.js']).concat(['app-log.js', 'app.js', 'main-connect.js', 'main-view.js']).forEach(function (src) {
 			var s = document.createElement('script');
 			s.type = 'module';
 			s.src = src;

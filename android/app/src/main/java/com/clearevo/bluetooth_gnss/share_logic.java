@@ -1,5 +1,6 @@
 package com.clearevo.bluetooth_gnss;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.jspecify.annotations.Nullable;
@@ -138,27 +139,50 @@ public final class share_logic {
         return PRIVATE_KEY.matcher(k).matches();
     }
 
-    /** The params the viewer reads (clearevo_online_tools public/btgnss app.js renderPhone, view-text.js glance,
-     *  fixQualityOf): nothing else of the params leaves the phone. */
-    public static final java.util.List<String> VIEW_PARAMS = java.util.List.of("lat", "lon", "speed_kmh", "mock_location_set_accuracy",
-            "n_sats", "ANY_alt", "hdop", "ANY_fix_quality", "fix_quality");
-    /** The satellite fields the viewer draws (sky-logic.js skyPoint / bars), at most SATS_MAX satellites, SIGS_MAX signals each. */
+    /**
+     * The params the app's screen shows (the viewer runs the app's own screen, clearevo_online_tools public/btgnss/app):
+     * the glance tiles and Position, then Receiver details, its Qstarz form and Sent to Android (panels/connect-logic.js
+     * DETAIL_ROWS, QSTARZ_ROWS, SENT_ROWS; panels/test/viewer_logic.test.mjs compares the lists). Nothing else of the
+     * params leaves the phone.
+     */
+    public static final java.util.List<String> VIEW_PARAMS = java.util.List.of(
+            "lat", "lon", "speed_kmh", "speed_mph", "speed_m_s", "mock_location_gnss_bearing", "mock_location_set_accuracy", "n_sats",
+            "ANY_alt", "ANY_ellipsoidal_height", "ANY_geoidal_height", "ANY_rmc_ts", "ANY_status", "ANY_fix_quality", "fix_quality",
+            "ANY_pdop", "hdop", "vdop", "accuracy_h_m", "accuracy_v_m", "accuracy_3d_m", "accuracy_h_src", "accuracy_v_src",
+            "gnss_week_rollover",
+            "GA_n_sats_used", "GP_n_sats_used", "GL_n_sats_used", "GB_n_sats_used", "GQ_n_sats_used",
+            "UBX_POSITION_navStat", "UBX_POSITION_hAcc", "UBX_POSITION_vAcc", "gst_rms", "gst_lat_sd", "gst_lon_sd", "gst_alt_sd",
+            "diff_age_s", "diff_station", "rx_rate_hz", "rx_bytes_per_s", "rx_battery_pct", "rx_pkts", "rx_bad",
+            "rx_model", "rx_fw", "rx_hw", "rx_protver",
+            "time", "fix_status_matched", "float_speed_kmh", "float_height_m", "heading_degrees", "g_sensor_x", "g_sensor_y",
+            "g_sensor_z", "max_snr", "satellite_count_view", "satellite_count_used", "fix_quality_matched", "battery_percent",
+            "mock_location_system_ts", "mock_location_gnss_ts", "mock_location_timestamp_use_system_time", "mock_location_base_ts",
+            "mock_location_base_lat", "mock_location_base_lon", "mock_location_base_alt", "mock_timestamp_offset_secs",
+            "mock_lat_offset_meters", "mock_lon_offset_meters", "mock_alt_offset_meters", "mock_location_set_ts",
+            "mock_location_set_lat", "mock_location_set_lon", "mock_location_set_vaccuracy", "mock_location_set_alt",
+            "mock_location_set_bearing", "alt_type", "mock_antenna_height_m", "mock_held", "mock_hold_kmh", "ALL_GGA_count", "ALL_RMC_count");
+    /** The satellite fields the screen draws, at most SATS_MAX satellites, SIGS_MAX signals each. */
     static final java.util.List<String> SAT_KEYS = java.util.List.of("sys", "prn", "el", "az", "used", "cn0", "sigs");
     public static final int SATS_MAX = 160, SIGS_MAX = 8;
+    /** One shared text (a param, a name) at most: a receiver's own text cannot make a state too big to send. */
+    static final int TEXT_MAX = 200;
+    static final java.util.List<String> TOP_KEYS = java.util.List.of("send", "mock_line", "position_live", "held_kmh", "track");
+    static final java.util.List<String> TRIP_KEYS = java.util.List.of("distance_m", "session_ms", "moving_ms", "avg_moving_speed", "max_speed",
+            "ascent_m", "descent_m");
 
-    /**
-     * The view state as shared: only what the viewer draws (review P46-O-b: the whole state with a full params map
-     * could pass the engine's PLAIN_MAX and be dropped while the page said "Sharing live"): view_v, send, mock_line,
-     * position_live, pos.marker, trip.distance_m, sats.list (SAT_KEYS, capped) and the VIEW_PARAMS (a key PRIVATE_KEY
-     * names never, whatever the list says). Null for one that is not a view state (an empty or broken answer from the
-     * engine is not sent).
-     */
+    /** The view state alone, without the session beside it. */
     public static @Nullable String view_for_share(@Nullable String view_json) {
-        return view_for_share(view_json, false);
+        return view_for_share(view_json, null);
     }
 
-    /** demo: the session is a DEMO replay sent to other apps: the viewer is told ("demo": true). */
-    public static @Nullable String view_for_share(@Nullable String view_json, boolean demo) {
+    /**
+     * The view state as shared: only what the screen draws (review P46-O-b: the whole state with a full params map could
+     * pass the engine's PLAIN_MAX and be dropped while the page said "Sharing live"). The antenna's own position, the
+     * recording, corrections and output state stay on the phone (a key PRIVATE_KEY names never goes, whatever the list
+     * says). extra: extra_json, put in as "x". Null for one that is not a view state (an empty or broken answer from the
+     * engine is not sent).
+     */
+    public static @Nullable String view_for_share(@Nullable String view_json, @Nullable JSONObject extra) {
         if (view_json == null)
             return null;
         try {
@@ -167,55 +191,154 @@ public final class share_logic {
                 return null;
             final JSONObject o = new JSONObject();
             o.put("view_v", v.get("view_v"));
-            if (demo)
-                o.put("demo", true);
-            for (String k : new String[]{"send", "mock_line", "position_live"})
-                if (v.has(k))
-                    o.put(k, v.get(k));
+            copy(v, o, TOP_KEYS);
             final JSONObject pos = v.optJSONObject("pos");
-            if (pos != null && pos.has("marker"))
-                o.put("pos", new JSONObject().put("marker", pos.get("marker")));
+            if (pos != null)
+                o.put("pos", copy(pos, new JSONObject(), java.util.List.of("marker", "by_sys")));
             final JSONObject trip = v.optJSONObject("trip");
-            if (trip != null && trip.has("distance_m"))
-                o.put("trip", new JSONObject().put("distance_m", trip.get("distance_m")));
+            if (trip != null)
+                o.put("trip", copy(trip, new JSONObject(), TRIP_KEYS));
             final JSONObject sats = v.optJSONObject("sats");
-            final org.json.JSONArray list = sats == null ? null : sats.optJSONArray("list");
-            if (list != null) {
-                final org.json.JSONArray out = new org.json.JSONArray();
-                for (int i = 0; i < list.length() && out.length() < SATS_MAX; i++) {
-                    final JSONObject e = list.optJSONObject(i);
-                    if (e == null)
-                        continue;
-                    final JSONObject t = new JSONObject();
-                    for (String k : SAT_KEYS) {
-                        if (!e.has(k))
-                            continue;
-                        final Object x = e.get(k);
-                        if (k.equals("sigs") && x instanceof org.json.JSONArray a && a.length() > SIGS_MAX) {
-                            final org.json.JSONArray cut = new org.json.JSONArray();
-                            for (int j = 0; j < SIGS_MAX; j++)
-                                cut.put(a.get(j));
-                            t.put(k, cut);
-                        } else {
-                            t.put(k, x);
-                        }
-                    }
-                    out.put(t);
-                }
-                o.put("sats", new JSONObject().put("list", out));
-            }
+            if (sats != null)
+                o.put("sats", sats_for_share(sats));
             final JSONObject p = v.optJSONObject("params");
             if (p != null) {
                 final JSONObject q = new JSONObject();
                 for (String k : VIEW_PARAMS)
                     if (p.has(k) && !private_key(k))
-                        q.put(k, p.get(k));
+                        q.put(k, short_text(p.get(k)));
                 o.put("params", q);
             }
+            if (extra != null)
+                o.put("x", extra);
             return o.toString();
         } catch (JSONException e) {
             return null;
         }
+    }
+
+    static JSONObject copy(JSONObject from, JSONObject to, java.util.List<String> keys) throws JSONException {
+        for (String k : keys)
+            if (from.has(k))
+                to.put(k, from.get(k));
+        return to;
+    }
+
+    static Object short_text(Object v) {
+        return v instanceof String t && t.length() > TEXT_MAX ? t.substring(0, TEXT_MAX) : v;
+    }
+
+    static JSONObject sats_for_share(JSONObject sats) throws JSONException {
+        final JSONObject o = copy(sats, new JSONObject(), java.util.List.of("stale", "no_gsv", "used_prns"));
+        final JSONArray list = sats.optJSONArray("list");
+        if (list == null)
+            return o;
+        final JSONArray out = new JSONArray();
+        for (int i = 0; i < list.length() && out.length() < SATS_MAX; i++) {
+            final JSONObject e = list.optJSONObject(i);
+            if (e == null)
+                continue;
+            final JSONObject t = copy(e, new JSONObject(), SAT_KEYS);
+            if (t.opt("sigs") instanceof JSONArray a && a.length() > SIGS_MAX) {
+                final JSONArray cut = new JSONArray();
+                for (int j = 0; j < SIGS_MAX; j++)
+                    cut.put(a.get(j));
+                t.put("sigs", cut);
+            }
+            out.put(t);
+        }
+        return o.put("list", out);
+    }
+
+    /** What the session is doing beside the view state: the shell reads it from the service. */
+    public static final class session {
+        String link = "idle"; // web_logic.link_state
+        String label = ""; // the receiver's name
+        String source = "bt";
+        String demo = ""; // connect_reach.demo_session
+        int reconnect_secs = 15;
+        boolean recording; // whether, never which files
+        @Nullable Object mock; // session_info's "mock"
+        @Nullable Object alarms; // alarm_shell.status's "active"
+        boolean silenced;
+        @Nullable Object look; // the phone's units and theme, country: LOOK_KEYS
+    }
+
+    static final java.util.List<String> LOOK_KEYS = java.util.List.of("len_unit", "speed_unit", "coord_format", "time_ref", "app_theme", "country");
+
+    /** The receiver as the viewer sees it: its Bluetooth or USB name; a network address or a device path stays here. */
+    static String shared_name(String source, String label) {
+        return switch (source) {
+            case "bt", "usb" -> label.substring(0, Math.min(label.length(), 80));
+            case "tcp" -> "Network receiver";
+            case "serial" -> "Serial port";
+            default -> "";
+        };
+    }
+
+    /** The "x" of a shared view state (panels/viewer-logic.js reads it). */
+    public static JSONObject extra_json(session s) {
+        final JSONObject o = new JSONObject();
+        try {
+            o.put("link", s.link).put("source", s.source).put("name", shared_name(s.source, s.label))
+                    .put("reconnect_secs", s.reconnect_secs).put("recording", s.recording).put("silenced", s.silenced);
+            if (!s.demo.isEmpty())
+                o.put("demo", s.demo);
+            // wrap: Android's org.json writes a raw Map or List as quoted text
+            if (s.mock != null)
+                o.put("mock", JSONObject.wrap(s.mock));
+            if (s.alarms != null)
+                o.put("alarms", JSONObject.wrap(s.alarms));
+            if (s.look instanceof java.util.Map<?, ?> m) {
+                final JSONObject l = new JSONObject();
+                for (String k : LOOK_KEYS)
+                    if (m.get(k) instanceof String v)
+                        l.put(k, short_text(v));
+                o.put("look", l);
+            }
+        } catch (JSONException e) {
+            // plain values always go into a JSONObject
+        }
+        return o;
+    }
+
+    /** The path of this session for a viewer who just opened (not kept by the relay): at most TRACK_MAX points, thinned
+     *  evenly, a segment's start never lost; every TRACK_MS again while someone watches. */
+    public static final int TRACK_MAX = 900;
+    public static final long TRACK_MS = 60_000;
+    public static final String KIND_TRACK = "track";
+
+    /** rows_json: NativeParser.view_rows(1, -1): {"rows": [[lat, lon, ms, new_segment], ...]}. Null = nothing to send. */
+    public static @Nullable String track_for_share(@Nullable String rows_json) {
+        if (rows_json == null)
+            return null;
+        try {
+            final JSONArray rows = new JSONObject(rows_json).optJSONArray("rows");
+            if (rows == null || rows.length() == 0)
+                return null;
+            final int n = rows.length(), step = (n + TRACK_MAX - 1) / TRACK_MAX;
+            final JSONArray out = new JSONArray();
+            boolean seg = false;
+            for (int i = 0; i < n; i++) {
+                final JSONArray r = rows.getJSONArray(i);
+                seg |= r.optBoolean(3, false);
+                if ((n - 1 - i) % step != 0) // counted from the end: the newest point is always there
+                    continue;
+                out.put(new JSONArray().put(round6(r.getDouble(0))).put(round6(r.getDouble(1))).put(r.getLong(2)).put(seg));
+                seg = false;
+            }
+            return out.toString();
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
+    static double round6(double v) {
+        return Math.round(v * 1e6) / 1e6; // 0.1 m: a line on a map
+    }
+
+    public static boolean track_due(long now, long last_ms, int viewers) {
+        return viewers > 0 && (last_ms < 0 || now - last_ms >= TRACK_MS);
     }
 
     /** The hello envelope's value (BatRay: {channel, version}; the app name instead of a version). */

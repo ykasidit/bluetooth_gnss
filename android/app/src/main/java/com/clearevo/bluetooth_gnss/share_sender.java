@@ -1,5 +1,6 @@
 package com.clearevo.bluetooth_gnss;
 
+import com.clearevo.libbluetooth_gnss_service.alarm_shell;
 import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
 import com.clearevo.libbluetooth_gnss_service.Log;
 import com.clearevo.libbluetooth_gnss_service.NativeParser;
@@ -54,6 +55,9 @@ public final class share_sender {
     /** JVM tests talk plain TCP to a loopback relay; never set in the app. */
     static volatile @Nullable String test_host = null;
     static volatile int test_port = 0;
+
+    /** The phone's units, theme and region (share_logic.LOOK_KEYS), set by the app's shell; read while a share runs. */
+    static volatile java.util.function.Supplier<Map<String, String>> look = HashMap::new;
 
     public static final String STARTED = "started", BUSY = "busy", NO_CONSENT = "no_consent", NO_THREAD = "no_thread";
 
@@ -401,7 +405,8 @@ public final class share_sender {
             Log.d(TAG, "share: socket open");
             final byte[] buf = new byte[share_logic.RECV_MAX + 16];
             int have = 0, viewers = 0;
-            long last_msg = ms(up_ns), last_ping = last_msg, last_data = -1, last_hello = -1, version = -1;
+            long last_msg = ms(up_ns), last_ping = last_msg, last_data = -1, last_hello = -1, last_track = -1, version = -1;
+            String last_extra = "";
             for (;;) {
                 final long now = ms(up_ns);
                 if (j.stopped()) {
@@ -424,14 +429,23 @@ public final class share_sender {
                     last_hello = now;
                 }
                 final long v = NativeParser.view_version();
-                if (share_logic.data_due(now, last_data, v != version, viewers)) {
-                    final bluetooth_gnss_service svc = bluetooth_gnss_service.curInstance;
-                    final String demo = svc == null ? "" : svc.demo_session();
-                    final String view = share_logic.shares_session(demo) ? share_logic.view_for_share(NativeParser.view_json(), !demo.isEmpty()) : null;
+                final share_logic.session sn = session_now();
+                final boolean shares = share_logic.shares_session(sn.demo);
+                final JSONObject extra = share_logic.extra_json(sn);
+                final String extra_text = extra.toString();
+                if (share_logic.data_due(now, last_data, v != version || !extra_text.equals(last_extra), viewers)) {
+                    final String view = shares ? share_logic.view_for_share(NativeParser.view_json(), extra) : null;
                     if (view != null)
                         send_d(j, out, key, share_logic.KIND, share_logic.PACK_ID, j.name, view, share_logic.SLOT_DATA);
                     last_data = now;
+                    last_extra = extra_text;
                     version = v;
+                }
+                if (shares && share_logic.track_due(now, last_track, viewers)) {
+                    final String track = share_logic.track_for_share(NativeParser.view_rows(1, -1));
+                    if (track != null)
+                        send_d(j, out, key, share_logic.KIND_TRACK, share_logic.PACK_ID, j.name, track, null); // not kept by the relay
+                    last_track = now;
                 }
                 out.flush();
                 int n;
@@ -465,6 +479,8 @@ public final class share_sender {
                         final int vw = share_logic.viewers_of(new String(f.payload, StandardCharsets.UTF_8));
                         if (vw >= 0 && vw != viewers) {
                             Log.d(TAG, "share: viewers " + vw);
+                            if (vw > viewers)
+                                last_track = -1; // the newcomer has no path yet
                             viewers = vw;
                             j.shown.set(new shown("live", vw, link, ""));
                             last_data = -1; // a new viewer has the retained copy; send the newest at once
@@ -480,11 +496,32 @@ public final class share_sender {
         }
     }
 
+    /** What the session is doing now, from the service; "idle" without one. A session between two states gives what it can. */
+    static share_logic.session session_now() {
+        final share_logic.session o = new share_logic.session();
+        o.look = look.get();
+        final bluetooth_gnss_service s = bluetooth_gnss_service.curInstance;
+        if (s == null)
+            return o;
+        o.demo = s.demo_session();
+        o.link = web_logic.link_state(true, s.is_bt_connected(), s.is_trying_bt_connect(), s.is_auto_reconnecting());
+        o.label = s.get_connected_device_alias();
+        final Map<String, Object> info = s.session_info();
+        o.source = info.get("source") instanceof String t ? t : "bt";
+        o.reconnect_secs = info.get("reconnect_secs") instanceof Number n ? n.intValue() : o.reconnect_secs;
+        o.recording = Boolean.TRUE.equals(info.get("recording"));
+        o.mock = info.get("mock");
+        final Map<String, Object> al = alarm_shell.status(s);
+        o.alarms = al.get("active");
+        o.silenced = Boolean.TRUE.equals(al.get("silenced"));
+        return o;
+    }
+
     static long ms(long since_ns) {
         return (System.nanoTime() - since_ns) / 1_000_000L;
     }
 
-    static void send_d(job j, OutputStream out, String key, String kind, String id, String name, String v_json, String slot)
+    static void send_d(job j, OutputStream out, String key, String kind, String id, String name, String v_json, @Nullable String slot)
             throws IOException {
         final byte[] iv = new byte[12];
         RNG.nextBytes(iv);
@@ -494,7 +531,7 @@ public final class share_sender {
             Log.repeat(TAG, "share too big", "share: a view state over the share's size was not sent");
             return;
         }
-        final String m = "{\"type\":\"d\",\"b\":\"" + b + "\",\"slot\":\"" + slot + "\"}"; // b: base64, slot: ours
+        final String m = "{\"type\":\"d\",\"b\":\"" + b + (slot == null ? "\"}" : "\",\"slot\":\"" + slot + "\"}"); // b: base64, slot: ours
         if (m.length() > share_logic.SEND_MAX) {
             j.dropped.incrementAndGet();
             Log.repeat(TAG, "share too big", "share: a view state over the relay's message size was not sent");

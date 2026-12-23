@@ -9,7 +9,7 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { icon } from '../icons.js';
 import { Channel, Flag, select, sleep } from '../sync.js';
-import { call, callOr, listen, post } from '../bridge.js';
+import { call, callOr, listen, post, isViewer, on as onShell } from '../bridge.js';
 import { pref, setPref } from '../prefs.js';
 import { tr, trFrom } from '../lang.js';
 import { button, confirmDialog, dialog, el, keepFocus, notice, syncKeyed } from '../ui.js';
@@ -596,7 +596,7 @@ async function mapSupervise(S, ui, cmd, signal) {
 // ---- the long press: a test offset (lib/map_screen.dart _longPress)
 
 async function longPress(S, ui, at, signal) {
-	if (!connected(S))
+	if (!connected(S) || isViewer())
 		return; // the marker is the last session's: an offset from it would shift the next one
 	const ori = S.view && S.view.pos && Array.isArray(S.view.pos.antenna) ? S.view.pos.antenna : null;
 	const o = pressOffset(ori, at);
@@ -939,7 +939,7 @@ function toggle(title, sub, on, fn, key) {
 
 function baseSection(S, cmd, signal) {
 	const out = [el('h3', null, tr('Base map'))];
-	for (const id of BASE_IDS) {
+	for (const id of isViewer() ? BASE_IDS.filter((b) => b !== BASE_FILE && b !== BASE_OFFLINE) : BASE_IDS) { // the files are on the phone
 		const rid = 'fmb_' + id;
 		const radio = el('input', { type: 'radio', name: 'fmbase', id: rid, value: id });
 		radio.checked = S.base === id;
@@ -1068,6 +1068,9 @@ function sheetBody(S, cmd, signal) {
 		renderSheet(S, cmd, signal);
 	};
 	const n = S.track.length;
+	if (isViewer()) // what this viewer's map shows; the phone's files, points and compass are not here
+		return [toggle(tr('Accuracy circle'), subs.acc, S.show.acc, (on) => set('acc', on), 'acc'), toggle(tr('Positions by system'), subs.sys, S.show.sys, (on) => set('sys', on), 'sys'),
+			toggle(tr('Track'), subs.track, S.show.track, (on) => set('track', on), 'track'), ...baseSection(S, cmd, signal)];
 	return [
 		toggle(tr('Accuracy circle'), subs.acc, S.show.acc, (on) => set('acc', on), 'acc'),
 		toggle(tr('Positions by system'), subs.sys, S.show.sys, (on) => set('sys', on), 'sys'),
@@ -1339,6 +1342,7 @@ export const page = {
 				cmd.push({ k: 'paint' });
 			}
 		}));
+		offs.push(onShell('track', () => void trackLoad(S, repaint, signal))); // the live viewer got the earlier path
 		offs.push(onOfflineChange((what) => {
 			renderOffline(S, ui);
 			fit(); // the list grew or shrank

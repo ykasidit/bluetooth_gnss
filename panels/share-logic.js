@@ -12,11 +12,12 @@ export const POLL_MS = 2000;
  *  relay (ykasidit.github.io batray/relay room.rs) keeps the newest message of each kind with no time limit in its
  *  code; it cannot read them (AES-GCM, the key only in the link's # part, which browsers never send). */
 export const WARNING = Object.freeze([
-	'What is shared: everything this screen shows - your position, its accuracy and speed, the satellites, the receiver\'s state - about once a second while you share.',
+	'What is shared: everything the main screen shows - your position, the path of this session, accuracy and speed, the satellites, the receiver\'s name and state - about once a second while someone watches.',
 	'Who can see it: anyone who has the link. The link holds the key; whoever you send it to can pass it on.',
 	'Where it goes: through the relay at clearevo.com. It is encrypted on this phone, so the relay cannot read it.',
 	'Viewers see the position on a map: their browser loads the map of that area from OpenFreeMap (tiles.openfreemap.org).',
 	'How long it is kept: the relay keeps the newest message, with no time limit, until you tap Stop. If the phone loses its connection first, the last position stays there.',
+	'It uses data: roughly 15 to 30 MB an hour while someone watches, much less while nobody does.',
 	'Sharing stops when you tap Stop or Disconnect. It goes on with the screen off while the app is connected.',
 ]);
 export const CONSENT = 'I understand: anyone with the link can see my position while I share.';

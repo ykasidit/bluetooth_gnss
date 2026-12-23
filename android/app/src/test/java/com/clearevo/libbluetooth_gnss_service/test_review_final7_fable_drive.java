@@ -83,7 +83,11 @@ public class test_review_final7_fable_drive {
     }
 
     svc_phone svc(String source) throws Exception {
-        final svc_phone svc = (svc_phone) test_review_ux8.svc(svc_phone.class, source);
+        return svc(svc_phone.class, source);
+    }
+
+    svc_phone svc(Class<? extends svc_phone> c, String source) throws Exception {
+        final svc_phone svc = (svc_phone) test_review_ux8.svc(c, source);
         svc.appop = test_review_ux7.svc7.APPOP_ALLOWED;
         svc.links = java.util.Collections.synchronizedList(new ArrayList<>());
         svc.receiver_on = true;

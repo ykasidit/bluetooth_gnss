@@ -284,7 +284,8 @@ public class test_share {
         assertFalse(share_store.parse("junk").consent);
         assertFalse("a string is not a tick", share_store.parse("{\"consent\":\"true\"}").consent);
         assertFalse(share_store.parse("{\"consent\":1}").consent);
-        assertTrue(share_store.parse("{\"consent\":true}").consent);
+        assertFalse("agreed to a warning that named less: asked again", share_store.parse("{\"consent\":true}").consent);
+        assertTrue(share_store.parse("{\"consent\":true,\"consent_v\":2}").consent);
         final String id = "AAAAAAAAAAAAAAAAAAAAAA";
         assertTrue(share_store.parse("{\"room\":\"" + id + "\",\"pub\":\"" + id + "\",\"key\":\"" + id + "\"}").has_room());
         assertFalse(share_store.parse("{\"room\":\"" + id + "\",\"pub\":\"x\",\"key\":\"" + id + "\"}").has_room());
@@ -600,6 +601,60 @@ public class test_share {
         assertEquals(okey, share_store.load(dir).key);
     }
 
+    @Test
+    public void the_session_beside_the_view_names_the_receiver_and_never_a_network_address() throws Exception {
+        final share_logic.session s = new share_logic.session();
+        s.link = "connected";
+        s.label = "Garmin GLO 2";
+        s.reconnect_secs = 30;
+        s.mock = new HashMap<>(Map.of("mock_send", true, "mock_lat_offset_meters", 0.0));
+        s.alarms = new ArrayList<>(List.of(new HashMap<>(Map.of("id", "link", "text", "Receiver link lost"))));
+        s.look = Map.of("len_unit", "ft", "country", "US", "ntrip_host", "caster.example");
+        final JSONObject o = new JSONObject(share_logic.extra_json(s).toString());
+        assertEquals("connected", o.getString("link"));
+        assertEquals("Garmin GLO 2", o.getString("name"));
+        assertEquals("maps are JSON objects, not text", true, o.getJSONObject("mock").getBoolean("mock_send"));
+        assertEquals("link", o.getJSONArray("alarms").getJSONObject(0).getString("id"));
+        assertEquals("ft", o.getJSONObject("look").getString("len_unit"));
+        assertFalse("only the look", o.toString().contains("caster.example"));
+        assertFalse(o.has("demo"));
+        for (String[] c : new String[][]{{"tcp", "192.168.1.7:9001", "Network receiver"}, {"serial", "/dev/ttyS1", "Serial port"}, {"demo", "my_trip.nmea", ""}}) {
+            s.source = c[0];
+            s.label = c[1];
+            final String t = share_logic.extra_json(s).toString();
+            assertFalse(c[0] + ": " + t, t.contains(c[1]));
+            assertEquals(c[2], new JSONObject(t).getString("name"));
+        }
+        s.demo = "sent";
+        assertEquals("sent", share_logic.extra_json(s).getString("demo"));
+        assertEquals("idle", share_sender.session_now().link);
+    }
+
+    @Test
+    public void the_path_is_thinned_under_the_size_and_keeps_its_gaps_and_its_newest_point() throws Exception {
+        assertNull(share_logic.track_for_share(null));
+        assertNull(share_logic.track_for_share("{}"));
+        assertNull(share_logic.track_for_share("{\"rows\":[]}"));
+        assertNull("broken rows", share_logic.track_for_share("{\"rows\":[[1]]}"));
+        final org.json.JSONArray rows = new org.json.JSONArray();
+        for (int i = 0; i < 3600; i++)
+            rows.put(new org.json.JSONArray().put(-18.123456789 - i * 1e-4).put(-178.123456789).put(1766480000000L + i * 1000L).put(i == 0 || i == 1801));
+        final String t = share_logic.track_for_share(new JSONObject().put("rows", rows).toString());
+        assertNotNull(t);
+        assertTrue("fits the share: " + t.length(), t.length() < 46 * 1024);
+        final org.json.JSONArray out = new org.json.JSONArray(t);
+        assertEquals(900, out.length());
+        assertEquals(1766480000000L + 3599_000L, out.getJSONArray(899).getLong(2));
+        int segs = 0;
+        for (int i = 0; i < out.length(); i++)
+            segs += out.getJSONArray(i).getBoolean(3) ? 1 : 0;
+        assertEquals("both segments still start", 2, segs);
+        assertTrue(share_logic.track_due(5, -1, 1));
+        assertFalse("nobody watches", share_logic.track_due(5, -1, 0));
+        assertFalse(share_logic.track_due(59_000, 0, 1));
+        assertTrue(share_logic.track_due(60_000, 0, 1));
+    }
+
     /** A view state as big as a busy receiver's: every param the parser can hold, many satellites with signals. */
     static String big_view() throws Exception {
         final JSONObject p = new JSONObject().put("lat", 13.75).put("lon", 100.5).put("speed_kmh", 3.2).put("mock_location_set_accuracy", 0.8)
@@ -630,7 +685,7 @@ public class test_share {
         final byte[] iv = new byte[12];
         final String key = "AAECAwQFBgcICQoLDA0ODw";
         assertNull("premise: the engine refuses to seal it", NativeParser.share_seal(key, iv, share_logic.KIND, share_logic.PACK_ID, "n", big, 1.0));
-        final String sh = share_logic.view_for_share(big);
+        final String sh = share_logic.view_for_share(big, null);
         assertNotNull(sh);
         assertTrue("shared form fits: " + sh.length(), sh.length() < 46 * 1024);
         assertNotNull("and seals", NativeParser.share_seal(key, iv, share_logic.KIND, share_logic.PACK_ID, "n", sh, 1.0));
@@ -640,14 +695,15 @@ public class test_share {
         assertEquals("sent", o.getJSONObject("mock_line").getString("kind"));
         assertTrue(o.getBoolean("position_live"));
         assertEquals(13.75, o.getJSONObject("pos").getJSONArray("marker").getDouble(0), 0);
-        assertFalse("only the marker of pos", o.getJSONObject("pos").has("track"));
+        assertFalse("not the antenna's own position nor the rest of pos", o.getJSONObject("pos").has("track") || o.getJSONObject("pos").has("antenna"));
         assertEquals(1234.5, o.getJSONObject("trip").getDouble("distance_m"), 0);
         assertFalse(o.getJSONObject("trip").has("moving_s"));
         assertFalse(o.has("glance"));
         final JSONObject p = o.getJSONObject("params");
+        for (String k : new String[]{"lat", "lon", "speed_kmh", "mock_location_set_accuracy", "n_sats", "ANY_alt", "hdop", "ANY_fix_quality"})
+            assertTrue(k, p.has(k));
         for (String k : share_logic.VIEW_PARAMS)
-            if (!k.equals("fix_quality"))
-                assertTrue(k, p.has(k));
+            assertFalse(k + " is on the list and PRIVATE_KEY names it", share_logic.private_key(k));
         assertFalse(p.has("ntrip_host"));
         assertFalse(p.has("logfile_csv"));
         assertFalse(p.has("GP_param_number_0"));
