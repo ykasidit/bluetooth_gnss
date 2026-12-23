@@ -75,6 +75,7 @@ try {
 		else
 			ok('F4: Position is in the chosen coordinate format');
 		await p.page.click('#posmore summary'); // the values beside the coordinates are one tap away (UI round, Dec 2026)
+		await p.page.waitForTimeout(400); // the fold has opened
 		const full = await p.text('#position');
 		const missing = ['Altitude (MSL)', 'Ellipsoidal height', 'Geoid separation', 'Speed', 'Course', 'PDOP', 'HDOP', 'VDOP', 'UTM zone'].filter((w) => !full.includes(w));
 		if (missing.length)

@@ -163,6 +163,8 @@ async function show() {
 	shownHash = here;
 	const again = from === here; // the same page drawn again (another language): it stays where it is, focus too
 	const focusAt = again ? controls().indexOf(/** @type {HTMLElement} */ (document.activeElement)) : -1;
+	document.documentElement.classList.toggle('back', goingBack);
+	document.documentElement.classList.toggle('moved', started && !again); // the first screen of a run just stands there
 	const back = goingBack || again ? leftAt.get(shownHash) || 0 : 0;
 	goingBack = false;
 	scrollAc.abort();
@@ -194,7 +196,7 @@ async function show() {
 	current = { page: p, ac };
 	menuHere();
 	document.title = tr(p.title) + ' - Bluetooth GNSS';
-	const root = el('main', { class: 'page', 'aria-label': tr(p.title) });
+	const root = el('main', { class: 'page', 'data-page': r.page, 'aria-label': tr(p.title) });
 	host.append(el('div', { class: 'pagebar' }, el('button', { type: 'button', class: 'back iconbtn', 'aria-label': tr('Back'), title: tr('Back'), onclick: () => goBack() }, icon('arrow_back')), el('h1', null, tr(p.title))), root);
 	window.scrollTo(0, 0);
 	if (back > 0 || focusAt >= 0)

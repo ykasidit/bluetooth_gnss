@@ -170,6 +170,7 @@ export async function polish(body) {
 			if (reduced)
 				await p.page.emulateMedia({ reducedMotion: 'reduce' });
 			await p.page.evaluate(lib);
+			await p.page.waitForTimeout(600); // the pulse of the opening's own position is over
 			return p;
 		};
 		await body({ ...t, open });

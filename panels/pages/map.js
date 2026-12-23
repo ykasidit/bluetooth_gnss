@@ -55,11 +55,11 @@ const LABEL_SIDE = { GP: 'r', GL: 'l', GA: 'b', GB: 't', GQ: 'tr', GI: 'bl' };
 
 const CSS = `
 .fm { position: relative; height: 70vh; height: 70dvh; min-height: 330px; margin: 0 4px; }
-.fm .fmmap { position: absolute; inset: 0; border-radius: 6px; }
+.fm .fmmap { position: absolute; inset: 0; border-radius: 12px; }
 .fm .fmtop { position: absolute; top: 0; left: 0; right: 64px; display: flex; flex-direction: column; gap: 4px; padding: 8px; pointer-events: none; }
 .fm .fmtop > * { pointer-events: auto; }
 .fm .fmhint, .fm .fmnote { background: rgba(11,22,38,.85); color: #e6edf5; padding: 4px 8px; border-radius: 4px; font-size: 13px; align-self: flex-start; overflow-wrap: anywhere; }
-.fm .fmbanner { background: #5c1a1a; color: #fff; padding: 6px 8px; border-radius: 6px; font-size: 14px; }
+.fm .fmbanner { background: #5c1a1a; color: #fff; padding: 6px 8px; border-radius: 8px; font-size: 14px; }
 .fm .fmbtn { position: absolute; display: flex; flex-direction: column; gap: 8px; }
 .fm .fmbtn button { width: 48px; min-height: 48px; padding: 0; background: var(--bar); border-radius: 50%; box-shadow: 0 1px 5px rgba(0,0,0,.5); }
 .fm .fmbtn button .ic { width: 24px; height: 24px; }
@@ -79,7 +79,7 @@ const CSS = `
 .fmpt { width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,.87); border: 1.5px solid #fff; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .fmoff { margin: 8px 4px; }
 .fmoff h2 { font-size: 16px; margin: 4px 0; }
-.fmsheet h3 { font-size: 15px; margin: 12px 0 4px; }
+.fmsheet h3 { font-size: 16px; margin: 12px 0 4px; }
 .fmsheet .sw { display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex: 0 0 auto; }
 .fmsheet .bwrap { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .fmsheet .row input[type=radio] { width: 24px; height: 24px; flex: 0 0 auto; }

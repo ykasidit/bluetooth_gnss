@@ -9,7 +9,7 @@ import { call, callOr, listen } from '../bridge.js';
 import { tr } from '../lang.js';
 import { pref, watchPrefs } from '../prefs.js';
 import { isAbort, sleep } from '../sync.js';
-import { lead, dialog, el, notice, switchRow, syncChildren } from '../ui.js';
+import { chev, lead, dialog, el, notice, switchRow, syncChildren } from '../ui.js';
 import * as L from '../rx-data-logic.js';
 import { rxDecode } from '../rx-decode-logic.js';
 import { dlog, rxSend, tapClose, tapOpen, tapPoll, tapReader } from '../rx-tap.js';
@@ -31,7 +31,7 @@ function style() {
 .rx .chips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; }
 .rx .chips button { white-space: nowrap; font-variant-numeric: tabular-nums; flex: 0 0 auto; }
 .rx button:disabled { opacity: 0.5; }
-.rx .list { height: 55vh; min-height: 200px; overflow-y: auto; background: var(--bg); border: 1px solid var(--free); border-radius: 6px; margin: 8px; position: relative; }
+.rx .list { height: 55vh; min-height: 200px; overflow-y: auto; background: var(--bg); border: 1px solid var(--free); border-radius: 12px; margin: 8px; position: relative; }
 .rx .ln { display: block; width: 100%; text-align: left; min-height: 0; padding: 1px 8px; margin: 0; border: 0; border-radius: 0; background: none;
 	font: 12px/1.35 monospace; font-variant-numeric: tabular-nums; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
 .rx button.ln { cursor: pointer; text-decoration: underline dotted var(--free); }
@@ -41,7 +41,7 @@ function style() {
 .rx .empty { color: var(--dim); text-align: center; padding: 24px 8px; }
 .rx .follow { position: sticky; bottom: 8px; float: right; margin: 0 8px; }
 .rx input.f { width: 100%; box-sizing: border-box; min-height: 44px; background: var(--bg); color: var(--fg); border: 1px solid var(--free);
-	border-radius: 6px; padding: 0 8px; font: 14px monospace; }
+	border-radius: 12px; padding: 0 8px; font: 14px monospace; }
 .rx .mono { font-family: monospace; font-size: 13px; overflow-wrap: anywhere; }
 .rx .chk { display: flex; align-items: center; gap: 10px; min-height: 48px; }
 .rx .chk input { width: 24px; height: 24px; }
@@ -84,8 +84,8 @@ export const page = {
 		const pauseBtn = el('button', { type: 'button', id: 'rx_pause' }, icon('pause'), el('span', { class: 'bl' }));
 		const chipsEl = el('div', { class: 'chips', role: 'group', 'aria-label': tr('Show only these (tap again to show all)') });
 		const saveEl = el('p', { class: 'dim', id: 'rx_save' });
-		const sendToggle = el('button', { type: 'button', id: 'rx_send_open', 'aria-expanded': 'false' }, icon('send'), el('span', { class: 'bl' }, tr('Send to the receiver')));
-		const sendBox = el('div', { id: 'rx_sendbox', hidden: true });
+		const sendToggle = el('button', { type: 'button', id: 'rx_send_open', 'aria-expanded': 'false', 'aria-controls': 'rx_sendbox' }, icon('send'), el('span', { class: 'bl' }, tr('Send to the receiver')), chev());
+		const sendBox = el('div', { id: 'rx_sendbox', class: 'unfold', hidden: true });
 		const listEl = el('div', { class: 'list', id: 'rx_list', role: 'log', 'aria-label': tr('Receiver data') });
 		const linesEl = el('div');
 		const lineNodes = new WeakMap(); // line -> its node (lines are kept objects in the ring)

@@ -11,6 +11,7 @@ import { mapFallback, mapStyle, mapStyleName, nextMapStyle, DEFAULT_MAP, OFFLINE
 import { jobShare, jobText, running, savedCount } from './offline-logic.js';
 import { offlineMapStyle, offlineNow, onOfflineChange } from './offline-maps.js';
 import { linkText, mockLineText, noteText, sendTitle } from './view-text.js';
+import { arrive, pulse } from './motion.js';
 import { pref } from './prefs.js';
 import { feedView } from './view-feed.js';
 import { PREF_MAP_LAST_VIEW, TRACK_COLOR, accuracyRadius, ringOf, startViewOf, trackLines } from './map-logic.js';
@@ -32,6 +33,7 @@ const PREVIEW_ZOOM = 16;
 const $ = (id) => document.getElementById(id);
 const gl = probeGl();
 let linkNow = 'idle'; // the link the last view state said (the line under the title is drawn again on a language change)
+let pulseAt; // the receiver's time of the last position drawn
 let map = null, marker = null, lastPos = null, posDirty = false, lastView = null;
 // the session's track and the accuracy circle on the preview, as Dart's (final 11 F5); styled: the map's own Flag
 const T = { track: /** @type {any[]} */ ([]), trackN: null, trackAt: 0 };
@@ -121,7 +123,15 @@ function render(view, link) {
 	if (link === 'connected')
 		showNote(''); // an earlier "could not start" is over (the download's own note is on the full map: R8-W2, R9-W1)
 	setText('headline', trFrom(sendTitle(s.state)));
-	$('status').classList.toggle('ok', s.live === true);
+	const good = s.live === true;
+	if (good !== $('status').classList.contains('ok')) {
+		$('status').classList.toggle('ok', good);
+		arrive($('sticon'));
+	}
+	const at = view.params ? view.params.ANY_rmc_ts : undefined;
+	if (good && at !== pulseAt && at !== undefined)
+		pulse($('sticon'));
+	pulseAt = at;
 	setText('mockline', trFrom(mockLineText(view.mock_line)));
 	const m = view.pos && Array.isArray(view.pos.marker) ? view.pos.marker : null;
 	if (m && Number.isFinite(m[0]) && Number.isFinite(m[1]) && Math.abs(m[0]) <= 90 && Math.abs(m[1]) <= 180) {

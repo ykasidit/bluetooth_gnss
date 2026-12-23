@@ -36,6 +36,7 @@ await review(async ({ check, open }) => {
 	await pg.evaluate(() => document.querySelectorAll('#ubloxcard details').forEach((d) => {
 		d.open = true;
 	}));
+	await pg.waitForTimeout(400); // the folds have opened
 	const u = await measure('#ubloxcard');
 	check(u.n > 10, `premise: the u-blox card shows its controls (${u.n})`);
 	check(u.low.length === 0, `u-blox card: every field and button is 48 px high; lower: ${u.low.join(', ') || 'none'}`);

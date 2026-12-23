@@ -12,7 +12,10 @@ const ok = (c, m) => {
 const h = await harness();
 try {
 	const p = await h.open({ viewport: { width: 360, height: 640 }, answers: { permissions_state: { missing: ['android.permission.BLUETOOTH_CONNECT'], blocked: false } } });
-	const open = () => p.page.locator('#menu').isVisible();
+	const open = async () => { // where it stands once it has slid in or out
+		await p.page.waitForTimeout(400);
+		return p.page.locator('#menu').isVisible();
+	};
 	await p.page.waitForSelector('#checkrows li');
 	await p.page.click('#menubtn');
 	ok(await open(), 'the menu button opens the menu');

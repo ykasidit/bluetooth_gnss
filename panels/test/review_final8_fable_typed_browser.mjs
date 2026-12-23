@@ -17,6 +17,7 @@ async function typedThenTap(h, button) {
 	await p.page.waitForSelector('[data-key="ntrip_pass"] input');
 	await p.page.click('[data-key="ntrip_pass"] input');
 	await p.page.keyboard.type('secret1');
+	await p.page.locator(button).scrollIntoViewIfNeeded();
 	const b = await p.page.locator(button).boundingBox();
 	const c = await p.page.context().newCDPSession(p.page);
 	await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });

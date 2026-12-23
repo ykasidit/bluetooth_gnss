@@ -28,7 +28,7 @@ function tools() {
 	const P = window.P;
 	P.expanders = () => [...document.querySelectorAll('summary, button[aria-expanded], [role=button][aria-expanded]')]
 		.filter((e) => e.id !== 'menubtn' && !e.closest('#menu') && P.vis(e) && !e.disabled);
-	P.kind = (x) => (x.tagName === 'SUMMARY' ? 'fold' : x.getAttribute('aria-controls') ? 'info' : 'panel');
+	P.kind = (x) => (x.tagName === 'SUMMARY' ? 'fold' : x.getAttribute('aria-label') ? 'info' : 'panel');
 	/** What grows: the fold itself, the row around a controlled text, else the card around the button. */
 	P.root = (x) => {
 		if (x.tagName === 'SUMMARY')

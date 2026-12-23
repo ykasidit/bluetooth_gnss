@@ -19,6 +19,7 @@ import { mountCorrections } from './corrections.js';
 import { onLiveArgs, pushLiveArgs } from './live-push.js';
 import { screenOnWanted } from './settings-logic.js';
 import { hashOf } from './router-logic.js';
+import { arrive } from './motion.js';
 import { appReady } from './app-start.js';
 import { mountRecordingCard } from './recording-card.js';
 import { mountUbloxCard } from './ublox-card.js';
@@ -671,6 +672,7 @@ function render() {
 	if (!idle)
 		show('checklist', false);
 	show('glo', false);
+	const cameUp = st === C.CONNECTED && !$('connecting').hidden;
 	show('connecting', st === C.CONNECTING);
 	for (const e of document.querySelectorAll('#page-main .conn'))
 		/** @type {HTMLElement} */ (e).hidden = st !== C.CONNECTED;
@@ -688,6 +690,8 @@ function render() {
 		renderConnecting();
 	if (st === C.CONNECTED)
 		renderConnected();
+	if (cameUp)
+		arrive($('sticon'));
 }
 
 function staticWords() {
