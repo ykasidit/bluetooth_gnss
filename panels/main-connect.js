@@ -718,19 +718,27 @@ function renderEnded(idle) {
 		$('iended').textContent = C.endedText(up.ended, up.seen, up.demo, clock(up.ended), T);
 }
 
-/** Before the cards of the new state are shown: true when the connected ones go now. */
+/** Before the cards of the new state are shown: 'end' the session is over, 'gap' its link went and it is retried or
+ *  still closing (the old link's thread answers for a moment after a Disconnect), '' neither. */
 function sessionStep(st) {
 	const now = Date.now();
-	const went = st !== C.CONNECTED && up.seen > 0 && up.ended === 0;
 	if (st === C.CONNECTED) {
 		up.seen = now;
 		up.demo = s.demoSession !== '';
 		up.ended = 0;
-	} else if (went)
-		up.ended = now;
-	else if (st === C.CONNECTING)
-		up.seen = up.ended = 0; // a new start: the last session is old news
-	return went;
+		return '';
+	}
+	if (up.ended > 0) {
+		if (st === C.CONNECTING)
+			up.seen = up.ended = 0; // a new start: the last session is old news
+		return '';
+	}
+	if (up.seen === 0)
+		return '';
+	if (st === C.CONNECTING)
+		return $('connecting').hidden ? 'gap' : '';
+	up.ended = now;
+	return 'end';
 }
 
 function render() {
@@ -763,7 +771,7 @@ function render() {
 	renderEnded(idle);
 	if (cameUp)
 		arrive($('sticon'));
-	if (went) {
+	if (went === 'end' || (went === 'gap' && !$('page-main').hidden)) { // a short gap behind another page keeps the place
 		window.dispatchEvent(new Event('maintop')); // nav.js
 		settle($(idle ? 'idle' : 'connecting'));
 	}
