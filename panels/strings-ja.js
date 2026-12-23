@@ -1370,6 +1370,8 @@ export const JA_TEXT = {
 	"A paired device (a PC, a data logger) connects to this phone's Bluetooth serial port and reads the sentences. Up to 8 at once. Anyone paired with this phone can connect.": "ペアリング済みのデバイス (PC、データロガー) がこのスマートフォンの Bluetooth シリアルポートに接続してセンテンスを読み取ります。同時に 8 台まで。このスマートフォンとペアリングしていれば誰でも接続できます。",
 	"Septentrio receiver": "Septentrio 受信機",
 	"Text sent to the receiver:": "受信機に送るテキスト:",
+	"The old connection is still ending. Tap Connect again in a moment.": "前の接続を終了しています。少し待ってから、もう一度「接続」をタップしてください。",
+	"In use - {addr}": "使用中 - {addr}",
 	"Change receiver": "受信機を変更",
 	"The phone's own font": "端末のフォント",
 	"Choosing another receiver ends this connection and connects to the new one.": "別の受信機を選ぶと、この接続を終了して新しい受信機に接続します。",

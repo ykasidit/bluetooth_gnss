@@ -60,6 +60,7 @@ async function btPart(box, ctx, ps) {
 	const paired = el('div');
 	let shown = JSON.stringify(all);
 	const last = String(get('target_bdaddr') ?? '');
+	const inUse = ctx.params.then === 'switch' && A.sourceOf(get('source')) === 'bt';
 	const bleOn = A.expAllowed('ble', get), raceOn = A.expAllowed('racebox', get);
 	async function pick(addr) {
 		await setPref('source', 'bt');
@@ -71,12 +72,16 @@ async function btPart(box, ctx, ps) {
 		await chosen(ctx);
 	}
 	const dev = (d) => {
-		const addr = d.addr === last ? tr('Last used - {addr}', { addr: shortAddr(d.addr) }) : shortAddr(d.addr);
+		const mine = inUse && d.addr === last; // the running session's: a tap on it changes nothing
+		const addr = mine ? tr('In use - {addr}', { addr: shortAddr(d.addr) }) : d.addr === last ? tr('Last used - {addr}', { addr: shortAddr(d.addr) }) : shortAddr(d.addr);
 		const bleOff = !bleOn && A.usesBle(d.name, d.type, false);
 		const raceOff = !raceOn && A.isRaceBoxName(d.name);
 		const why = bleOff ? tr('Bluetooth LE: experimental, turned off. Turn it on in Settings > Experimental features.')
 			: tr('RaceBox: experimental, turned off. Turn it on in Settings > Experimental features.');
-		return tile('bluetooth', d.name, bleOff || raceOff ? addr + '\n' + why : addr, () => pick(d.addr), bleOff || raceOff);
+		const t = tile('bluetooth', d.name, bleOff || raceOff ? addr + '\n' + why : addr, () => pick(d.addr), bleOff || raceOff);
+		if (mine)
+			t.setAttribute('aria-current', 'true');
+		return t;
 	};
 	function showPaired(l) {
 		const [likely, other] = sortPaired(l, last);

@@ -30,6 +30,8 @@ import { DEFAULT_VIEW, PREF_MAP_LAST_VIEW, lastViewText } from './map-logic.js';
 import { TRIP_NOTE, tripRows } from './trip-logic.js';
 
 const CHECK_MS = 2000;
+const SWITCH_WAIT_MS = 6000;
+const SWITCH_LOOK_MS = 250;
 const FRESH_WAIT_MS = 20000;
 const $ = (id) => document.getElementById(id);
 const s = C.connState();
@@ -340,10 +342,25 @@ export async function pickedThenSwitch(was) {
 		return;
 	if (s.state === C.CONNECTED || s.state === C.CONNECTING)
 		await disconnect();
-	await pickedThenConnect();
+	const mine = disconnects;
+	// the old link's thread lives on for a moment after Disconnect (a close in flight waits up to a second): a Connect
+	// before it ended is refused
+	const until = performance.now() + SWITCH_WAIT_MS;
+	while (C.stateIndex(s.state) > C.stateIndex(C.READY) && performance.now() < until) {
+		await sleep(SWITCH_LOOK_MS, life.signal);
+		await fresh();
+		if (disconnects !== mine)
+			return; // the person tapped Cancel meanwhile
+	}
+	if (C.stateIndex(s.state) > C.stateIndex(C.READY))
+		notice(tr('The old connection is still ending. Tap Connect again in a moment.'), 8000);
+	else
+		await pickedThenConnect();
 }
 
+let disconnects = 0; // taps on Disconnect / Cancel: a switch that waits gives way to one
 async function disconnect() {
+	disconnects++;
 	C.disconnectTap(s);
 	await callOr('disconnect', null, null, { signal: life.signal });
 	await fresh(); // now, not at the next check (R8-A3)

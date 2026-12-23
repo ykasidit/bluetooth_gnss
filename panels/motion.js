@@ -9,7 +9,7 @@ const TOUCH_WAIT_MS = 60; // a finger that starts a scroll leaves no ripple
 
 /** @param {Element} e @param {Keyframe[]} frames @param {KeyframeAnimationOptions} o @returns {Animation|null} */
 function move(e, frames, o) {
-	return still.matches ? null : e.animate(frames, o);
+	return still.matches || document.hidden || e.getClientRects().length === 0 ? null : e.animate(frames, o);
 }
 
 const TAPPED = 'button:enabled, summary, #menu nav a';

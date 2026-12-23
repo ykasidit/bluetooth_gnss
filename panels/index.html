@@ -260,13 +260,13 @@ summary > .chev { margin-left: auto; color: var(--dim); transition: transform va
 details[open] > summary > .chev, button[aria-expanded=true] > .chev { transform: rotate(180deg); }
 /* every expander opens and closes by moving: height and fade together, the page below slides. A WebView without
    ::details-content or interpolate-size opens at once, as before. */
-details::details-content { height: 0; overflow: clip; transition: height var(--move) var(--ease), content-visibility var(--move) allow-discrete; }
+details::details-content { height: 0; overflow: clip; overflow-clip-margin: 6px; transition: height var(--move) var(--ease), content-visibility var(--move) allow-discrete; }
 details[open]::details-content { height: auto; }
 details > :not(summary) { opacity: 0; transition: opacity var(--fade) linear; }
 details[open] > :not(summary) { opacity: 1; }
 @starting-style { details[open] > :not(summary) { opacity: 0; } }
 details.row { display: block; }
-.moretext, .unfold { overflow: clip; transition: height var(--move) var(--ease), opacity var(--fade) linear, padding var(--move) var(--ease), display var(--move) allow-discrete; }
+.moretext, .unfold { overflow: clip; overflow-clip-margin: 6px; transition: height var(--move) var(--ease), opacity var(--fade) linear, padding var(--move) var(--ease), display var(--move) allow-discrete; }
 .moretext[hidden], .unfold[hidden] { height: 0; opacity: 0; padding-bottom: 0; }
 @starting-style { :is(.moretext, .unfold):not([hidden]) { height: 0; opacity: 0; padding-bottom: 0; } }
 /* WP-P1b corrections: full-screen dialogs (stream chooser, share), stream list and map, QR code */
@@ -337,6 +337,7 @@ button.chip { border-radius: 12px; }
 button.tile.pick { width: 100%; justify-content: flex-start; gap: 14px; text-align: left; padding: 8px 12px; margin: 2px -12px; width: calc(100% + 24px); background: none; border-radius: 12px; font-weight: 400; min-height: 60px; }
 button.tile.pick .ic { width: 24px; height: 24px; color: var(--link); }
 button.tile.pick:disabled { opacity: 0.5; }
+button.tile.pick[aria-current] .rs { color: var(--ok); font-weight: 600; }
 .step .mark.ok { border-color: var(--ok); color: var(--ok); }
 .okline { color: var(--ok); }
 [hidden] { display: none !important; }
