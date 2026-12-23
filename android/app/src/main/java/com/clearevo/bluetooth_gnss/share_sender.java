@@ -477,7 +477,9 @@ public final class share_sender {
                 final JSONObject extra = share_logic.extra_json(sn);
                 final String extra_text = extra.toString();
                 if (share_logic.data_due(now, last_data, v != version || !extra_text.equals(last_extra), viewers)) {
-                    final String view = shares ? share_logic.view_for_share(NativeParser.view_json(), extra) : null;
+                    final String state = shares ? NativeParser.view_json() : null;
+                    final long tail = share_logic.tail_after(state);
+                    final String view = share_logic.with_tail(share_logic.view_for_share(state, extra), tail < 0 ? null : NativeParser.view_rows(1, tail));
                     if (view != null)
                         send_d(j, out, key, share_logic.KIND, share_logic.PACK_ID, j.name, view, share_logic.SLOT_DATA);
                     last_data = now;

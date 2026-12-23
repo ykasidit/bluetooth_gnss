@@ -81,6 +81,22 @@ test('the path: what was driven before, then each new point; a new session start
 	assert.equal(S.path.rows.at(-2)[2], 6000, 'a full ring keeps its count and goes on');
 });
 
+test('points between two updates come with the next one (its tail), with their own gaps', () => {
+	const at = (ms, seg = false) => [13 + ms / 1000, 100, ms, seg];
+	const S = viewerState(), V = (track) => ({ view_v: 1, send: {}, params: {}, track });
+	const ms = () => viewerAnswer(S, 'view_track', null).value.rows.map((r) => (r[3] ? -r[2] : r[2]));
+	viewerTake(S, V({ n: 3, segments: 1, last: at(3), tail: [at(1, true), at(2), at(3)] }));
+	assert.deepEqual(ms(), [-1, 2, 3]);
+	viewerTake(S, V({ n: 6, segments: 2, last: at(6), tail: [at(2), at(3), at(4), at(5, true), at(6)] }));
+	assert.deepEqual(ms(), [-1, 2, 3, 4, -5, 6], 'the skipped ones too, the gap where it was');
+	viewerTake(S, V({ n: 7, segments: 2, last: at(7), tail: ['x', [1], null, at(6)] }));
+	assert.deepEqual(ms(), [-1, 2, 3, 4, -5, 6, 7], 'junk in the tail is left out');
+	viewerTake(S, V({ n: 1, segments: 1, last: at(9), tail: [at(9, true)] }));
+	assert.deepEqual(ms(), [-9], 'a new session starts its own path');
+	viewerTake(S, V({ n: 0, last: null, tail: [at(10)] }));
+	assert.deepEqual(ms(), []);
+});
+
 test('the phone shares every value the screen has a row for (share_logic.java VIEW_PARAMS)', () => {
 	const src = fs.readFileSync(new URL('../../android/app/src/main/java/com/clearevo/bluetooth_gnss/share_logic.java', import.meta.url), 'utf8');
 	const list = /VIEW_PARAMS = java\.util\.List\.of\(([^;]+)\);/.exec(src);

@@ -19,7 +19,7 @@ const isRow = (r) => Array.isArray(r) && Number.isFinite(r[0]) && Number.isFinit
 /** The path a live share has drawn so far: the points, and the phone's counts at the last state. */
 export const pathState = () => ({ rows: /** @type {any[]} */ ([]), n: 0, segments: 0 });
 
-/** One shared state's track ({ n, segments, last }) taken into the path, in place. The phone's counts say what a single
+/** One shared state's track ({ n, segments, last, tail: the last seconds' points }) taken into the path, in place. The phone's counts say what a single
  *  point cannot: no point or fewer than before = another session, one more segment = a gap before the newest point.
  *  @param {any} p @param {any} track */
 export function pathStep(p, track) {
@@ -28,7 +28,13 @@ export function pathStep(p, track) {
 	const newest = p.rows.length ? p.rows[p.rows.length - 1][2] : -Infinity;
 	if (n === 0 || n < p.n || (last && last[2] < newest))
 		p.rows = []; // cleared, a new session, or the receiver's time went back
-	const at = p.rows.length ? p.rows[p.rows.length - 1][2] : -Infinity;
+	let at = p.rows.length ? p.rows[p.rows.length - 1][2] : -Infinity;
+	if (n > 0)
+		for (const r of Array.isArray(t.tail) ? t.tail : [])
+			if (isRow(r) && r[2] > at) {
+				p.rows.push(r); // with its own word on where a segment starts
+				at = r[2];
+			}
 	if (n > 0 && last && last[2] > at)
 		p.rows.push(seg > p.segments && p.rows.length ? [last[0], last[1], last[2], true] : last);
 	if (p.rows.length > VIEW_TRACK_MAX)

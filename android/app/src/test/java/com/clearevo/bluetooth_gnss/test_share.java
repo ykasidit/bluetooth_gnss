@@ -792,4 +792,25 @@ public class test_share {
             return false;
         }
     }
+
+    /** Updates are not in step with the points (1.1 s against 1 s): each carries its last seconds' path. */
+    @Test
+    public void a_state_carries_the_points_since_the_last_ones() throws Exception {
+        final String view = "{\"view_v\":1,\"track\":{\"n\":3,\"segments\":1,\"last\":[1.0,2.0,50000,false]},\"params\":{}}";
+        assertEquals(40000, share_logic.tail_after(view));
+        for (String none : new String[]{null, "", "{}", "{\"track\":{\"last\":null}}", "{\"track\":{\"last\":[1,2]}}"})
+            assertEquals(-1, share_logic.tail_after(none));
+        final String sh = share_logic.view_for_share(view);
+        final String rows = "{\"rows\":[[1.0,2.0,48000,true],[1.0,2.0,49000,false],[1.0,2.0,50000,false],[1.0,2.0,51000,false]]}";
+        final org.json.JSONArray tail = new JSONObject(share_logic.with_tail(sh, rows)).getJSONObject("track").getJSONArray("tail");
+        assertEquals("up to the state's own newest point", 3, tail.length());
+        assertTrue(tail.getJSONArray(0).getBoolean(3));
+        for (String none : new String[]{null, "", "{}", "{\"rows\":[]}", "{\"rows\":[[1]]}"})
+            assertEquals(sh, share_logic.with_tail(sh, none));
+        assertNull(share_logic.with_tail(null, rows));
+        final org.json.JSONArray many = new org.json.JSONArray();
+        for (int i = 0; i < 500; i++)
+            many.put(new org.json.JSONArray().put(1.0).put(2.0).put(i).put(false));
+        assertEquals(share_logic.TAIL_MAX, new JSONObject(share_logic.with_tail(sh, new JSONObject().put("rows", many).toString())).getJSONObject("track").getJSONArray("tail").length());
+    }
 }

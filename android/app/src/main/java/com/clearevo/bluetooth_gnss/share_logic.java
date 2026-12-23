@@ -349,6 +349,48 @@ public final class share_logic {
         }
     }
 
+    /** Each state carries the path of its last seconds: updates are not in step with the points, so with the newest one alone
+     *  a point between two updates (or in a lost one) was missing on the viewer's map until the next whole path. */
+    public static final long TAIL_MS = 10_000;
+    public static final int TAIL_MAX = 30;
+
+    /** The time after which the state's path tail starts, or -1 when it has no path. */
+    public static long tail_after(@Nullable String view_json) {
+        if (view_json == null)
+            return -1;
+        try {
+            final JSONObject t = new JSONObject(view_json).optJSONObject("track");
+            final JSONArray last = t == null ? null : t.optJSONArray("last");
+            return last == null || last.length() < 3 ? -1 : Math.max(0, last.getLong(2) - TAIL_MS);
+        } catch (JSONException e) {
+            return -1;
+        }
+    }
+
+    /** The shared state with its path's tail put in ("track": {..., "tail": [[lat, lon, ms, new_segment], ...]}): the
+     *  points up to the state's own newest. The state as it was when there is none. */
+    public static @Nullable String with_tail(@Nullable String shared, @Nullable String rows_json) {
+        if (shared == null || rows_json == null)
+            return shared;
+        try {
+            final JSONArray rows = new JSONObject(rows_json).optJSONArray("rows");
+            final JSONObject v = new JSONObject(shared), t = v.optJSONObject("track");
+            final JSONArray last = t == null ? null : t.optJSONArray("last");
+            if (rows == null || t == null || last == null || last.length() < 3)
+                return shared;
+            final JSONArray tail = new JSONArray();
+            for (int i = Math.max(0, rows.length() - TAIL_MAX); i < rows.length(); i++)
+                if (rows.getJSONArray(i).getLong(2) <= last.getLong(2)) // one that came since belongs to the next state
+                    tail.put(rows.getJSONArray(i));
+            if (tail.length() == 0)
+                return shared;
+            t.put("tail", tail);
+            return v.toString();
+        } catch (JSONException e) {
+            return shared;
+        }
+    }
+
     static double round6(double v) {
         return Math.round(v * 1e6) / 1e6; // 0.1 m: a line on a map
     }
