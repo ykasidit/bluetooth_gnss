@@ -20,10 +20,13 @@ Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 :root { color-scheme: dark; --bg: #070f18; --card: #0f1d30; --fg: #cdd9e5; --dim: #a7bccf; --used: #2aa9e0; --free: #3b5470; --ok: #5fd39a; --warn: #ffb74d;
 	--err: #ff8a80; --line: #234260; --sel: #284a6a; --alert: #4a2130; --bar: #12233a; --dlg: #172c47; --tonal: #1f3b59; --press: #335679; --onused: #04121d; --usedpress: #2391c2; --link: #5cc0ea; --font: "B612", system-ui, sans-serif;
 	/* depth: in the dark a higher surface is lighter (ground, card, lifted bar and menu, dialog); in the light it casts a soft shadow of two layers */
-	--okbg: #19333d; --heldbg: #2c2f33; --sh1: none; --sh2: none; --sh3: none; }
+	--okbg: #19333d; --heldbg: #2c2f33; --sh1: none; --sh2: none; --sh3: none;
+		/* the one button that floats above the rest (Connect, the map's round ones): Material's level 3, also in the dark (owner: "like the compose button in Gmail") */
+		--float: 0 1px 3px rgba(0,0,0,.6), 0 4px 8px 3px rgba(0,0,0,.4); --floatdown: 0 1px 2px rgba(0,0,0,.6), 0 1px 3px 1px rgba(0,0,0,.3); }
 html[data-theme=light] { color-scheme: light; --bg: #eef3f5; --card: #ffffff; --fg: #121212; --dim: #4b555a; --used: #2e6f8e; --free: #6b7a82; --ok: #2b7536;
 	--warn: #974507; --err: #b80c05; --line: #d6dde0; --sel: #cfe1ea; --alert: #fde3e1; --bar: #ffffff; --dlg: #ffffff; --tonal: #dce8ee; --press: #c2d6df; --onused: #ffffff; --usedpress: #42809e; --link: #205e7b;
-	--okbg: #e2efe5; --heldbg: #f7ebe1; --sh1: 0 1px 2px rgba(20,40,50,.12), 0 1px 3px 1px rgba(20,40,50,.07); --sh2: 0 1px 2px rgba(20,40,50,.2), 0 2px 6px 2px rgba(20,40,50,.1); --sh3: 0 1px 3px rgba(20,40,50,.28), 0 4px 10px 3px rgba(20,40,50,.14); }
+	--okbg: #e2efe5; --heldbg: #f7ebe1; --sh1: 0 1px 2px rgba(20,40,50,.12), 0 1px 3px 1px rgba(20,40,50,.07); --sh2: 0 1px 2px rgba(20,40,50,.2), 0 2px 6px 2px rgba(20,40,50,.1); --sh3: 0 1px 3px rgba(20,40,50,.28), 0 4px 10px 3px rgba(20,40,50,.14);
+		--float: 0 1px 3px rgba(20,40,50,.3), 0 4px 8px 3px rgba(20,40,50,.16); --floatdown: 0 1px 2px rgba(20,40,50,.3), 0 1px 3px 1px rgba(20,40,50,.15); }
 /* one colour per satellite system (sky, bars, table): the same everywhere; shape and words say it too */
 .sysGP { --sc: #7ccf5a; } .sysGL { --sc: #4fb8f0; } .sysGA { --sc: #b39dff; } .sysGB, .sysBD { --sc: #ff8fc0; } .sysGQ { --sc: #ffd54f; } .sysGI { --sc: #ffb27d; }
 html[data-theme=light] .sysGP { --sc: #2e7d32; } html[data-theme=light] .sysGL { --sc: #01579b; } html[data-theme=light] .sysGA { --sc: #5e35b1; } html[data-theme=light] :is(.sysGB, .sysBD) { --sc: #ad1457; }
@@ -292,7 +295,11 @@ svg.qr { width: 100%; height: auto; display: block; }
 .corr .hint { margin-top: 4px; }
 /* WP-P2 main screen: connect flow, checklist, banners, details */
 .headline { font-size: 18px; font-weight: 600; margin-bottom: 10px; }
-button.wide { width: 100%; min-height: 56px; border-radius: 28px; font-size: 18px; }
+button.wide { width: 100%; min-height: 56px; border-radius: 28px; font-size: 18px; box-shadow: var(--float);
+	transition: background-color var(--fade) var(--ease), color var(--fade) var(--ease), box-shadow var(--fade) var(--ease); }
+button.wide:active:enabled { box-shadow: var(--floatdown); } /* pressed down onto its card */
+button.wide:disabled { box-shadow: none; }
+button.wide + button { margin-top: 16px; } /* clear of the shadow above; never against the big button */
 .checks { list-style: none; padding: 0; margin: 0; }
 .check { padding: 6px 0; display: grid; grid-template-columns: 24px 1fr; gap: 0 14px; }
 .check > * { grid-column: 2; min-width: 0; }

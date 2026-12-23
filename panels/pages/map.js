@@ -61,7 +61,7 @@ const CSS = `
 .fm .fmhint, .fm .fmnote { background: rgba(11,22,38,.85); color: #e6edf5; padding: 4px 8px; border-radius: 4px; font-size: 13px; align-self: flex-start; overflow-wrap: anywhere; }
 .fm .fmbanner { background: #5c1a1a; color: #fff; padding: 6px 8px; border-radius: 8px; font-size: 14px; }
 .fm .fmbtn { position: absolute; display: flex; flex-direction: column; gap: 8px; }
-.fm .fmbtn button { width: 48px; min-height: 48px; padding: 0; background: var(--bar); border-radius: 50%; box-shadow: 0 1px 5px rgba(0,0,0,.5); }
+.fm .fmbtn button { width: 48px; min-height: 48px; padding: 0; background: var(--bar); border-radius: 50%; box-shadow: var(--float); }
 .fm .fmbtn button .ic { width: 24px; height: 24px; }
 .fm .fmbtn button.on { background: var(--used); color: var(--onused); }
 .fm .fmlayers { top: 12px; right: 12px; }

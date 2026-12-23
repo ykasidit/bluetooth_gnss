@@ -35,8 +35,8 @@ const DEV = ['var(--sc-e)', 'var(--sc-n)', 'var(--sc-u)'];
 const CSS = `
 .sc { --sc-ell: #c58af9; --sc-e: #64b5f6; --sc-n: #ffb74d; --sc-u: #ba68c8; }
 html[data-theme=light] .sc { --sc-ell: #7b1fa2; --sc-e: #1565c0; --sc-n: #a04000; --sc-u: #7b1fa2; }
-.sc .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 8px; }
-.sc .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 8px 8px; }
+.sc .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px; }
+.sc .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px; }
 .sc .grid2 { display: grid; grid-template-columns: 1fr; }
 @media (min-width: 900px) { .sc .grid2 { grid-template-columns: 1fr 1fr; align-items: start; } }
 .sc svg.plot { display: block; margin: 0 auto; width: min(100%, 480px); height: auto; }

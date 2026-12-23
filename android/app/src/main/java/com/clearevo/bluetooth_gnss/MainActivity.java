@@ -193,6 +193,9 @@ public class MainActivity extends Activity {
         w.getSettings().setDomStorageEnabled(true);
         w.getSettings().setAllowFileAccess(false);
         w.getSettings().setAllowContentAccess(false);
+        // Android's stretch at the end also on a page that fits the screen: without it a drag there gets no answer at all
+        // and the app looks hung (owner, 2026-12-23; Chromium OverScrollGlow.pullGlow: maxY > 0 || OVER_SCROLL_ALWAYS)
+        w.setOverScrollMode(android.view.View.OVER_SCROLL_ALWAYS);
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .addPathHandler("/offline/", path -> offline_tiles.serve(maps_dir, path))
