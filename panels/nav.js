@@ -155,6 +155,15 @@ async function scrollBack(y, signal, focusAt = -1) {
 for (const ev of ['pointerdown', 'wheel', 'keydown'])
 	window.addEventListener(ev, () => scrollAc.abort(), { passive: true });
 
+// the connected cards went and the main screen is short now: it starts at its top, also when another page covers it
+window.addEventListener('maintop', () => {
+	leftAt.set(hashOf(MAIN), 0);
+	if ($('page-main').hidden)
+		return;
+	scrollAc.abort();
+	window.scrollTo(0, 0);
+});
+
 async function show() {
 	const r = routeOf(location.hash, ids);
 	const from = shownHash;

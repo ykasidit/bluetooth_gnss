@@ -309,3 +309,12 @@ test('every English text of the flow has its Japanese (no text new to the app)',
 			probe(en);
 	assert.deepEqual(missing, []);
 });
+
+test('the line after a session: its time only when the end was seen, DEMO named', () => {
+	const T1 = (k, v) => Object.entries(v || {}).reduce((t, [a, b]) => t.replace(`{${a}}`, b), k);
+	assert.equal(C.endedText(20000, 18000, false, '09:31', T1), 'Disconnected at 09:31');
+	assert.equal(C.endedText(9000000, 18000, false, '09:31', T1), 'Disconnected', 'the page slept: when it ended is unknown');
+	assert.equal(C.endedText(10000, 18000, false, '09:31', T1), 'Disconnected', 'the clock was set back');
+	assert.equal(C.endedText(20000, 18000, true, '09:31', T1), 'DEMO replay stopped at 09:31');
+	assert.equal(C.endedText(9000000, 18000, true, '09:31', T1), 'DEMO replay stopped');
+});

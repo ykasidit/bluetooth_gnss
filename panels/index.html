@@ -299,6 +299,7 @@ button.wide { width: 100%; min-height: 56px; border-radius: 28px; font-size: 18p
 	transition: background-color var(--fade) var(--ease), color var(--fade) var(--ease), box-shadow var(--fade) var(--ease); }
 button.wide:active:enabled { box-shadow: var(--floatdown); } /* pressed down onto its card */
 button.wide:disabled { box-shadow: none; }
+#iended:not([hidden]) { margin: -4px 0 12px; }
 button.wide + button { margin-top: 16px; } /* clear of the shadow above; never against the big button */
 .checks { list-style: none; padding: 0; margin: 0; }
 .check { padding: 6px 0; display: grid; grid-template-columns: 24px 1fr; gap: 0 14px; }
@@ -376,6 +377,7 @@ button.tile.pick[aria-current] .rs { color: var(--ok); font-weight: 600; }
 <div id="banners"></div>
 <section id="idle" hidden>
 	<div id="istatus" class="headline" role="status"></div>
+	<div id="iended" class="dim" role="status" hidden></div>
 	<button id="connect" class="main wide" type="button" data-ic="bluetooth_connected"><span class="bl">Connect</span></button>
 	<button id="ichange" type="button" data-ic="satellite_alt" hidden><span class="bl"></span></button>
 	<div id="idlesend"></div>

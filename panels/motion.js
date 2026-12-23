@@ -38,6 +38,11 @@ export function arrive(e) {
 	move(e, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 300, easing: LANDING });
 }
 
+/** Other content took this place: it comes up into it. @param {Element} e */
+export function settle(e) {
+	move(e, [{ transform: 'translateY(16px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 250, easing: LANDING });
+}
+
 let lastPulse = -Infinity;
 /** One soft ring: a new position came from the receiver and went on to Android. @param {Element} e */
 export function pulse(e) {

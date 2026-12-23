@@ -642,3 +642,12 @@ export function receiverInfoRows(p, T) {
 	}
 	return out;
 }
+
+/** The line on the idle screen after a session: when it ended, or no time when the page was asleep and did not see it. */
+export const ENDED_SEEN_MS = 10000;
+export function endedText(endedMs, seenMs, demo, time, T) {
+	const sure = endedMs - seenMs <= ENDED_SEEN_MS && endedMs >= seenMs;
+	if (demo)
+		return sure ? T('DEMO replay stopped at {time}', { time }) : T('DEMO replay stopped');
+	return sure ? T('Disconnected at {time}', { time }) : T('Disconnected');
+}

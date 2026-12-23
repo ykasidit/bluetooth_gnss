@@ -19,7 +19,7 @@ import { mountCorrections } from './corrections.js';
 import { onLiveArgs, pushLiveArgs } from './live-push.js';
 import { screenOnWanted } from './settings-logic.js';
 import { hashOf } from './router-logic.js';
-import { arrive } from './motion.js';
+import { arrive, settle } from './motion.js';
 import { appReady } from './app-start.js';
 import { mountRecordingCard } from './recording-card.js';
 import { mountUbloxCard } from './ublox-card.js';
@@ -707,8 +707,35 @@ function renderDemo(connected) {
 	}
 }
 
+/** The session that was up: when a check last saw it, and what kind it was; ended: it is over (0 = goes on). */
+const up = { seen: 0, demo: false, ended: 0 };
+
+/** What the screen says of a session that is over: the connected cards are gone, so it says why the screen is short. */
+function renderEnded(idle) {
+	const say = idle && up.ended > 0 && switching === 0 && s.lastEnd.reason === '';
+	show('iended', say);
+	if (say)
+		$('iended').textContent = C.endedText(up.ended, up.seen, up.demo, clock(up.ended), T);
+}
+
+/** Before the cards of the new state are shown: true when the connected ones go now. */
+function sessionStep(st) {
+	const now = Date.now();
+	const went = st !== C.CONNECTED && up.seen > 0 && up.ended === 0;
+	if (st === C.CONNECTED) {
+		up.seen = now;
+		up.demo = s.demoSession !== '';
+		up.ended = 0;
+	} else if (went)
+		up.ended = now;
+	else if (st === C.CONNECTING)
+		up.seen = up.ended = 0; // a new start: the last session is old news
+	return went;
+}
+
 function render() {
 	const st = s.state;
+	const went = sessionStep(st);
 	const idle = st === C.PENDING || st === C.READY;
 	show('loading', st === C.LOADING);
 	show('idle', idle);
@@ -733,8 +760,13 @@ function render() {
 		renderConnecting();
 	if (st === C.CONNECTED)
 		renderConnected();
+	renderEnded(idle);
 	if (cameUp)
 		arrive($('sticon'));
+	if (went) {
+		window.dispatchEvent(new Event('maintop')); // nav.js
+		settle($(idle ? 'idle' : 'connecting'));
+	}
 }
 
 function staticWords() {
