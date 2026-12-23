@@ -345,6 +345,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final boolean busy = link_busy();
         // the person's Disconnect reached Java before this start reached the service (R8-C1)
         final boolean cancelled = !busy && start_cancelled(start_args(intent));
+        if (!cancelled)
+            g_exiting = false;
         if (!busy && !cancelled) {
             m_link_gen++; // with the flags below: an older connect thread no longer reads them as its own
             m_link_last_fail = null; // the person's (or another app's) start: its story is written in full
@@ -3626,10 +3628,32 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             PendingIntent stopPi = PendingIntent.getActivity(this.getApplicationContext(), 1, stop, FLAG_IMMUTABLE);
             builder.addAction(0, ui_text.t("Disconnect"), stopPi);
         }
+        // always, also on the note that stays after a session (owner, 2026-12-23); its receiver opens no screen
+        final Intent exit = new Intent(this.getApplicationContext(), com.clearevo.bluetooth_gnss.exit_receiver.class);
+        builder.addAction(0, ui_text.t("Exit app"), PendingIntent.getBroadcast(this.getApplicationContext(), 10, exit, FLAG_IMMUTABLE));
 
         notification = builder.build();
 
         return notification;
+    }
+
+    /** Exit app was tapped: no notification is posted until the next start or opened screen (app_exit). */
+    public static volatile boolean g_exiting = false;
+
+    /** Exit app: the session ends as at the person's Disconnect and the service leaves the foreground. */
+    public void exit_app() {
+        try {
+            alarm_user_stop();
+            stop_auto_reconnect_thread();
+            close();
+        } catch (Throwable tr) {
+            log(TAG, "exit: " + Log.short_stack(tr, 6));
+        }
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+        } catch (Throwable tr) {
+            log(TAG, "exit: still in the foreground (" + tr.getClass().getSimpleName() + ")");
+        }
     }
 
     void updateNotification(String title, String text, String ticker) {
@@ -3640,6 +3664,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             ticker = new Date().toString();
         }
 
+        if (g_exiting)
+            return; // Exit app took the notifications away
         try {
             Notification notification = getMyActivityNotification(title, text, ticker);
             NotificationManager mNotificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);

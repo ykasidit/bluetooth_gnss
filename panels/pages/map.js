@@ -117,7 +117,7 @@ const liveNow = (S) => !!(S.view && S.view.position_live === true);
 const params = (S) => (S.view && S.view.params && typeof S.view.params === 'object' ? S.view.params : {});
 
 function hintText(S) {
-	return mapHint({ connected: connected(S), marker: marker(S) !== null, live: liveNow(S),
+	return mapHint({ viewer: isViewer(), connected: connected(S), marker: marker(S) !== null, live: liveNow(S),
 		notTaken: !!(S.view && S.view.send && S.view.send.state === 'notSent'), send: sessionSend(S), demo: demoNow(S) }, tr);
 }
 
@@ -266,6 +266,7 @@ const mayJump = (S, m) => S.fingers.size === 0 && !m.isZooming() && !m.isRotatin
 function paint(S, ui) {
 	const m = S.map;
 	ui.hint.textContent = hintText(S);
+	ui.hint.hidden = ui.hint.textContent === '';
 	// the credit (a button when it links) is built again only when it changes: paint runs per view state (final 2 gate)
 	const link = creditLink(styleOf(S).id), ctext = creditText(S);
 	syncKeyed(ui.credit, ui.creditKeep, [[link ? 'link' : 'text', JSON.stringify([link, ctext]),

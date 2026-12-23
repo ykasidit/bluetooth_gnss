@@ -331,6 +331,10 @@ public final class app_calls {
                     Log.d(TAG, "disconnect exception: " + Log.getStackTraceString(e));
                 }
                 return_success_val = false;
+            } else if (call.method.equals("exit_app")) {
+                result.success(true);
+                new Handler(getMainLooper()).post(() -> app_exit.run(getApplicationContext(), "menu"));
+                return;
             } else if (call.method.equals("get_bd_map")) {
                 return_success_val = get_bd_map(m_handler, getApplicationContext(), act);
             } else if (call.method.equals("permissions_state")) {

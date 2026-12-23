@@ -85,7 +85,7 @@ public class test_share_live_drive extends test_review_final7_fable_drive {
         final java.util.concurrent.atomic.AtomicBoolean end = new java.util.concurrent.atomic.AtomicBoolean();
         try (Writer out = new FileWriter(path, java.nio.charset.StandardCharsets.UTF_8)) {
             share_drive_hook.start(share_dir, host == null ? "127.0.0.1" : host, Integer.parseInt(port), "Test drive",
-                    Map.of("len_unit", "feet", "speed_unit", "auto", "country", "US", "coord_format", "dms", "app_theme", "navy"));
+                    Map.of("len_unit", "feet", "speed_unit", "mph", "coord_format", "dms", "app_theme", "navy"));
             h.start_pump();
             svc.start_watch();
             test_review_ux9.start(svc, args, 1);

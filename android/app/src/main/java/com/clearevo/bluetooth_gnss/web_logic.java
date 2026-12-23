@@ -1,5 +1,7 @@
 package com.clearevo.bluetooth_gnss;
 
+import org.jspecify.annotations.Nullable;
+
 // The web screen's decisions (MainActivity, batray_merge phases 4 and 8), pure: no Android, clock or IO.
 public final class web_logic {
     private web_logic() {
@@ -241,4 +243,16 @@ public final class web_logic {
     public static final String NO_WEB_MISSING_TEXT = "This screen needs a newer Android System WebView. Update it from the Play Store (Android System WebView or Chrome), then open the app again.";
     public static final String NO_WEB_RENDERER_TEXT = "The screen stopped several times in a minute. Tap Try again. If it keeps stopping, update Android System WebView from the Play Store.";
     public static final String TRY_AGAIN = "Try again";
+
+    /** The page part of the web screen's address ("#/guide", "#/settings/look"), or "" for the main screen and for
+     *  anything that is not one of our addresses. What follows a "?" is left out: it may name a file. */
+    static String page_kept(@Nullable String url) {
+        if (url == null)
+            return "";
+        final int at = url.indexOf('#');
+        if (at < 0)
+            return "";
+        final String f = url.substring(at).split("\\?", 2)[0];
+        return f.matches("#/[a-z0-9_]{1,40}(/[a-z0-9_]{1,40}){0,3}") ? f : "";
+    }
 }

@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javax.net.ssl.SSLParameters;
@@ -79,6 +80,8 @@ public final class share_sender {
         final CountDownLatch stop = new CountDownLatch(1);
         final CountDownLatch ended = new CountDownLatch(1);
         final AtomicReference<@Nullable Socket> sock = new AtomicReference<>(null);
+        final AtomicReference<@Nullable Socket> raw = new AtomicReference<>(null); // the TCP socket under it
+        final AtomicLong write_ns = new AtomicLong(), heard_ns = new AtomicLong(); // a write in progress since; the relay's last message
         final AtomicReference<shown> shown = new AtomicReference<>(new shown("starting", 0, null, ""));
         final AtomicReference<@Nullable Long> open_ns = new AtomicReference<>(null); // when this pass's socket came up; null = not yet
         final AtomicInteger sent = new AtomicInteger(), dropped = new AtomicInteger();
@@ -140,16 +143,16 @@ public final class share_sender {
         final Thread t = new Thread(() -> {
             try {
                 if (!j.ended.await(2, TimeUnit.SECONDS))
-                    close_quietly(j.sock.get()); // a connect or handshake in progress: it throws now
+                    close_hard(j); // a connect or handshake in progress: it throws now
             } catch (InterruptedException e) {
-                close_quietly(j.sock.get());
+                close_hard(j);
             }
         }, "share_stop");
         t.setDaemon(true);
         try {
             t.start();
         } catch (Throwable e) {
-            close_quietly(j.sock.get());
+            close_hard(j);
         }
     }
 
@@ -318,6 +321,7 @@ public final class share_sender {
         final String host = th != null ? th : share_logic.RELAY_HOST;
         final int port = th != null ? test_port : 443;
         final Socket plain = new Socket();
+        j.raw.set(plain);
         j.sock.set(plain);
         if (j.stopped()) { // stop() ran between the check and the set: it may have looked at no socket
             close_quietly(plain);
@@ -377,18 +381,58 @@ public final class share_sender {
         return m;
     }
 
+    /** Every write of the loop: the guard sees how long it takes (a socket's read timeout does not bound a write). */
+    static void put(job j, OutputStream out, byte[] b) throws IOException {
+        j.write_ns.set(System.nanoTime());
+        try {
+            out.write(b);
+            out.flush();
+        } finally {
+            j.write_ns.set(0);
+        }
+    }
+
+    /** While a socket is served: on a path that died the send buffer fills and the loop stands in write(), where it
+     *  cannot see the 30 s of silence itself. This thread closes the socket then, and the write throws. */
+    static void guard(job j, CountDownLatch over) {
+        final Thread t = new Thread(() -> {
+            try {
+                while (!over.await(1, TimeUnit.SECONDS)) {
+                    final long w = j.write_ns.get();
+                    if (w != 0 && share_logic.write_stuck(ms(w), ms(j.heard_ns.get()))) {
+                        Log.repeat(TAG, "share dead", "share: no answer from the relay for 30 s - reopening");
+                        close_hard(j);
+                        return;
+                    }
+                }
+            } catch (InterruptedException e) {
+                close_hard(j);
+            }
+        }, "share_guard");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Closes a socket another thread may stand in: the plain one first (a TLS close may wait for the write). */
+    static void close_hard(job j) {
+        close_quietly(j.raw.get());
+        close_quietly(j.sock.get());
+    }
+
     /** Open the room's socket and serve it until it ends; how long it was up (ms). */
     static void serve(job j, String[] r, @Nullable String link) throws IOException {
         final String room = r[0], pub = r[1], key = r[2];
         final Socket s = open(j);
+        final CountDownLatch over = new CountDownLatch(1);
+        j.heard_ns.set(System.nanoTime());
+        guard(j, over);
         try {
             final byte[] k16 = new byte[16];
             RNG.nextBytes(k16);
             final String host = test_host != null ? test_host : share_logic.RELAY_HOST;
             final OutputStream out = s.getOutputStream();
-            out.write(ws_logic.handshake(host, share_logic.API + "/room/" + room + "/ws?role=pub&token=" + pub, k16, share_logic.ORIGIN)
+            put(j, out, ws_logic.handshake(host, share_logic.API + "/room/" + room + "/ws?role=pub&token=" + pub, k16, share_logic.ORIGIN)
                     .getBytes(StandardCharsets.US_ASCII));
-            out.flush();
             s.setSoTimeout(share_logic.CONNECT_MS);
             final InputStream in = new BufferedInputStream(s.getInputStream());
             final String why = ws_logic.handshake_error(line(in), headers(in), k16);
@@ -411,8 +455,7 @@ public final class share_sender {
                 final long now = ms(up_ns);
                 if (j.stopped()) {
                     send_end(j, out, key);
-                    out.write(ws_logic.close_frame(1000, mask()));
-                    out.flush();
+                    put(j, out, ws_logic.close_frame(1000, mask()));
                     throw new stopped_exception();
                 }
                 final int step = share_logic.sock_step(now, last_msg, last_ping);
@@ -421,7 +464,7 @@ public final class share_sender {
                     return;
                 }
                 if (step == share_logic.SOCK_PING) {
-                    out.write(ws_logic.text_frame("{\"type\":\"ping\"}", mask()));
+                    put(j, out, ws_logic.text_frame("{\"type\":\"ping\"}", mask()));
                     last_ping = now;
                 }
                 if (share_logic.hello_due(now, last_hello)) {
@@ -447,7 +490,6 @@ public final class share_sender {
                         send_d(j, out, key, share_logic.KIND_TRACK, share_logic.PACK_ID, j.name, track, null); // not kept by the relay
                     last_track = now;
                 }
-                out.flush();
                 int n;
                 try {
                     n = in.read(buf, have, buf.length - have);
@@ -468,12 +510,12 @@ public final class share_sender {
                     System.arraycopy(buf, f.used, buf, 0, have - f.used);
                     have -= f.used;
                     last_msg = ms(up_ns);
+                    j.heard_ns.set(System.nanoTime());
                     if (f.opcode == ws_logic.OP_PING) {
-                        out.write(ws_logic.frame(ws_logic.OP_PONG, f.payload, mask()));
+                        put(j, out, ws_logic.frame(ws_logic.OP_PONG, f.payload, mask()));
                     } else if (f.opcode == ws_logic.OP_CLOSE) {
                         Log.repeat(TAG, "share closed", "share: the relay closed the socket (" + ws_logic.close_code(f.payload) + ") - reopening");
-                        out.write(ws_logic.close_frame(1000, mask()));
-                        out.flush();
+                        put(j, out, ws_logic.close_frame(1000, mask()));
                         return;
                     } else if (f.opcode == ws_logic.OP_TEXT) {
                         final int vw = share_logic.viewers_of(new String(f.payload, StandardCharsets.UTF_8));
@@ -491,6 +533,7 @@ public final class share_sender {
                     throw new IOException("frame too long");
             }
         } finally {
+            over.countDown();
             close_quietly(s);
             j.sock.compareAndSet(s, null);
         }
@@ -537,7 +580,7 @@ public final class share_sender {
             Log.repeat(TAG, "share too big", "share: a view state over the relay's message size was not sent");
             return;
         }
-        out.write(ws_logic.text_frame(m, mask()));
+        put(j, out, ws_logic.text_frame(m, mask()));
         j.sent.incrementAndGet();
     }
 

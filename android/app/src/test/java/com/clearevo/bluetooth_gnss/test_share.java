@@ -609,7 +609,7 @@ public class test_share {
         s.reconnect_secs = 30;
         s.mock = new HashMap<>(Map.of("mock_send", true, "mock_lat_offset_meters", 0.0));
         s.alarms = new ArrayList<>(List.of(new HashMap<>(Map.of("id", "link", "text", "Receiver link lost"))));
-        s.look = Map.of("len_unit", "ft", "country", "US", "ntrip_host", "caster.example");
+        s.look = Map.of("len_unit", "ft", "ntrip_host", "caster.example");
         final JSONObject o = new JSONObject(share_logic.extra_json(s).toString());
         assertEquals("connected", o.getString("link"));
         assertEquals("Garmin GLO 2", o.getString("name"));
@@ -628,6 +628,22 @@ public class test_share {
         s.demo = "sent";
         assertEquals("sent", share_logic.extra_json(s).getString("demo"));
         assertEquals("idle", share_sender.session_now().link);
+    }
+
+    @Test
+    public void the_speed_unit_is_decided_on_the_phone_and_its_region_is_not_shared() {
+        assertEquals("knots", share_logic.speed_unit_of("knots", "US"));
+        assertEquals("mph", share_logic.speed_unit_of("auto", "us"));
+        assertEquals("kmh", share_logic.speed_unit_of(null, "TH"));
+        assertEquals("kmh", share_logic.speed_unit_of("auto", ""));
+        assertFalse(share_logic.LOOK_KEYS.contains("country"));
+    }
+
+    @Test
+    public void a_write_is_stuck_only_when_it_stands_and_the_relay_is_silent() {
+        assertTrue(share_logic.write_stuck(5000, share_logic.DEAD_MS));
+        assertFalse("a slow write while the relay answers", share_logic.write_stuck(60000, 11000));
+        assertFalse("a write just begun", share_logic.write_stuck(10, 60000));
     }
 
     @Test

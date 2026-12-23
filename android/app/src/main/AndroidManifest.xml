@@ -43,6 +43,7 @@
 
     <!-- backup: everything as before except share.json, the share room's token and key (res/xml/backup_rules.xml) -->
     <application
+        android:name=".gnss_app"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="@string/app_name_display"
@@ -66,7 +67,7 @@
                 android:launchMode="singleTop"
                 android:taskAffinity=""
                 android:theme="@style/AppTheme"
-                android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+                android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode|mcc|mnc|touchscreen|navigation|colorMode|grammaticalGender|fontWeightAdjustment|assetsPaths|resourcesUnused"
                 android:hardwareAccelerated="true"
                 android:enableOnBackInvokedCallback="true"
                 android:windowSoftInputMode="adjustResize"
@@ -137,6 +138,8 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/status_widget_info" />
         </receiver>
+        <!-- "Exit app" on the notification -->
+        <receiver android:name=".exit_receiver" android:exported="false" />
         <receiver android:name=".StartConnectionReceiver" android:exported="true" >
             <intent-filter>
                 <action android:name="bluetooth.CONNECT" />

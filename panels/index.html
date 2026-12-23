@@ -49,6 +49,7 @@ header, .pagebar { position: sticky; top: 0; z-index: 10; display: flex; align-i
 html.lifted :is(header, .pagebar) { background: var(--bar); box-shadow: var(--sh2); }
 #topmark { position: absolute; top: 0; height: 1px; width: 1px; }
 header .htitle { flex: 1 1 0; min-width: 0; padding-left: 4px; container-type: inline-size; }
+@media (max-width: 479px) { header #disconnect { display: none; } } /* a phone's bar has no room for four: the three dots' list has it, and the status card */
 header h1, .pagebar h1 { font-size: 20px; line-height: 1.2; margin: 0; font-weight: 600; }
 header .htitle h1 { font-size: clamp(16px, 12cqi, 20px); } /* one line beside the badge and Disconnect in any phone's own font (before Chromium 105: 20 px, may wrap) */
 .pagebar h1 { flex: 1 1 0; min-width: 0; padding-left: 4px; overflow-wrap: anywhere; }
@@ -164,7 +165,7 @@ html:not(.wide) #menu[hidden] { transform: translateX(-100%); pointer-events: no
 #scrim[hidden] { opacity: 0; pointer-events: none; transition-duration: calc(var(--move) * .8); }
 @starting-style { #scrim:not([hidden]) { opacity: 0; } }
 /* the live viewer's copy of this screen (viewer-bridge.js): it shows the phone and has nothing that acts on it */
-html.viewer :is(#menubtn, #menu, #disconnect, #sdisconnect, #schange, #ccancel, #cchange, #idle, #checklist, #posshare, #skycompass, #tripreset, #silence,
+html.viewer :is(#menubtn, #morebtn, #menu, #disconnect, #sdisconnect, #schange, #ccancel, #cchange, #idle, #checklist, #posshare, #skycompass, #tripreset, #silence,
 	#reccard, #corrections, #corrline, #ubloxcard, #offline, #autooffer, #follow, #fmoffbtn, #fmoff, #banners button, .fmbanner button) { display: none !important; }
 html.viewer.wide body { padding-left: 0; }
 /* a wide screen: the menu stands beside the page (nav.js menuPlace) */
@@ -232,6 +233,11 @@ dialog[open]:not(.full) { display: flex; flex-direction: column; } /* the title 
 dialog:not(.full) > .dbody { overflow-y: auto; min-height: 96px; flex: 0 1 auto; }
 dialog:not(.full) > .dbody:empty { display: none; }
 dialog:not(.full) > :not(.dbody) { flex: 0 0 auto; }
+/* the bar's three dots: a small list under them, a tap beside it closes it */
+dialog.pop[open] { display: block; margin: 0; inset: calc(env(safe-area-inset-top) + 4px) calc(env(safe-area-inset-right) + 8px) auto auto; padding: 8px 0; min-width: 200px; border-radius: 16px; animation: pop .15s var(--land); transform-origin: top right; }
+dialog.pop::backdrop { background: none; }
+@keyframes pop { from { opacity: 0; transform: scale(.9); } }
+dialog.pop button { display: flex; align-items: center; justify-content: flex-start; gap: 16px; width: 100%; min-height: 48px; padding: 4px 20px; border-radius: 0; background: none; font-weight: 400; text-align: left; }
 dialog h2 { font-size: 20px; line-height: 1.25; margin: 0 0 12px; }
 #notice { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--fg);
 	color: var(--bg); padding: 12px 18px; min-height: 48px; box-sizing: border-box; border-radius: 12px; max-width: 90vw; z-index: 30; box-shadow: var(--sh3);
@@ -374,6 +380,7 @@ button.tile.pick[aria-current] .rs { color: var(--ok); font-weight: 600; }
 	<div class="htitle"><h1>Bluetooth GNSS</h1><div id="link">Not connected</div></div>
 	<span id="fixbadge" class="fix none" role="img" hidden></span>
 	<button id="disconnect" class="iconbtn" type="button" data-ic="link_off" hidden><span class="bl">Disconnect</span></button>
+	<button id="morebtn" class="iconbtn" type="button" aria-haspopup="menu" aria-expanded="false" data-ic="more_vert"><span class="bl">More options</span></button>
 </header>
 <section id="prefsfail" role="alert" hidden></section>
 <div id="page-main">

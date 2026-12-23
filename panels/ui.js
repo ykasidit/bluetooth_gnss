@@ -424,6 +424,46 @@ export async function dialog(title, body, buttons, { signal } = {}) {
 	return value;
 }
 
+/** A small list under the bar's three dots; resolves the value picked, or null (a tap beside it, Back, Escape).
+ *  @param {[any, string, string][]} items [value, label, icon] @param {{ signal?: AbortSignal }} [opts] */
+export async function popMenu(items, { signal } = {}) {
+	const done = new Flag(false);
+	let value = null;
+	const close = (v) => {
+		value = v;
+		done.set(true);
+	};
+	const d = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'pop', role: 'menu' }, ...items.map(([v, label, ic]) =>
+		el('button', { type: 'button', role: 'menuitem', onclick: () => close(v) }, icon(ic), label))));
+	d.addEventListener('cancel', (e) => {
+		e.preventDefault();
+		close(null);
+	});
+	d.addEventListener('click', (e) => {
+		if (e.target === d) // the backdrop
+			close(null);
+	});
+	document.body.append(d);
+	dialogOpen++;
+	const closer = () => close(null);
+	closers.push(closer);
+	d.showModal();
+	openDialogs.push(d);
+	try {
+		await done.wait(true, { signal });
+	} catch {
+		value = null; // the page was left
+	} finally {
+		dialogOpen--;
+		closers.splice(closers.indexOf(closer), 1);
+		openDialogs.splice(openDialogs.indexOf(d), 1);
+		noticePlace();
+		d.close();
+		d.remove();
+	}
+	return value;
+}
+
 /** Yes / no question. @param {string} title @param {string} text @param {string} yes @param {string|null} no
  *  @param {{ signal: AbortSignal }} opts */
 export async function confirmDialog(title, text, yes, no, opts) {

@@ -8,7 +8,7 @@ import { VIEW_TRACK_MAX, viewerAnswer, viewerState, viewerTake, viewerTrack } fr
 import { DETAIL_ROWS, QSTARZ_ROWS, SENT_ROWS } from '../connect-logic.js';
 
 const X = { link: 'connected', source: 'usb', name: 'Garmin GLO 2', reconnect_secs: 30, silenced: false, recording: true, mock: { mock_send: true }, alarms: [{ id: 'link', text: 't' }],
-	look: { len_unit: 'feet', speed_unit: 'auto', country: 'US', app_theme: 'light' } };
+	look: { len_unit: 'feet', speed_unit: 'mph', app_theme: 'light' } };
 const V = (track, x = {}) => ({ view_v: 1, params: {}, track, x: { ...X, ...x } });
 const val = (S, m, a) => viewerAnswer(S, m, a).value;
 
@@ -22,7 +22,7 @@ test('the page gets the phone\'s link, receiver, units and session', () => {
 	assert.equal(out.at(-1).link, 'connected');
 	const p = val(S, 'prefs_all');
 	assert.equal(p.len_unit, 'feet');
-	assert.equal(p.speed_unit, 'mph', '"Automatic" by the phone\'s region');
+	assert.equal(p.speed_unit, 'mph');
 	assert.equal(p.app_theme, 'light');
 	assert.equal(val(S, 'get_bd_map')[p.target_bdaddr], 'Garmin GLO 2');
 	assert.equal(val(S, 'is_bt_connected'), true);
@@ -75,10 +75,10 @@ test('the path: what was driven before, then each new point; a new session start
 	viewerTake(S, V({ n: 0, last: null }));
 	assert.equal(val(S, 'view_track').rows.length, 0);
 	viewerTrack(S, Array.from({ length: 5000 }, (_, i) => at(i)));
-	assert.equal(S.track.length, VIEW_TRACK_MAX);
+	assert.equal(S.path.rows.length, VIEW_TRACK_MAX);
 	viewerTake(S, V({ n: 3600, last: at(6000) }));
 	viewerTake(S, V({ n: 3600, last: at(6001) }));
-	assert.equal(S.track.at(-2)[2], 6000, 'a full ring keeps its count and goes on');
+	assert.equal(S.path.rows.at(-2)[2], 6000, 'a full ring keeps its count and goes on');
 });
 
 test('the phone shares every value the screen has a row for (share_logic.java VIEW_PARAMS)', () => {
@@ -90,4 +90,6 @@ test('the phone shares every value the screen has a row for (share_logic.java VI
 	const keys = [...DETAIL_ROWS, ...QSTARZ_ROWS, ...SENT_ROWS].map((r) => r[1]).concat([...read.matchAll(/acc\('(\w+)'\)/g)].map((m) => m[1]),
 		['rx_model', 'rx_fw', 'rx_hw', 'rx_protver', 'rx_pkts', 'rx_bad', 'accuracy_h_src', 'accuracy_v_src', 'gnss_week_rollover', 'fix_quality']);
 	assert.deepEqual(keys.filter((k) => !shared.has(k)), []);
+	const set = (t, name) => [...new RegExp(`${name} = [^"']*([^;]+);`).exec(t)[1].matchAll(/["'](\w\w)["']/g)].map((m) => m[1]).sort();
+	assert.deepEqual(set(src, 'MPH_COUNTRIES'), set(fs.readFileSync(new URL('../trip-logic.js', import.meta.url), 'utf8'), 'MPH_COUNTRIES'), 'the same regions');
 });

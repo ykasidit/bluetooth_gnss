@@ -40,14 +40,23 @@ public final class trace_shell {
         return new File(Log.getLogsDir(ctx), "last_run.txt");
     }
 
+    /** The first thing of the process (gnss_app): the log is open and an uncaught exception goes into it. */
+    public static void crash_guard(Context ctx) {
+        try {
+            Log.initTraceFile(ctx);
+        } catch (Throwable tr) {
+            Log.w("start", "log not opened: " + tr.getClass().getSimpleName());
+        }
+        Log.install_crash_handler();
+    }
+
     public static void start(Context ctx, String who) {
         synchronized (trace_shell.class) {
             if (m_started)
                 return;
             m_started = true;
         }
-        Log.initTraceFile(ctx);
-        Log.install_crash_handler();
+        crash_guard(ctx);
         try {
             for (String line : header(ctx, who))
                 Log.i("start", line);

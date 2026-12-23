@@ -14,8 +14,41 @@ const ADDR = 'shared'; // the one "paired receiver" the page finds: its name is 
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const text = (v, max = 80) => (typeof v === 'string' ? v.slice(0, max) : '');
 
+const isRow = (r) => Array.isArray(r) && Number.isFinite(r[0]) && Number.isFinite(r[1]) && Number.isFinite(r[2]);
+
+/** The path a live share has drawn so far: the points, and the phone's counts at the last state. */
+export const pathState = () => ({ rows: /** @type {any[]} */ ([]), n: 0, segments: 0 });
+
+/** One shared state's track ({ n, segments, last }) taken into the path, in place. The phone's counts say what a single
+ *  point cannot: no point or fewer than before = another session, one more segment = a gap before the newest point.
+ *  @param {any} p @param {any} track */
+export function pathStep(p, track) {
+	const t = obj(track), int = (v) => (Number.isInteger(v) ? v : 0);
+	const last = isRow(t.last) ? t.last : null, n = int(t.n), seg = int(t.segments);
+	const newest = p.rows.length ? p.rows[p.rows.length - 1][2] : -Infinity;
+	if (n === 0 || n < p.n || (last && last[2] < newest))
+		p.rows = []; // cleared, a new session, or the receiver's time went back
+	const at = p.rows.length ? p.rows[p.rows.length - 1][2] : -Infinity;
+	if (n > 0 && last && last[2] > at)
+		p.rows.push(seg > p.segments && p.rows.length ? [last[0], last[1], last[2], true] : last);
+	if (p.rows.length > VIEW_TRACK_MAX)
+		p.rows.splice(0, p.rows.length - VIEW_TRACK_MAX);
+	p.n = n;
+	p.segments = seg;
+}
+
+/** The whole path from the phone (sent now and then), with the newer points already seen after it. False = not a path.
+ *  @param {any} p @param {any} rows */
+export function pathWhole(p, rows) {
+	if (!Array.isArray(rows))
+		return false;
+	const r = rows.filter(isRow), newest = r.length ? r[r.length - 1][2] : -Infinity;
+	p.rows = r.concat(p.rows.filter((q) => q[2] > newest)).slice(-VIEW_TRACK_MAX);
+	return true;
+}
+
 export function viewerState() {
-	return { view: null, link: 'idle', x: /** @type {any} */ ({}), prefs: /** @type {Record<string, any>} */ ({}), track: /** @type {any[]} */ ([]), n: 0 };
+	return { view: null, link: 'idle', x: /** @type {any} */ ({}), prefs: /** @type {Record<string, any>} */ ({}), path: pathState() };
 }
 
 /** The settings the page reads, as the phone has them. @param {any} x */
@@ -24,14 +57,12 @@ function prefsOf(x) {
 	for (const k of LOOK)
 		if (typeof look[k] === 'string')
 			out[k] = text(look[k]);
-	out.speed_unit = speedUnitOf(look.speed_unit, look.country); // "Automatic" is by the phone's region, not the viewer's
+	out.speed_unit = speedUnitOf(look.speed_unit, ''); // the phone has decided "Automatic" by its own region
 	out.source = x.source === 'demo' ? 'demo' : 'bt';
 	out.demo_mock = x.demo === 'sent';
 	out.target_bdaddr = ADDR;
 	return out;
 }
-
-const isRow = (r) => Array.isArray(r) && Number.isFinite(r[0]) && Number.isFinite(r[1]) && Number.isFinite(r[2]);
 
 /** One shared state taken. Returns the messages the page gets for it ([] = not a view state). @param {any} S @param {any} v */
 export function viewerTake(S, v) {
@@ -46,29 +77,14 @@ export function viewerTake(S, v) {
 			S.prefs[k] = val;
 			out.push({ k: 'event', channel: 'settings', data: { key: k, value: val } });
 		}
-	const t = obj(v.track);
-	const last = isRow(t.last) ? t.last : null;
-	const newest = S.track.length ? S.track[S.track.length - 1][2] : -Infinity;
-	const n = Number.isInteger(t.n) ? t.n : 0, before = S.n;
-	S.n = n;
-	if (n === 0)
-		S.track = [];
-	else if (last && (last[2] < newest || n < before))
-		S.track = [last]; // a new session, or the receiver's time went back
-	else if (last && last[2] > newest)
-		S.track = S.track.concat([last]).slice(-VIEW_TRACK_MAX);
+	pathStep(S.path, v.track);
 	out.push({ k: 'view', view: v, link: S.link });
 	return out;
 }
 
 /** The path driven before this viewer opened (sent now and then): with the newer points already seen after it. */
 export function viewerTrack(S, rows) {
-	if (!Array.isArray(rows))
-		return [];
-	const r = rows.filter(isRow);
-	const newest = r.length ? r[r.length - 1][2] : -Infinity;
-	S.track = r.concat(S.track.filter((p) => p[2] > newest)).slice(-VIEW_TRACK_MAX);
-	return [{ k: 'track' }];
+	return pathWhole(S.path, rows) ? [{ k: 'track' }] : [];
 }
 
 /** Java's answer to a page's call, from the shared state: { ok, value } or { ok: false, code }. Nothing the phone does
@@ -96,7 +112,7 @@ export function viewerAnswer(S, method, args) {
 		case 'demo_session': return { ok: true, value: x.demo === 'sent' ? 'sent' : '' };
 		case 'alarm_status': return { ok: true, value: { active: Array.isArray(x.alarms) ? x.alarms : [], silenced: x.silenced === true } };
 		case 'get_bd_map': return { ok: true, value: { [ADDR]: text(x.name) } };
-		case 'view_track': return { ok: true, value: { rows: S.track } };
+		case 'view_track': return { ok: true, value: { rows: S.path.rows } };
 		case 'share_status': return { ok: true, value: { state: 'off' } };
 		case 'ntrip_status': return { ok: true, value: {} };
 		default: return { ok: false, code: 'not_implemented' };

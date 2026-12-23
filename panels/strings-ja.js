@@ -1795,6 +1795,8 @@ export const JA_TEXT = {
 	"This name is too long. Make it shorter.": "名前が長すぎます。短くしてください。",
 	"At most {n} files can be shared at once. Select fewer.": "一度に共有できるファイルは {n} 個までです。選択を減らしてください。",
 	"Share live": "ライブ共有",
+	"Exit app": "アプリを終了",
+	"More options": "その他のオプション",
 	"What is shared: everything the main screen shows, with your position, the path of this session and the receiver's name - about once a second while someone watches.": "共有するもの: メイン画面に表示されるすべて (位置、このセッションで通った経路、受信機の名前を含む) を、見ている人がいる間はおよそ 1 秒ごとに送ります。",
 	"It uses data: roughly 15 to 30 MB an hour while someone watches, much less while nobody does.": "データ通信量: 見ている人がいる間は 1 時間におよそ 15 ～ 30 MB、いない間はずっと少なくなります。",
 	"Who can see it: anyone who has the link. The link holds the key; whoever you send it to can pass it on.": "見られる人: リンクを持っている人なら誰でも。リンクに鍵が含まれているため、送った相手がさらに他の人に渡すこともできます。",

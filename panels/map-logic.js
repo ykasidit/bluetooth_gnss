@@ -364,7 +364,7 @@ export { demoSessionOf };
 
 // ---- the map's hint (lib/map_screen.dart)
 
-/** @param {{ connected: boolean, marker: boolean, live: boolean, notTaken: boolean, send: any, demo: string }} s @param {Tr} [t] */
+/** @param {{ connected: boolean, marker: boolean, live: boolean, notTaken: boolean, send: any, demo: string, viewer?: boolean }} s @param {Tr} [t] */
 export function mapHint(s, t = EN) {
 	if (!s.connected)
 		return t('Not connected');
@@ -372,6 +372,8 @@ export function mapHint(s, t = EN) {
 		return t('Waiting for the receiver\'s position');
 	if (!s.live)
 		return oldPositionHint(s.send, s.demo, s.notTaken, t);
+	if (s.viewer)
+		return ''; // the live viewer moves nothing on the phone
 	if (s.demo === 'local')
 		return t('DEMO replay shown here only: a test offset does not move it');
 	return t('Long press the map to move the position for a test');

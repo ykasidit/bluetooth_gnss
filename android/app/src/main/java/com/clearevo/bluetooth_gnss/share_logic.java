@@ -261,10 +261,26 @@ public final class share_logic {
         @Nullable Object mock; // session_info's "mock"
         @Nullable Object alarms; // alarm_shell.status's "active"
         boolean silenced;
-        @Nullable Object look; // the phone's units and theme, country: LOOK_KEYS
+        @Nullable Object look; // the phone's units and theme: LOOK_KEYS
     }
 
-    static final java.util.List<String> LOOK_KEYS = java.util.List.of("len_unit", "speed_unit", "coord_format", "time_ref", "app_theme", "country");
+    static final java.util.List<String> LOOK_KEYS = java.util.List.of("len_unit", "speed_unit", "coord_format", "time_ref", "app_theme");
+
+    /** trip-logic.js MPH_COUNTRIES (viewer_logic.test.mjs compares). */
+    static final java.util.Set<String> MPH_COUNTRIES = java.util.Set.of("US", "GB", "LR", "MM", "PR", "VI", "GU", "AS", "MP", "BS", "BZ", "AG", "DM",
+            "GD", "KN", "LC", "VC", "VG", "KY", "FK", "SH", "WS");
+
+    /** "Automatic" is by the phone's region: decided here, so the region itself is not shared. */
+    static String speed_unit_of(@Nullable String pref, String country) {
+        if (pref != null && (pref.equals("kmh") || pref.equals("mph") || pref.equals("knots")))
+            return pref;
+        return MPH_COUNTRIES.contains(country.toUpperCase(java.util.Locale.ROOT)) ? "mph" : "kmh";
+    }
+
+    /** A write that stands while the relay has said nothing for DEAD_MS: the path is dead (it is pinged every 10 s). */
+    static boolean write_stuck(long write_ms, long silent_ms) {
+        return write_ms >= 5000 && silent_ms >= DEAD_MS;
+    }
 
     /** The receiver as the viewer sees it: its Bluetooth or USB name; a network address or a device path stays here. */
     static String shared_name(String source, String label) {

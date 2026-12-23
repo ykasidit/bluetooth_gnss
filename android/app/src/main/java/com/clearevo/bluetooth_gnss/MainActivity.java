@@ -93,10 +93,20 @@ public class MainActivity extends Activity {
     static final long BACK_WAIT_NS = 1_000_000_000L;
     @Nullable Object back_callback; // OnBackInvokedCallback on API 33+ (an Object: the class is not on older phones)
 
+    static final String PAGE_KEY = "page";
+    String page_at = ""; // "#/guide": the page a screen made again opens at
+    final android.content.res.Configuration config_was = new android.content.res.Configuration();
+
     @Override
     protected void onCreate(@Nullable Bundle b) {
         super.onCreate(b);
+        config_was.setTo(getResources().getConfiguration());
         com.clearevo.libbluetooth_gnss_service.trace_shell.start(getApplicationContext(), "app");
+        com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service.g_exiting = false; // opened again after Exit app
+        app_exit.screen_is(this);
+        page_at = b == null ? "" : web_logic.page_kept(b.getString(PAGE_KEY));
+        if (b != null)
+            Log.d(TAG, "web screen: made again by Android, at " + (page_at.isEmpty() ? "the main screen" : page_at));
         surface_shell.refresh(getApplicationContext()); // a killed process left its last drawing on the widget
         final File cache = getCacheDir();
         new Thread(() -> old_caches.remove(cache), "old_caches").start();
@@ -271,7 +281,8 @@ public class MainActivity extends Activity {
         }
         if (!visible)
             w.onPause(); // made while hidden (a renderer gone at onStop): paused until onStart
-        w.loadUrl(PAGE);
+        w.loadUrl(PAGE + page_at);
+        page_at = ""; // once: a page made again after a lost renderer starts at the main screen
     }
 
     /** The native message instead of the page (FR3-O1, FR3-O2): the words in the chosen language, and Try again. */
@@ -383,8 +394,27 @@ public class MainActivity extends Activity {
         app.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
+    /** The page the person was on, when Android closes the screen to make it anew (a changed system setting). */
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        final WebView w = web;
+        out.putString(PAGE_KEY, w == null ? "" : web_logic.page_kept(w.getUrl()));
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        final int diff = c.diff(config_was);
+        config_was.setTo(c);
+        Log.repeat(TAG, "config " + diff, "web screen: a system setting changed (0x" + Integer.toHexString(diff) + "), the screen stays");
+    }
+
     @Override
     protected void onDestroy() {
+        // finishing no = Android closes it to make it anew: a system setting (config yes), or it needed the memory
+        Log.d(TAG, "web screen: closed (finishing " + (isFinishing() ? "yes" : "no") + ", config " + (isChangingConfigurations()
+                ? "0x" + Integer.toHexString(getChangingConfigurations()) : "no") + ")");
         if (android.os.Build.VERSION.SDK_INT >= 33 && back_callback instanceof android.window.OnBackInvokedCallback)
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) back_callback);
         app.on_destroy(); // every pick in flight is answered, the map file closed
@@ -422,7 +452,6 @@ public class MainActivity extends Activity {
     /** What a live share tells its viewers of the phone's look (share_logic.LOOK_KEYS): units, theme, region. */
     static java.util.Map<String, String> share_look(android.content.Context app) {
         final java.util.HashMap<String, String> m = new java.util.HashMap<>();
-        m.put("country", java.util.Locale.getDefault().getCountry());
         final android.content.SharedPreferences sp = app.getSharedPreferences(flutter_prefs.FILE, MODE_PRIVATE);
         for (String k : share_logic.LOOK_KEYS) {
             try {
@@ -433,6 +462,7 @@ public class MainActivity extends Activity {
                 // stored as something else: the page takes its default too
             }
         }
+        m.put("speed_unit", share_logic.speed_unit_of(m.get("speed_unit"), java.util.Locale.getDefault().getCountry()));
         return m;
     }
 

@@ -11,7 +11,7 @@ import { applyLook } from './look.js';
 import { appReady, startHooks } from './app-start.js';
 import { MAIN, SECTIONS, WIDE_PX, backAction, hashOf, routeOf } from './router-logic.js';
 import { PAGES } from './pages/registry.js';
-import { closeTopDialog, el, fill, isDialogOpen } from './ui.js';
+import { closeTopDialog, el, fill, isDialogOpen, popMenu } from './ui.js';
 import { Channel, isAbort, select, sleep } from './sync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -276,6 +276,22 @@ window.addEventListener('resize', menuFit);
 
 placeIcons();
 $('menubtn').addEventListener('click', () => setMenu(!menuOpen));
+
+/** The bar's three dots (owner, 2026-12-23: Exit app stood there in the app before). */
+async function onMore() {
+	const b = $('morebtn');
+	b.setAttribute('aria-expanded', 'true');
+	const session = !$('disconnect').hidden && getComputedStyle($('disconnect')).display === 'none';
+	const v = await popMenu([...(session ? [['off', tr('Disconnect'), 'link_off']] : []), ['settings', tr('Settings'), 'settings'], ['help', tr('Help'), 'help'], ['exit', tr('Exit app'), 'close']]);
+	b.setAttribute('aria-expanded', 'false');
+	if (v === 'off')
+		/** @type {HTMLElement} */ ($('disconnect')).click(); // the bar's own button (main-connect.js), hidden for want of room
+	else if (v === 'exit')
+		await callOr('exit_app', null, null);
+	else if (v)
+		go(v);
+}
+$('morebtn').addEventListener('click', () => void onMore());
 $('scrim').addEventListener('click', () => setMenu(false));
 document.addEventListener('keydown', (e) => {
 	if (e.key === 'Escape' && menuOpen)

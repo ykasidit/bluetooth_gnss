@@ -132,6 +132,8 @@ final class ui_text_ja {
         {"No fix - no location sent to your apps", "測位なし - アプリに位置情報を送信していません"},
         {"No data from the receiver - no location sent to your apps", "受信機からデータなし - アプリに位置情報を送信していません"},
         {"Disconnect", "切断"},
+        {"Exit app", "アプリを終了"},
+        {"Closed. If other apps get no phone GPS, turn off Developer options.", "終了しました。他のアプリで本体の GPS が使えないときは、開発者向けオプションをオフにしてください。"},
         {"Receiver link lost", "受信機の接続切れ"},
         {"RTK fixed lost", "RTK FIX 喪失"},
         {"No fix", "測位なし"},
