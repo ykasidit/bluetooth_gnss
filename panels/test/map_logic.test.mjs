@@ -72,6 +72,8 @@ test('recent satellite days, own-key presets, the last map view', () => {
 		assert.ok(credit.length > 0, name);
 	}
 	assert.equal(M.hasKeyPlaceholder('https://a.b/{z}/{x}/{y}.png?key=abc'), false);
+	assert.deepEqual(M.startViewOf(null), { lat: 18.7972, lon: 99.01055, zoom: 15 }, 'a new install: McCormick Hospital, Chiang Mai');
+	assert.deepEqual(M.startViewOf('6.7,101.62,14'), { lat: 6.7, lon: 101.62, zoom: 14 }, 'the last view wins');
 	assert.deepEqual(M.lastViewOf(M.lastViewText(6.7, 101.62, 14)), { lat: 6.7, lon: 101.62, zoom: 14 });
 	for (const bad of [null, 3, '', '1,2', 'a,b,c', '91,0,3', '0,181,3', '0,0,-1', '0,0,40', 'NaN,0,3', '1,2,3,4', '0x1,2,3', 'Infinity,0,3'])
 		assert.equal(M.lastViewOf(bad), null, String(bad));

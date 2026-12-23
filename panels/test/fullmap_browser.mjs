@@ -60,7 +60,7 @@ try {
 	const p = await h.open({ hash: '#/fullmap', prefs: { stored_points: STORED, map_base: 'osm' }, answers: ANSWERS });
 	await p.page.waitForSelector('.fm .fmmap');
 	const menu = await p.page.evaluate(() => [...document.querySelectorAll('#menu a')].map((a) => a.textContent));
-	if (!menu.includes('Full-screen map') || !menu.includes('Position scatter') || menu.indexOf('Full-screen map') > menu.indexOf('Position scatter'))
+	if (!menu.includes('Map') || !menu.includes('Position scatter') || menu.indexOf('Map') > menu.indexOf('Position scatter'))
 		fail('menu order: ' + menu.join(' | '));
 	if (!(await waitText(p, '.fmhint', /Not connected/)))
 		fail('hint without a session: ' + await p.text('.fmhint'));

@@ -332,6 +332,14 @@ export function checkEnd(s, gen, d, lastEnd) {
 	return { write: true, clearLastEnd };
 }
 
+/** A receiver is chosen, so "Change receiver" has something to change (none: the big button asks for one). */
+export function receiverChosen(s, get) {
+	if (get('ble_gap_scan_mode') === true || s.checklist.some((r) => r.id === 'receiver' && r.mark === 'todo'))
+		return false;
+	const source = sourceOf(get('source'));
+	return source === 'bt' ? String(get('target_bdaddr') ?? '') !== '' : streamName((x) => x, source, sourcePrefs(get)) !== '';
+}
+
 /** The Connect button's tap (connect.dart _onConnectTap): 'none', 'pick' (then check fresh and connect when
  *  ready), 'connect', 'disconnect'. */
 export function tapDecision(s) {

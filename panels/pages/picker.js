@@ -11,9 +11,9 @@ import { pref, setPref } from '../prefs.js';
 import { button, card, dialog, el, fill, keepFocus, tapAction } from '../ui.js';
 import { every } from '../sync.js';
 import * as A from '../connect-args-logic.js';
-import { pairedOf, shortAddr, sortPaired } from '../connect-logic.js';
+import { pairedOf, receiverKey, shortAddr, sortPaired } from '../connect-logic.js';
 import { bleScanResult, sourceAllowed, startSource, usbDeviceSubtitle, usbName } from './picker-logic.js';
-import { pickedThenConnect } from '../main-connect.js';
+import { pickedThenConnect, pickedThenSwitch } from '../main-connect.js';
 
 const PAIRED_MS = 2000; // as the main screen's check
 const get = (k) => pref(k, null);
@@ -30,7 +30,7 @@ async function pairedList(signal) {
 }
 
 /** The choice is made: tell the trace (no address), back to where the picker was opened, connect when asked to. */
-async function chosen({ params, back }) {
+async function chosen({ params, back, was }) {
 	void callOr('dlog', { msg: `receiver chosen, source ${A.sourceOf(get('source'))}` }, null);
 	if (params.from === 'settings') { // Settings > Receiver > Change: back to its row, as Dart's sheet over Settings
 		back();
@@ -39,6 +39,8 @@ async function chosen({ params, back }) {
 	location.replace(location.pathname + location.search + '#/');
 	if (params.then === 'connect')
 		await pickedThenConnect();
+	else if (params.then === 'switch')
+		await pickedThenSwitch(was);
 }
 
 function tile(ic, title, sub, onPick, off) {
@@ -253,7 +255,8 @@ export const page = {
 	title: 'Choose your receiver',
 	menu: null,
 	icon: 'bluetooth_searching',
-	async mount(root, ctx) {
+	async mount(root, given) {
+		const ctx = { ...given, was: receiverKey(get, T) }; // before the choice: the same receiver again ends nothing
 		let source = startSource(get);
 		const chips = el('div', { class: 'chips', role: 'group', 'aria-label': tr('Choose your receiver') });
 		const body = el('div');
@@ -285,6 +288,8 @@ export const page = {
 			else
 				tcpPart(part, ctx);
 		}
+		if (given.params.then === 'switch')
+			root.append(el('p', { class: 'dim' }, tr('Choosing another receiver ends this connection and connects to the new one.')));
 		root.append(card('', chips, offLine, beta, body));
 		await draw();
 		await every(PAIRED_MS, () => (ps.again ? ps.again() : Promise.resolve()), { signal: ctx.signal });

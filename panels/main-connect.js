@@ -25,6 +25,7 @@ import { mountUbloxCard } from './ublox-card.js';
 import { expFeature } from './experimental-logic.js';
 import { pickedRefusal } from './track-layers-logic.js';
 import { shareModel, shareOnText } from './share-logic.js';
+import { DEFAULT_VIEW, PREF_MAP_LAST_VIEW, lastViewText } from './map-logic.js';
 import { TRIP_NOTE, tripRows } from './trip-logic.js';
 
 const CHECK_MS = 2000;
@@ -331,6 +332,16 @@ export async function pickedThenConnect() {
 		await connectTap();
 }
 
+/** The picker chose another receiver while one is connected or connecting: end that, then connect to the new one. The
+ *  same one again changes nothing. @param {string} was C.receiverKey before the choice */
+export async function pickedThenSwitch(was) {
+	if (C.receiverKey(get, T) === was)
+		return;
+	if (s.state === C.CONNECTED || s.state === C.CONNECTING)
+		await disconnect();
+	await pickedThenConnect();
+}
+
 async function disconnect() {
 	C.disconnectTap(s);
 	await callOr('disconnect', null, null, { signal: life.signal });
@@ -408,10 +419,6 @@ function rowActions(r) {
 			default:
 				return [];
 		}
-	if (r.mark === 'done' && r.id === 'receiver' && !r.title.includes('broadcast'))
-		return [button(tr('Change'), () => {
-			location.hash = '#/picker';
-		})];
 	return [];
 }
 
@@ -453,6 +460,8 @@ function renderIdle() {
 	b.disabled = !words;
 	b.hidden = !words;
 	$('istatus').textContent = trFrom(s.status);
+	setLabel($('ichange'), tr('Change receiver'));
+	show('ichange', C.receiverChosen(s, get));
 	// kept while it says the same (final 2 F1): an opened "Why?" stays open over the 2 s check
 	const line = s.state === C.READY ? C.idleNoSendText(s.idleSend, T) : null;
 	syncKeyed($('idlesend'), idleKeep, line === null ? [] : line !== '' ? [['line', JSON.stringify([langGen, line]), () => el('p', { class: 'rs' }, line)]]
@@ -686,6 +695,8 @@ function staticWords() {
 	$('hsetup').textContent = tr('Setup');
 	$('glo').replaceChildren(el('h2', null, tr('Garmin GLO tips')), el('p', { class: 'pre' }, tr("• Blue light flashing slowly: waiting for this device. Solid blue: connected.\n• Green light flashing: searching for satellites. Solid green: position fix.\n• The GLO switches itself off after several minutes without a connection. Switch it on just before you tap Connect.\n(From Garmin's GLO 2 manual.)")));
 	setLabel($('ccancel'), tr('Cancel'));
+	setLabel($('cchange'), tr('Change receiver'));
+	setLabel($('schange'), tr('Change receiver'));
 	setLabel($('disconnect'), tr('Disconnect'));
 	setLabel($('sdisconnect'), tr('Disconnect'));
 	setLabel($('hposmore'), tr('All position values'));
@@ -742,7 +753,17 @@ async function tapOnce() {
 }
 $('connect').addEventListener('click', () => void tapOnce());
 $('disconnect').addEventListener('click', () => void disconnect());
+// the last known position is where a map starts next time, before a fix (not a DEMO's)
+document.addEventListener('visibilitychange', () => {
+	const m = view && view.pos && view.pos.marker;
+	if (document.hidden && s.state === C.CONNECTED && s.demoSession === '' && Array.isArray(m) && m.every(Number.isFinite))
+		void setPref(PREF_MAP_LAST_VIEW, lastViewText(m[0], m[1], DEFAULT_VIEW.zoom));
+});
 $('sdisconnect').addEventListener('click', () => void disconnect());
+for (const [id, then] of [['ichange', ''], ['cchange', '?then=switch'], ['schange', '?then=switch']])
+	$(id).addEventListener('click', () => {
+		location.hash = '#/picker' + then;
+	});
 $('ccancel').addEventListener('click', () => void disconnect());
 $('tripreset').addEventListener('click', () => void callOr('view_clear_trip', null, null));
 $('autodone').addEventListener('click', () => void setPref('auto_offer_done', true));

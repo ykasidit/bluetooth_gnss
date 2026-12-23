@@ -35,7 +35,7 @@ const VIEW = { k: 'view', link: 'connected', view: { view_v: 1,
 	track: { n: 0, segments: 0, last: null }, trip: { distance_m: 2500, session_ms: 65000, moving_ms: 60000 }, samples: { n: 0, last: null } } };
 // the Dart drawer's section rows (lib/home.dart _sections) and where each is on the web main screen
 const SECTIONS = [['Position', '位置', 'position'], ['Signal levels', '信号レベル', 'sats'], ['Sky view', 'スカイビュー', 'sats'],
-	['Trip', 'トリップ', 'tripsec'], ['Map', '地図', 'mapsec'], ['Corrections (NTRIP)', '補正情報 (NTRIP)', 'corrections']];
+	['Trip', 'トリップ', 'tripsec'], ['Corrections (NTRIP)', '補正情報 (NTRIP)', 'corrections']];
 
 /** Whether #id's top is inside the window. */
 const inView = (p, id) => p.page.evaluate((x) => {
@@ -61,7 +61,7 @@ try {
 			await p.close();
 			continue;
 		}
-		for (const [en, ja, id] of [SECTIONS[5], SECTIONS[3]]) {
+		for (const [en, ja, id] of [SECTIONS[4], SECTIONS[3]]) {
 			if (await p.page.evaluate(() => document.getElementById('menu').hidden))
 				await p.page.click('#menubtn');
 			await p.page.locator('#menu a, #menu button', { hasText: lang === 'ja' ? ja : en }).first().click();

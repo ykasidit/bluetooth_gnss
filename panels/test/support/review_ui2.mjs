@@ -14,8 +14,9 @@ export const ANSWERS = {
 	ntrip_status: () => window.__ntripDown || (window.__conn ? { session_on: false } : {}), is_ntrip_connected: false, get_ntrip_cb_count: 0,
 	get_log_dir: '/data/log', dlog: null, keep_screen_on: null, demo_session: '', is_conn_thread_alive: false, is_auto_reconnecting: false,
 	session_info: () => (window.__conn ? { reconnect_secs: 15 } : null),
-	get_bd_list: [{ addr: '00:11:22:33:44:55', name: 'Garmin GLO 2', major_class: -1, spp: true, type: 1 }],
-	get_bd_map: { '00:11:22:33:44:55': 'Garmin GLO 2' }, view_clear_trip: null, is_bt_connected: () => window.__conn === true,
+	get_bd_list: [{ addr: '00:11:22:33:44:55', name: 'Garmin GLO 2', major_class: -1, spp: true, type: 1 },
+		{ addr: '66:55:44:33:22:11', name: 'Second receiver', major_class: -1, spp: true, type: 1 }],
+	get_bd_map: { '00:11:22:33:44:55': 'Garmin GLO 2', '66:55:44:33:22:11': 'Second receiver' }, view_clear_trip: null, is_bt_connected: () => window.__conn === true,
 	connect: () => {
 		window.__conn = true;
 		return true;

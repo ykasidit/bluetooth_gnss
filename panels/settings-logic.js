@@ -65,7 +65,7 @@ export const THEME_IDS = ['navy', 'light'];
 export const DEFAULT_THEME = 'navy';
 export const FONT_IDS = ['b612', 'plex', 'roboto'];
 export const DEFAULT_FONT = 'b612';
-export const FONT_LABELS = { b612: 'B612', plex: 'IBM Plex Sans', roboto: 'Roboto' };
+export const FONT_LABELS = { b612: 'B612', plex: 'IBM Plex Sans', roboto: 'Roboto' }; // roboto is not shipped: the phone's own font
 export const themeLabels = (tr) => ({ navy: tr('Dark navy (default)'), light: tr('Light') });
 /** An unknown or missing id is the default (lib/app_theme.dart themeFor). */
 export const themeOf = (v) => (THEME_IDS.includes(v) ? v : DEFAULT_THEME);

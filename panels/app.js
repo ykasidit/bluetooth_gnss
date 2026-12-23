@@ -11,8 +11,9 @@ import { mapFallback, mapStyle, mapStyleName, nextMapStyle, DEFAULT_MAP, OFFLINE
 import { jobShare, jobText, running, savedCount } from './offline-logic.js';
 import { offlineMapStyle, offlineNow, onOfflineChange } from './offline-maps.js';
 import { linkText, mockLineText, noteText, sendTitle } from './view-text.js';
+import { pref } from './prefs.js';
 import { feedView } from './view-feed.js';
-import { TRACK_COLOR, accuracyRadius, ringOf, trackLines } from './map-logic.js';
+import { PREF_MAP_LAST_VIEW, TRACK_COLOR, accuracyRadius, ringOf, startViewOf, trackLines } from './map-logic.js';
 import { mapKept } from './map-kept.js';
 import { trackFollow, trackLoad } from './track-copy.js';
 import { onLang, tr, trFrom } from './lang.js';
@@ -249,10 +250,11 @@ function makeMap() {
 	// which a hidden page does not draw: R9-W1)
 	const f = { lost: new Flag(), restored: new Flag(), styled: new Flag(), read: new Flag(typeof mapStyle(styleId, offStyle) !== 'string'), picked: false,
 		byData: false, since: performance.now(), gaveUp: false };
+	const start = startViewOf(pref(PREF_MAP_LAST_VIEW));
 	let m;
 	try {
 		m = new maplibregl.Map({ container: 'map', style: mapStyle(styleId, offStyle),
-			center: lastPos || (lastView ? lastView.center : [100.5018, 13.7563]), zoom: PREVIEW_ZOOM,
+			center: lastPos || (lastView ? lastView.center : [start.lon, start.lat]), zoom: PREVIEW_ZOOM,
 			interactive: false, attributionControl: { compact: false } }); // no drag, zoom or rotate: a finger scrolls the page
 	} catch {
 		return null;

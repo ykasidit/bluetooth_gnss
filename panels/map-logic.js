@@ -94,7 +94,7 @@ export function baseNote(id, t = EN) {
 		case BASE_USGS: return t('Public domain aerial photos from the U.S. Geological Survey, up to zoom {z}. Outside the United States it shows only low-resolution images.', { z: USGS_MAX_ZOOM });
 		case BASE_CUSTOM: return t('A tile address you enter, for a source you have the right to use, for example sharper satellite images with your own MapTiler, Mapbox, Esri or Copernicus key. Its terms and its credit are yours to follow; the address is kept on this phone and never written to the log.');
 		case BASE_FILE: return t('An MBTiles or PMTiles file with raster tiles that you made or downloaded. Read on this phone, nothing is downloaded. An MBTiles file is copied into this app first and needs that much free space.');
-		case BASE_OFFLINE: return t('The map areas downloaded under Offline maps (the button below Map layers on the full-screen map). Read on this phone, nothing is downloaded.');
+		case BASE_OFFLINE: return t('The map areas downloaded under Offline maps (the button below Map layers on the map). Read on this phone, nothing is downloaded.');
 		default: return t('A crisp street map drawn from vector tiles by OpenFreeMap (needs a network connection).');
 	}
 }
@@ -211,6 +211,11 @@ export function satStep(dayMs, step, latest) {
 // ---- the map's last view, "lat,lon,zoom" (a position: secret, device-only)
 
 const fix = (v, d) => Number(v).toFixed(d);
+/** Where a map opens with no fix and nowhere it was left: McCormick Hospital, Chiang Mai (owner's choice; the place as
+ *  OpenStreetMap has it). A view only, never a marker. */
+export const DEFAULT_VIEW = { lat: 18.7972, lon: 99.01055, zoom: 15 };
+/** The view a map starts with before a fix: where it was left, else the default. @param {any} stored */
+export const startViewOf = (stored) => lastViewOf(stored) || DEFAULT_VIEW;
 /** @param {number} lat @param {number} lon @param {number} zoom */
 export const lastViewText = (lat, lon, zoom) => `${fix(lat, 6)},${fix(lon, 6)},${fix(zoom, 1)}`;
 

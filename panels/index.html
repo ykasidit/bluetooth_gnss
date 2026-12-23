@@ -11,7 +11,7 @@ Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <style>
 /* the two looks of lib/app_theme.dart (Settings > Look, look.js): navy = the BatRay / DICOM viewer palette (default),
-   light = the earlier teal one; the fonts are the unmodified OFL files in fonts/ (Roboto = the platform font) */
+   light = white cards on a pale blue grey, quiet blue (owner, 2026-12-23); the fonts are the unmodified OFL files in fonts/ (Roboto = the platform font) */
 @font-face { font-family: "B612"; src: url("fonts/B612-Regular.ttf"); font-weight: 400; }
 @font-face { font-family: "B612"; src: url("fonts/B612-Bold.ttf"); font-weight: 700; }
 @font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
@@ -19,14 +19,14 @@ Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 @font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Bold.ttf"); font-weight: 700; }
 :root { color-scheme: dark; --bg: #070f18; --card: #0a1626; --fg: #cdd9e5; --dim: #a7bccf; --used: #2aa9e0; --free: #3b5470; --ok: #5fd39a; --warn: #ffb74d;
 	--err: #ff8a80; --line: #1c3550; --sel: #24435f; --alert: #4a2130; --bar: #0a1626; --tonal: #17304a; --press: #2b4a68; --onused: #04121d; --usedpress: #6cc6ec; --link: #5cc0ea; --font: "B612", system-ui, sans-serif; }
-html[data-theme=light] { color-scheme: light; --bg: #f4fbf8; --card: #e3ebe8; --fg: #161d1c; --dim: #3f4947; --used: #006a60; --free: #6f7977; --ok: #256b29;
-	--warn: #974507; --err: #ba1a1a; --line: #bec9c6; --sel: #b9d6cf; --alert: #ffdad6; --bar: #e3ebe8; --tonal: #cce4dd; --press: #a9cdc3; --onused: #ffffff; --usedpress: #00897b; --link: #00594f; }
+html[data-theme=light] { color-scheme: light; --bg: #eef3f5; --card: #ffffff; --fg: #121212; --dim: #4b555a; --used: #2e6f8e; --free: #6b7a82; --ok: #2b7536;
+	--warn: #974507; --err: #b80c05; --line: #d6dde0; --sel: #cfe1ea; --alert: #fde3e1; --bar: #ffffff; --tonal: #dce8ee; --press: #c2d6df; --onused: #ffffff; --usedpress: #245a74; --link: #205e7b; }
 /* one colour per satellite system (sky, bars, table): the same everywhere; shape and words say it too */
 .sysGP { --sc: #7ccf5a; } .sysGL { --sc: #4fb8f0; } .sysGA { --sc: #b39dff; } .sysGB, .sysBD { --sc: #ff8fc0; } .sysGQ { --sc: #ffd54f; } .sysGI { --sc: #ffb27d; }
 html[data-theme=light] .sysGP { --sc: #2e7d32; } html[data-theme=light] .sysGL { --sc: #01579b; } html[data-theme=light] .sysGA { --sc: #5e35b1; } html[data-theme=light] :is(.sysGB, .sysBD) { --sc: #ad1457; }
 html[data-theme=light] .sysGQ { --sc: #7a5900; } html[data-theme=light] .sysGI { --sc: #a13f00; }
 html[data-font=plex] { --font: "IBM Plex Sans", system-ui, sans-serif; }
-html[data-font=roboto] { --font: Roboto, system-ui, sans-serif; }
+html[data-font=roboto] { --font: system-ui, Roboto, sans-serif; } /* the phone's own font */
 html, body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.4 var(--font); }
 html { scroll-padding-top: 64px; -webkit-tap-highlight-color: transparent; }
 button, input, select, textarea { font-family: inherit; }
@@ -305,6 +305,7 @@ button.tile.pick:disabled { opacity: 0.5; }
 <section id="idle" hidden>
 	<div id="istatus" class="headline" role="status"></div>
 	<button id="connect" class="main wide" type="button" data-ic="bluetooth_connected"><span class="bl">Connect</span></button>
+	<button id="ichange" type="button" data-ic="satellite_alt" hidden><span class="bl"></span></button>
 	<div id="idlesend"></div>
 </section>
 <section id="checklist" hidden><h2 id="hsetup">Setup</h2><ol id="checkrows" class="checks"></ol></section>
@@ -313,7 +314,7 @@ button.tile.pick:disabled { opacity: 0.5; }
 	<div class="spin" aria-hidden="true"></div>
 	<div id="cname" class="headline" role="status"></div>
 	<div id="clines"></div>
-	<button id="ccancel" type="button">Cancel</button>
+	<div class="brow left"><button id="ccancel" type="button">Cancel</button><button id="cchange" type="button" data-ic="satellite_alt"><span class="bl"></span></button></div>
 </section>
 <section id="status" class="conn" aria-labelledby="headline" hidden>
 	<div id="demobanner" class="banner demo" hidden></div>
@@ -326,7 +327,7 @@ button.tile.pick:disabled { opacity: 0.5; }
 	<div id="sdetail"></div>
 	<div id="held" class="warn" hidden></div>
 	<div id="corrline" hidden></div>
-	<div class="brow left"><button id="sdisconnect" type="button" data-ic="link_off"><span class="bl">Disconnect</span></button></div>
+	<div class="brow left"><button id="sdisconnect" type="button" data-ic="link_off"><span class="bl">Disconnect</span></button><button id="schange" type="button" data-ic="satellite_alt"><span class="bl"></span></button></div>
 </section>
 <section id="glancesec" aria-label="At a glance" class="conn" hidden><div id="glance"></div></section>
 <section id="reccard" class="conn" hidden></section>
@@ -361,7 +362,7 @@ button.tile.pick:disabled { opacity: 0.5; }
 	<div id="mapdemo" class="banner demo" hidden></div>
 	<div id="mapwait" class="dim" role="status">Waiting for the receiver's position</div>
 	<div id="map" hidden></div><div id="mapmsg" hidden></div></section>
-<section id="offline" class="offpanel" aria-labelledby="hoff"><div class="sechead" data-ic="download"><div class="grow"><h2 id="hoff">Offline maps</h2><div id="offsum" class="rs"></div></div><button id="offopen" type="button">Choose the area on the full map</button></div>
+<section id="offline" class="offpanel" aria-labelledby="hoff"><div class="sechead" data-ic="download"><div class="grow"><h2 id="hoff">Offline maps</h2><div id="offsum" class="rs"></div></div><button id="offopen" type="button">Choose area</button></div>
 	<progress id="offmainprog" max="1" hidden></progress>
 	<div id="offmainjob" role="status"></div>
 </section>

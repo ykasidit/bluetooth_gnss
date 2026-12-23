@@ -243,7 +243,7 @@ try {
 		await p.page.selectOption('[data-key="app_font"] select', { label: 'IBM Plex Sans' });
 		await settle(p);
 		const look = await p.page.evaluate(() => [document.documentElement.dataset.theme, document.documentElement.dataset.font, getComputedStyle(document.body).backgroundColor]);
-		if (look[0] !== 'light' || look[1] !== 'plex' || look[2] !== 'rgb(244, 251, 248)')
+		if (look[0] !== 'light' || look[1] !== 'plex' || look[2] !== 'rgb(238, 243, 245)')
 			fail('the look did not apply: ' + look.join(' '));
 		await p.page.selectOption('[data-key="len_unit"] select', { label: 'US survey feet' });
 		await settle(p);

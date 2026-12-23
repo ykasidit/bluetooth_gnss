@@ -21,7 +21,7 @@ import { BASE_CUSTOM, BASE_FILE, BASE_IDS, BASE_OFFLINE, BASE_OSM, BASE_SAT, CUS
 	BASE_LIBERTY, LAYERS_MAX, LAYER_COLORS, LAYER_POINTS_MAX, OFFSET_KEYS, PREF_MAP_BASE, PREF_MAP_CUSTOM_CREDIT, PREF_MAP_CUSTOM_URL,
 	PREF_MAP_FILE_NAME, PREF_MAP_FILE_URI, PREF_MAP_LAST_VIEW, TRACK_COLOR, accuracyCircleNote, accuracyRadius, baseCredit, styleCredit, baseStyle,
 	baseLabel, baseNeedsNetwork, baseNote, baseOf, baseStored, boundsOf, creditLink, customTemplate, customUrlError, dayText,
-	demoSessionOf, freeColor, hasKeyPlaceholder, headingOf, lastViewOf, lastViewText, layerGeo, layerInfoText, layersParam, mapFileRefusalText,
+	DEFAULT_VIEW, demoSessionOf, freeColor, hasKeyPlaceholder, headingOf, lastViewOf, lastViewText, layerGeo, layerInfoText, layersParam, mapFileRefusalText,
 	mapHint, mapOffsetQuestion, offsetNotice, offsetText, offsetsActive, pressOffset, recLayerKind, ringOf, satLatest, satStep, systemsNote,
 	trackLines } from '../map-logic.js';
 import { compassEventOf, compassNote, compassStep, declDue, mapBearingFor, mapTurnDue } from '../compass-logic.js';
@@ -154,12 +154,12 @@ function makeMap(S, box, cmd) {
 		return null;
 	const st = styleOf(S);
 	const f = { lost: new Flag(), restored: new Flag(), read: new Flag(typeof st.style !== 'string'), since: performance.now(), gaveUp: false };
-	const v = marker(S);
+	const v = marker(S), start = S.lastView || DEFAULT_VIEW;
 	let m;
 	try {
 		m = new maplibregl.Map({ container: box, style: st.style, attributionControl: false,
-			center: v ? [v[1], v[0]] : S.lastView ? [S.lastView.lon, S.lastView.lat] : [0, 0],
-			zoom: v ? 18 : S.lastView ? S.lastView.zoom : 2 });
+			center: v ? [v[1], v[0]] : [start.lon, start.lat],
+			zoom: v ? 18 : start.zoom });
 	} catch {
 		return null;
 	}
@@ -1265,9 +1265,9 @@ function offlineShow(ui, open) {
 
 export const page = {
 	id: 'fullmap',
-	title: 'Full-screen map',
+	title: 'Map',
 	menu: 10,
-	icon: 'open_in_full',
+	icon: 'map',
 	async mount(root, ctx) {
 		const { signal } = ctx;
 		ensureCss();

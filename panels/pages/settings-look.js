@@ -31,7 +31,7 @@ export async function mountLook(root, { signal }) {
 	root.append(card(null,
 		choiceRow('speed_unit', tr('Speed unit'), SPEED_UNITS.map((k) => [k, sp[k]])),
 		choiceRow('app_theme', tr('Look'), THEME_IDS.map((k) => [k, th[k]])),
-		choiceRow('app_font', tr('Font'), FONT_IDS.map((k) => [k, FONT_LABELS[k]]), { sub: tr('B612 was made for aircraft cockpit displays') }),
+		choiceRow('app_font', tr('Font'), FONT_IDS.map((k) => [k, k === 'roboto' ? tr('The phone\'s own font') : FONT_LABELS[k]]), { sub: tr('B612 was made for aircraft cockpit displays') }),
 		choiceRow('app_lang', tr('Language'), ['auto', 'en', 'ja'].map((k) => [k, langName(k)]), { onChange: tellServiceLang }),
 		el('div', { class: 'row col' },
 			// both languages on purpose: a person who cannot read the current one still finds it

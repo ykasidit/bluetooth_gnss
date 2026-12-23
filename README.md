@@ -22,7 +22,7 @@ The app's own map draws the receiver's position directly, so it can look fine wh
 
 1. Keep Android's location setting **on**, and pick Bluetooth GNSS in Developer options > "Select mock location app". The app's Setup screen (and the menu > Mock location setup) shows the steps for your phone's maker, with buttons that open the settings pages.
 2. Connect to your receiver.
-3. Open the map (Menu > **Full-screen map**) and long-press a point far away from you (another city). The app asks first, then adds that distance as an offset to the location it gives Android. A banner says an offset is active.
+3. Open the map (Menu > **Map**) and long-press a point far away from you (another city). The app asks first, then adds that distance as an offset to the location it gives Android. A banner says an offset is active.
 4. Open your navigation app. If it now shows you at the far-away point, it is using Bluetooth GNSS. If it stays at your real position, it is using another location source.
 5. Tap **Remove offset** on the banner afterwards.
 
