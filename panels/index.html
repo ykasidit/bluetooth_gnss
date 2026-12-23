@@ -18,7 +18,7 @@ Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 @font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Medium.ttf"); font-weight: 500 600; }
 @font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Bold.ttf"); font-weight: 700; }
 :root { color-scheme: dark; --bg: #070f18; --card: #0f1d30; --fg: #cdd9e5; --dim: #a7bccf; --used: #2aa9e0; --free: #3b5470; --ok: #5fd39a; --warn: #ffb74d;
-	--err: #ff8a80; --line: #234260; --sel: #284a6a; --alert: #4a2130; --bar: #12233a; --dlg: #172c47; --tonal: #1f3b59; --press: #335679; --onused: #04121d; --btn: #1b75a6; --onbtn: #ffffff; --btnpress: #165f88; --btnedge: rgba(255,255,255,.2); --link: #5cc0ea; --font: system-ui, Roboto, sans-serif;
+	--err: #ff8a80; --line: #234260; --sel: #284a6a; --alert: #4a2130; --bar: #12233a; --dlg: #172c47; --tonal: #1f3b59; --press: #335679; --onused: #04121d; --btn: #1b75a6; --onbtn: #ffffff; --btnpress: #1f7cb0; --btnedge: rgba(255,255,255,.2); --link: #5cc0ea; --font: system-ui, Roboto, sans-serif;
 	/* depth: in the dark a higher surface is lighter (ground, card, lifted bar and menu, dialog); in the light it casts a soft shadow of two layers */
 	--okbg: #19333d; --heldbg: #2c2f33; --sh1: none; --sh2: none; --sh3: none;
 		/* the one button that floats above the rest (Connect, the map's round ones): Material's level 3, also in the dark (owner: "like the compose button in Gmail") */
@@ -129,8 +129,8 @@ button.iconbtn[aria-pressed=true] { background: var(--sel); color: var(--link); 
 #bars .bb span, #bars .bv span { width: 18px; text-align: center; }
 #bars .bv { color: var(--fg); }
 #sattab { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
-#sattab th, #sattab td { text-align: right; padding: 2px; }
-#sattab th:first-child, #sattab td:first-child { text-align: left; }
+#sattab th, #sattab td { text-align: right; padding: 2px 0 2px 3px; }
+#sattab th:first-child, #sattab td:first-child { text-align: left; padding-left: 0; }
 .usedrow { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .usedrow .chip { border: 1px solid var(--sc, var(--used)); border-radius: 4px; padding: 1px 6px; font-size: 13px; }
 #map { height: 224px; border-radius: 12px; cursor: pointer; }
