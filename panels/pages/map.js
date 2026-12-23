@@ -63,7 +63,7 @@ const CSS = `
 .fm .fmbtn { position: absolute; display: flex; flex-direction: column; gap: 8px; }
 .fm .fmbtn button { width: 48px; min-height: 48px; padding: 0; background: var(--bar); border-radius: 50%; box-shadow: var(--float); }
 .fm .fmbtn button .ic { width: 24px; height: 24px; }
-.fm .fmbtn button.on { background: var(--used); color: var(--onused); }
+.fm .fmbtn button.on { background: var(--btn); color: var(--onbtn); }
 .fm .fmlayers { top: 12px; right: 12px; }
 .fm .fmzoom { bottom: 44px; right: 12px; }
 .fm .fmnorth { bottom: 72px; left: 12px; }

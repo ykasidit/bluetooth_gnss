@@ -16,7 +16,7 @@ export const APP_DEFAULTS = {
 	"alarm_sats_min": 0,
 	"alarm_sound": true,
 	"alarm_vibrate": true,
-	"app_font": "b612",
+	"app_font": "roboto",
 	"app_lang": "auto",
 	"app_theme": "navy",
 	"ask_gsv": true,

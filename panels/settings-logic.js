@@ -63,8 +63,8 @@ export const displayDir = (tr, dir) => str(dir).replace('/storage/emulated/0/', 
 
 export const THEME_IDS = ['navy', 'light'];
 export const DEFAULT_THEME = 'navy';
-export const FONT_IDS = ['b612', 'plex', 'roboto'];
-export const DEFAULT_FONT = 'b612';
+export const FONT_IDS = ['roboto', 'b612', 'plex'];
+export const DEFAULT_FONT = 'roboto';
 export const FONT_LABELS = { b612: 'B612', plex: 'IBM Plex Sans', roboto: 'Roboto' }; // roboto is not shipped: the phone's own font
 export const themeLabels = (tr) => ({ navy: tr('Dark navy (default)'), light: tr('Light') });
 /** An unknown or missing id is the default (lib/app_theme.dart themeFor). */

@@ -154,7 +154,7 @@ test('look: unknown theme / font / unit / language are the defaults; the screen-
 	assert.equal(S.themeOf('light'), 'light');
 	assert.equal(S.themeOf('teal'), 'navy');
 	assert.equal(S.fontOf('plex'), 'plex');
-	assert.equal(S.fontOf(null), 'b612');
+	assert.equal(S.fontOf(null), 'roboto');
 	assert.equal(F.lenUnitOf('ft_in'), 'ft_in');
 	assert.equal(F.lenUnitOf('yards'), 'metric');
 	assert.equal(S.langPrefOf('ja'), 'ja');
