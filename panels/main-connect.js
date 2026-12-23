@@ -785,6 +785,7 @@ function staticWords() {
 	setLabel($('cchange'), tr('Change receiver'));
 	setLabel($('schange'), tr('Change receiver'));
 	setLabel($('disconnect'), tr('Disconnect'));
+	setLabel($('morebtn'), tr('More options'));
 	setLabel($('sdisconnect'), tr('Disconnect'));
 	setLabel($('hposmore'), tr('All position values'));
 	setLabel($('htripmore'), tr('All trip values'));

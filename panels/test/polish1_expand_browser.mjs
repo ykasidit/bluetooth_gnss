@@ -26,7 +26,7 @@ const INFO_MAX = 3; // (i) buttons driven per screen: they are one kind, made by
 /** In the page: the expanders in sight, and what to measure for one. */
 function tools() {
 	const P = window.P;
-	P.expanders = () => [...document.querySelectorAll('summary, button[aria-expanded], [role=button][aria-expanded]')]
+	P.expanders = () => [...document.querySelectorAll('summary, button[aria-expanded]:not([aria-haspopup]), [role=button][aria-expanded]')]
 		.filter((e) => e.id !== 'menubtn' && !e.closest('#menu') && P.vis(e) && !e.disabled);
 	P.kind = (x) => (x.tagName === 'SUMMARY' ? 'fold' : x.getAttribute('aria-label') ? 'info' : 'panel');
 	/** What grows: the fold itself, the row around a controlled text, else the card around the button. */
