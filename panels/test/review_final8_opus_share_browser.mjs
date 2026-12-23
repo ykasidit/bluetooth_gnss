@@ -1,6 +1,6 @@
 // Final review round 8 (Opus), F4: Recorded files > Select all > Share selected with more than 100 files (51
 // recordings with their CSV and raw file). The shell refuses a share_files of over SHARE_FILES_MAX names with
-// "bad_args" (shell_calls.share), the page neither knows the limit nor says it: "Could not share. See the Log page.",
+// "bad_args" (shell_calls.share), the page neither knows the limit nor says it: "Could not share. See Report a problem in the menu.",
 // where the line is "refused: bad_args (files)". The Flutter screen shared them (share_plus has no such limit).
 // Either the files are shared, or the person is told how many can be.
 // Run: node test/review_final8_opus_share_browser.mjs
@@ -42,11 +42,11 @@ try {
 		await p.page.waitForFunction(() => window.__calls.some((c) => c.method === 'share_files') || /\b100\b/.test(document.body.innerText), null, { timeout: 5000 });
 		await p.page.waitForTimeout(500);
 		const shared = await p.page.evaluate(() => window.__shared || 0);
-		const vague = (await p.page.locator('body').innerText()).includes('Could not share. See the Log page.');
+		const vague = (await p.page.locator('body').innerText()).includes('Could not share. See Report a problem in the menu.');
 		if (shared === n || (shared === 0 && !vague))
 			console.log(`ok: ${n} files: ${shared} shared`);
 		else {
-			console.log(`FAIL: F4 ${n} files selected: ${shared} shared, the page says only "Could not share. See the Log page."`);
+			console.log(`FAIL: F4 ${n} files selected: ${shared} shared, the page says only "Could not share. See Report a problem in the menu."`);
 			process.exitCode = 1;
 		}
 		await p.close();

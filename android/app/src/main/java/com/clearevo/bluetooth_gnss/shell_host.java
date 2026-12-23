@@ -40,6 +40,12 @@ interface shell_host {
     /** Exit app, after this call was answered. */
     void exit_app();
 
+    /** {when, 1 = it froze} of a crash the person was not asked about yet, or null. */
+    long @Nullable [] crash_last();
+
+    /** The person was asked. */
+    void crash_told();
+
     /** The picked map file (a content URI) opened for reading, or null. Called on a worker. */
     map_file.@Nullable source map_source(String uri) throws Exception;
 

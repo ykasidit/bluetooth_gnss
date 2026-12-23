@@ -181,4 +181,14 @@ final class shell_android implements shell_host {
     public void exit_app() {
         new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> app_exit.run(app.getApplicationContext(), "menu"));
     }
+
+    @Override
+    public long @Nullable [] crash_last() {
+        return com.clearevo.libbluetooth_gnss_service.trace_shell.crash_last();
+    }
+
+    @Override
+    public void crash_told() {
+        com.clearevo.libbluetooth_gnss_service.trace_shell.crash_told();
+    }
 }

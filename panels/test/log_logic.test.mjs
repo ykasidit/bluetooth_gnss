@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	LOG_TAIL_BYTES, MARK_LINE, ISSUES_NEW_URL, ISSUE_BODY_MAX, firstReadStart, gzipEstimate, gzipLogName, gzipNeedMb,
-	gzipRoomOk, headerAfterRead, highlightParts, issueUrl, lastHeaderBefore, lineMatches, nextReadStart, shareFailText,
+	gzipRoomOk, headerAfterRead, highlightParts, crashBlock, issueUrl, lastHeaderBefore, lineMatches, nextReadStart, shareFailText,
 	splitRead, startHeader,
 } from '../log-logic.js';
 
@@ -195,4 +195,25 @@ test('search: matching only, highlight, a length-changing lowercase marks nothin
 	assert.deepEqual(highlightParts('a Lost b lost', 'lost'), [{ t: 'a ', hit: false }, { t: 'Lost', hit: true }, { t: ' b ', hit: false }, { t: 'lost', hit: true }]);
 	assert.deepEqual(highlightParts('abc', ''), [{ t: 'abc', hit: false }]);
 	assert.deepEqual(highlightParts('\u0130x', 'x'), [{ t: '\u0130x', hit: false }]);
+});
+
+test('a report after a crash carries its stack from the first line, else Android\'s exit line', () => {
+	const at = (t) => `2026-12-23 10:00:00.000:${t}`;
+	const start = at('I:start: === com.clearevo.bluetooth_gnss 2026.12.233 (202612233) process start (activity) ===');
+	const stack = [at('E:app: CRASH: uncaught exception in thread "main": java.lang.IllegalStateException: x'), ...Array.from({ length: 12 }, (_, i) => `\tat com.clearevo.a.b(c.java:${i})`), '\t...', 'Caused by: java.io.IOException: y', '\tat z.z(z.java:1)'];
+	const exit = at('I:start: previous exit 2026-12-23 09:59:59.000: crashed (Java) while foreground, status 0');
+	const run = [start, ...Array.from({ length: 300 }, (_, i) => at(`D:btgnss: before ${i}`)), ...stack, start, exit, ...Array.from({ length: 300 }, (_, i) => at(`D:btgnss: after ${i}`))];
+	assert.deepEqual(crashBlock(run), [301, 301 + stack.length - 1]);
+	const b = body(issueUrl('v', run, { crash: true }));
+	for (const l of [...stack, 'the crash', 'after 299'])
+		assert.ok(b.includes(l), l);
+	assert.ok(!body(issueUrl('v', run)).includes('CRASH: '), 'an ordinary report is as before');
+	// a native crash: no stack of ours; an old crash two runs ago is not this one
+	const native = [start, ...stack, start, at('D:btgnss: x'), start, exit.replace('(Java)', '(native code)')];
+	assert.deepEqual(crashBlock(native), [native.length - 1, native.length - 1]);
+	assert.equal(crashBlock([start, at('D:btgnss: x'), start, at('I:start: previous exit 1: stopped by the user (force stop) while cached, status 0')]), null);
+	// a stack too long for the room keeps its beginning
+	const long = [at('E:app: CRASH: first'), ...Array.from({ length: 60 }, () => '\tat ' + 'a'.repeat(280))];
+	const u = issueUrl('v', long, { crash: true });
+	assert.ok(body(u).includes('CRASH: first') && u.length < ISSUE_BODY_MAX + 400);
 });

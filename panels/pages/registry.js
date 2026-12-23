@@ -7,7 +7,6 @@ import { page as about } from './about.js';
 import { page as fullmap } from './map.js';
 import { page as guide } from './guide.js';
 import { page as help } from './help.js';
-import { page as issue } from './issue.js';
 import { page as log } from './log.js';
 import { page as ntrip } from './ntrip.js';
 import { page as outputs } from './outputs.js';
@@ -29,7 +28,6 @@ export const PAGES = [
 	fullmap,
 	guide,
 	help,
-	issue,
 	log,
 	ntrip,
 	outputs,

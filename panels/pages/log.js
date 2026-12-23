@@ -152,17 +152,17 @@ async function gzipTrace(len, name, signal, onProgress) {
 
 export const page = {
 	id: 'log',
-	title: 'Log',
-	menu: 30,
-	icon: 'article',
-	async mount(root, { signal }) {
+	title: 'Report a problem', // the app's log is in it: "Log" said nothing to most people (owner, 2026-12-23)
+	menu: 85,
+	icon: 'bug_report',
+	async mount(root, { signal, params }) {
 		const s = {
 			lines: /** @type {string[]} */ ([]), pos: 0, midLine: false, carry: '', dec: new TextDecoder('utf-8'), gen: 0,
 			header: /** @type {string[]} */ ([]), search: '', filterOnly: false, follow: true, packing: false,
 		};
 		void clearShareTmp(); // a share the app was killed in left its file
 
-		const view = el('pre', { class: 'logview', tabindex: '0', 'aria-label': tr('Log') });
+		const view = el('pre', { class: 'logview', tabindex: '0', 'aria-label': tr('App log') });
 		const lineEl = (line) => el('span', null, ...highlightParts(line, s.search).map((p) => (p.hit ? el('mark', null, p.t) : p.t)), '\n');
 		const renderAll = () => {
 			view.replaceChildren(...s.lines.filter((l) => lineMatches(l, s.search, s.filterOnly)).map(lineEl));
@@ -377,7 +377,7 @@ export const page = {
 			if (pick === 'github') {
 				let ok = false;
 				try {
-					ok = (await call('open_url', { url: issueUrl(version, s.lines, { header: s.header }) }, { signal })) === true;
+					ok = (await call('open_url', { url: issueUrl(version, s.lines, { header: s.header, crash: params.crash === '1' }) }, { signal })) === true;
 				} catch (e) {
 					if (isAbort(e))
 						return;
@@ -393,7 +393,7 @@ export const page = {
 		}
 
 		root.append(
-			lead(logPurpose(), tr('Log')),
+			lead(logPurpose(), tr('App log')),
 			el('div', { class: 'brow logacts' }, button(tr('Report'), report, { main: true, id: 'logreport', icon: 'send' }), button(tr('Mark problem'), mark, { id: 'logmark', icon: 'flag' }), button(tr('Delete the log'), clear, { id: 'logclear', icon: 'delete', only: true })),
 			el('div', { class: 'bar1 logview_acts' }, el('div', { class: 'find' }, icon('search'), search), filterBtn, followBtn, copyBtn, shareBtn),
 			view);
@@ -424,6 +424,7 @@ export const page = {
 		async function readBytes(o, n) {
 			return (await readTrace(o, n, signal)).bytes;
 		}
+		const readOnce = new Flag(false); // the tail is in: a report has something to carry
 		async function run() {
 			try {
 				let len = 0;
@@ -442,6 +443,7 @@ export const page = {
 					if (isAbort(e))
 						throw e;
 				}
+				readOnce.set(true);
 				if (tailStart > 0 && !s.header.length) {
 					// a long session: the start header is before the tail shown; the file holds every process since it
 					// was last cut, so take the last header before the tail (L13), not the first
@@ -460,5 +462,10 @@ export const page = {
 			}
 		}
 		void run();
+		if (params.crash === '1') { // from "The app crashed last time": straight to how to send it
+			await readOnce.wait(true, { ms: 5000, signal }); // a log that cannot be read does not hold it up
+			signal.throwIfAborted();
+			await report();
+		}
 	},
 };

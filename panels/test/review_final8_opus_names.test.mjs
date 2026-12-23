@@ -1,6 +1,6 @@
 // Final review round 8 (Opus), F3: Rename accepts a name of up to 64 characters in any script (recLabelProblem, the
 // field's maxlength), but the shell refuses a file name over 180 bytes of UTF-8 (shell_logic.NAME_BYTES_MAX): from
-// 50 Japanese or Thai letters on the page says only "Could not rename. See the Log page.", and since the files of one
+// 50 Japanese or Thai letters on the page says only "Could not rename. See Report a problem in the menu.", and since the files of one
 // recording end differently ("_rx.txt" is shorter than "_location.csv"), some can be renamed and the rest not. The
 // page must refuse such a name with its reason, or the shell take every name the page accepts.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.

@@ -1,4 +1,4 @@
-// The Log, Help, Report an issue and About pages (WP-P3) over the fake Java shell: the trace's tail and appended lines,
+// The Log, Help, Report a problem and About pages (WP-P3) over the fake Java shell: the trace's tail and appended lines,
 // the start header before the tail (L13), search, Mark problem, Delete the log keeping the header (L3-D3), Report as
 // a GitHub issue and as the gzipped file (gunzipped and compared), Cancel, no room, a failed share told and logged
 // once, Share selection, the page's errors masked in the trace; English and Japanese, 412 px and 1280 px.
@@ -306,7 +306,7 @@ try {
 		await p.close();
 	}
 
-	// Help, Report an issue, About
+	// Help, Report a problem, About
 	for (const [lang, prefs] of [['en', {}], ['ja', { app_lang: 'ja' }]]) {
 		const p = await h.open({ prefs, answers, hash: '#/help' });
 		await p.page.waitForSelector('#help_battery');
@@ -323,24 +323,17 @@ try {
 		await p.close();
 	}
 	{
-		const p = await h.open({ answers, hash: '#/issue' });
-		await waitFor(p, () => window.__calls.some((c) => c.method === 'open_url'));
-		ok((await p.calls('open_url'))[0].args.url === 'https://github.com/ykasidit/bluetooth_gnss/issues', 'issue: address');
-		await p.page.waitForSelector('#issue_open');
+		const p = await h.open({ answers, hash: '#/help' });
+		await p.page.click('#help_issues');
+		await waitFor(p, () => location.hash === '#/log');
+		await p.page.waitForSelector('#logreport');
+		ok((await p.text('#page h1')) === 'Report a problem', 'the log is on the page named for what it is for');
 		if (await p.page.isVisible('#menubtn')) // a wide screen has the menu beside the page
 			await p.page.click('#menubtn');
 		const menu = await p.text('#menu');
-		const order = ['Log', 'Help', 'Report an issue', 'About'].map((x) => menu.indexOf(x));
-		ok(order.every((x, i) => x >= 0 && (i === 0 || x > order[i - 1])), `menu order: ${menu}`);
+		const order = ['Help', 'Report a problem', 'About'].map((x) => menu.indexOf(x));
+		ok(order.every((x, i) => x >= 0 && (i === 0 || x > order[i - 1])) && !/\bLog\b/.test(menu), `menu order: ${menu}`);
 		await p.close();
-		const n = await h.open({ answers, hash: '#/issue' });
-		await n.page.evaluate(() => {
-			window.__openOk = false;
-		});
-		await n.go('#/');
-		await n.go('#/issue');
-		await n.page.waitForFunction(() => (document.getElementById('notice') || {}).textContent?.includes('No app on this phone opened'));
-		await n.close();
 	}
 	{
 		const p = await h.open({ answers, hash: '#/about' });
@@ -373,7 +366,7 @@ try {
 		await p.close();
 	}
 	if (!failed)
-		console.log('ok: Log (tail, header, search, mark, delete, report link, gzip share, cancel, room, failure, selection), Help, Report an issue, About, page errors; EN/JA, 412/1280 px');
+		console.log('ok: Log (tail, header, search, mark, delete, report link, gzip share, cancel, room, failure, selection), Help, Report a problem, About, page errors; EN/JA, 412/1280 px');
 } catch (e) {
 	fail(String(e && e.stack || e));
 } finally {

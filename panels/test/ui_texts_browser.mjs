@@ -6,7 +6,7 @@ import { harness } from './support/page_harness.mjs';
 
 const MAX_LINES = 4;
 const PAGES = ['#/settings', '#/settings/look', '#/settings/mock', '#/settings/recording', '#/settings/alarms', '#/settings/experimental', '#/outputs', '#/settingsfile',
-	'#/ntrip', '#/picker', '#/log', '#/share', '#/rxdata', '#/recorded', '#/scatter', '#/help', '#/issue', '#/guide'];
+	'#/ntrip', '#/picker', '#/log', '#/share', '#/rxdata', '#/recorded', '#/scatter', '#/help', '#/guide'];
 const h = await harness();
 const seen = [];
 const drive = async (lang, pages) => {

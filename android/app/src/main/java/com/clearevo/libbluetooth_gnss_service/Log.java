@@ -201,6 +201,7 @@ public class Log {
                 _write("E", "app", app_trace.crash_text(t.getName(), e)); // a quiet thread too (L5-J4)
             } catch (Throwable ignored) {
             }
+            trace_shell.crash_noted(System.currentTimeMillis(), false); // the next start asks whether to report it
             if (prev != null)
                 prev.uncaughtException(t, e);
         });

@@ -329,7 +329,7 @@ export const page = {
 					notice(shareOutcomeText(tr, !sent, result));
 			} catch (e) {
 				if (!(e instanceof Cancelled) && !signal.aborted)
-					notice(noSpace(e) ? tr('Not enough free space on this device.') : tr('Could not share. See the Log page.'));
+					notice(noSpace(e) ? tr('Not enough free space on this device.') : tr('Could not share. See Report a problem in the menu.'));
 			} finally {
 				if (!handed)
 					await clearShareTmp(); // a cancelled or failed export: its part made file goes
@@ -359,7 +359,7 @@ export const page = {
 					notice(shareOutcomeText(tr, !sent, tr('{n} epochs', { n: s.epochs })));
 			} catch (e) {
 				if (!(e instanceof Cancelled) && !signal.aborted)
-					notice(noSpace(e) ? tr('Not enough free space on this device.') : tr('Could not share. See the Log page.'));
+					notice(noSpace(e) ? tr('Not enough free space on this device.') : tr('Could not share. See Report a problem in the menu.'));
 			} finally {
 				if (!handed)
 					await clearShareTmp(); // a cancelled or failed export: its part made file goes
@@ -369,7 +369,7 @@ export const page = {
 		async function rename(f) {
 			const l = await callOr('files_list', { dir: 'log' }, null, { signal });
 			if (!Array.isArray(l)) {
-				notice(tr('Could not rename. See the Log page.'));
+				notice(tr('Could not rename. See Report a problem in the menu.'));
 				return;
 			}
 			const names = l.filter((e) => e && typeof e.name === 'string').map((e) => e.name);
@@ -398,7 +398,7 @@ export const page = {
 					await call('file_rename', { dir: 'log', from, to }, { signal });
 				} catch {
 					if (!signal.aborted)
-						notice(tr('Could not rename. See the Log page.'));
+						notice(tr('Could not rename. See Report a problem in the menu.'));
 					break;
 				}
 			}

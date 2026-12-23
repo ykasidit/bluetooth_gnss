@@ -84,4 +84,14 @@ public class test_app_exit {
         assertEquals(Boolean.TRUE, test_shell_calls.call(h, "exit_app", null).value);
         assertTrue(h.seen.toString(), h.seen.contains("exit"));
     }
+
+    @Test
+    public void the_screen_reads_a_crash_once() throws Exception {
+        final test_shell_calls.fake_host h = new test_shell_calls.fake_host();
+        assertEquals(null, test_shell_calls.call(h, "crash_last", null).value);
+        h.crash = new long[]{1766480000000L, 1};
+        assertEquals(java.util.Map.of("ms", 1766480000000L, "froze", true), test_shell_calls.call(h, "crash_last", null).value);
+        test_shell_calls.call(h, "crash_told", null);
+        assertEquals(null, test_shell_calls.call(h, "crash_last", null).value);
+    }
 }

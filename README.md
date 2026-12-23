@@ -26,7 +26,7 @@ The app's own map draws the receiver's position directly, so it can look fine wh
 4. Open your navigation app. If it now shows you at the far-away point, it is using Bluetooth GNSS. If it stays at your real position, it is using another location source.
 5. Tap **Remove offset** on the banner afterwards.
 
-If the navigation app does not follow, please open an issue with your Android version, device, navigation app and the app's log (Menu > **Log** > Report).
+If the navigation app does not follow, please open an issue with your Android version, device, navigation app and the app's log (Menu > **Report a problem** > Report).
 
 Note: older store text mentioned a debug file named `bt_gnss_test_debug_mock_location_1_1_mode_flag`. Versions 3.x no longer read that file; use the offset test above.
 

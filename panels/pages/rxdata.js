@@ -426,7 +426,7 @@ export const page = {
 			if (signal.aborted)
 				return;
 			if (on && ok !== true)
-				notice(tr('Could not start saving. See the Log page.'));
+				notice(tr('Could not start saving. See Report a problem in the menu.'));
 		}
 
 		// ---- the poll loop: one at a time, 250 ms after the previous answer ----

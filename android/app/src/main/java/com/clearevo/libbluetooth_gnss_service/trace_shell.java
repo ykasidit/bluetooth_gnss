@@ -47,7 +47,69 @@ public final class trace_shell {
         } catch (Throwable tr) {
             Log.w("start", "log not opened: " + tr.getClass().getSimpleName());
         }
+        try {
+            m_note = new File(Log.getLogsDir(ctx), "crash_note.txt");
+        } catch (Throwable ignored) {
+            // no folder: the log could not be opened either
+        }
         Log.install_crash_handler();
+    }
+
+    static volatile File m_note = null;
+
+    /** Kept until the screen has asked the person whether to report it (crash_told). Never throws. */
+    static void crash_noted(long ms, boolean froze) {
+        final File f = m_note;
+        if (f == null)
+            return;
+        try (FileOutputStream os = new FileOutputStream(f, false)) {
+            os.write(app_trace.crash_note(ms, froze).getBytes(StandardCharsets.UTF_8));
+        } catch (Throwable ignored) {
+            // the log's own CRASH lines stay
+        }
+    }
+
+    /** {when, 1 = it froze} of a crash the person was not asked about yet, or null. */
+    public static long[] crash_last() {
+        final File f = m_note;
+        if (f == null || !f.isFile())
+            return null;
+        try {
+            return app_trace.crash_of(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8), System.currentTimeMillis());
+        } catch (Throwable tr) {
+            return null;
+        }
+    }
+
+    public static void crash_told() {
+        final File f = m_note;
+        if (f != null && f.isFile() && !f.delete())
+            crash_noted(1, false); // too old to ask about
+    }
+
+    /** Android's own trace of a freeze (its end is not needed: at most 1 MB is read). */
+    static String freeze_of(Context ctx, long ts_ms) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
+            return "";
+        try {
+            final ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+            for (ApplicationExitInfo e : am.getHistoricalProcessExitReasons(ctx.getPackageName(), 0, 5)) {
+                if (e.getTimestamp() != ts_ms)
+                    continue;
+                try (java.io.InputStream in = e.getTraceInputStream()) {
+                    if (in == null)
+                        return "";
+                    final byte[] b = new byte[1 << 20];
+                    int n = 0;
+                    for (int r; n < b.length && (r = in.read(b, n, b.length - n)) > 0; )
+                        n += r;
+                    return app_trace.freeze_text(new String(b, 0, n, StandardCharsets.UTF_8));
+                }
+            }
+        } catch (Throwable tr) {
+            Log.w("start", "the freeze's trace is unreadable: " + tr.getClass().getSimpleName());
+        }
+        return "";
     }
 
     public static void start(Context ctx, String who) {
@@ -70,6 +132,13 @@ public final class trace_shell {
             final List<app_trace.exit_info> exits = exits(ctx);
             for (String line : app_trace.start_report(prev, exits, seen, System.currentTimeMillis()))
                 Log.i("start", line);
+            final app_trace.exit_info crash = app_trace.crash_exit(exits, seen, System.currentTimeMillis());
+            if (crash != null) {
+                crash_noted(crash.ts_ms, crash.reason == app_trace.EXIT_ANR);
+                final String at = crash.reason == app_trace.EXIT_ANR ? freeze_of(ctx, crash.ts_ms) : "";
+                if (!at.isEmpty())
+                    Log.i("start", at);
+            }
             m_exit_seen_ms = app_trace.last_exit_ts(exits, seen);
             record(ctx, false);
         } catch (Throwable tr) {

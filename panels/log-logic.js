@@ -17,6 +17,8 @@ export const ISSUE_BODY_MAX = 6000;
 export const ISSUE_LINE_MAX = 300;
 /** Lines before the person's mark carried with it, so the issue shows what led to it. */
 export const MARK_CONTEXT = 20;
+/** Lines of a crash's stack carried. */
+export const CRASH_LINES = 40;
 /** How far back from the shown tail lastHeaderBefore looks before it takes the file's head. */
 export const HEADER_SCAN_MAX = 32 * 1024 * 1024;
 /** The trace file's name (Java app_trace) and its share folder. */
@@ -85,15 +87,35 @@ const wellFormed = (s) => s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD
 const enc = (s) => encodeURIComponent(wellFormed(s));
 const issueLine = (l) => (l.length <= ISSUE_LINE_MAX ? l : `${l.slice(0, ISSUE_LINE_MAX)}... (${l.length - ISSUE_LINE_MAX} more chars)`);
 
+/** The last crash or freeze in the lines, [first, last] index: its stack (whose lines have no time stamps) when the run
+ *  that ended or this one wrote one, else Android's own exit line. Null when there is none. @param {string[]} lines */
+export function crashBlock(lines) {
+	let exit = -1, starts = 0;
+	for (let i = lines.length - 1; i >= 0 && starts < 2; i--) {
+		if (/:(app|start): (CRASH|FREEZE): /.test(lines[i])) {
+			let end = i;
+			while (end + 1 < lines.length && end - i < CRASH_LINES && /^\s+(at |\.\.\.|native:|- )|^Caused by: /.test(lines[end + 1]))
+				end++;
+			return [i, end];
+		}
+		if (exit < 0 && /:start: previous exit [^"]*: (crashed|not responding) \(/.test(lines[i]))
+			exit = i;
+		if (lines[i].includes(' process start ')) // the previous run's lines are between the last two starts
+			starts++;
+	}
+	return exit < 0 ? null : [exit, exit];
+}
+
 /** A new-issue link: the template, the log's start header, the last "Mark problem" with the lines before it, and as
  *  many of the log's last lines as fit. header: the file's own start header, for a long session whose lines no longer
- *  hold it. @param {string} version @param {string[]} lines @param {{ maxEncoded?: number, header?: string[] }} [o] */
-export function issueUrl(version, lines, { maxEncoded = ISSUE_BODY_MAX, header = [] } = {}) {
+ *  hold it. crash: the last crash takes the marked moment's place.
+ *  @param {string} version @param {string[]} lines @param {{ maxEncoded?: number, header?: string[], crash?: boolean }} [o] */
+export function issueUrl(version, lines, { maxEncoded = ISSUE_BODY_MAX, header = [], crash = false } = {}) {
 	let head = startHeader(lines);
 	if (!head.length)
 		head = header;
 	const body = (block, tail) => '**What happened?**\n\n(please describe: what you did, what you expected, what you saw)\n\n'
-		+ `**App** ${version}\n\n<details><summary>Log: start header${block.length ? ', the marked moment' : ''} and last ${tail.length} lines</summary>\n\n\`\`\`\n`
+		+ `**App** ${version}\n\n<details><summary>Log: start header${block.length ? (crash ? ', the crash' : ', the marked moment') : ''} and last ${tail.length} lines</summary>\n\n\`\`\`\n`
 		+ [...head.map(issueLine), ...(head.length ? ['...'] : []), ...block, ...(block.length ? ['...'] : []), ...tail].join('\n')
 		+ '\n```\n</details>\n';
 	const fits = (block, tail) => enc(body(block, tail)).length <= maxEncoded;
@@ -105,7 +127,17 @@ export function issueUrl(version, lines, { maxEncoded = ISSUE_BODY_MAX, header =
 		}
 	// the mark and the lines before it, in at most half the room
 	const block = [];
-	if (mark >= 0)
+	const cr = crash ? crashBlock(lines) : null;
+	if (cr) { // from its first line on: that one says what it was
+		for (let i = cr[0]; i <= cr[1]; i++) {
+			block.push(issueLine(lines[i]));
+			if (enc(body(block, [])).length > Math.floor(maxEncoded / 2) && block.length > 1) {
+				block.pop();
+				break;
+			}
+		}
+		mark = cr[0] + block.length - 1;
+	} else if (mark >= 0)
 		for (let i = mark; i >= 0 && i >= mark - MARK_CONTEXT; i--) {
 			block.unshift(issueLine(lines[i]));
 			if (enc(body(block, [])).length > Math.floor(maxEncoded / 2)) {

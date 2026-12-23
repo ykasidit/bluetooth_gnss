@@ -267,7 +267,7 @@ export const page = {
 		const body = el('div');
 		const offLine = A.SOURCE_IDS.every((id) => sourceAllowed(id, get)) ? null
 			: el('p', { class: 'rs', 'data-id': 'exp_sources_off' }, tr('USB, Network and Serial port receivers are experimental. Turn them on in Settings > Experimental features.'));
-		const beta = el('p', { class: 'rs' }, tr('Beta: new in this version and not yet tested with many receivers. If it does not work with yours, please report it (Menu > Report an issue).'));
+		const beta = el('p', { class: 'rs' }, tr('Beta: new in this version and not yet tested with many receivers. If it does not work with yours, please report it (Menu > Report a problem).'));
 		const ps = { again: /** @type {(() => Promise<void>)|null} */ (null) };
 		async function draw() {
 			const part = el('div'); // this source's own box: a list that answers after another source was chosen fills nothing shown

@@ -10,8 +10,8 @@ and its tests before writing the port.
 - `pages/<id>.js` exports `page = { id, title, menu, mount(root, ctx) }`; add one import line to
   `pages/registry.js`. `title` is the English text (shown through `tr()`), `menu` the order in the menu (null =
   not in it; Flutter's drawer order, lib/home.dart: Map 10, Position scatter 15, Receiver data 20,
-  Septentrio receiver 22 (only while its experimental switch is on), Recorded files 25, Log 30, Share live 35 (web screen only, phase 6), Settings 40, Mock
-  location setup 70, Help 80, Report an issue 85, About 90). `mount` builds into `root`; `ctx.signal` aborts when the
+  Septentrio receiver 22 (only while its experimental switch is on), Recorded files 25, Share live 35 (web screen only, phase 6), Settings 40, Mock
+  location setup 70, Help 80, Report a problem (the log) 85, About 90). `mount` builds into `root`; `ctx.signal` aborts when the
   page is left (every wait and every dialog takes it), `ctx.sub` / `ctx.params` are the address parts, `ctx.go(id,
   sub, params)` opens another page. Sub-pages (Settings > Corrections) are `ctx.sub`, not new modules, unless big.
 - `bridge.js`: `call(method, args, { ms, signal })` = the Flutter MethodChannel call (same method names and args
@@ -126,6 +126,8 @@ Flutter screen keeps its plugins.
 | `view_clear_track` / `view_clear_samples` / `view_clear_trip` | - | `null` (the map's Clear track / the plot's Clear / the Trip section's start again) |
 | `settings_fetch` | `{url, max_bytes? (1..1048576), timeout_ms? (1..20000), redirects_max? (0..3)}` (absent = the cap) | `{text}` or `{error, code?}`, `error` one of `timeout`, `tls`, `redirects`, `redirect to non-https`, `http` (with `code`, the status), `too big`, `not utf-8`, `network`, `cancelled` |
 | `exit_app` | - | `true`, then the session, the share and the screen end (`app_exit`) |
+| `crash_last` | - | `{ms, froze}` of a crash or freeze the person was not asked about yet (at most a week old), else `null` |
+| `crash_told` | - | `null`: asked |
 | `settings_fetch_cancel` | - | `null`; the fetch in flight answers `{error: "cancelled"}` |
 | `map_file_open` | `{uri}` (the picked file's content URI, as `pick_map_file` gives it) | `{url: "https://appassets.androidplatform.net/mapfile/<gen>/{z}/{x}/{y}", kind: "mbtiles"\|"pmtiles", format: "png"\|"jpg"\|"webp", min_zoom, max_zoom, attribution}` or `{refused: "notMapFile"\|"vector"\|"unsupported"\|"noIndex"\|"corrupt"\|"notOpened"\|"closed"\|"busy"}` |
 | `close_map_file` | - | `null` (the web screen's own file; the Flutter screen's `close_map_file` stays its own) |

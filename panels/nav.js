@@ -4,14 +4,14 @@
 // leave} (router-logic.js backAction). The page is mounted again when the language changes.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { callOr, on, post, inApp } from './bridge.js';
-import { applyLang, onLang, tr } from './lang.js';
+import { applyLang, lang, onLang, tr } from './lang.js';
 import { icon, placeIcons } from './icons.js';
 import { loadPrefs, watchPrefs } from './prefs.js';
 import { applyLook } from './look.js';
 import { appReady, startHooks } from './app-start.js';
 import { MAIN, SECTIONS, WIDE_PX, backAction, hashOf, routeOf } from './router-logic.js';
 import { PAGES } from './pages/registry.js';
-import { closeTopDialog, el, fill, isDialogOpen, popMenu } from './ui.js';
+import { closeTopDialog, confirmDialog, el, fill, isDialogOpen, popMenu } from './ui.js';
 import { Channel, isAbort, select, sleep } from './sync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -282,7 +282,7 @@ async function onMore() {
 	const b = $('morebtn');
 	b.setAttribute('aria-expanded', 'true');
 	const session = !$('disconnect').hidden && getComputedStyle($('disconnect')).display === 'none';
-	const v = await popMenu([...(session ? [['off', tr('Disconnect'), 'link_off']] : []), ['settings', tr('Settings'), 'settings'], ['help', tr('Help'), 'help'], ['exit', tr('Exit app'), 'close']]);
+	const v = await popMenu([...(session ? [['off', tr('Disconnect'), 'link_off']] : []), ['settings', tr('Settings'), 'settings'], ['help', tr('Help'), 'help'], ['log', tr('Report a problem'), 'bug_report'], ['exit', tr('Exit app'), 'close']]);
 	b.setAttribute('aria-expanded', 'false');
 	if (v === 'off')
 		/** @type {HTMLElement} */ ($('disconnect')).click(); // the bar's own button (main-connect.js), hidden for want of room
@@ -358,6 +358,20 @@ async function loadSettings(signal) {
 
 const dlog = (msg) => void callOr('dlog', { msg }, null);
 
+/** The app crashed or froze last time: ask once whether to report it (owner, 2026-12-23: nobody goes to look for it). */
+async function askCrash() {
+	const c = await callOr('crash_last', null, null);
+	if (!c || typeof c.ms !== 'number')
+		return;
+	const when = new Intl.DateTimeFormat(lang(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(c.ms));
+	const yes = await confirmDialog(c.froze ? tr('The app stopped responding last time') : tr('The app crashed last time'),
+		tr('{when}. Send a report so it can be fixed? You see it before it is sent.', { when }), tr('Send report'), tr('Not now'), {});
+	await callOr('crash_told', null, null);
+	dlog(`crash report: ${yes ? 'opened' : 'not now'}`);
+	if (yes)
+		go('log', [], { crash: '1' });
+}
+
 async function start() {
 	const signal = new AbortController().signal; // the page's life
 	if (inApp()) {
@@ -374,5 +388,6 @@ async function start() {
 	menuPlace();
 	document.documentElement.dataset.navStarted = '1'; // the start steps ran (test/support/page_harness.mjs waits for it)
 	await show();
+	await askCrash();
 }
 void start();

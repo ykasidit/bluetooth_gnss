@@ -30,7 +30,7 @@ export async function setRecording(on, keep) {
 		for (const k of Object.keys(keep))
 			keep[k] = null; // the next fix says the same
 	if (on && !ok)
-		notice(tr('Could not start recording. See the Log page.'));
+		notice(tr('Could not start recording. See Report a problem in the menu.'));
 	return on && ok;
 }
 

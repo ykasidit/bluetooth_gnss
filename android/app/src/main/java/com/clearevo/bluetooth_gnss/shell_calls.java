@@ -49,8 +49,10 @@ final class shell_calls {
     static final String CLOSE_MAP_FILE = "close_map_file"; // Flutter's name too: the web screen's goes here (its own file)
 
     static final String EXIT_APP = "exit_app";
+    static final String CRASH_LAST = "crash_last";
+    static final String CRASH_TOLD = "crash_told";
 
-    static final Set<String> METHODS = Set.of(EXIT_APP, APP_INFO, OPEN_URL, SHARE_TEXT, SHARE_FILE, SHARE_FILES, KEEP_SCREEN_ON,
+    static final Set<String> METHODS = Set.of(EXIT_APP, CRASH_LAST, CRASH_TOLD, APP_INFO, OPEN_URL, SHARE_TEXT, SHARE_FILE, SHARE_FILES, KEEP_SCREEN_ON,
             COPY_TEXT, FILES_LIST, FILE_READ, FILE_WRITE, FILE_DELETE, FILE_RENAME, VIEW_TRACK, VIEW_SAMPLES, VIEW_CLEAR_TRACK,
             VIEW_CLEAR_SAMPLES, VIEW_CLEAR_TRIP, SETTINGS_FETCH, SETTINGS_FETCH_CANCEL, MAP_FILE_OPEN, CLOSE_MAP_FILE);
 
@@ -186,6 +188,15 @@ final class shell_calls {
             case EXIT_APP:
                 r.success(true); // first: the screen is gone after it
                 h.exit_app();
+                return;
+            case CRASH_LAST: {
+                final long[] c = h.crash_last();
+                r.success(c == null ? null : java.util.Map.of("ms", c[0], "froze", c[1] == 1));
+                return;
+            }
+            case CRASH_TOLD:
+                h.crash_told();
+                r.success(null);
                 return;
             case SETTINGS_FETCH_CANCEL:
                 settings_fetch.cancel();

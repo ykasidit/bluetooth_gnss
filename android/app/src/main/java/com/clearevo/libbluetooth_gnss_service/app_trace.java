@@ -453,6 +453,52 @@ public final class app_trace {
         return b.toString();
     }
 
+    // ---- a crash to ask the person about at the next start ----
+
+    static final int EXIT_CRASH = 4, EXIT_CRASH_NATIVE = 5, EXIT_ANR = 6; // ApplicationExitInfo.REASON_*
+    static final long CRASH_ASK_MS = 7L * 24 * 3600 * 1000;
+
+    /** The newest exit after exit_seen_ms that was a crash or a freeze, at most a week old; null when there is none. */
+    public static exit_info crash_exit(List<exit_info> exits, long exit_seen_ms, long now_ms) {
+        exit_info out = null;
+        if (exits != null)
+            for (exit_info e : exits)
+                if (e != null && e.reason >= EXIT_CRASH && e.reason <= EXIT_ANR && e.ts_ms > exit_seen_ms
+                        && now_ms - e.ts_ms < CRASH_ASK_MS && (out == null || e.ts_ms > out.ts_ms))
+                    out = e;
+        return out;
+    }
+
+    /** The note kept until the person was asked (crash_note.txt). */
+    public static String crash_note(long ms, boolean froze) {
+        return "ms=" + ms + "\nfroze=" + (froze ? 1 : 0) + "\n";
+    }
+
+    /** {when, 1 = it froze} of a note, or null for none, a torn one or one too old to ask about. */
+    public static long[] crash_of(String note, long now_ms) {
+        final Map<String, String> m = parse_record(note);
+        final long ms = num(m, "ms");
+        return ms <= 0 || now_ms - ms >= CRASH_ASK_MS ? null : new long[]{ms, Math.max(0, num(m, "froze"))};
+    }
+
+    /** The app's own main thread in Android's trace of a freeze: what it was doing (at most 30 lines; "" = not found). */
+    public static String freeze_text(String trace) {
+        final int at = trace == null ? -1 : trace.indexOf("\n\"main\"");
+        if (at < 0)
+            return "";
+        final StringBuilder b = new StringBuilder("FREEZE: the main thread was at");
+        int n = 0;
+        for (String l : trace.substring(at + 1).split("\n")) {
+            if (l.trim().isEmpty() || n == 30)
+                break;
+            if (l.trim().startsWith("at ") || l.trim().startsWith("native:") || l.trim().startsWith("- ")) {
+                b.append("\n\t").append(l.trim());
+                n++;
+            }
+        }
+        return n == 0 ? "" : b.toString();
+    }
+
     // ---- crash text ----
 
     /** The trace's lines for an exception nobody caught (12 frames, then each cause's first 4). */

@@ -7,11 +7,11 @@ import re
 import shutil
 import sys
 
-NAMES = """add arrow_back article battery_status_good bluetooth bluetooth_connected bluetooth_searching bug_report cable
+NAMES = """add arrow_back battery_status_good bluetooth bluetooth_connected bluetooth_searching bug_report cable
 cell_tower change_history check_circle-fill chevron_right close content_copy delete description download edit
 error-fill explore fiber_manual_record-fill filter_alt flag folder_open help hourglass_top info
 keyboard_arrow_down lan landscape layers link_off map menu menu_book mobile_share more_vert my_location
-navigation notifications_active open_in_full open_in_new output palette pause pin_drop play_arrow play_circle
+navigation notifications_active open_in_full output palette pause pin_drop play_arrow play_circle
 public radar radio_button_unchecked refresh remove replay route satellite_alt save scatter_plot science search
 select_all send settings share signal_cellular_alt smart_display speed stop swap_vert target terminal tune usb
 vertical_align_bottom visibility

@@ -7,7 +7,6 @@ import { tr } from '../lang.js';
 import { button, el, notice } from '../ui.js';
 
 export const README_URL = 'https://github.com/ykasidit/bluetooth_gnss#readme';
-export const ISSUES_URL = 'https://github.com/ykasidit/bluetooth_gnss/issues';
 
 /** Opens a web page in the phone's browser; says so when no app took it. @param {string} url @param {AbortSignal} signal */
 export async function openUrl(url, signal) {
@@ -43,9 +42,6 @@ export const page = {
 		async function readme() {
 			await openUrl(README_URL, signal);
 		}
-		async function issues() {
-			await openUrl(ISSUES_URL, signal);
-		}
 		root.append(el('section', { class: 'card help' },
 			h('Getting started'),
 			p("1. Switch the receiver on and pair it in Android's Bluetooth settings."),
@@ -64,6 +60,6 @@ export const page = {
 			p('• If the connection stops when the screen is off, turn battery optimization off for Bluetooth GNSS (the words differ between phones).'),
 			row(button(tr('Open battery optimization'), battery, { id: 'help_battery', icon: 'battery_status_good' })),
 			h('More help'),
-			row(button(tr('Troubleshooting (README)'), readme, { id: 'help_readme', icon: 'menu_book' }), button(tr('Report an issue'), issues, { id: 'help_issues', icon: 'bug_report' }))));
+			row(button(tr('Troubleshooting (README)'), readme, { id: 'help_readme', icon: 'menu_book' }), button(tr('Report a problem'), () => go('log'), { id: 'help_issues', icon: 'bug_report' }))));
 	},
 };

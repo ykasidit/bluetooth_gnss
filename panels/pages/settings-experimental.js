@@ -34,7 +34,7 @@ function rows() {
 	const anyOn = master || EXP_SHOWN.some((f) => get(expPref(f.id)) === true);
 	const offBtn = button(phraseText('Turn off all experimental features'), offAll, { disabled: !anyOn, id: 'exp_off_all' });
 	return [
-		lead({ short: tr('Not yet tested by the developer on real devices. They may not work, or only with some receivers.'), more: tr('Each one moves out of this list once it is confirmed on a real device. Reports are welcome: Menu > Report an issue.') }, tr('Experimental features')),
+		lead({ short: tr('Not yet tested by the developer on real devices. They may not work, or only with some receivers.'), more: tr('Each one moves out of this list once it is confirmed on a real device. Reports are welcome: Menu > Report a problem.') }, tr('Experimental features')),
 		switchRow(P_EXP_ON, tr('Experimental features'), master ? tr('On: the features ticked below can be used.') : tr('Off: none of the features below can be used.'), { onChange: tell }),
 		...EXP_SHOWN.map((f) => {
 			const r = switchRow(expPref(f.id), phraseText(f.name), { short: '', more: tr(f.why) }, { disabled: !master, onChange: tell });

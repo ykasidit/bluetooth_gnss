@@ -1,7 +1,7 @@
 // Final review round 6 (Opus), F1: a long recording cannot be shared as GPX. The shell refuses a file_write once the
 // file would pass 64 MiB (shell_logic.WRITE_FILE_MAX, the figure is read from there); a GPX point takes about 2.5
 // times its CSV row, so a 10 Hz recording of about 5 h, well inside what the app records by default (no size limit),
-// runs through most of the export and ends as "Could not share. See the Log page.". The free space check passed and
+// runs through most of the export and ends as "Could not share. See Report a problem in the menu.". The free space check passed and
 // the Dart export wrote to the file directly, without a cap. RINEX from a long raw file takes the same path.
 // The fake shell makes the CSV on the fly and applies the shell's own rule.
 // Run: node test/review_final6_opus_longexport_browser.mjs
