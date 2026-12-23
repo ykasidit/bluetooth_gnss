@@ -66,6 +66,13 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
 - [ ] The idle screen line `lib/connect_screen_idle.dart:124` named above is now `panels/main-connect.js` (the same
       words, with its Japanese in `strings-ja.js`): your wording is still asked for there.
 
+## Crash question and Exit app (2026-12-23; not tested on a phone)
+
+- [ ] **Test on a phone:** Developer options off and on again with the app open: the screen stays (the log says "a system
+  setting changed", never "made again by Android"). Exit app from the notification with the app closed, and from the
+  three dots: the notification goes, the toast shows.
+- [ ] A crash cannot be made on purpose in the release build, so the question after one was only tried in tests.
+
 ## Sharing (viewer online since 2026-12-23: https://www.clearevo.com/btgnss/; not tested on a phone)
 
 - [ ] **Messages both ways (the plan) are not possible with the relay as it is.** The relay
