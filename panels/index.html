@@ -27,6 +27,9 @@ html[data-theme=light] .sysGP { --sc: #2e7d32; } html[data-theme=light] .sysGL {
 html[data-theme=light] .sysGQ { --sc: #7a5900; } html[data-theme=light] .sysGI { --sc: #a13f00; }
 html[data-font=plex] { --font: "IBM Plex Sans", system-ui, sans-serif; }
 html[data-font=roboto] { --font: system-ui, Roboto, sans-serif; } /* the phone's own font */
+/* motion: one length and one curve for what moves on the screen (fast start, soft landing), a shorter fade */
+:root { --move: .25s; --fade: .15s; --ease: cubic-bezier(.2, 0, 0, 1); interpolate-size: allow-keywords; }
+@media (prefers-reduced-motion: reduce) { :root { --move: 0s; --fade: 0s; } }
 html, body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.4 var(--font); }
 html { scroll-padding-top: 64px; -webkit-tap-highlight-color: transparent; }
 button, input, select, textarea { font-family: inherit; }
@@ -152,11 +155,13 @@ html.wide #page-main > #sats { grid-row: span 3; }
 .row .grow { flex: 1 1 auto; }
 .rt { font-size: 16px; line-height: 1.3; }
 .rs { color: var(--dim); font-size: 13px; white-space: pre-line; margin-top: 2px; }
-.row:has(> .moretext:not([hidden])) { flex-wrap: wrap; }
+/* always wrapping, its words from no width: opening the text below moves nothing in the row's first line */
+.row:has(> .moretext) { flex-wrap: wrap; row-gap: 0; }
 .moretext { flex: 1 1 100%; color: var(--dim); font-size: 13px; white-space: pre-line; padding-bottom: 6px; }
 .fhead { display: flex; align-items: center; gap: 4px; }
 .fhead label { flex: 1 1 0; min-width: 0; }
-button.info { color: var(--dim); margin: 0 -10px; }
+button.info { color: var(--dim); margin: 0 -10px; transition: color var(--fade) linear; }
+button.info[aria-expanded=true] { color: var(--link); }
 .lead { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; margin: 4px 16px; color: var(--dim); font-size: 13px; }
 .lead > .grow { flex: 1 1 0; min-width: 0; }
 .card .lead, section .lead { margin: 4px 0; }
@@ -209,12 +214,20 @@ button.link:has(> .ic) { padding-left: 0; }
 .row.sub { padding-left: 24px; }
 .warnline, .rs.warnline { color: var(--warn); }
 .row .grow, .link .grow, details.fold > summary > .grow { flex: 1 1 auto; min-width: 0; }
+.row:has(> .moretext) > .grow { flex-basis: 0; }
 .row > button { flex: 0 0 auto; max-width: 100%; } /* a long label wraps, never widens the page */
 .card > .link:first-child, .sect:first-child > .link:first-child { border-top: 0; }
 summary { list-style: none; display: flex; align-items: center; gap: 14px; min-height: 48px; cursor: pointer; }
 summary::-webkit-details-marker { display: none; }
-summary > .chev { margin-left: auto; color: var(--dim); transition: transform .15s; }
+summary > .chev { margin-left: auto; color: var(--dim); transition: transform var(--move) var(--ease); }
 details[open] > summary > .chev { transform: rotate(180deg); }
+/* every expander opens and closes by moving: height and fade together, the page below slides. A WebView without
+   ::details-content or interpolate-size opens at once, as before. */
+details::details-content { height: 0; opacity: 0; overflow: clip; transition: height var(--move) var(--ease), opacity var(--fade) linear, content-visibility var(--move) allow-discrete; }
+details[open]::details-content { height: auto; opacity: 1; }
+.moretext { overflow: clip; transition: height var(--move) var(--ease), opacity var(--fade) linear, padding var(--move) var(--ease), display var(--move) allow-discrete; }
+.moretext[hidden] { height: 0; opacity: 0; padding-bottom: 0; }
+@starting-style { .moretext:not([hidden]) { height: 0; opacity: 0; padding-bottom: 0; } }
 /* WP-P1b corrections: full-screen dialogs (stream chooser, share), stream list and map, QR code */
 dialog.full { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; box-sizing: border-box; }
 dialog.full .fbody { padding: 0 12px 16px; }
