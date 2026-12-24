@@ -16,6 +16,7 @@ import { pref } from './prefs.js';
 import { feedView } from './view-feed.js';
 import { PREF_MAP_LAST_VIEW, TRACK_COLOR, accuracyRadius, ringOf, startViewOf, trackLines } from './map-logic.js';
 import { mapKept } from './map-kept.js';
+import { mapLib } from './map-lib.js';
 import { trackFollow, trackLoad } from './track-copy.js';
 import { onLang, tr, trFrom } from './lang.js';
 import { setLabel } from './icons.js';
@@ -370,6 +371,8 @@ async function mapRun(signal) {
 		if (r.key === 'c')
 			mapCommand(mapCmd.take(), null);
 	}
+	await mapLib(signal);
+	signal.throwIfAborted();
 	for (;;) {
 		const cur = makeMap();
 		if (cur === null) {
