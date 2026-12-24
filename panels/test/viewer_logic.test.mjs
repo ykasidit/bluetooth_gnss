@@ -37,6 +37,15 @@ test('the page gets the phone\'s link, receiver, units and session', () => {
 	assert.equal(val(S, 'demo_session'), 'sent');
 });
 
+test('a receiver named a moment later, or another one, is told as the session it is; an unchanged one is not', () => {
+	const S = viewerState(), ks = (x) => viewerTake(S, V({ n: 0 }, x)).map((m) => m.k);
+	assert.ok(!ks({ name: '' }).includes('session'), 'the first state is where the page starts');
+	assert.equal(ks({ name: 'Garmin GLO 2' })[0], 'session', 'before the state that carries it');
+	assert.equal(val(S, 'get_bd_map').shared, 'Garmin GLO 2');
+	assert.ok(!ks({ name: 'Garmin GLO 2', recording: false }).includes('session'));
+	assert.ok(ks({ source: 'demo', demo: 'sent' }).includes('session'));
+});
+
 test('junk beside the view is not trusted', () => {
 	const S = viewerState();
 	viewerTake(S, { view_v: 1, x: { link: 'evil', name: 7, alarms: 'x', look: 'y', mock: 3, reconnect_secs: 'a' } });

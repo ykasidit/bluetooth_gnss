@@ -9,6 +9,30 @@ Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Bluetooth GNSS</title>
+<script>
+// In a frame this page is the live viewer's copy of the screen (clearevo.com/btgnss/, viewer-bridge.js); in the app this
+// does nothing. What only the app has is hidden before the first drawing, the import map leaves out the pages, cards
+// and words a viewer never sees, and the screen's modules are asked for at once, not seven imports deep, one round trip each.
+(function () {
+	if (window.parent === window)
+		return;
+	document.documentElement.classList.add('viewer');
+	var langs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || '']).map(function (l) { return String(l).slice(0, 2).toLowerCase(); });
+	var ja = langs.filter(function (l) { return l === 'ja' || l === 'en'; })[0] === 'ja'; // i18n-logic.js resolveLang
+	var m = document.createElement('script');
+	m.type = 'importmap';
+	m.textContent = JSON.stringify({ imports: Object.assign({ './pages/registry.js': './viewer-pages.js', './app-start.js': './viewer-none.js', './recording-card.js': './viewer-none.js',
+		'./corrections.js': './viewer-none.js', './ublox-card.js': './viewer-none.js' }, ja ? {} : { './strings-ja.js': './viewer-none.js' }) });
+	document.head.appendChild(m);
+	// the list is written by tool/viewer_preload.mjs (test/viewer_preload.test.mjs fails when it is old)
+	('viewer-preload: viewer-bridge.js app-log.js app.js main-connect.js main-view.js live-card.js viewer-logic.js bridge.js prefs.js settings-tables.js app-log-logic.js sync.js nav.js sky-logic.js offline-logic.js offline-maps.js view-text.js motion.js view-feed.js map-logic.js map-kept.js map-lib.js track-copy.js lang.js icons.js ui.js connect-logic.js connect-args-logic.js viewer-none.js live-push.js settings-logic.js router-logic.js experimental-logic.js track-layers-logic.js share-logic.js trip-logic.js clip.js main-view-logic.js compass-logic.js live-data-logic.js look.js viewer-pages.js i18n-logic.js mock-options-logic.js vendor/material-symbols.js datum-logic.js coord-format-logic.js recording-logic.js track-export-logic.js').split(' ').slice(1).concat(ja ? 'strings-ja.js' : []).forEach(function (src) {
+		var l = document.createElement('link');
+		l.rel = 'modulepreload';
+		l.href = src;
+		document.head.appendChild(l);
+	});
+})();
+</script>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <style>
 /* the two looks of lib/app_theme.dart (Settings > Look, look.js): navy = the BatRay / DICOM viewer palette (default),
@@ -476,8 +500,6 @@ button.tile.pick[aria-current] .rs { color: var(--ok); font-weight: 600; }
 <div id="page" hidden></div>
 <div id="scrim" hidden></div>
 <div id="menu" hidden></div>
-<script src="vendor/maplibre-gl.js"></script>
-<script src="vendor/qrcode.js"></script>
 <script>
 // The WebView check (final review 2 F3): a classic script that runs on any WebView. The page's modules need Chromium
 // 100 or later (AbortSignal.throwIfAborted, Chromium 100, is the newest API they call; replaceChildren 86,
@@ -499,10 +521,12 @@ button.tile.pick[aria-current] .rs { color: var(--ok); font-weight: 600; }
 		missing.push('dialog');
 	if (missing.length === 0) {
 		// in this order, as the parser would run them (async = false keeps the order)
-		// in a frame this is the live viewer's copy of the screen (clearevo.com/btgnss/): viewer-bridge.js answers for Java
-		(window.parent === window ? [] : ['viewer-bridge.js']).concat(['app-log.js', 'app.js', 'main-connect.js', 'main-view.js', 'live-card.js']).forEach(function (src) {
+		// in a frame this is the live viewer's copy of the screen (clearevo.com/btgnss/): viewer-bridge.js answers for
+		// Java, and the map's library comes after the first drawing (map-lib.js)
+		(window.parent === window ? ['vendor/maplibre-gl.js', 'vendor/qrcode.js'] : ['viewer-bridge.js']).concat(['app-log.js', 'app.js', 'main-connect.js', 'main-view.js', 'live-card.js']).forEach(function (src) {
 			var s = document.createElement('script');
-			s.type = 'module';
+			if (src.indexOf('vendor/') !== 0)
+				s.type = 'module';
 			s.src = src;
 			s.async = false;
 			document.body.appendChild(s);
@@ -519,6 +543,8 @@ button.tile.pick[aria-current] .rs { color: var(--ok); font-weight: 600; }
 		: 'This screen needs a newer Android System WebView. Update it from the Play Store (Android System WebView or Chrome), then open the app again.';
 	document.body.textContent = '';
 	document.body.appendChild(p);
+	if (window.parent !== window)
+		window.parent.postMessage({ k: 'viewer_drawn' }, location.origin); // the viewer page shows this instead of waiting
 	try { // the trace says why the screen is empty (names of missing features only)
 		var m = JSON.stringify({ k: 'loop_error', loop: 'webview', error: 'too old, missing: ' + missing.join(', ') });
 		if (window.btgnss && typeof window.btgnss.postMessage === 'function')

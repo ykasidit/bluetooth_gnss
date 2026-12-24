@@ -189,6 +189,7 @@ test('house rules: every await in a shell is a sync.js wait or a call of this fi
 			// select() with a sleep arm, or it is not awaited here
 			const ok = ['select', 'sleep', 'every'].includes(c) || /\.(wait|ready|next)$/.test(c) || asyncFns.includes(c)
 				|| imported.has(c.split('.')[0])
+				|| f === 'viewer-pages.js' && c === 'page.mount' // the same, one step on
 				|| f === 'nav.js' && c === 'p.mount' // a page's mount: its own awaits are checked in its file
 				|| f === 'ui.js' && (/^o\.(onChange|confirm)$/.test(c) || c === 'fn'); // a page's hook given to a row: checked in the page's file
 			if (!ok)

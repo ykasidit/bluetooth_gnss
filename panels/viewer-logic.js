@@ -71,11 +71,15 @@ function prefsOf(x) {
 	return out;
 }
 
+const whose = (x) => JSON.stringify([x.source, x.name, x.demo]);
+
 /** One shared state taken. Returns the messages the page gets for it ([] = not a view state). @param {any} S @param {any} v */
 export function viewerTake(S, v) {
 	if (!v || typeof v !== 'object' || v.view_v !== 1)
 		return [];
-	const x = obj(v.x), out = [];
+	const x = obj(v.x), out = /** @type {any[]} */ ([]);
+	if (S.view !== null && whose(S.x) !== whose(x))
+		out.push({ k: 'session' }); // the receiver's name came a moment later: the page reads it once a session
 	S.view = v;
 	S.x = x;
 	S.link = LINKS.has(x.link) ? x.link : 'idle';

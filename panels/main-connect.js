@@ -6,7 +6,7 @@
 // details, Sent to Android, the recording summary and the fix badge. The map loop of app.js is not touched.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { Channel, Flag, select, sleep } from './sync.js';
-import { call, callOr, on as onShell } from './bridge.js';
+import { call, callOr, isViewer, on as onShell, post } from './bridge.js';
 import { onLang, phrases, tr, trFrom } from './lang.js';
 import { pref, prefsLoaded, setPref, watchPrefs } from './prefs.js';
 import { button, chev, el, fill, notice, syncKeyed, syncRows } from './ui.js';
@@ -42,6 +42,7 @@ let alarms = { active: [], silenced: false };
 let alarmNow = 0;
 let logDir = null;
 let screenOn = null;
+let drawn = false; // the first check is on the screen
 let ntripStatus = {};
 let langGen = 0; // a node built in another language is built again (the keyed rows' signatures carry it)
 const idleKeep = new Map(), checkKeep = new Map(), alarmKeep = new Map(), bannerKeep = new Map(); // keyed rows, one node each
@@ -177,6 +178,11 @@ async function checkOnce(signal) {
 		dlog(`ui state: ${was} -> ${s.state}`);
 	signal.throwIfAborted();
 	render();
+	if (!drawn) {
+		drawn = true;
+		if (isViewer())
+			post({ k: 'drawn' }); // the screen is whole: viewer-bridge.js
+	}
 }
 
 async function checkLoop(signal) {
@@ -828,6 +834,11 @@ async function autoSwitch(key, box) {
 	}
 }
 
+onShell('session', () => { // the live viewer: what the session is called was told later (viewer-logic.js)
+	s.sessionSeen = false;
+	s.selected = C.LOADING_DEVICE;
+	kick.push({ done: new Flag(false) });
+});
 onShell('view', (o) => {
 	if (o && o.view && typeof o.view === 'object' && o.view.view_v === 1) {
 		view = o.view;

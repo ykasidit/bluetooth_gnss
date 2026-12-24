@@ -27,6 +27,7 @@ import { BASE_CUSTOM, BASE_FILE, BASE_IDS, BASE_OFFLINE, BASE_OSM, BASE_SAT, CUS
 import { compassEventOf, compassNote, compassStep, declDue, mapBearingFor, mapTurnDue } from '../compass-logic.js';
 import { storedParse } from '../plot-logic.js';
 import { onLiveArgs, pushLiveArgs } from '../live-push.js';
+import { mapLib } from '../map-lib.js';
 import { mapKept } from '../map-kept.js';
 import { localStamp, recKindLabel, recordedKind, sessionRecFilesOf } from '../recording-logic.js';
 import { hashOf } from '../router-logic.js';
@@ -516,6 +517,8 @@ async function askDecl(S, lat, lon, alt) {
 /** The map's whole life: build, serve commands until the context is lost, wait for a restore, rebuild. */
 async function mapRun(S, ui, cmd, signal) {
 	let afterLoss = false;
+	await mapLib(signal);
+	signal.throwIfAborted();
 	for (;;) {
 		const cur = makeMap(S, ui.box, cmd);
 		if (cur === null) {

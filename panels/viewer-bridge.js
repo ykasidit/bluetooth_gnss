@@ -15,6 +15,8 @@ const br = {
 	/** @param {string} s */
 	postMessage(s) {
 		const m = JSON.parse(s);
+		if (m.k === 'drawn') // the first whole drawing (main-connect.js): the viewer page may show the frame
+			window.parent.postMessage({ k: 'viewer_drawn' }, location.origin);
 		if (m.k !== 'call')
 			return;
 		if (S.view === null)
@@ -55,6 +57,10 @@ window.addEventListener('message', (ev) => {
 		viewerLive(S, d.v);
 		return;
 	}
+	if (d.k === 'viewer_ask') { // it listens only now: said again
+		ready();
+		return;
+	}
 	const out = d.k === 'shared' ? viewerTake(S, d.v) : d.k === 'shared_track' ? viewerTrack(S, d.rows) : [];
 	if (S.view !== null && early.length) {
 		const calls = early;
@@ -63,4 +69,7 @@ window.addEventListener('message', (ev) => {
 	}
 	out.forEach(toPage);
 });
-window.parent.postMessage({ k: 'viewer_ready' }, location.origin);
+function ready() {
+	window.parent.postMessage({ k: 'viewer_ready' }, location.origin);
+}
+ready();
