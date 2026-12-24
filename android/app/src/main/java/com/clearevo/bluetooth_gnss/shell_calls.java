@@ -4,6 +4,7 @@ import com.clearevo.libbluetooth_gnss_service.Log;
 import com.clearevo.libbluetooth_gnss_service.NativeParser;
 import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
 import com.clearevo.libbluetooth_gnss_service.json_value;
+import com.clearevo.libbluetooth_gnss_service.raw_rec;
 
 import org.jspecify.annotations.Nullable;
 
@@ -52,13 +53,18 @@ final class shell_calls {
     static final String EXIT_APP = "exit_app";
     static final String CRASH_LAST = "crash_last";
     static final String CRASH_TOLD = "crash_told";
+    static final String RAW_STATUS = "raw_status"; // the raw recorder (raw_rec): Settings > Recording
+    static final String RAW_DELETE = "raw_delete";
+    static final String RAW_EXPORT = "raw_export";
+    static final String RAW_EXPORT_CANCEL = "raw_export_cancel";
 
     static final String LIVE_ROWS = "live_rows";
     static final String LIVE_CLEAR = "live_clear";
 
     static final Set<String> METHODS = Set.of(LIVE_ROWS, LIVE_CLEAR, EXIT_APP, CRASH_LAST, CRASH_TOLD, APP_INFO, OPEN_URL, SHARE_TEXT, SHARE_FILE, SHARE_FILES, KEEP_SCREEN_ON,
             COPY_TEXT, FILES_LIST, FILE_READ, FILE_WRITE, FILE_DELETE, FILE_RENAME, VIEW_TRACK, VIEW_SAMPLES, VIEW_CLEAR_TRACK,
-            VIEW_CLEAR_SAMPLES, VIEW_CLEAR_TRIP, SETTINGS_FETCH, SETTINGS_FETCH_CANCEL, MAP_FILE_OPEN, CLOSE_MAP_FILE);
+            VIEW_CLEAR_SAMPLES, VIEW_CLEAR_TRIP, SETTINGS_FETCH, SETTINGS_FETCH_CANCEL, MAP_FILE_OPEN, CLOSE_MAP_FILE,
+            RAW_STATUS, RAW_DELETE, RAW_EXPORT, RAW_EXPORT_CANCEL);
 
     static final int LIVE_ROWS_MAX = 2000;
 
@@ -231,6 +237,33 @@ final class shell_calls {
             }
             case CRASH_TOLD:
                 h.crash_told();
+                r.success(null);
+                return;
+            case RAW_STATUS:
+                run(h, m, () -> shell_files.outcome.ok(raw_rec.status()), r);
+                return;
+            case RAW_DELETE: {
+                final File shared = h.dir(shell_logic.DIR_SHARE_TMP);
+                run(h, m, () -> {
+                    final long n = raw_rec.delete_now();
+                    if (shared != null)
+                        shell_files.delete_prefix(shared, raw_rec.SHARE_PREFIX); // the copy the last share made
+                    return n < 0 ? shell_files.outcome.err(shell_logic.E_BUSY, "raw") : shell_files.outcome.ok(java.util.Map.of("bytes", n));
+                }, r);
+                return;
+            }
+            case RAW_EXPORT: {
+                final File to = h.dir(shell_logic.DIR_SHARE_TMP);
+                if (to == null) {
+                    fail(r, m, shell_logic.E_NO_DIR, "unavailable");
+                    return;
+                }
+                final long room = shell_logic.free_floor(h.busy_names(shell_logic.DIR_LOG));
+                run(h, m, () -> shell_files.outcome.ok(raw_rec.export(to, room)), r);
+                return;
+            }
+            case RAW_EXPORT_CANCEL:
+                raw_rec.export_cancel();
                 r.success(null);
                 return;
             case SETTINGS_FETCH_CANCEL:

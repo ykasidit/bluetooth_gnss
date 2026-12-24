@@ -110,6 +110,7 @@
     <restriction android:key="ntrip_version" android:restrictionType="string" android:title="ntrip_version" />
     <restriction android:key="open_app" android:restrictionType="string" android:title="open_app" />
     <restriction android:key="open_app_label" android:restrictionType="string" android:title="open_app_label" />
+    <restriction android:key="raw_keep" android:restrictionType="bool" android:title="raw_keep" />
     <restriction android:key="rec_csv" android:restrictionType="bool" android:title="rec_csv" />
     <restriction android:key="rec_gate_acc_cm" android:restrictionType="integer" android:title="rec_gate_acc_cm" />
     <restriction android:key="rec_gate_age_s" android:restrictionType="integer" android:title="rec_gate_age_s" />

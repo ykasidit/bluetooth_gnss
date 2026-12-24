@@ -83,6 +83,7 @@ export const APP_DEFAULTS = {
 	"ntrip_srv_port": "2101",
 	"ntrip_srv_tls": false,
 	"ntrip_srv_version": "2",
+	"raw_keep": true,
 	"rec_csv": true,
 	"rec_gate_acc_cm": 0,
 	"rec_gate_age_s": 0,
@@ -618,6 +619,9 @@ export const SETTING_SPECS = {
 	},
 	"open_app_label": {
 		"kind": "text"
+	},
+	"raw_keep": {
+		"kind": "boolean"
 	},
 	"rec_csv": {
 		"kind": "boolean"

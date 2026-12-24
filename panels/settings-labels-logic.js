@@ -56,6 +56,7 @@ export const SETTING_TITLES = {
 	rec_geojson: ["Recording", "GeoJSON"],
 	rec_kml: ["Recording", "KML 2.2"],
 	rec_nmea: ["Recording", "NMEA sentences"],
+	raw_keep: ["", "Keep the last 24 hours of raw data"],
 	track_speed: ["", "GPX: include speed and course"],
 	track_accuracy: ["", "GPX: include satellites, DOP and accuracy"],
 	rec_gate_acc_cm: ["Record only good positions", "Accuracy better than"],

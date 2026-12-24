@@ -109,6 +109,7 @@ public class ntrip_conn_mgr {
         final queue_to_outputstream_writer_thread w = m_writer;
         if (closed || w == null || !w.isAlive())
             throw new Exception("not connected to the caster");
+        raw_rec.offer(raw_format.UP, 0, buff, buff.length); // every line for the caster; the request with the login never comes here
         if (offer_newest(m_outgoing, buff, MAX_OUTGOING))
             Log.repeat(TAG, GGA_DROP_KEY, GGA_DROP_KEY + ": " + MAX_OUTGOING + " lines waiting, the oldest dropped unsent");
     }

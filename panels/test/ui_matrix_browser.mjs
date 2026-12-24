@@ -347,7 +347,7 @@ async function drive(h, run) {
 	if (process.env.UI_H) // what makes the screen long
 		console.log(run.id, await ev(() => [...document.querySelectorAll('#page-main > *')].map((e) => [e.id, Math.round(e.getBoundingClientRect().height)]).filter((x) => x[1] > 0).join(' ')));
 	if (run.h >= 800 && !run.tablet)
-		chk('S09', `the main screen is at most ${L.mainScreens} screens long`, false, main.screens <= L.mainScreens, `${main.screens.toFixed(1)} screens of scrolling at ${run.w}x${run.h}, limit ${L.mainScreens}`);
+		chk('S09', `the main screen is at most ${L.mainScreens} screens long`, false, main.screens <= L.mainScreens, `${main.screens.toFixed(2)} screens of scrolling at ${run.w}x${run.h}, limit ${L.mainScreens}`);
 	chk('S07', `a line of help under a row is at most ${L.helperLines} lines`, false, main.tall.length === 0, 'main screen: ' + few(main.tall));
 	chk('I05', 'at-a-glance tiles carry an icon', false, main.noIconTiles === 0, `${main.noIconTiles} of ${main.nTiles} tiles are a label and a number only`);
 	chk('I06', 'buttons in the first screen carry an icon with their word', false, main.noIconBtns.length === 0, `${main.noIconBtns.length} of ${main.nBtns} buttons are words in a box (${few(main.noIconBtns, 4)})`);

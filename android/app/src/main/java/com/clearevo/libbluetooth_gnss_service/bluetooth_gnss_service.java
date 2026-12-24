@@ -697,7 +697,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final String st = rx_tap.send_check(up, up && l.takes_writes(), data);
         if (!rx_tap.SENT.equals(st))
             return st;
-        l.add_send_buffer(data);
+        l.add_send_buffer(raw_rec.tx(l, data));
         live_rows.tx(data);
         if (!"file".equals(kind))
             log(TAG, rx_tap.send_log_text(kind, data.length));
@@ -1955,6 +1955,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (told.equals(m_radio_told))
             return;
         m_radio_told = told;
+        raw_rec.mark(why == null ? "corrections up" : "corrections down");
         Log.always(TAG, why == null ? "corrections: USB radio open, sending its data to the receiver" : "corrections: USB radio: " + why);
     }
 
@@ -2006,6 +2007,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             final ntrip_stats st = m_ntrip_stats;
             if (st != null)
                 ntrip_stats.add(st, b, System.nanoTime());
+            raw_rec.offer(raw_format.CORR, 0, b, b.length);
             rtcm_rec(b); // saved with the recording like a caster's RTCM
             live_rows.corr(b);
             final gnss_link l = g_rfcomm_mgr;
@@ -2051,6 +2053,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             if (st != null)
                 ntrip_stats.add(st, read_buff, System.nanoTime());
             ntrip_steady();
+            raw_rec.offer(raw_format.CORR, 0, read_buff, read_buff.length);
             rtcm_rec(read_buff);
             live_rows.corr(read_buff);
             if (m_ntrip_away_ns != 0) {
@@ -2196,7 +2199,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 }
                 try {
                     for (byte[] c : cmds) {
-                        l.add_send_buffer(c);
+                        l.add_send_buffer(raw_rec.tx(l, c));
                         live_rows.tx(c);
                     }
                 } catch (Throwable t) {
@@ -2299,6 +2302,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             was_connected = g_rfcomm_mgr.is_connected();
             if (was_connected || m_link_lost)
                 live_rows.event(m_link_lost ? live_rows.LINK_LOST : live_rows.LINK_DOWN);
+            if (was_connected && !m_link_lost)
+                raw_rec.mark("disconnected");
             close_link(g_rfcomm_mgr);
         }
 
@@ -2472,6 +2477,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             Log.repeat(TAG, LINK_UP_KEY, "link: connected after failing with: " + failed + " (quiet until it holds "
                     + (steady_needed_ns(failed, m_link_drops) == LINK_EPISODE_NS ? (LINK_EPISODE_NS / 60_000_000_000L) + " min)" : "a minute)"));
         log(TAG, "on_rfcomm_connected()");
+        raw_rec.mark("connected");
         m_reconnect_tries = 0; // the give-up count is per outage
         live_rows.event(live_rows.LINK_UP);
         ntrip_receiver_back();
@@ -2537,6 +2543,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 }
         );
         m_link_lost = true;
+        raw_rec.mark("link lost");
         view_feed.reset(1); // link lost: no "sent" line or marker from it (the track stays: the session goes on)
         close(); // deactivates the mock providers too
     }
@@ -2845,7 +2852,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     private void send_query(String hex) {
         final byte[] b = fromHexString(hex);
-        g_rfcomm_mgr.add_send_buffer(b);
+        g_rfcomm_mgr.add_send_buffer(raw_rec.tx(g_rfcomm_mgr, b));
         live_rows.tx(b);
     }
 
@@ -2863,6 +2870,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     public void start_connecting_thread(final gnss_link mgr)
     {
         final String source = m_source;
+        raw_rec.source(source); // the kind only, for the segment's header
         // this link's generation: a thread that outlives its session (a name lookup close() cannot
         // stop) and ends after a new link started reports nothing on that new session
         final int gen = ++m_link_gen;
@@ -3269,6 +3277,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
     public void on_target_tcp_connected() {
         log(TAG, "on_target_tcp_connected()");
+        raw_rec.mark("corrections up");
         m_last_ntrip_gga_send_ts = 0;
     }
 
@@ -3282,6 +3291,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     static final long NTRIP_NOTED_WAIT_MS = 2000; // bounded: the watcher is its try's own thread, the wait is microseconds
 
     public void on_target_tcp_disconnected(){
+        raw_rec.mark("corrections down");
         final java.util.concurrent.CountDownLatch noted = m_ntrip_noted;
         if (noted != null && Thread.currentThread() != m_ntrip_connecting_thread) {
             try {
@@ -5380,6 +5390,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         close_log_files(); // close() kept them if it ran while auto-reconnect was still on
         close_ntrip(); // close() kept it the same way
         outputs_stop("service stopped");
+        raw_rec.seal(); // written out and closed; the next data opens a new one
         try {
             session_record.clear(getApplicationContext().getFilesDir()); // stopped, not killed: nothing to start again
         } catch (Exception e) {

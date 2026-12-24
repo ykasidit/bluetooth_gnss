@@ -586,6 +586,7 @@ public class rfcomm_conn_mgr implements gnss_link {
 
     // one read from the receiver: parse, hand objects to cb
     static void deliver_rx(byte[] buf, int n, int protocol_hint, rfcomm_conn_callbacks cb, parse_fn parse) throws Exception {
+        raw_rec.offer(raw_format.RX, protocol_hint, buf, n); // before anything reads it; one volatile read when off
         cb.on_bt_rx(buf, n);
         final rx_tap.state tap = rx_tap.shared; // the Receiver data page; one volatile read when closed
         final boolean tapped = tap.open;

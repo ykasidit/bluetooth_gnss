@@ -23,7 +23,7 @@ const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const FLUSH_CHARS = 64 * 1024;
 const SUBJECT = () => tr('Bluetooth GNSS recording');
 
-class Cancelled extends Error {
+export class Cancelled extends Error {
 	constructor() {
 		super('cancelled');
 		this.name = 'Cancelled';
@@ -42,7 +42,7 @@ const displayDir = (d) => d.replace('/storage/emulated/0/', tr('Internal storage
 /** A job with a progress dialog and Cancel (Back and leaving the page cancel too): the job's result, or Cancelled.
  *  @param {string} title @param {number} total bytes to read @param {(signal: AbortSignal, progress: (d: number) => void) => Promise<any>} job
  *  @param {AbortSignal} signal */
-async function withProgress(title, total, job, signal) {
+export async function withProgress(title, total, job, signal) {
 	const line = el('p', null, tr('{d} of {total} read', { d: sizeText(0), total: sizeText(total) }));
 	const bar = /** @type {HTMLProgressElement} */ (el('progress', { max: '1', class: 'recprog' }));
 	bar.value = 0;

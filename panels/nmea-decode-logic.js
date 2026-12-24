@@ -37,7 +37,7 @@ const mode = (f, t) => (f ? `${f}${MODES[f] ? ` - ${t(MODES[f])}` : ''}` : '');
 
 function gsa(f, t) {
 	const sats = f.slice(3, 15).filter((x) => x !== '');
-	return { title: t('Satellites used and DOP'), rows: [[t('Fix mode (1 none, 2 2D, 3 3D)'), f[2] || '-'], [t('Satellites used'), sats.length ? `${sats.length}: ${sats.join(' ')}` : '0'],
+	return { title: t('Satellites used and DOP'), rows: [[t('Fix mode'), { 1: t('No fix'), 2: '2D', 3: '3D' }[f[2]] || f[2] || '-'], [t('Satellites used'), sats.length ? `${sats.length}: ${sats.join(' ')}` : '0'],
 		['PDOP', f[15] || '-'], ['HDOP', f[16] || '-'], ['VDOP', f[17] || '-'], ...(SYS_ID[f[18]] ? [[t('System'), SYS_ID[f[18]]]] : [])] };
 }
 function gsv(f, t) {
