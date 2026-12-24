@@ -2300,10 +2300,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
         if (g_rfcomm_mgr != null) {
             was_connected = g_rfcomm_mgr.is_connected();
-            if (was_connected || m_link_lost)
-                live_rows.event(m_link_lost ? live_rows.LINK_LOST : live_rows.LINK_DOWN);
-            if (was_connected && !m_link_lost)
+            if (was_connected && !m_link_lost) {
+                live_rows.event(live_rows.LINK_DOWN);
                 raw_rec.mark("disconnected");
+            }
             close_link(g_rfcomm_mgr);
         }
 
@@ -2544,6 +2544,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         );
         m_link_lost = true;
         raw_rec.mark("link lost");
+        live_rows.event(live_rows.LINK_LOST);
         view_feed.reset(1); // link lost: no "sent" line or marker from it (the track stays: the session goes on)
         close(); // deactivates the mock providers too
     }
@@ -2871,6 +2872,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     {
         final String source = m_source;
         raw_rec.source(source); // the kind only, for the segment's header
+        live_rows.session("local".equals(demo_session()));
         // this link's generation: a thread that outlives its session (a name lookup close() cannot
         // stop) and ends after a new link started reports nothing on that new session
         final int gen = ++m_link_gen;

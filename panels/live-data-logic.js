@@ -48,7 +48,7 @@ export function valueText(k, v, t) {
 // ---- the kept lines ----
 
 /** vals: the values as the newest line left them; ids: id -> how many of the kept lines have it. */
-export const liveState = (cap = ROWS_MAX) => ({ cap, rows: /** @type {any[][]} */ ([]), vals: /** @type {Record<string, any>} */ ({}), ids: /** @type {Map<string, number>} */ (new Map()), rev: 0, connected: false, writable: false });
+export const liveState = (cap = ROWS_MAX) => ({ cap, rows: /** @type {any[][]} */ ([]),  gap: /** @type {{ row: any[], vals: Record<string, any> }|null} */ (null), vals: /** @type {Record<string, any>} */ ({}), ids: /** @type {Map<string, number>} */ (new Map()), rev: 0, connected: false, writable: false });
 
 const isRow = (r) => Array.isArray(r) && r.length >= 10 && Number.isSafeInteger(r[SEQ]) && Number.isFinite(r[T]) && typeof r[ID] === 'string'
 	&& typeof r[TEXT] === 'string' && Array.isArray(r[CHANGES]);
@@ -77,16 +77,20 @@ function count(s, rows, by) {
 
 /** A line for the ones that never came (a viewer on a slow link, a phone that fell behind): it carries what changed
  *  meanwhile, so the values at any older line stay right. */
-function gapRow(s, rows, vals) {
+function gapRow(rows, last) {
+	return [rows[0][SEQ] - 1, rows[0][T], 'ev', 'gap', 'gap', '', rows[0][SEQ] - 1 - last, '', '', []];
+}
+
+/** What changed in a gap: the values before it against the ones after it (the newest line's, its changes undone). */
+function gapChanges(before, rows, vals) {
 	const was = { ...vals };
 	for (let i = rows.length - 1; i >= 0; i--)
 		apply(was, rows[i], true);
 	const ch = [];
 	for (const [k] of VALUES)
-		if ((s.vals[k] ?? null) !== (was[k] ?? null))
-			ch.push([k, s.vals[k] ?? null, was[k] ?? null]);
-	const last = s.rows[s.rows.length - 1][SEQ];
-	return [rows[0][SEQ] - 1, rows[0][T], 'ev', 'gap', 'gap', '', rows[0][SEQ] - 1 - last, '', '', ch];
+		if ((before[k] ?? null) !== (was[k] ?? null))
+			ch.push([k, before[k] ?? null, was[k] ?? null]);
+	return ch;
 }
 
 /** The engine's answer taken: lines behind the newest kept one join at the end, lines in front of the oldest at the start.
@@ -111,10 +115,19 @@ export function liveTake(s, a) {
 		if (!s.rows.length && whole)
 			s.vals = { ...vals };
 		else {
-			if (s.rows.length && add[0][SEQ] > newest + 1 && whole)
-				add.unshift(gapRow(s, add, vals));
+			if (s.rows.length && add[0][SEQ] > newest + 1) {
+				const gap = gapRow(add, newest);
+				s.gap ??= { row: gap, vals: { ...s.vals } };
+				add.unshift(gap);
+			}
 			for (const r of add)
 				apply(s.vals, r, false);
+			if (s.gap && whole) { // what changed meanwhile is known only now that the newest line is here
+				const kept = s.rows.concat(add);
+				s.gap.row[CHANGES] = gapChanges(s.gap.vals, kept.slice(kept.indexOf(s.gap.row) + 1), vals);
+				s.gap = null;
+				s.vals = { ...vals };
+			}
 		}
 		for (const r of add)
 			s.rows.push(r);
@@ -135,6 +148,7 @@ export function liveTake(s, a) {
 
 export function liveClear(s) {
 	s.rows = [];
+	s.gap = null;
 	s.ids.clear();
 	s.rev++;
 }

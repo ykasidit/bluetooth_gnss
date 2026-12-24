@@ -5,6 +5,7 @@ import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
 import com.clearevo.libbluetooth_gnss_service.Log;
 import com.clearevo.libbluetooth_gnss_service.NativeParser;
 import com.clearevo.libbluetooth_gnss_service.chunked_input;
+import com.clearevo.libbluetooth_gnss_service.live_rows;
 
 import org.json.JSONObject;
 import org.jspecify.annotations.Nullable;
@@ -505,11 +506,11 @@ public final class share_sender {
                         send_d(j, out, key, share_logic.KIND_TRACK, share_logic.PACK_ID, j.name, track, null); // not kept by the relay
                     last_track = now;
                 }
-                if (!shares) {
-                    j.live_floor.set(live_last()); // a DEMO shown here only: its lines are not for the viewers later either
-                    j.live_after.set(j.live_floor.get());
-                } else if (share_logic.live_wanted(live_to, now) && viewers > 0 && (last_live < 0 || now - last_live >= share_logic.LIVE_MS)) {
-                    final String rows = NativeParser.live_share(j.live_after.get(), share_logic.LIVE_BYTES);
+                // a DEMO shown here only: its lines are not for the viewers later either
+                j.live_floor.accumulateAndGet(shares ? live_rows.private_to() : live_last(), Math::max);
+                j.live_after.accumulateAndGet(j.live_floor.get(), Math::max);
+                if (shares && share_logic.live_wanted(live_to, now) && viewers > 0 && (last_live < 0 || now - last_live >= share_logic.LIVE_MS)) {
+                    final String rows = NativeParser.live_share(j.live_after.get(), j.live_floor.get(), share_logic.LIVE_BYTES);
                     final long last = share_logic.live_last_of(rows);
                     if (last > j.live_after.get()) {
                         // not kept by the relay; a single viewer's own, so the others do not pay for it
@@ -597,7 +598,7 @@ public final class share_sender {
 
     /** The number of the newest Live data line. */
     static long live_last() {
-        return share_logic.live_last_of(NativeParser.live_rows(-1, 0, 0));
+        return live_rows.last();
     }
 
     static long ms(long since_ns) {

@@ -97,6 +97,11 @@ public final class raw_format {
         return frame(j.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** A segment of a DEMO replay, by its header. */
+    public static boolean is_demo(String header) {
+        return header.endsWith(",\"source\":\"" + bluetooth_gnss_service.SOURCE_DEMO + "\"}");
+    }
+
     static String quoted(String s) {
         final StringBuilder b = new StringBuilder("\"");
         for (int i = 0; i < s.length(); i++) {

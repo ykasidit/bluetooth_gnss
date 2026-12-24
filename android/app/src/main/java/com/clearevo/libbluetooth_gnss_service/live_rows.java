@@ -1,5 +1,9 @@
 package com.clearevo.libbluetooth_gnss_service;
 
+import com.clearevo.bluetooth_gnss.share_logic;
+
+import java.util.concurrent.atomic.AtomicLong;
+
 /**
  * Live data: hands the engine what the parser does not see (the corrections, what is sent to the receiver and the caster,
  * the link's events), so the Live data page shows all of it in one list, in order. The rows hold positions: they live in
@@ -15,6 +19,33 @@ public final class live_rows {
     private static volatile boolean native_ok = true; // false: a JVM test without the library
 
     private live_rows() {
+    }
+
+    private static final AtomicLong g_private_to = new AtomicLong(); // no viewer gets a line up to this one
+    private static volatile boolean g_private; // the session (or the last one) is a DEMO shown on this phone only
+
+    /** A link is being opened. The lines of a DEMO shown here only stay here, also when no relay was there to see it. */
+    static void session(boolean shown_here_only) {
+        if (g_private)
+            g_private_to.set(last());
+        g_private = shown_here_only;
+    }
+
+    /** The newest line that is never for a viewer. */
+    public static long private_to() {
+        return g_private ? last() : g_private_to.get();
+    }
+
+    /** The number of the newest line. */
+    public static long last() {
+        if (!native_ok)
+            return 0;
+        try {
+            return share_logic.live_last_of(NativeParser.live_rows(-1, 0, 0));
+        } catch (UnsatisfiedLinkError | NoClassDefFoundError | ExceptionInInitializerError t) {
+            native_ok = false;
+            return 0;
+        }
     }
 
     static void corr(byte[] b) {

@@ -43,7 +43,7 @@ try {
 
 		const c = await h.open({ hash: '#/share', answers: { share_status: { state: 'off' } }, viewport: { width: w, height: hh }, lang, prefs: { app_lang: lang } });
 		await textZoom(c.page, 1.5);
-		await c.page.locator('#sh_start').click();
+		await c.page.locator('#share_start').click();
 		await c.page.waitForSelector('dialog[open]');
 		await sleepMs(400);
 		const d = await c.page.evaluate(() => {

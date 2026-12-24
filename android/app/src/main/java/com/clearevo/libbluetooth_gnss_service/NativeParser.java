@@ -17,7 +17,7 @@ public class NativeParser {
     // rows: after >= 0 the ones behind it, else the newest in front of before (0 = the end); share: for a viewer.
     public static native String live_rows(long after, long before, int max);
 
-    public static native String live_share(long after, int bytes);
+    public static native String live_share(long after, long floor, int bytes);
 
     // what 1 corrections in, 2 sent to the receiver, 3 sent to the caster
     public static native void live_bytes(int what, byte[] data);

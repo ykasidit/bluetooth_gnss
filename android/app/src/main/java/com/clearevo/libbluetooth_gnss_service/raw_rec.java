@@ -57,6 +57,7 @@ public final class raw_rec {
     static final long QUIET_SEAL_MS = 5 * 60_000; // nothing came: the segment is closed
     static final long SPACE_MS = 10_000; // how often the free space is asked while writing
     static final long RETRY_MS = 60_000; // after a full disk or an IO error
+    static final long EPISODE_MS = 10 * 60_000; // a stop within this of the last one is the same episode in the trace
     static final long HOUSE_MS = 3600_000; // retention while idle
     static final long ANSWER_MS = 20_000; // "Delete now" waits at most this for the thread (it may be gzipping)
 
@@ -126,7 +127,8 @@ public final class raw_rec {
         String source = "";
         long seq; // the last one given
         long opened_ms, turn_ms, last_data_ms, bytes, space_ms, house_ms, retry_ms;
-        boolean told_on, started;
+        long good_ms; // since when it goes on after a stop
+        boolean told_on, told_stop, started;
 
         state(env e) {
             this.e = e;
@@ -283,11 +285,16 @@ public final class raw_rec {
             turn(s, c);
             if (s.full && s.on) {
                 s.full = false;
-                Log.repeat_reset("raw data: stopped");
+                s.good_ms = s.turn_ms;
+            }
+            if (s.told_stop && !s.full && s.turn_ms - s.good_ms >= EPISODE_MS) {
+                s.told_stop = false;
+                Log.repeat_reset("raw data: stopped"); // before that, a stop is one of the same episode: counted
             }
         } catch (IOException | RuntimeException ex) {
             abandon(s);
             pause(s);
+            s.told_stop = true;
             Log.repeat(TAG, "raw data: stopped", "raw data: not being kept for now (" + ex.getClass().getSimpleName() + "), tried again each minute");
         } finally {
             if (c != null)
@@ -298,13 +305,13 @@ public final class raw_rec {
     static void turn(state s, @Nullable cmd c) throws IOException {
         final long now = s.e.mono_ms.getAsLong();
         s.turn_ms = now;
+        switch_to(s, s.e.keep.getAsBoolean(), now); // first: what comes while a killed run's segment is closed waits in the queue
         if (!s.started) {
             begin(s);
             s.started = true;
         }
         if (c != null && c.w == what.DELETE)
             c.bytes = delete_all(s);
-        switch_to(s, s.e.keep.getAsBoolean(), now);
         write(s, now);
         final boolean quiet = s.os != null && now - s.last_data_ms >= QUIET_SEAL_MS;
         if (s.os != null && (!s.on || quiet || (c != null && c.w == what.SEAL) || now - s.opened_ms >= raw_format.SEGMENT_MS))
@@ -623,7 +630,7 @@ public final class raw_rec {
     }
 
     /**
-     * The receiver's bytes alone (kind RX, in order) as one .gz in `dir`: {name, bytes, reads} or {error}. Streamed; what
+     * The receiver's bytes alone (kind RX, in order; a DEMO replay is no receiver's) as one .gz in `dir`: {name, bytes, reads} or {error}. Streamed; what
      * is written meanwhile may be in it or not.
      */
     public static Map<String, Object> export(File dir, long floor) {
@@ -691,12 +698,15 @@ public final class raw_rec {
         final long len = f.length();
         try (InputStream in = open_segment(f)) {
             final raw_format.reader r = new raw_format.reader(in);
-            for (raw_format.batch b = raw_format.next(r); b != null && !j.cancelled.get(); b = raw_format.next(r))
+            for (raw_format.batch b = raw_format.next(r); b != null && !j.cancelled.get(); b = raw_format.next(r)) {
+                if (b.header != null && raw_format.is_demo(b.header))
+                    break;
                 for (raw_format.rec x : b.recs)
                     if (x.kind == raw_format.RX) {
                         z.write(x.bytes);
                         bytes += x.bytes.length;
                     }
+            }
         }
         j.done.addAndGet(len);
         return bytes;

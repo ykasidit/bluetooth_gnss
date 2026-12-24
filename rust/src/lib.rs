@@ -81,6 +81,9 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_res
     _class: JClass,
 ) {
     let mut ctx = CONTEXT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(p) = ctx.diag.insp.as_mut() {
+        p.now_ms = now_ms(); // the row "values start again" is of this moment
+    }
     ctx.reset();
     ctx.buffer.clear(); // bytes from the previous connection must not prefix the next
     diag::diag_session(&mut ctx.diag);
@@ -106,8 +109,8 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_liv
 
 /// The rows a viewer of a live share gets, at most `bytes` of JSON (inspect.rs ring_share).
 #[no_mangle]
-pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_live_1share(env: JNIEnv, _class: JClass, after: jni::sys::jlong, bytes: jint) -> jstring {
-    live_json(&env, |g| inspect::ring_share(g, after, bytes.max(0) as usize))
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_live_1share(env: JNIEnv, _class: JClass, after: jni::sys::jlong, floor: jni::sys::jlong, bytes: jint) -> jstring {
+    live_json(&env, |g| inspect::ring_share(g, after, floor, bytes.max(0) as usize))
 }
 
 const LIVE_ROWS_MAX: jint = 5000;
