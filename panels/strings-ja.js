@@ -2036,7 +2036,8 @@ export const JA_TEXT = {
 	"Open live data": "ライブデータを開く",
 	"Share {lines} lines?": "{lines} 行を共有しますか?",
 	"They hold positions: where the receiver is and has been.": "位置が含まれています: 受信機の現在地とこれまでの場所です。",
-	"This list holds about the last 10 minutes of a 10 Hz receiver, positions included. It is never part of the report you send with Report a problem. The raw data of the last 24 hours is kept apart from it: Settings > Recording.": "この一覧には、10 Hz の受信機でおよそ直近 10 分の行が、位置も含めて入っています。「問題を報告」で送る内容には決して入りません。直近 24 時間の生データは、これとは別に保存されます: 設定 > 記録。",
+	"This list holds about the last 10 minutes of a 10 Hz receiver, positions included. It is never part of the report you send with Report a problem.": "この一覧には、10 Hz の受信機でおよそ直近 10 分の行が、位置も含めて入っています。「問題を報告」で送る内容には決して入りません。",
+	"The raw data of the last 24 hours is kept apart from it: Settings > Recording.": "直近 24 時間の生データは、これとは別に保存されます: 設定 > 記録。",
 	"Share the shown lines": "表示中の行を共有",
 	"Sharing could not start: this phone's storage is full.": "共有を開始できませんでした: この端末の空き容量がありません。",
 	// the raw data of the last 24 hours (Settings > Recording)

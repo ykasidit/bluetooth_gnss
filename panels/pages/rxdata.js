@@ -292,7 +292,7 @@ export const page = {
 		root.append(view.root);
 		if (!isViewer())
 			root.append(el('section', { class: 'card' },
-				el('p', { class: 'dim' }, tr('This list holds about the last 10 minutes of a 10 Hz receiver, positions included. It is never part of the report you send with Report a problem. The raw data of the last 24 hours is kept apart from it: Settings > Recording.')),
+				el('p', { class: 'dim' }, tr('This list holds about the last 10 minutes of a 10 Hz receiver, positions included. It is never part of the report you send with Report a problem.')), el('p', { class: 'dim' }, tr('The raw data of the last 24 hours is kept apart from it: Settings > Recording.')),
 				el('div', { class: 'tools' }, el('button', { type: 'button', id: 'rx_share', onclick: () => void share() }, icon('share'), tr('Share the shown lines')),
 					el('button', { type: 'button', id: 'rx_clear', onclick: () => void view.clear() }, icon('delete'), tr('Clear'))),
 				switchRow('log_bt_rx', tr('Save to a file'), tr('The same log as Settings > Save a log of positions and receiver data'), { onChange: (v) => setSave(v) }),
