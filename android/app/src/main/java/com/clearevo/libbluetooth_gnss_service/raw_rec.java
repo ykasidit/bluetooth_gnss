@@ -364,7 +364,6 @@ public final class raw_rec {
         }
         if (l.isEmpty() || !s.on) // turned off: what came since the last write is not kept either
             return;
-        final long offset = s.e.wall_ms.getAsLong() - now;
         for (int i = 0; i < l.size(); ) {
             final ArrayList<raw_format.rec> run = new ArrayList<>(); // of one source: it is the header's
             final String src = l.get(i).source;
@@ -375,9 +374,9 @@ public final class raw_rec {
                     seal(s);
                 if (now - s.space_ms >= SPACE_MS)
                     room(s, now);
-                final FileOutputStream os = s.os != null ? s.os : open(s, src, now);
+                final FileOutputStream os = s.os != null ? s.os : open(s, src);
                 final int n = raw_format.batch_fit(run, k);
-                final byte[] b = raw_format.data(run, k, k + n, offset);
+                final byte[] b = raw_format.data(run, k, k + n, s.e.wall_ms.getAsLong() - s.e.mono_ms.getAsLong()); // both now: closing a segment takes seconds
                 os.write(b);
                 s.bytes += b.length;
                 s.last_data_ms = now;
@@ -386,10 +385,10 @@ public final class raw_rec {
         }
     }
 
-    static FileOutputStream open(state s, String src, long now) throws IOException {
+    static FileOutputStream open(state s, String src) throws IOException {
         house(s, raw_format.SEGMENT_BYTES);
-        room(s, now);
-        final long wall = s.e.wall_ms.getAsLong();
+        room(s, s.e.mono_ms.getAsLong());
+        final long wall = s.e.wall_ms.getAsLong(), now = s.e.mono_ms.getAsLong();
         final File f = new File(s.e.dir, raw_format.name_of(wall, ++s.seq));
         final FileOutputStream os = new FileOutputStream(f);
         s.os = os;

@@ -2042,7 +2042,7 @@ export const JA_TEXT = {
 	"Sharing could not start: this phone's storage is full.": "共有を開始できませんでした: この端末の空き容量がありません。",
 	// the raw data of the last 24 hours (Settings > Recording)
 	"Keep the last 24 hours of raw data": "直近 24 時間の生データを保持",
-	"Everything the receiver sends, positions included. It stays inside the app.": "受信機が送るすべてのデータです。位置も含みます。アプリ内にだけ保存します。",
+	"Everything to and from the receiver, positions included. It stays inside the app.": "受信機と送受信するすべてのデータです。位置も含みます。アプリ内にだけ保存します。",
 	"The exact bytes the receiver and the corrections source sent, and what was sent to them, before any decoding, so that a better version of the app can decode them again. Your positions are in them. Other apps cannot read them, they are in no backup, and the app sends them nowhere by itself. The oldest go after 24 hours, over 500 MB, or when the storage is nearly full. Off: nothing new is kept; what is there still goes at 24 hours, or at the next start of the app after that.": "受信機と補正情報の配信元から届いたデータ、およびそれらに送ったデータを、解析前のそのままの形で保存します。改良版のアプリで解析し直せるようにするためです。あなたの位置が含まれます。ほかのアプリからは読めず、バックアップにも入らず、アプリが自動でどこかに送ることもありません。24 時間を過ぎたとき、500 MB を超えたとき、または空き容量が少なくなったときに、古いものから削除します。オフにすると新しいデータは保存しません。残っているデータは 24 時間で、アプリが動いていなければその後の次回起動時に削除します。",
 	"Share...": "共有...",
 	"Delete now": "今すぐ削除",
@@ -2055,7 +2055,7 @@ export const JA_TEXT = {
 	"Raw data deleted.": "生データを削除しました。",
 	"Could not delete it now. Try again in a minute.": "今は削除できませんでした。1 分ほど待ってからもう一度お試しください。",
 	"Share the raw receiver data?": "受信機の生データを共有しますか?",
-	"One .gz file with everything the receiver sent in the time kept, exactly as it came (NMEA, UBX).": "保存期間中に受信機が送ったすべてのデータを、受信したまま (NMEA、UBX) 1 つの .gz ファイルにします。",
+	"One .gz file with everything the receiver sent in the time kept, exactly as it came (NMEA, UBX). A DEMO replay is left out.": "保存期間中に受信機が送ったすべてのデータを、受信したまま (NMEA、UBX) 1 つの .gz ファイルにします。デモの再生は含まれません。",
 	"It holds your positions and their times: whoever gets the file can see where you were.": "位置と時刻が含まれます。ファイルを受け取った人は、あなたがいた場所を知ることができます。",
 	"Making the file": "ファイルを作成中",
 	"The receiver has sent nothing in the time kept.": "保存期間中に受信機から届いたデータはありません。",

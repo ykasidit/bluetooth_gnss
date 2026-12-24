@@ -108,7 +108,7 @@ function rawCard(signal) {
 
 	async function shareRaw() {
 		if (!(await dialog(tr('Share the raw receiver data?'), [
-			el('p', null, tr('One .gz file with everything the receiver sent in the time kept, exactly as it came (NMEA, UBX).')),
+			el('p', null, tr('One .gz file with everything the receiver sent in the time kept, exactly as it came (NMEA, UBX). A DEMO replay is left out.')),
 			el('p', { class: 'warnline' }, tr('It holds your positions and their times: whoever gets the file can see where you were.')),
 		], [[false, tr('Cancel')], [true, tr('Share...'), { main: true }]], { signal })))
 			return;
@@ -128,7 +128,7 @@ function rawCard(signal) {
 	}
 
 	const node = card(null,
-		switchRow('raw_keep', phraseText('Keep the last 24 hours of raw data'), brief('Everything the receiver sends, positions included. It stays inside the app.',
+		switchRow('raw_keep', phraseText('Keep the last 24 hours of raw data'), brief('Everything to and from the receiver, positions included. It stays inside the app.',
 			'The exact bytes the receiver and the corrections source sent, and what was sent to them, before any decoding, so that a better version of the app can decode them again. Your positions are in them. Other apps cannot read them, they are in no backup, and the app sends them nowhere by itself. The oldest go after 24 hours, over 500 MB, or when the storage is nearly full. Off: nothing new is kept; what is there still goes at 24 hours, or at the next start of the app after that.'),
 		{ onChange: () => refresh() }),
 		kept, el('div', { class: 'row' }, share, del));

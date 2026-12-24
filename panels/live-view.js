@@ -262,14 +262,26 @@ export function liveView(o) {
 			}
 	}
 
-	const chipEls = new Map();
+	const chipEls = new Map(), chipIds = new Map(); // word -> its button; word -> the kind of line it counts
 	function renderChips() {
-		const all = [...L.QUICK.map(([word, words]) => ({ word, text: tr(words) })), ...L.chipsOf(s).map((c) => ({ word: c.word, text: `${c.id} ${c.n}` }))];
+		const all = [...L.QUICK.map(([word, words]) => ({ word, id: '', text: tr(words) })), ...L.chipsOf(s).map((c) => ({ word: c.word, id: c.id, text: `${c.id} ${c.n}` }))];
+		for (const [word, id] of chipIds)
+			if (!all.some((c) => c.word === word)) { // its lines left the list, or others are more
+				if (s.ids.has(id) || L.hasWord(st.q, word)) {
+					all.push({ word, id, text: `${id} ${s.ids.get(id) ?? 0}` });
+				} else {
+					chipEls.get(word)?.remove();
+					chipEls.delete(word);
+					chipIds.delete(word);
+				}
+			}
 		for (const c of all) {
 			let b = chipEls.get(c.word);
 			if (!b) { // a new kind joins at the end: no chip moves under the finger
 				b = el('button', { type: 'button', 'data-word': c.word, onclick: () => setFind(L.toggleWord(st.q, c.word)) });
 				chipEls.set(c.word, b);
+				if (c.id)
+					chipIds.set(c.word, c.id);
 				chips.append(b);
 			}
 			if (b.textContent !== c.text)
