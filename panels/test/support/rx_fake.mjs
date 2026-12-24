@@ -119,7 +119,7 @@ export async function installLive(page) {
 		window.__epoch = (i) => {
 			t = t0 + i * 100;
 			const lat = 18.8 + i * 1e-6, m = ((lat - 18) * 60).toFixed(5).padStart(8, '0'), hms = new Date(t).toISOString().slice(11, 22).replace(/:/g, '');
-			window.__line('rx', 'nmea', 'GNGGA', cs(`GNGGA,${hms},18${m},N,09900.12345,E,4,12,0.8,${(310 + (i % 7) / 10).toFixed(1)},M,-35.1,M,1.0,0123`), 'ok', '', { alt: 310 + (i % 7) / 10, fix: 'RTK fixed', sats: 12, hdop: 0.8 });
+			window.__line('rx', 'nmea', 'GNGGA', cs(`GNGGA,${hms},18${m},N,09900.12345,E,4,12,0.8,${(310 + (i % 7) / 10).toFixed(1)},M,-35.1,M,1.0,0123`), 'ok', '', { alt: 310 + (i % 7) / 10, fix: 'Rtk', sats: 12, hdop: 0.8 });
 			window.__line('rx', 'nmea', 'GNGSA', cs('GNGSA,A,3,02,05,07,,,,,,,,,,1.4,0.8,1.1,1'), 'ok', '', { pdop: 1.4, vdop: 1.1 });
 			window.__line('rx', 'nmea', 'GPGSV', cs('GPGSV,1,1,03,02,40,083,46,05,17,308,41,07,07,344,39,1'), 'ok', '', { view_GP: 3 });
 			window.__line('rx', 'nmea', 'GNRMC', cs(`GNRMC,${hms},A,18${m},N,09900.12345,E,${(i % 5) + 0.1},84.4,241226,,,R`), 'ok', '', { lat, lon: 99.0020575, speed: (i % 5) + 0.1, course: 84.4 });

@@ -593,3 +593,6 @@ mod view_vectors_tests;
 
 #[cfg(test)]
 mod review_p3_view_tests;
+
+#[cfg(test)]
+mod live_rows_tests;

@@ -9,14 +9,14 @@
 //       at every 2 s check, and the Silence button after it is re-inserted every 2 s: a mouse / trackpad press on
 //       Silence that spans a check does not silence the alarm tone, and the button loses the focus every 2 s
 //       (round 2 F1 names "the alarms and Silence" as kept).
-//   F1c Receiver data (pages/rxdata.js renderLines): once its 2000 lines are full, every 250 ms poll drops the
+//   F1c Live data, Receiver data then (pages/rxdata.js renderLines): once its 2000 lines are full, every 250 ms poll drops the
 //       oldest lines from the front, so each of the ~2000 remaining line nodes is removed and inserted again at
 //       every poll (a press on a UBX / RTCM line to decode it is lost again, review P46; 8000 node moves a second
 //       on the page a person leaves open while watching a receiver).
 // Each check fails on 57de26d. Run: node test/review_final3_fable_sync_browser.mjs
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { harness } from './support/page_harness.mjs';
-import { rxAnswers } from './support/rx_fake.mjs';
+import { installLive, liveAnswers, rxAnswers } from './support/rx_fake.mjs';
 
 const GLO = '00:11:22:33:44:55';
 const h = await harness();
@@ -115,35 +115,27 @@ try {
 		await p.close();
 	}
 
-	// F1c: Receiver data with its 2000 lines full, one more poll
+	// F1c: Live data (Receiver data until 2026-12-24) with its list full: a new epoch takes no line that stays off the page
 	{
-		const p = await h.open({ hash: '#/rxdata', prefs: { target_bdaddr: GLO }, answers: { ...base, ...rxAnswers, alarm_status: { active: [], silenced: false } } });
-		await p.page.waitForFunction(() => /** @type {any} */ (window).__tapOpen === true, null, { timeout: 8000 });
-		const GGA = '$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47';
-		await p.page.evaluate((g) => {
-			/** @type {any} */ (window).__rxq.push(...Array.from({ length: 2000 }, () => ({ k: 'nmea', id: 'GPGGA', t: g, cs: 1 })));
-		}, GGA);
-		await p.page.waitForFunction(() => document.querySelectorAll('#rx_list .ln').length === 2000, null, { timeout: 8000 });
-		await p.page.waitForTimeout(600);
-		const box = await p.page.evaluate(() => {
-			const l = /** @type {Element} */ (document.querySelector('#rx_list .ln')).parentElement;
-			/** @type {Element} */ (l).id = 'f1c_lines';
-			return true;
+		const p = await h.open({ hash: '#/rxdata', prefs: { target_bdaddr: GLO }, answers: { ...base, ...rxAnswers, ...liveAnswers, alarm_status: { active: [], silenced: false } } });
+		await installLive(p.page);
+		await p.page.evaluate(() => {
+			for (let i = 0; i < 8000; i++)
+				/** @type {any} */ (window).__epoch(i);
 		});
-		void box;
-		await watchRemovals(p, '#f1c_lines', '.ln');
-		await p.page.evaluate((g) => {
-			/** @type {any} */ (window).__rxq.push({ k: 'nmea', id: 'GPGGA', t: g, cs: 1 }, { k: 'nmea', id: 'GPGGA', t: g, cs: 1 }); // one epoch of a receiver
-		}, GGA);
+		await p.page.waitForFunction(() => document.querySelector('.lvrows').clientHeight === 40000 * 44, null, { timeout: 15000 });
+		await p.page.waitForTimeout(600);
+		await p.page.evaluate(() => {
+			document.querySelector('.lvrows').id = 'f1c_lines';
+		});
+		await watchRemovals(p, '#f1c_lines', '.lvr');
+		await p.page.evaluate(() => /** @type {any} */ (window).__epoch(8000));
 		await p.page.waitForTimeout(900);
 		const n = await gone(p);
-		const count = await p.page.locator('#rx_list .ln').count();
-		if (count !== 2000)
-			fail(`F1c: premise: ${count} lines shown, wanted 2000`);
-		else if (n > 10)
-			fail(`F1c: Receiver data with its 2000 lines full: two new lines made ${n} line nodes leave the document (wanted 2, the two oldest): every shown line is removed and inserted again at each poll`);
+		if (n > 10)
+			fail(`F1c: five new lines made ${n} line nodes leave the document (wanted the five that scrolled away)`);
 		else
-			ok(`F1c: a full Receiver data list drops only its oldest lines (${n} nodes left)`);
+			ok(`F1c: a full Live data list drops only the lines that scrolled away (${n} nodes left)`);
 		await p.close();
 	}
 } finally {

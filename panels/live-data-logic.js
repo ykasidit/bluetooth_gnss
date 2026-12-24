@@ -13,19 +13,33 @@ export const POLL_MS = 250;
 
 /** The values a line can change: [the engine's key, words, unit, words a person may type]. */
 export const VALUES = Object.freeze([['lat', 'Latitude', '°', 'position'], ['lon', 'Longitude', '°', 'position'], ['alt', 'Altitude (MSL)', 'm', 'height altitude'],
-	['geoid', 'Geoid separation', 'm', 'geoid'], ['fix', 'Fix', '', 'quality'], ['sats', 'Satellites used', '', 'satellites sats'], ['hdop', 'HDOP', '', 'dop'], ['vdop', 'VDOP', '', 'dop'],
+	['geoid', 'Geoid separation', 'm', 'geoid'], ['fix', 'Fix', '', 'quality rtk'], ['sats', 'Satellites used', '', 'satellites sats'], ['hdop', 'HDOP', '', 'dop'], ['vdop', 'VDOP', '', 'dop'],
 	['pdop', 'PDOP', '', 'dop'], ['speed', 'Speed', 'kn', 'speed'], ['course', 'Course', '°', 'course heading'], ['time', 'Time (UTC)', '', 'time'], ['date', 'Date', '', 'date'],
 	['sd_lat', 'Latitude error (1 sigma)', 'm', 'accuracy error'], ['sd_lon', 'Longitude error (1 sigma)', 'm', 'accuracy error'], ['sd_alt', 'Altitude error (1 sigma)', 'm', 'accuracy error height'], ['rms', 'Range error (RMS)', 'm', 'accuracy error'],
 	['diff_age', 'Age of corrections', 's', 'age corrections'], ['station', 'Base station', '', 'base'], ['hacc', 'Horizontal accuracy (u-blox)', 'm', 'accuracy'], ['vacc', 'Vertical accuracy (u-blox)', 'm', 'accuracy height'],
 	['used_GP', 'GPS used', '', 'used'], ['used_GL', 'GLONASS used', '', 'used'], ['used_GA', 'Galileo used', '', 'used'], ['used_GB', 'BeiDou used', '', 'used'], ['used_GQ', 'QZSS used', '', 'used'], ['used_GI', 'NavIC used', '', 'used'],
 	['view_GP', 'GPS in view', '', 'view'], ['view_GL', 'GLONASS in view', '', 'view'], ['view_GA', 'Galileo in view', '', 'view'], ['view_GB', 'BeiDou in view', '', 'view'], ['view_GQ', 'QZSS in view', '', 'view'], ['view_GI', 'NavIC in view', '', 'view'],
-	['mode', 'Fix mode (1 none, 2 2D, 3 3D)', '', 'mode'], ['status', 'Status (A valid, V not)', '', 'valid']]);
+	['mode', 'Fix mode', '', 'mode'], ['status', 'Position status', '', 'valid']]);
 const BY_KEY = new Map(VALUES.map((v) => [v[0], v]));
 export const valueName = (k) => BY_KEY.get(k)?.[1] ?? k;
 
-export function valueText(k, v) {
+// the engine's names of the fix quality (nmea crate) and the raw letters of the sentences, in words
+const WORDS = Object.freeze({
+	fix: { Invalid: 'No fix', Gps: 'Autonomous', DGps: 'DGNSS', Pps: 'PPS', Rtk: 'RTK fixed', FloatRtk: 'RTK float', Estimated: 'Dead reckoning', Manual: 'Manual', Simulation: 'Simulation' },
+	mode: { 1: 'No fix', 2: '2D', 3: '3D' },
+	status: { A: 'valid', V: 'not valid' },
+});
+
+/** A value as a person reads it; t = tr. */
+export function valueText(k, v, t) {
 	if (v === null || v === undefined)
 		return '-';
+	const w = Object.hasOwn(WORDS, k) && Object.hasOwn(WORDS[k], String(v)) ? WORDS[k][String(v)] : null;
+	if (w !== null)
+		return t(w);
+	const m = k === 'date' ? /^(\d\d)(\d\d)(\d\d)$/.exec(String(v)) : k === 'time' ? /^(\d\d)(\d\d)(\d\d(?:\.\d+)?)$/.exec(String(v)) : null;
+	if (m)
+		return k === 'date' ? `20${m[3]}-${m[2]}-${m[1]}` : `${m[1]}:${m[2]}:${m[3]}`;
 	const s = typeof v === 'number' && (k === 'lat' || k === 'lon') ? v.toFixed(7) : String(v);
 	const u = BY_KEY.get(k)?.[2] ?? '';
 	return u === '' ? s : u === '°' ? s + u : `${s} ${u}`;
@@ -284,7 +298,7 @@ export function lineTexts(r, t) {
 		return { name: t(EVENTS[r[ID]] ?? r[ID]), did: '', text: '', cls: 'ev' };
 	const ch = r[CHANGES];
 	const did = r[VERDICT] === 'refused' ? t(SHORT_BAD[r[WHY]] ?? 'Refused')
-		: ch.length ? `${t(valueName(ch[0][0]))} ${valueText(ch[0][0], ch[0][2])}${ch.length > 1 ? ` +${ch.length - 1}` : ''}` : '';
+		: ch.length ? `${t(valueName(ch[0][0]))} ${valueText(ch[0][0], ch[0][2], t)}${ch.length > 1 ? ` +${ch.length - 1}` : ''}` : '';
 	const src = r[SRC] === 'rx' ? '' : r[SRC] === 'corr' ? t('Corrections') : r[SRC] === 'tx' ? t('To the receiver') : t('To the caster');
 	return { name: r[ID] === '?' ? t('Damaged line') : r[ID], did, src, text: r[TEXT] || t('{n} bytes', { n: r[N] }), cls: r[VERDICT] === 'refused' || r[VERDICT] === 'junk' ? 'bad' : r[SRC] !== 'rx' ? 'own' : r[KIND] === 'nmea' ? '' : 'bin' };
 }

@@ -41,6 +41,7 @@ fn only_glue_files_in_src() {
         "glue_tests.rs",
         "view_vectors_tests.rs",
         "review_p3_view_tests.rs",
+        "live_rows_tests.rs",
     ];
     for e in std::fs::read_dir(dir).unwrap() {
         let n = e.unwrap().file_name().into_string().unwrap();

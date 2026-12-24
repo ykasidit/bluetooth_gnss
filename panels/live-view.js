@@ -266,7 +266,7 @@ export function liveView(o) {
 			const by = L.setterOf(rows, i, k);
 			const from = by < 0 ? tr('from an older line') : by === i ? tr('from this line') : `${L.lineTexts(rows[by], tr).name}, ${L.timeText(rows[by][L.T])}`;
 			return el('button', { type: 'button', class: 'lvv', 'data-value': k, disabled: by < 0 || by === i, onclick: () => showLine(rows[by][L.SEQ]) },
-				el('span', null, tr(L.valueName(k)), el('span', { class: 'by' }, from)), el('span', { class: 'v' }, L.valueText(k, vals[k])));
+				el('span', null, tr(L.valueName(k)), el('span', { class: 'by' }, from)), el('span', { class: 'v' }, L.valueText(k, vals[k], tr)));
 		});
 		const open = line.querySelector('details')?.open ?? false;
 		fill(line, el('div', { class: 'lh' }, el('h2', null, d && r[L.KIND] === 'nmea' ? `${t.name} - ${d.title}` : t.name), step(-1, tr('Line before')), step(1, tr('Line after')),
@@ -281,7 +281,7 @@ export function liveView(o) {
 		r[L.TEXT] ? el('div', { class: 'raw' }, r[L.TEXT]) : r[L.SRC] === 'tx' || r[L.SRC] === 'up' ? el('p', { class: 'dim' }, tr('What was sent is shown on the phone only.')) : null,
 		v ? el('p', { id: 'lv_verdict', class: r[L.VERDICT] === 'refused' ? 'warn' : 'dim' }, tr(v)) : null,
 		r[L.SRC] === 'rx' || ch.length ? el('h3', null, tr('What it changed')) : null,
-		...ch.map(([k, a, b]) => el('div', { class: 'lvv', 'data-change': k }, el('span', null, tr(L.valueName(k))), el('span', { class: 'v' }, el('span', { class: 'was' }, `${L.valueText(k, a)} → `), L.valueText(k, b)))),
+		...ch.map(([k, a, b]) => el('div', { class: 'lvv', 'data-change': k }, el('span', null, tr(L.valueName(k))), el('span', { class: 'v' }, el('span', { class: 'was' }, `${L.valueText(k, a, tr)} → `), L.valueText(k, b, tr)))),
 		r[L.SRC] === 'rx' && !ch.length ? el('div', { class: 'dim', id: 'lv_same' }, tr('Nothing: every value stayed as it was.')) : null,
 		ch.length && r[L.KIND] === 'nmea' && !r[L.ID].endsWith('RMC') ? el('p', { class: 'dim' }, tr('The main screen and other apps take the values together when the next RMC comes.')) : null,
 		d ? el('h3', null, tr('Its fields')) : null,

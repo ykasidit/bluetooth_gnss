@@ -13,7 +13,8 @@ export const POLL_MS = 2000;
  *  code; it cannot read them (AES-GCM, the key only in the link's # part, which browsers never send). */
 export const WARNING = Object.freeze([
 	'What is shared: everything the main screen shows, with your position, the path of this session and the receiver\'s name - about once a second while someone watches.',
-	'Live data is shared too: every line the receiver sends (its positions, time and satellites) and the corrections it gets, from the start of this share, whenever a viewer opens Live data. What the app sends to the receiver or the caster is only named, without its content. Your caster\'s address, name and password are not shared.',
+	'Live data is shared too: every line the receiver sends (its positions, time and satellites) and the corrections it gets, from the start of this share, whenever a viewer opens Live data.',
+	'Not shared: the content of what the app sends to the receiver or the caster (viewers see only its name), and your caster\'s address, name and password.',
 	'Who can see it: anyone who has the link. The link holds the key; whoever you send it to can pass it on.',
 	'Where it goes: through the relay at clearevo.com. It is encrypted on this phone, so the relay cannot read it.',
 	'Viewers see the position on a map: their browser loads the map of that area from OpenFreeMap (tiles.openfreemap.org).',
