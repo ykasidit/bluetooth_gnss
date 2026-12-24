@@ -93,7 +93,7 @@ test('texts', () => {
 	assert.equal(R.recDetail(t, R.REC_ON, 45678, 123456), 'Positions 46 kB, receiver data 123 kB');
 	assert.equal(R.recDetail(t, R.REC_ON, null, 'x'), 'Positions -, receiver data -');
 	assert.equal(R.recDetail(t, R.REC_PAUSED, 1, 2), 'Positions 1 B, receiver data 2 B. Nothing is saved until you resume.');
-	assert.equal(R.recDetail(t, R.REC_OFF, 1, 2), 'Positions and receiver data are saved only while recording is on.');
+	assert.equal(R.recDetail(t, R.REC_OFF, 1, 2), 'Turn recording on to save the track and the receiver\'s data to files.');
 	assert.equal(R.exportName(['2026-12-08_00-52-05_location.csv'], 'gpx11'), '2026-12-08_00-52-05.gpx');
 	assert.equal(R.exportName(['2026-12-09_00-00-00_location.csv', '2026-12-08_00-52-05_location.csv'], 'kml'), '2026-12-09_00-00-00_and_1_more.kml');
 	assert.equal(R.exportResultText(t, 1, 1, 0), '1 point in 1 segment');
@@ -225,4 +225,12 @@ test('the raw data kept now: size and since when, nothing yet, not being kept, j
 	assert.equal(R.rawKeptText(t, { on: false, full: true, bytes: 9 }).warn, false, 'off: nothing is meant to be kept');
 	for (const junk of [null, undefined, 1, {}, { bytes: 'x' }])
 		assert.deepEqual(R.rawKeptText(t, junk), { text: '', warn: false });
+});
+
+test('no text says data is saved only while recording: the last 24 hours of raw data are kept too', async () => {
+	const { readFileSync, readdirSync } = await import('node:fs');
+	const dir = new URL('../', import.meta.url);
+	for (const d of ['', 'pages/'])
+		for (const f of readdirSync(new URL(d || './', dir)).filter((x) => x.endsWith('.js')))
+			assert.doesNotMatch(readFileSync(new URL(d + f, dir), 'utf8'), /saved only while|only while recording|記録がオンの間だけ保存/, d + f);
 });

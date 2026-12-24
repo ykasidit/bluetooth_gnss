@@ -1,1 +1,1 @@
-Connect your phone to external Bluetooth GPS/GLONASS/Galileo/BeiDou receivers
+Use your Bluetooth GPS / GNSS receiver in your Android map apps

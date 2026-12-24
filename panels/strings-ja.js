@@ -735,7 +735,7 @@ export const JA_TEXT = {
 	"Position sent": "送信する位置",
 	"Position to send (lat, lon)": "送信する位置 (緯度、経度)",
 	"Positions (CSV)": "位置 (CSV)",
-	"Positions and receiver data are saved only while recording is on.": "位置と受信機のデータは、記録がオンの間だけ保存します。",
+	"Turn recording on to save the track and the receiver's data to files.": "記録をオンにすると、軌跡と受信機のデータをファイルに保存します。",
 	"Positions by system": "衛星システム別の位置",
 	"Positions {loc}, receiver data {rx}{resume}": "位置 {loc}、受信機のデータ {rx}{resume}",
 	"Preparing the log file": "ログファイルを準備中",

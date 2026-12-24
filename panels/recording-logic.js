@@ -279,7 +279,7 @@ export function recTitle(s) {
 /** The card's detail; with the open files known (WP12) each is listed by kind and size. @param {Tr} t */
 export function recDetail(t, s, locBytes, rxBytes, files = []) {
 	if (s === REC_OFF)
-		return t('Positions and receiver data are saved only while recording is on.');
+		return t('Turn recording on to save the track and the receiver\'s data to files.');
 	const resume = s === REC_PAUSED ? t('. Nothing is saved until you resume.') : '';
 	if (files.length)
 		return files.map(([n, b]) => `${recKindShort(t, recordedKind(n) ?? 'raw')} ${b === null ? '-' : sizeText(b)}`).join(', ') + resume;

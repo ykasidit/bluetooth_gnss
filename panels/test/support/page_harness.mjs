@@ -34,8 +34,8 @@ export async function harness({ route = null, args = [] } = {}) {
 	return {
 		/** prefs: the stored settings; answers: method -> value or (args, prefs) => value (a thrown Error = an error
 		 *  answer with its message as code); hash: the page address; viewport. */
-		async open({ prefs = {}, answers = {}, hash = '', viewport = { width: 412, height: 900 }, lang = 'en-US' } = {}) {
-			const ctx = await browser.newContext({ viewport, locale: lang, deviceScaleFactor: 1 });
+		async open({ prefs = {}, answers = {}, hash = '', viewport = { width: 412, height: 900 }, lang = 'en-US', scale = 1 } = {}) {
+			const ctx = await browser.newContext({ viewport, locale: lang, deviceScaleFactor: scale });
 			const page = await ctx.newPage();
 			const errors = [];
 			page.on('pageerror', (e) => errors.push(String(e)));

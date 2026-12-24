@@ -1,9 +1,32 @@
-<i>Bluetooth GNSS</i> lets you use accurate satellite positioning from powerful external Bluetooth GPS/Galileo/GLONASS/BeiDou receivers instead of the less powerful internal A-GPS of phones/tablets - for better location accuracy with your favorite Maps and Navigation apps like Google Maps, Waze, OsmAnd etc.
+Bluetooth GNSS connects your Android phone or tablet to an external Bluetooth GPS / GNSS receiver (GPS, GLONASS, Galileo, BeiDou) and gives its position to your map and navigation apps, through Android's "mock location app" setting.
 
-You must first get an external Bluetooth GNSS/GPS device like the EcoDroidGPS (www.ClearEvo.com), HOLUX, Garmin GLO, etc to use with this app, which is free and open-source software. If your Bluetooth GNSS/GPS device supports RTK, this app also supports overlay of NTRIP server data streams for professional RTK positioning (centimeter-level accuracy - depends on device).
+SETUP
+Android accepts positions from another app only when you choose it yourself in Developer options. The Setup screen shows the steps, with buttons that open the right settings pages. Pair your receiver, choose it in the app and tap Connect.
 
-This app supports showing ’Accuracy’ estimates from the U-Blox ’PUBX’ accuracy messages, instead of the commonly used ’HDOP x CEP’ method. This PUBX accuracy reading exactly matches as is the same source of the ’Accuracy’ as shown in U-Center PC tool when connected directly to the M8030 (EcoDroidGPS) or ZED-F9P (EcoDroidGPS + ArduSimple) devices via USB.
+WHAT YOU SEE
+- Fix type, accuracy, satellites used, speed and altitude at a glance
+- Sky view and the signal level of each satellite
+- Map with your track, and offline maps from a map file address you enter
+- Live data: each line from the receiver, and what it changed
+- Dark or light look, English and Japanese
 
-Setup: Android takes positions from another app only when you choose it as the "mock location app" in Developer options. The app's Setup screen shows the steps for your phone's maker, with buttons that open the right settings pages.
+FOR SURVEY AND FIELD WORK
+- NTRIP corrections for receivers that support RTK (the accuracy you get depends on your receiver, antenna and base station)
+- Recording to CSV, GPX, GeoJSON, KML and NMEA
+- Alarms when the link, the RTK fix or the corrections are lost
+- Position accuracy from the receiver's own estimate when it sends one
 
-How to check that your map app follows: connect, open the map (Menu > Map) and long-press a far-away point. After you confirm, the location sent to other apps moves by that distance; if your map app moves too, it uses Bluetooth GNSS. Tap "Remove offset" afterwards.
+SHARE LIVE
+Send a link that shows your screen in a browser while you share, your position and receiver data included. It is end-to-end encrypted, and the app asks before every share.
+
+YOUR DATA
+The app keeps the receiver's raw data of the last 24 hours in its private storage, at most 500 MB, your positions included. It is not sent anywhere unless you share it. You can turn it off or delete it in Settings > Recording.
+
+RECEIVERS
+Tested by the developer with earlier versions of the app: Bad Elf GPS PRO+ and Bad Elf Flex (thanks to Bad Elf for providing test devices), u-blox M8030 and ArduSimple u-blox F9 with RTK/NTRIP.
+Bluetooth Low Energy, USB and network receivers are experimental and off until you turn them on in Settings.
+
+DOES MY MAP APP FOLLOW?
+Connect, open Map and long-press a point far away. After you confirm, the location sent to other apps moves there. If your map app moves too, it uses the receiver. Tap "Remove offset" afterwards.
+
+Needs Android 8 or newer on a 64-bit (arm64) device. Free and open source (GPL v2). The screenshots show example data.
