@@ -13,7 +13,7 @@ import * as L from './live-data-logic.js';
 import { nmeaDecode } from './nmea-decode-logic.js';
 import { rxDecode } from './rx-decode-logic.js';
 
-export const ROW_PX = 48; // two lines of text and a target a finger hits
+const ROW_PX = 48; // two lines of text and a target a finger hits; taller with the phone's large text (rowHeight)
 const AHEAD = 6; // rows drawn above and below the screen
 const HOLD_PX = 24; // this far from the end counts as scrolled up
 
@@ -30,6 +30,7 @@ function style() {
 .lv .find > .ic { position: absolute; left: 12px; top: 12px; color: var(--dim); }
 .lv .find input { width: 100%; box-sizing: border-box; min-height: 48px; padding: 0 44px; background: var(--card); color: var(--fg); border: 1px solid var(--free); border-radius: 24px; font: inherit; font-size: 16px; }
 .lv .find button { position: absolute; right: 0; top: 0; }
+html.viewer .lv { height: calc(100vh - 96px); height: calc(100dvh - 96px); } /* nothing stands under it there */
 /* a line is open: the page is the screen, no more, so that what it changed is in sight */
 html.liveline, html.liveline body { height: 100%; overflow: hidden; }
 html.liveline body { box-sizing: border-box; padding-bottom: env(safe-area-inset-bottom); }
@@ -37,13 +38,14 @@ html.liveline #page { height: 100%; display: flex; flex-direction: column; }
 html.liveline #page > .pagebar { flex: none; }
 html.liveline #page > main { flex: 1 1 0; min-height: 0; padding: 0; overflow: hidden; container: live / size; }
 html.liveline .lv { height: 100%; min-height: 0; }
+html.liveline .lvlist { min-height: 72px; }
 .lv > :is(.lvpaused, .lvtop, .lvchips) { flex: none; }
 .lv .lvchips { display: flex; gap: 8px; overflow-x: auto; padding: 6px 12px; scrollbar-width: none; }
 .lv .lvchips button { flex: 0 0 auto; white-space: nowrap; font-size: 13px; font-variant-numeric: tabular-nums; padding: 4px 12px; border-radius: 12px; }
 .lv .lvchips button[aria-pressed=true] { background: var(--btn); color: var(--onbtn); }
 .lv .lvlist { flex: 1 1 0; min-height: 120px; overflow-y: auto; overflow-anchor: none; background: var(--bg); border-top: 1px solid var(--line); position: relative; }
 .lv .lvrows { position: relative; }
-.lv .lvr { position: absolute; left: 0; right: 0; height: ${ROW_PX}px; min-height: 0; box-sizing: border-box; display: block; text-align: left; background: none; color: var(--fg); border: 0; border-radius: 0;
+.lv .lvr { position: absolute; left: 0; right: 0; height: var(--lvrow, ${ROW_PX}px); min-height: 0; box-sizing: border-box; display: block; text-align: left; background: none; color: var(--fg); border: 0; border-radius: 0;
 	padding: 5px 12px; font: 12px/18px monospace; font-weight: 400; font-variant-numeric: tabular-nums; transition: none; }
 .lv .lvr > div { display: flex; gap: 8px; white-space: nowrap; }
 .lv .lvr .nm { font-weight: 700; }
@@ -65,7 +67,7 @@ html.livepaused #page > .pagebar { background: var(--warn); color: var(--bg); }
 html.livepaused #page > .pagebar :is(h1, button) { color: inherit; }
 html.livepaused #fixbadge { color: var(--bg); border-color: currentColor; }
 html[data-theme=light].livepaused :is(#page > .pagebar, #fixbadge) { color: #fff; }
-.lv .lvline { flex: 0 1 auto; max-height: 58%; overflow-y: auto; background: var(--card); border-top: 2px solid var(--warn); padding: 8px 16px 12px; }
+.lv .lvline { flex: 0 1 auto; max-height: 68%; overflow-y: auto; background: var(--card); border-top: 2px solid var(--warn); padding: 8px 16px 12px; }
 .lv .lvline .lh { display: flex; align-items: center; gap: 4px; }
 .lv .lvline .lh h2 { flex: 1 1 0; margin: 0; min-width: 0; overflow-wrap: break-word; }
 .lv .lvline .raw { font: 13px/1.4 monospace; overflow-wrap: anywhere; user-select: text; margin: 6px 0; }
@@ -79,9 +81,9 @@ html[data-theme=light].livepaused :is(#page > .pagebar, #fixbadge) { color: #fff
 	.lv.sel .lvchips { display: none; } /* the room goes to the lines around the opened one */
 }
 @container live (max-height: 460px) {
-	.lv.sel :is(.lvtop, .lvpaused .ps) { display: none; }
+	.lv.sel :is(.lvtop:not(:focus-within), .lvpaused .ps) { display: none; } /* a search being typed keeps its field over the keyboard */
 	.lv.sel .lvlist { min-height: 48px; }
-	.lv.sel .lvline { max-height: none; flex: 1 0 calc(100% - 156px); }
+	.lv.sel .lvline { max-height: none; flex: 1 1 calc(100% - 156px); }
 }
 @container live (max-width: 300px) {
 	.lv .lvline .lh [data-step] { display: none; } /* the lines beside it are a tap away in the list */
@@ -112,6 +114,7 @@ export function liveView(o) {
 		q: '', find: /** @type {((r: any[]) => boolean)|null} */ (null), ids: 0, sel: -1, shown: /** @type {any[][]} */ ([]), shownRev: -1, started: false,
 	};
 	const nodes = new Map(); // seq -> its row on the screen
+	let rowPx = ROW_PX;
 
 	const input = /** @type {HTMLInputElement} */ (el('input', { id: 'lv_find', type: 'search', enterkeyhint: 'search', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: tr('GGA, height...'), 'aria-label': tr('Search the lines') }));
 	const clearFind = el('button', { type: 'button', class: 'iconbtn', id: 'lv_nofind', hidden: true, title: tr('Clear the search'), 'aria-label': tr('Clear the search'), onclick: () => setFind('') }, icon('close'));
@@ -164,8 +167,8 @@ export function liveView(o) {
 		for (const [k, n] of nodes)
 			mark(n, k === seq);
 		const i = st.shown.findIndex((r) => r[L.SEQ] === seq);
-		if (i >= 0 && (i * ROW_PX < list.scrollTop || (i + 1) * ROW_PX > list.scrollTop + list.clientHeight))
-			list.scrollTop = i * ROW_PX - list.clientHeight / 2;
+		if (i >= 0 && (i * rowPx < list.scrollTop || (i + 1) * rowPx > list.scrollTop + list.clientHeight))
+			list.scrollTop = i * rowPx - list.clientHeight / 2;
 		draw();
 	}
 
@@ -196,7 +199,7 @@ export function liveView(o) {
 			st.shownRev = s.rev;
 			st.shown = st.find ? source().filter(st.find) : source().slice(); // a copy: lines that come while a finger is down move nothing
 			const end = list.scrollTop + list.clientHeight >= rowsEl.clientHeight - HOLD_PX;
-			rowsEl.style.height = `${st.shown.length * ROW_PX}px`;
+			rowsEl.style.height = `${st.shown.length * rowPx}px`;
 			if (!st.paused && (end || !st.started))
 				list.scrollTop = list.scrollHeight;
 			draw();
@@ -222,9 +225,22 @@ export function liveView(o) {
 			t.text ? el('div', null, el('span', { class: 'tx' }, t.text)) : null);
 	}
 
+	/** One height for every row: two lines at the phone's own text size. */
+	function rowHeight() {
+		const probe = el('div', { class: 'lvr', style: 'height: auto; visibility: hidden' }, el('div', null, '0'), el('div', null, '0'));
+		rowsEl.append(probe);
+		const px = Math.max(ROW_PX, Math.ceil(probe.offsetHeight));
+		probe.remove();
+		if (px === rowPx)
+			return;
+		rowPx = px;
+		root.style.setProperty('--lvrow', `${px}px`);
+		rowsEl.style.height = `${st.shown.length * px}px`;
+	}
+
 	/** Put the rows on the screen in place; one that stays keeps its node (a tap spans a redraw). */
 	function draw() {
-		const a = Math.max(0, Math.floor(list.scrollTop / ROW_PX) - AHEAD), b = Math.min(st.shown.length, Math.ceil((list.scrollTop + list.clientHeight) / ROW_PX) + AHEAD);
+		const a = Math.max(0, Math.floor(list.scrollTop / rowPx) - AHEAD), b = Math.min(st.shown.length, Math.ceil((list.scrollTop + list.clientHeight) / rowPx) + AHEAD);
 		const want = new Set();
 		for (let i = a; i < b; i++) {
 			const r = st.shown[i], seq = r[L.SEQ];
@@ -235,7 +251,7 @@ export function liveView(o) {
 				nodes.set(seq, n);
 				rowsEl.append(n);
 			}
-			const top = `${i * ROW_PX}px`;
+			const top = `${i * rowPx}px`;
 			if (n.style.top !== top)
 				n.style.top = top;
 		}
@@ -248,7 +264,7 @@ export function liveView(o) {
 
 	const chipEls = new Map();
 	function renderChips() {
-		const all = [...L.QUICK.filter(([w]) => w !== 'caster' || !isViewer()).map(([word, words]) => ({ word, text: tr(words) })), ...L.chipsOf(s).map((c) => ({ word: c.word, text: `${c.id} ${c.n}` }))];
+		const all = [...L.QUICK.map(([word, words]) => ({ word, text: tr(words) })), ...L.chipsOf(s).map((c) => ({ word: c.word, text: `${c.id} ${c.n}` }))];
 		for (const c of all) {
 			let b = chipEls.get(c.word);
 			if (!b) { // a new kind joins at the end: no chip moves under the finger
@@ -340,6 +356,7 @@ export function liveView(o) {
 	input.addEventListener('input', () => setFind(input.value));
 	signal.addEventListener('abort', () => document.documentElement.classList.remove('livepaused', 'liveline'), { once: true });
 	new ResizeObserver(() => {
+		rowHeight();
 		if (!st.paused)
 			list.scrollTop = list.scrollHeight;
 		draw();
