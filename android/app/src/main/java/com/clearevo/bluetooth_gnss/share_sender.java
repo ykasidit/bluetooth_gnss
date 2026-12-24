@@ -89,8 +89,8 @@ public final class share_sender {
         final File dir;
         final String name;
         final long since_ms = System.currentTimeMillis(); // shown as a time, never a deadline
-        final long live_floor = live_last(); // no line from before the share started leaves the phone
-        final AtomicLong live_after = new AtomicLong(live_floor);
+        final AtomicLong live_floor = new AtomicLong(live_last()); // no line from before the share started leaves the phone
+        final AtomicLong live_after = new AtomicLong(live_floor.get());
 
         job(File dir, String name) {
             this.dir = dir;
@@ -505,9 +505,10 @@ public final class share_sender {
                         send_d(j, out, key, share_logic.KIND_TRACK, share_logic.PACK_ID, j.name, track, null); // not kept by the relay
                     last_track = now;
                 }
-                if (!shares)
-                    j.live_after.set(live_last()); // a DEMO shown here only: its lines are not for the viewers later either
-                else if (share_logic.live_wanted(live_to, now) && viewers > 0 && (last_live < 0 || now - last_live >= share_logic.LIVE_MS)) {
+                if (!shares) {
+                    j.live_floor.set(live_last()); // a DEMO shown here only: its lines are not for the viewers later either
+                    j.live_after.set(j.live_floor.get());
+                } else if (share_logic.live_wanted(live_to, now) && viewers > 0 && (last_live < 0 || now - last_live >= share_logic.LIVE_MS)) {
                     final String rows = NativeParser.live_share(j.live_after.get(), share_logic.LIVE_BYTES);
                     final long last = share_logic.live_last_of(rows);
                     if (last > j.live_after.get()) {
@@ -549,7 +550,7 @@ public final class share_sender {
                         final int ask = share_logic.live_ask(msg);
                         if (ask != share_logic.LIVE_NONE) {
                             if (ask == share_logic.LIVE_OPEN)
-                                j.live_after.set(j.live_floor); // what the last lines were, for the one who just opened it
+                                j.live_after.set(j.live_floor.get()); // what the last lines were, for the one who just opened it
                             share_logic.live_asked(live_to, share_logic.asker_of(msg), ms(up_ns));
                         }
                         final int vw = share_logic.viewers_of(msg);

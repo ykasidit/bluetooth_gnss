@@ -13,7 +13,7 @@ import * as L from './live-data-logic.js';
 import { nmeaDecode } from './nmea-decode-logic.js';
 import { rxDecode } from './rx-decode-logic.js';
 
-export const ROW_PX = 44; // two lines of text and a target a finger hits
+export const ROW_PX = 48; // two lines of text and a target a finger hits
 const AHEAD = 6; // rows drawn above and below the screen
 const HOLD_PX = 24; // this far from the end counts as scrolled up
 
@@ -30,6 +30,13 @@ function style() {
 .lv .find > .ic { position: absolute; left: 12px; top: 12px; color: var(--dim); }
 .lv .find input { width: 100%; box-sizing: border-box; min-height: 48px; padding: 0 44px; background: var(--card); color: var(--fg); border: 1px solid var(--free); border-radius: 24px; font: inherit; font-size: 16px; }
 .lv .find button { position: absolute; right: 0; top: 0; }
+/* a line is open: the page is the screen, no more, so that what it changed is in sight */
+html.liveline, html.liveline body { height: 100%; overflow: hidden; }
+html.liveline body { box-sizing: border-box; padding-bottom: env(safe-area-inset-bottom); }
+html.liveline #page { height: 100%; display: flex; flex-direction: column; }
+html.liveline #page > .pagebar { flex: none; }
+html.liveline #page > main { flex: 1 1 0; min-height: 0; padding: 0; overflow: hidden; container: live / size; }
+html.liveline .lv { height: 100%; min-height: 0; }
 .lv > :is(.lvpaused, .lvtop, .lvchips) { flex: none; }
 .lv .lvchips { display: flex; gap: 8px; overflow-x: auto; padding: 6px 12px; scrollbar-width: none; }
 .lv .lvchips button { flex: 0 0 auto; white-space: nowrap; font-size: 13px; font-variant-numeric: tabular-nums; padding: 4px 12px; border-radius: 12px; }
@@ -37,7 +44,7 @@ function style() {
 .lv .lvlist { flex: 1 1 0; min-height: 120px; overflow-y: auto; overflow-anchor: none; background: var(--bg); border-top: 1px solid var(--line); position: relative; }
 .lv .lvrows { position: relative; }
 .lv .lvr { position: absolute; left: 0; right: 0; height: ${ROW_PX}px; min-height: 0; box-sizing: border-box; display: block; text-align: left; background: none; color: var(--fg); border: 0; border-radius: 0;
-	padding: 3px 12px; font: 12px/18px monospace; font-weight: 400; font-variant-numeric: tabular-nums; transition: none; }
+	padding: 5px 12px; font: 12px/18px monospace; font-weight: 400; font-variant-numeric: tabular-nums; transition: none; }
 .lv .lvr > div { display: flex; gap: 8px; white-space: nowrap; }
 .lv .lvr .nm { font-weight: 700; }
 .lv .lvr .tm, .lv .lvr .tx { color: var(--dim); }
@@ -58,9 +65,9 @@ html.livepaused #page > .pagebar { background: var(--warn); color: var(--bg); }
 html.livepaused #page > .pagebar :is(h1, button) { color: inherit; }
 html.livepaused #fixbadge { color: var(--bg); border-color: currentColor; }
 html[data-theme=light].livepaused :is(#page > .pagebar, #fixbadge) { color: #fff; }
-.lv .lvline { flex: 0 1 auto; max-height: 52%; overflow-y: auto; background: var(--card); border-top: 2px solid var(--warn); padding: 8px 16px 12px; }
+.lv .lvline { flex: 0 1 auto; max-height: 58%; overflow-y: auto; background: var(--card); border-top: 2px solid var(--warn); padding: 8px 16px 12px; }
 .lv .lvline .lh { display: flex; align-items: center; gap: 4px; }
-.lv .lvline .lh h2 { flex: 1 1 0; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.lv .lvline .lh h2 { flex: 1 1 0; margin: 0; min-width: 0; overflow-wrap: break-word; }
 .lv .lvline .raw { font: 13px/1.4 monospace; overflow-wrap: anywhere; user-select: text; margin: 6px 0; }
 .lv .lvline h3 { font-size: 13px; margin: 10px 0 2px; color: var(--dim); }
 .lv .lvv { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-variant-numeric: tabular-nums; }
@@ -70,6 +77,20 @@ html[data-theme=light].livepaused :is(#page > .pagebar, #fixbadge) { color: #fff
 .lv button.lvv .by { display: block; font-size: 13px; color: var(--link); font-weight: 400; }
 @media (max-width: 999px) {
 	.lv.sel .lvchips { display: none; } /* the room goes to the lines around the opened one */
+}
+@container live (max-height: 460px) {
+	.lv.sel :is(.lvtop, .lvpaused .ps) { display: none; }
+	.lv.sel .lvlist { min-height: 48px; }
+	.lv.sel .lvline { max-height: none; flex: 1 0 calc(100% - 156px); }
+}
+@container live (max-width: 300px) {
+	.lv .lvline .lh [data-step] { display: none; } /* the lines beside it are a tap away in the list */
+	.lv .lvline .lh h2 { font-size: 16px; }
+}
+@media (min-width: 600px) and (max-width: 999px) and (max-height: 480px) {
+	.lv.sel { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; }
+	.lv.sel > .lvpaused { grid-column: 1 / -1; }
+	.lv.sel > .lvline { border-top: 0; border-left: 2px solid var(--warn); }
 }
 @media (min-width: 1000px) {
 	.lv.sel { display: grid; grid-template-columns: 1fr 380px; grid-template-rows: auto auto auto 1fr; }
@@ -130,7 +151,7 @@ export function liveView(o) {
 		renderLine();
 		for (const n of nodes.values())
 			mark(n, false);
-		document.documentElement.classList.remove('livepaused');
+		document.documentElement.classList.remove('livepaused', 'liveline');
 		render(true);
 		list.scrollTop = list.scrollHeight;
 		draw();
@@ -248,6 +269,7 @@ export function liveView(o) {
 		const rows = source(), i = st.sel < 0 ? -1 : rows.findIndex((r) => r[L.SEQ] === st.sel);
 		line.hidden = i < 0;
 		root.classList.toggle('sel', i >= 0);
+		document.documentElement.classList.toggle('liveline', i >= 0);
 		if (i < 0)
 			return;
 		const r = rows[i], t = L.lineTexts(r, tr), at = st.shown.findIndex((x) => x[L.SEQ] === st.sel);
@@ -278,12 +300,12 @@ export function liveView(o) {
 					n.removeAttribute('aria-current');
 			} }, icon('close'))),
 		el('div', { class: 'dim' }, `${L.timeText(r[L.T])} - ${tr(L.SOURCES[r[L.SRC]] ?? '')}${r[L.N] ? ` - ${tr('{n} bytes', { n: r[L.N] })}` : ''}`),
-		r[L.TEXT] ? el('div', { class: 'raw' }, r[L.TEXT]) : r[L.SRC] === 'tx' || r[L.SRC] === 'up' ? el('p', { class: 'dim' }, tr('What was sent is shown on the phone only.')) : null,
 		v ? el('p', { id: 'lv_verdict', class: r[L.VERDICT] === 'refused' ? 'warn' : 'dim' }, tr(v)) : null,
 		r[L.SRC] === 'rx' || ch.length ? el('h3', null, tr('What it changed')) : null,
 		...ch.map(([k, a, b]) => el('div', { class: 'lvv', 'data-change': k }, el('span', null, tr(L.valueName(k))), el('span', { class: 'v' }, el('span', { class: 'was' }, `${L.valueText(k, a, tr)} → `), L.valueText(k, b, tr)))),
 		r[L.SRC] === 'rx' && !ch.length ? el('div', { class: 'dim', id: 'lv_same' }, tr('Nothing: every value stayed as it was.')) : null,
 		ch.length && r[L.KIND] === 'nmea' && !r[L.ID].endsWith('RMC') ? el('p', { class: 'dim' }, tr('The main screen and other apps take the values together when the next RMC comes.')) : null,
+		r[L.TEXT] ? el('div', { class: 'raw' }, r[L.TEXT]) : r[L.SRC] === 'tx' || r[L.SRC] === 'up' ? el('p', { class: 'dim' }, tr('What was sent is shown on the phone only.')) : null,
 		d ? el('h3', null, tr('Its fields')) : null,
 		...(d ? d.rows.map(([k, x]) => el('div', { class: 'lvv' }, el('span', { class: 'dim' }, k), el('span', { class: 'v' }, x))) : []),
 		...(d && d.notes ? d.notes.map((n) => el('p', { class: 'dim' }, n)) : []),
@@ -316,7 +338,7 @@ export function liveView(o) {
 	});
 	pauseBtn.addEventListener('click', () => (st.paused ? resume() : pause()));
 	input.addEventListener('input', () => setFind(input.value));
-	signal.addEventListener('abort', () => document.documentElement.classList.remove('livepaused'), { once: true });
+	signal.addEventListener('abort', () => document.documentElement.classList.remove('livepaused', 'liveline'), { once: true });
 	new ResizeObserver(() => {
 		if (!st.paused)
 			list.scrollTop = list.scrollHeight;

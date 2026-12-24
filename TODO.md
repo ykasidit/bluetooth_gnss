@@ -82,6 +82,16 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
   three dots: the notification goes, the toast shows.
 - [ ] A crash cannot be made on purpose in the release build, so the question after one was only tried in tests.
 
+## Live data, raw data, Share button (2026-12-24; not tested on a phone)
+
+- [ ] **Test on a phone:** Live data (main screen card, menu) with your receiver at 10 Hz: it scrolls smoothly, a tap pauses
+  it and names the values, Resume goes on. The Share button beside Disconnect asks each time; open the link on
+  another phone and open Live data there. After a drive: Settings > Recording shows the raw data kept; Share... makes
+  the .gz; Delete now empties it; Exit app and a restart keep what was there.
+- [ ] **Play Console, yours:** the Data safety form and the privacy policy must name Share live (position and the
+  receiver's lines, end-to-end encrypted, started by the person) and that raw receiver data is kept on the phone 24 h.
+- [ ] After this release: StingRay (its own flavor), then what of MantaRay; seaweed farm first (your word of 2026-12-24).
+
 ## Sharing (viewer online since 2026-12-23: https://www.clearevo.com/btgnss/; not tested on a phone)
 
 - [ ] **Messages both ways (the plan) are not possible with the relay as it is.** The relay

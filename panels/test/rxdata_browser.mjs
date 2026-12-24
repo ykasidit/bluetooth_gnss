@@ -154,7 +154,7 @@ try {
 		await sleepMs(9000);
 		const r = await p.page.evaluate(() => {
 			const l = document.getElementById('rx_list'), g = window.__gaps.slice(5).sort((a, b) => a - b);
-			return { rows: l.querySelector('.lvrows').clientHeight / 44, end: l.scrollHeight - l.scrollTop - l.clientHeight, nodes: l.querySelectorAll('.lvr').length, p99: g[Math.floor(g.length * 0.99)], max: g[g.length - 1] };
+			return { rows: l.querySelector('.lvrows').clientHeight / 48, end: l.scrollHeight - l.scrollTop - l.clientHeight, nodes: l.querySelectorAll('.lvr').length, p99: g[Math.floor(g.length * 0.99)], max: g[g.length - 1] };
 		});
 		console.log('10 Hz, full list:', JSON.stringify(r));
 		check(r.rows === 40000 && r.end < 2 && r.nodes < 50, `the whole 10 minutes, at the end: ${JSON.stringify(r)}`);
