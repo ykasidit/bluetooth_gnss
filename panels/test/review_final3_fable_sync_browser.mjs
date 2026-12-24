@@ -123,7 +123,7 @@ try {
 			for (let i = 0; i < 8000; i++)
 				/** @type {any} */ (window).__epoch(i);
 		});
-		await p.page.waitForFunction(() => document.querySelector('.lvrows').clientHeight === 40000 * 44, null, { timeout: 15000 });
+		await p.page.waitForFunction(() => document.querySelector('.lvrows').clientHeight === 40000 * 48, null, { timeout: 15000 });
 		await p.page.waitForTimeout(600);
 		await p.page.evaluate(() => {
 			document.querySelector('.lvrows').id = 'f1c_lines';
