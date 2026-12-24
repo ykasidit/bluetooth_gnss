@@ -13,9 +13,9 @@ recorder, (release), StingRay, MantaRay.
 ## 1. Live data: one list, made by the engine
 
 The engine is the one framer: a row says what the parser did with the bytes, never what another framer guessed.
-`clearevo_engine::inspect` (pure): `State.inspect: Option<Pending>` collects rows while a read is parsed; the glue moves
+`clearevo_engine::inspect` (pure): `Diag.insp: Option<Pending>` collects rows while a read is parsed; the glue moves
 them into `Ring` (its own mutex; the parser waits only for a push). On from the start of the process, so the last
-minutes are there when the page is opened. Bounded: `ROWS_MAX` 40000 rows (10 min at 10 Hz) and `BYTES_MAX` 8 MB,
+minutes are there when the page is opened. Bounded: `ROWS_MAX` 40000 rows (10 min at 10 Hz) and `BYTES_MAX` 12 MB,
 oldest first; memory only, never the trace.
 
 A row on the wire (compact array):
@@ -27,10 +27,11 @@ A row on the wire (compact array):
 - `verdict`: `ok` taken, `refused` (why = checksum, format, shape, unsupported, unparsed), `junk` dropped bytes, `''` not judged
   (corr, tx, up, ev). `why` may also be `blanked` on an `ok` row (one field left out).
 - `changes`: `[[key, old, new], ...]` over the watched values (`inspect::WATCHED`), old / new JSON scalars, null = unknown.
-`NativeParser.insp_rows(after, before, max)` -> `{"v":1,"rows":[...],"first":seq,"last":seq,"vals":{key: value now}}`:
-after >= 0: the oldest rows with seq > after; before > 0: the newest rows with seq < before.
-`insp_add(src, kind, id, text, n, t_ms)`: the shell's own rows (tx, up, ev). `insp_corr(bytes, t_ms)`: framed by the engine.
-`insp_clear()`.
+`NativeParser.live_rows(after, before, max)` -> `{"v":1,"rows":[...],"first":seq,"last":seq,"vals":{key: value now}}`:
+after >= 0: the oldest rows with seq > after; before > 0: the newest rows with seq < before; neither: the newest.
+`live_bytes(what, bytes)`: 1 corrections in, 2 sent to the receiver, 3 sent to the caster (framed by the engine);
+`live_event(id)`; `live_clear()`; `live_share(after, bytes)` the rows for a viewer. The page asks through the shell calls
+`live_rows` {after, before, max} (the answer has `connected` and `writable` too) and `live_clear`.
 
 The page keeps the rows (its own ring), filters, searches and works out the values at a paused line by undoing later
 changes (`live-data-logic.js`, pure). The viewer page uses the same code.
@@ -38,11 +39,12 @@ changes (`live-data-logic.js`, pure). The viewer page uses the same code.
 ## 2. Shared live data
 
 Rows go to the viewers in envelope kind `live` (never retained by the relay) only while a viewer has its Live data
-open: the viewer sends the relay's `log-req` with nonce `live` every 20 s, the phone sends for 30 s after the last one,
-at most once a second and 40 KB a message. `tx` / `up` rows carry id and length only (a command or a typed position is
+open: the viewer sends the relay's `log-req` with nonce `live0` when it opens and `live` every 20 s while it is open, the phone
+sends for 30 s after the last one, at most once a second and 40 KB a message, to the one that asked (`to`) while it is one;
+nothing from before the share started. The page in the viewer's frame says `live_want`, the parent asks the phone. `tx` / `up` rows carry id and length only (a command or a typed position is
 the person's own). NTRIP address, mountpoint, user and password are in no row at all.
 
-Consent: the warning with its tick before every start; accepted = one trace line `share: warning accepted (v3)`; the
+Consent: the warning with its tick before every start; accepted = one trace line `share: the person read the warning and accepted it (warning 3)`; the
 stored consent is used up by the start.
 
 ## 3. Raw recorder (`raw_rec`, Java shell; `raw_format`, pure)

@@ -42,6 +42,66 @@ public final class share_logic {
     /** The envelope kinds and retain slots (live.js slotOf: kind + pack index; the view state is "data0"). */
     public static final String KIND = "gnss", PACK_ID = "gnss", SLOT_DATA = "data0", SLOT_HELLO = "hello";
 
+    /** Live data for the viewers who have it open: at most one message a second, for LIVE_HOLD_MS after the last request
+     *  (a viewer repeats it every 20 s), each within the engine's PLAIN_MAX. */
+    public static final String KIND_LIVE = "live";
+    public static final long LIVE_MS = 1_000, LIVE_HOLD_MS = 30_000;
+    public static final int LIVE_BYTES = 40_000;
+    public static final int LIVE_NONE = 0, LIVE_ON = 1, LIVE_OPEN = 2;
+
+    /** A viewer's request for Live data, on BatRay's log-req (the relay forwards a nonce of at most 32 letters and
+     *  digits, room.rs): "live0" when it opens the page (the newest lines again), "live" while it stays open. */
+    public static int live_ask(String text) {
+        try {
+            final JSONObject o = new JSONObject(text);
+            if (!"log-req".equals(o.optString("type")))
+                return LIVE_NONE;
+            final String n = o.optString("nonce");
+            return n.equals("live0") ? LIVE_OPEN : n.equals("live") ? LIVE_ON : LIVE_NONE;
+        } catch (JSONException e) {
+            return LIVE_NONE;
+        }
+    }
+
+    /** The relay's id of the viewer who asked ("" = not said, or not one: then everybody gets it). */
+    public static String asker_of(String text) {
+        try {
+            final String f = new JSONObject(text).optString("from");
+            return ASKER.matcher(f).matches() ? f : "";
+        } catch (JSONException e) {
+            return "";
+        }
+    }
+
+    static final Pattern ASKER = Pattern.compile("[A-Za-z0-9_-]{1,64}");
+    static final int ASKERS_MAX = 32;
+
+    public static void live_asked(java.util.Map<String, Long> to, String asker, long now) {
+        if (to.containsKey(asker) || to.size() < ASKERS_MAX)
+            to.put(asker, now + LIVE_HOLD_MS);
+    }
+
+    /** The one viewer who asked, or null when it is for all. */
+    public static @Nullable String live_only(java.util.Map<String, Long> to) {
+        final String one = to.size() == 1 ? to.keySet().iterator().next() : "";
+        return one.isEmpty() ? null : one;
+    }
+
+    /** Whether anyone has Live data open; the ones whose request ran out are forgotten. */
+    public static boolean live_wanted(java.util.Map<String, Long> to, long now) {
+        to.values().removeIf(until -> now >= until);
+        return !to.isEmpty();
+    }
+
+    /** "last" of the engine's live rows; 0 when there is none. */
+    public static long live_last_of(@Nullable String rows) {
+        try {
+            return rows == null ? 0 : new JSONObject(rows).optLong("last", 0);
+        } catch (JSONException e) {
+            return 0;
+        }
+    }
+
     /** The share name as typed: trimmed, control characters out, at most NAME_MAX; the default when empty. */
     public static String clean_name(@Nullable String s) {
         if (s == null)

@@ -45,6 +45,7 @@ export const rxAnswers = {
 	},
 	file_write: (a) => {
 		window.__written = a;
+		window.__parts = (window.__parts || 0) + 1;
 		return { bytes: 1 };
 	},
 	share_file: (a) => {
@@ -74,6 +75,56 @@ export async function installUbx(page) {
 		new MutationObserver(unfold).observe(document.body, { childList: true, subtree: true });
 		window.__ubxLine = (b) => ({ k: 'ubx', id: 'UBX', t: hex(b) });
 		window.__ack = (d, ok = true) => window.__ubxLine(frame(0x05, ok ? 0x01 : 0x00, [d[2], d[3]]));
+	});
+}
+
+/** The service's live lines (clearevo_engine inspect.rs) as live_rows answers them, kept in window.__live. */
+export const liveAnswers = {
+	live_rows: (a) => {
+		window.__polls = (window.__polls || 0) + 1;
+		const L = window.__live || [];
+		const max = a.max || 2000;
+		const rows = a.before > 0 ? L.filter((r) => r[0] < a.before).slice(-max) : a.after >= 0 ? L.filter((r) => r[0] > a.after).slice(0, max) : L.slice(-max);
+		return { v: 1, rows, first: L.length ? L[0][0] : 0, last: L.length ? L[L.length - 1][0] : 0, vals: { ...(window.__vals || {}) }, connected: window.__conn !== false, writable: window.__wr !== false };
+	},
+	live_clear: () => {
+		window.__live = [];
+		window.__cleared = (window.__cleared || 0) + 1;
+		return true;
+	},
+};
+
+/** window.__line(src, kind, id, text, verdict, why, changes) adds one; window.__epoch(i) one 10 Hz epoch (5 lines). */
+export async function installLive(page) {
+	await page.evaluate(() => {
+		window.__live = [];
+		window.__vals = {};
+		let seq = 0;
+		const t0 = Date.UTC(2026, 11, 24, 6, 0, 0);
+		let t = t0;
+		window.__line = (src, kind, id, text, verdict = 'ok', why = '', set = {}) => {
+			const ch = [];
+			for (const [k, v] of Object.entries(set))
+				if (window.__vals[k] !== v) {
+					ch.push([k, window.__vals[k] ?? null, v]);
+					window.__vals[k] = v;
+				}
+			window.__live.push([++seq, t, src, kind, id, text, text.length, verdict, why, ch]);
+			if (window.__live.length > 40000)
+				window.__live.splice(0, window.__live.length - 40000);
+			return seq;
+		};
+		const cs = (b) => `$${b}*${[...b].reduce((x, c) => x ^ c.charCodeAt(0), 0).toString(16).toUpperCase().padStart(2, '0')}`;
+		window.__cs = cs;
+		window.__epoch = (i) => {
+			t = t0 + i * 100;
+			const lat = 18.8 + i * 1e-6, m = ((lat - 18) * 60).toFixed(5).padStart(8, '0'), hms = new Date(t).toISOString().slice(11, 22).replace(/:/g, '');
+			window.__line('rx', 'nmea', 'GNGGA', cs(`GNGGA,${hms},18${m},N,09900.12345,E,4,12,0.8,${(310 + (i % 7) / 10).toFixed(1)},M,-35.1,M,1.0,0123`), 'ok', '', { alt: 310 + (i % 7) / 10, fix: 'RTK fixed', sats: 12, hdop: 0.8 });
+			window.__line('rx', 'nmea', 'GNGSA', cs('GNGSA,A,3,02,05,07,,,,,,,,,,1.4,0.8,1.1,1'), 'ok', '', { pdop: 1.4, vdop: 1.1 });
+			window.__line('rx', 'nmea', 'GPGSV', cs('GPGSV,1,1,03,02,40,083,46,05,17,308,41,07,07,344,39,1'), 'ok', '', { view_GP: 3 });
+			window.__line('rx', 'nmea', 'GNRMC', cs(`GNRMC,${hms},A,18${m},N,09900.12345,E,${(i % 5) + 0.1},84.4,241226,,,R`), 'ok', '', { lat, lon: 99.0020575, speed: (i % 5) + 0.1, course: 84.4 });
+			window.__line('corr', 'rtcm', 'RTCM 1077', 'D3 00 08 43 50 00');
+		};
 	});
 }
 

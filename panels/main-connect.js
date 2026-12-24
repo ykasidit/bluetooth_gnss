@@ -25,7 +25,7 @@ import { mountRecordingCard } from './recording-card.js';
 import { mountUbloxCard } from './ublox-card.js';
 import { expFeature } from './experimental-logic.js';
 import { pickedRefusal } from './track-layers-logic.js';
-import { shareModel, shareOnText } from './share-logic.js';
+import { shareButton, shareModel, shareOnText } from './share-logic.js';
 import { DEFAULT_VIEW, PREF_MAP_LAST_VIEW, lastViewText } from './map-logic.js';
 import { TRIP_NOTE, tripRows } from './trip-logic.js';
 
@@ -599,7 +599,14 @@ async function turnOffMockOptions() {
 
 let sharing = false; // the newest share_status (written by checkOnce)
 
+function renderShare() {
+	const b = $('sshare'), on = sharing && C.demoForBanners(s, get) !== 'local'; // a DEMO replay shown here only is not shared
+	setLabel(b, tr(shareButton(on)));
+	b.setAttribute('aria-pressed', String(on)); // lit while a share runs
+}
+
 function renderBanners() {
+	renderShare();
 	const demo = C.demoForBanners(s, get);
 	const out = [];
 	if (sharing) // a share goes on without a receiver and under other pages: it is never on unseen
@@ -787,6 +794,7 @@ function staticWords() {
 	setLabel($('disconnect'), tr('Disconnect'));
 	setLabel($('morebtn'), tr('More options'));
 	setLabel($('sdisconnect'), tr('Disconnect'));
+	renderShare();
 	setLabel($('hposmore'), tr('All position values'));
 	setLabel($('htripmore'), tr('All trip values'));
 	$('hdetails').textContent = tr('Receiver details');
@@ -848,6 +856,9 @@ document.addEventListener('visibilitychange', () => {
 		void setPref(PREF_MAP_LAST_VIEW, lastViewText(m[0], m[1], DEFAULT_VIEW.zoom));
 });
 $('sdisconnect').addEventListener('click', () => void disconnect());
+$('sshare').addEventListener('click', () => {
+	location.hash = '#/share';
+});
 for (const [id, then] of [['ichange', ''], ['cchange', '?then=switch'], ['schange', '?then=switch']])
 	$(id).addEventListener('click', () => {
 		location.hash = '#/picker' + then;

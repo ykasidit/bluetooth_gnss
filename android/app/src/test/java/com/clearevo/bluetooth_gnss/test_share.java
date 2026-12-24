@@ -285,7 +285,8 @@ public class test_share {
         assertFalse("a string is not a tick", share_store.parse("{\"consent\":\"true\"}").consent);
         assertFalse(share_store.parse("{\"consent\":1}").consent);
         assertFalse("agreed to a warning that named less: asked again", share_store.parse("{\"consent\":true}").consent);
-        assertTrue(share_store.parse("{\"consent\":true,\"consent_v\":2}").consent);
+        assertFalse("nor Live data", share_store.parse("{\"consent\":true,\"consent_v\":2}").consent);
+        assertTrue(share_store.parse("{\"consent\":true,\"consent_v\":3}").consent);
         final String id = "AAAAAAAAAAAAAAAAAAAAAA";
         assertTrue(share_store.parse("{\"room\":\"" + id + "\",\"pub\":\"" + id + "\",\"key\":\"" + id + "\"}").has_room());
         assertFalse(share_store.parse("{\"room\":\"" + id + "\",\"pub\":\"x\",\"key\":\"" + id + "\"}").has_room());
@@ -348,6 +349,21 @@ public class test_share {
         volatile int get_status = 200;
         volatile boolean get_garbage = false;
         volatile boolean answer_ws = true, cut_after_status = false;
+        volatile OutputStream ws;
+
+        /** A viewer's request as the relay passes it on. */
+        void ask(String from, String nonce) throws Exception {
+            ws.write(server_frame(0x81, ("{\"type\":\"log-req\",\"from\":\"" + from + "\",\"nonce\":\"" + nonce + "\"}").getBytes(StandardCharsets.UTF_8)));
+            ws.flush();
+        }
+
+        List<JSONObject> live(String key) throws Exception {
+            final List<JSONObject> out = new ArrayList<>();
+            for (JSONObject e : envelopes(key, ""))
+                if ("live".equals(e.optString("k")))
+                    out.add(e.getJSONObject("v"));
+            return out;
+        }
         final List<Socket> open = Collections.synchronizedList(new ArrayList<>());
         final Thread t;
 
@@ -416,6 +432,7 @@ public class test_share {
                             + acc + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
                     out.write(server_frame(0x81, "{\"type\":\"status\",\"viewers\":1,\"live\":true}".getBytes(StandardCharsets.UTF_8)));
                     out.flush();
+                    ws = out;
                     if (cut_after_status) {
                         Thread.sleep(300);
                         c.close();
@@ -502,7 +519,10 @@ public class test_share {
         use_relay();
         share_store.update(dir, (x) -> share_store.with_consent(x, true));
         assertEquals(share_sender.STARTED, share_sender.start(dir, " Field van "));
+        assertEquals("the consent was for that start", share_sender.NO_CONSENT, share_sender.start(dir, "again"));
+        share_store.update(dir, (x) -> share_store.with_consent(x, true));
         assertEquals(share_sender.BUSY, share_sender.start(dir, "again"));
+        assertFalse(share_store.load(dir).consent);
         assertTrue("view state and hello sent", wait_for(() -> r.texts.stream().filter((t) -> t.contains("\"slot\":\"data0\"")).count() >= 1
                 && r.texts.stream().anyMatch((t) -> t.contains("\"slot\":\"hello\"")), 5000));
         assertTrue(r.requests.get(0).startsWith("POST /batray/api/room "));
@@ -562,7 +582,7 @@ public class test_share {
         // the relay forgot it: a new room and a new key
         r.requests.clear();
         r.get_status = 404;
-        share_store.update(dir, (x) -> share_store.with_room(x, old, PUB, okey));
+        share_store.update(dir, (x) -> share_store.with_room(share_store.with_consent(x, true), old, PUB, okey));
         assertEquals(share_sender.STARTED, share_sender.start(dir, null));
         assertTrue(wait_for(() -> r.sockets.get() == 2, 5000));
         assertTrue(r.requests.get(1).startsWith("POST /batray/api/room "));
@@ -593,7 +613,7 @@ public class test_share {
         r.requests.clear();
         r.get_status = 200;
         r.get_garbage = true;
-        share_store.update(dir, (x) -> share_store.with_room(x, ROOM, PUB, okey));
+        share_store.update(dir, (x) -> share_store.with_room(share_store.with_consent(x, true), ROOM, PUB, okey));
         assertEquals(share_sender.STARTED, share_sender.start(dir, null));
         final int want = ++sockets;
         assertTrue(wait_for(() -> r.sockets.get() == want, 5000));
@@ -783,6 +803,91 @@ public class test_share {
         assertTrue(share_sender.status(dir).optString("why").length() > 0);
         // the state is shown just before the line is written
         assertTrue(wait_for(() -> trace_has("share: failed ("), 3000));
+    }
+
+    static void feed(String body) {
+        int c = 0;
+        for (byte b : body.getBytes(StandardCharsets.US_ASCII))
+            c ^= b;
+        final byte[] l = String.format("$%s*%02X\r\n", body, c).getBytes(StandardCharsets.US_ASCII);
+        NativeParser.feed_bytes(l, l.length, 0);
+    }
+
+    static List<String> texts_of(List<JSONObject> live) throws Exception {
+        final List<String> out = new ArrayList<>();
+        for (JSONObject v : live)
+            for (int i = 0; i < v.getJSONArray("rows").length(); i++)
+                out.add(v.getJSONArray("rows").getJSONArray(i).getString(4) + "|" + v.getJSONArray("rows").getJSONArray(i).getString(5));
+        return out;
+    }
+
+    /** Owner, 2026-12-24: a viewer sees the live data. Only while one has it open, only lines from after the start. */
+    @Test
+    public void live_data_goes_out_while_a_viewer_asks_and_never_from_before_the_start() throws Exception {
+        assumeTrue(native_loaded());
+        use_relay();
+        feed("GNGGA,000000.00,,,,,0,00,,,M,,M,,"); // before the share: stays on the phone
+        share_store.update(dir, (x) -> share_store.with_consent(x, true));
+        assertEquals(share_sender.STARTED, share_sender.start(dir, null));
+        assertTrue(wait_for(() -> "live".equals(share_sender.status(dir).optString("state")), 5000));
+        final String key = share_store.load(dir).key;
+        feed("GNGGA,101500.00,1846.1234,N,09859.4321,E,1,09,0.80,312.3,M,-39.1,M,,");
+        NativeParser.live_bytes(3, "$GNGGA,555,secretpos*00\r\n".getBytes(StandardCharsets.US_ASCII));
+        Thread.sleep(1500);
+        assertEquals("nobody has Live data open", 0, r.live(key).size());
+        r.ask("v7", "hello"); // BatRay's own request: not ours
+        Thread.sleep(1200);
+        assertEquals(0, r.live(key).size());
+        r.ask("v7", "live0");
+        assertTrue(wait_for(() -> r.texts.stream().anyMatch((x) -> x.contains("\"to\":\"v7\"")), 3000));
+        final List<String> got = texts_of(r.live(key));
+        assertEquals(got.toString(), 2, got.size());
+        assertTrue(got.get(0).startsWith("GNGGA|$GNGGA,101500.00"));
+        assertEquals("sent to the caster: that it was, not what", "GNGGA|", got.get(1));
+        feed("GNGGA,101501.00,1846.1234,N,09859.4321,E,1,09,0.80,312.4,M,-39.1,M,,");
+        assertTrue(wait_for(() -> {
+            try {
+                return r.live(key).size() == 2;
+            } catch (Exception e) {
+                return false;
+            }
+        }, 3000));
+        assertEquals("only the new line", 3, texts_of(r.live(key)).size());
+        assertEquals(312.4, r.live(key).get(1).getJSONObject("vals").getDouble("alt"), 0);
+        assertFalse("nothing new, nothing sent", wait_for(() -> {
+            try {
+                return r.live(key).size() > 2;
+            } catch (Exception e) {
+                return false;
+            }
+        }, 1500));
+        final String tr = trace_text();
+        assertTrue(tr, tr.contains("share: the person read the warning and accepted it (warning 3)"));
+        assertFalse(tr.contains("GNGGA"));
+    }
+
+    @Test
+    public void who_asked_for_live_data_and_for_how_long() {
+        assertEquals(share_logic.LIVE_OPEN, share_logic.live_ask("{\"type\":\"log-req\",\"nonce\":\"live0\"}"));
+        assertEquals(share_logic.LIVE_ON, share_logic.live_ask("{\"type\":\"log-req\",\"nonce\":\"live\"}"));
+        for (String bad : new String[]{"", "x", "[]", "{\"type\":\"status\",\"nonce\":\"live\"}", "{\"type\":\"log-req\"}", "{\"type\":\"log-req\",\"nonce\":\"liver\"}"})
+            assertEquals(bad, share_logic.LIVE_NONE, share_logic.live_ask(bad));
+        assertEquals("v7", share_logic.asker_of("{\"from\":\"v7\"}"));
+        assertEquals("", share_logic.asker_of("{\"from\":\"v\\\",\"}"));
+        final Map<String, Long> to = new HashMap<>();
+        assertFalse(share_logic.live_wanted(to, 0));
+        share_logic.live_asked(to, "a", 1000);
+        assertEquals("a", share_logic.live_only(to));
+        share_logic.live_asked(to, "b", 20_000);
+        assertNull("two: for all", share_logic.live_only(to));
+        assertTrue(share_logic.live_wanted(to, 1000 + share_logic.LIVE_HOLD_MS));
+        assertEquals("b", share_logic.live_only(to));
+        assertFalse(share_logic.live_wanted(to, 20_000 + share_logic.LIVE_HOLD_MS));
+        for (int i = 0; i < 1000; i++)
+            share_logic.live_asked(to, "x" + i, 0);
+        assertEquals(share_logic.ASKERS_MAX, to.size());
+        final Map<String, Long> old = new HashMap<>(Map.of("", 1L));
+        assertNull("the relay did not say who", share_logic.live_only(old));
     }
 
     boolean trace_has(String part) {

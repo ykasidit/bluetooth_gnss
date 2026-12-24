@@ -5,6 +5,7 @@
 // name, units, alarms, what the session does to the position).
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { speedUnitOf } from './trip-logic.js';
+import { liveAnswer, liveState, liveTake } from './live-data-logic.js';
 
 export const VIEW_TRACK_MAX = 3600; // track-copy.js TRACK_MAX
 const LINKS = new Set(['connected', 'connecting', 'reconnecting', 'idle']);
@@ -54,7 +55,7 @@ export function pathWhole(p, rows) {
 }
 
 export function viewerState() {
-	return { view: null, link: 'idle', x: /** @type {any} */ ({}), prefs: /** @type {Record<string, any>} */ ({}), path: pathState() };
+	return { view: null, link: 'idle', x: /** @type {any} */ ({}), prefs: /** @type {Record<string, any>} */ ({}), path: pathState(), live: liveState() };
 }
 
 /** The settings the page reads, as the phone has them. @param {any} x */
@@ -93,6 +94,9 @@ export function viewerTrack(S, rows) {
 	return pathWhole(S.path, rows) ? [{ k: 'track' }] : [];
 }
 
+/** Lines of the phone's Live data taken. @param {any} S @param {any} v share_sender's "live" envelope (clearevo_engine inspect.rs ring_share) */
+export const viewerLive = (S, v) => liveTake(S.live, v);
+
 /** Java's answer to a page's call, from the shared state: { ok, value } or { ok: false, code }. Nothing the phone does
  *  can be changed from here: a call that acts on the phone is refused. @param {any} S @param {string} method @param {any} args */
 export function viewerAnswer(S, method, args) {
@@ -119,6 +123,10 @@ export function viewerAnswer(S, method, args) {
 		case 'alarm_status': return { ok: true, value: { active: Array.isArray(x.alarms) ? x.alarms : [], silenced: x.silenced === true } };
 		case 'get_bd_map': return { ok: true, value: { [ADDR]: text(x.name) } };
 		case 'view_track': return { ok: true, value: { rows: S.path.rows } };
+		case 'live_rows': { // the lines the phone sent since a Live data page or card was opened here (viewer-bridge.js asks for them)
+			const a = obj(args), int = (v, d) => (Number.isSafeInteger(v) ? v : d);
+			return { ok: true, value: liveAnswer(S.live, int(a.after, -1), int(a.before, 0), Math.max(0, int(a.max, 2000))) };
+		}
 		case 'share_status': return { ok: true, value: { state: 'off' } };
 		case 'ntrip_status': return { ok: true, value: {} };
 		default: return { ok: false, code: 'not_implemented' };

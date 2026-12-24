@@ -44,7 +44,7 @@ try {
 		await p.page.click('#share_start');
 		await p.page.waitForSelector('dialog[open]');
 		const dt = await p.page.locator('dialog').innerText();
-		for (const w of ['anyone who has the link', 'cannot read it', 'no time limit'])
+		for (const w of ['anyone who has the link', 'cannot read it', 'no time limit', 'every line the receiver sends', 'corrections', 'before every share', 'log'])
 			if (!dt.includes(w))
 				fail(`the warning lacks "${w}"`);
 		await p.page.click('dialog button.main');
@@ -88,20 +88,20 @@ try {
 		await p.page.waitForFunction(() => /3 updates were too big/.test(document.getElementById('share_dropped').textContent), null, { timeout: 5000 })
 			.catch(() => fail('3 dropped updates are not shown'));
 		await p.page.evaluate(() => { /** @type {any} */ (window).__dropped = 0; });
-		// a second start does not ask again (consent stored): stop then start
+		// every start asks again (owner, 2026-12-24), Agree and the tick each time
 		await p.page.click('#share_stop');
 		await p.page.waitForSelector('#share_linkbox', { state: 'hidden' });
 		await p.page.click('#share_start');
+		await p.page.waitForSelector('dialog[open]');
+		if (await p.page.locator('#share_tick').isChecked())
+			fail('the box is ticked before the person ticks it');
+		if ((await p.calls('share_start')).length !== 1)
+			fail('a second share started before the warning was accepted');
+		await p.page.check('#share_tick');
+		await p.page.click('dialog button.main');
 		await p.page.waitForSelector('#share_linkbox:not([hidden])');
-		if (await p.page.locator('dialog[open]').count())
-			fail('the warning came again after consent');
-		await p.page.click('#share_stop');
-		await p.page.waitForSelector('#share_withdraw:not([hidden])');
-		await p.page.click('#share_withdraw');
-		await p.page.waitForTimeout(100);
-		const w = await p.calls('share_consent');
-		if (w[w.length - 1].args.agree !== false)
-			fail('withdraw did not call share_consent false');
+		if ((await p.calls('share_consent')).length !== 2 || (await p.calls('share_start')).length !== 2)
+			fail('the second start: ' + JSON.stringify([await p.calls('share_consent'), await p.calls('share_start')]));
 		const sz = await p.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 		if (!sz)
 			fail(`horizontal scroll at ${viewport.width}px`);
@@ -126,7 +126,7 @@ try {
 	await m.page.waitForSelector('[data-banner=sharing]', { state: 'detached', timeout: 8000 }).catch(() => fail('the sharing banner stays after the share ended'));
 	await m.close();
 	if (!process.exitCode)
-		console.log('ok: share page - warning and tick, link, QR, stop, withdraw, EN/JA, phone and tablet');
+		console.log('ok: share page - warning and tick, link, QR, stop, the warning again, EN/JA, phone and tablet');
 } finally {
 	await h.close();
 }

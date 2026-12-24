@@ -9,12 +9,39 @@ extern crate jni;
 use std::sync::{LazyLock, Mutex};
 use clearevo_engine::protocol::ProtocolHint;
 use clearevo_engine::parser::feed_and_parse;
-use clearevo_engine::{diag, feed_guarded, State};
+use clearevo_engine::{diag, feed_guarded, inspect, State};
 use jni::JNIEnv;
 use jni::objects::{JClass};
 use jni::sys::{jbyteArray, jint, jstring};
 
-static CONTEXT: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State::new()));
+static CONTEXT: LazyLock<Mutex<State>> = LazyLock::new(|| {
+    let mut s = State::new();
+    s.diag.insp = Some(Box::default()); // live data: every line and what it did
+    Mutex::new(s)
+});
+
+// Live data (clearevo_engine::inspect): the last lines, memory only. Lock order: CONTEXT, then this; nothing takes them
+// the other way.
+static LIVE: LazyLock<Mutex<inspect::Ring>> = LazyLock::new(|| Mutex::new(inspect::Ring::default()));
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+/// `f` over the ring once it holds every row the parser has made, in the order of arrival.
+fn live<T>(f: impl FnOnce(&mut inspect::Ring) -> T) -> T {
+    let mut ctx = CONTEXT.lock().unwrap_or_else(|e| e.into_inner());
+    let mut ring = LIVE.lock().unwrap_or_else(|e| e.into_inner());
+    live_move(&mut ctx, &mut ring);
+    drop(ctx); // reading many rows must not hold the parser back
+    f(&mut ring)
+}
+
+fn live_move(ctx: &mut State, ring: &mut inspect::Ring) {
+    if let Some(p) = ctx.diag.insp.as_mut() {
+        inspect::ring_add(ring, inspect::take(p));
+    }
+}
 
 #[no_mangle]
 pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_feed_1bytes(
@@ -36,7 +63,11 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_fee
     let hint = ProtocolHint::from_i32(protocol_hint).unwrap_or(ProtocolHint::AutoDetectStream);
     // a poisoned lock only means an earlier parse panicked; feed_guarded reset the state
     let mut ctx = CONTEXT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(p) = ctx.diag.insp.as_mut() {
+        p.now_ms = now_ms();
+    }
     let json_str = feed_guarded(&mut ctx, data, hint, feed_and_parse);
+    live_move(&mut ctx, &mut LIVE.lock().unwrap_or_else(|e| e.into_inner()));
     env.new_string(json_str).map(|s| s.into_inner()).unwrap_or(std::ptr::null_mut())
 }
 
@@ -65,6 +96,54 @@ pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_dia
     let json = diag::diag_take(&mut ctx.diag);
     drop(ctx);
     env.new_string(json).map(|s| s.into_inner()).unwrap_or(std::ptr::null_mut())
+}
+
+/// Live data rows (inspect.rs ring_rows): after >= 0 the ones behind it, else the newest in front of `before`.
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_live_1rows(env: JNIEnv, _class: JClass, after: jni::sys::jlong, before: jni::sys::jlong, max: jint) -> jstring {
+    live_json(&env, |g| inspect::ring_rows(g, after, before, max.clamp(0, LIVE_ROWS_MAX) as usize))
+}
+
+/// The rows a viewer of a live share gets, at most `bytes` of JSON (inspect.rs ring_share).
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_live_1share(env: JNIEnv, _class: JClass, after: jni::sys::jlong, bytes: jint) -> jstring {
+    live_json(&env, |g| inspect::ring_share(g, after, bytes.max(0) as usize))
+}
+
+const LIVE_ROWS_MAX: jint = 5000;
+
+fn live_json(env: &JNIEnv, f: impl FnOnce(&mut inspect::Ring) -> serde_json::Value) -> jstring {
+    let s = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| live(f).to_string())).unwrap_or_else(|_| "{}".to_string());
+    env.new_string(s).map(|s| s.into_inner()).unwrap_or(std::ptr::null_mut())
+}
+
+/// Bytes that did not come from the receiver: what 1 = corrections in, 2 = sent to the receiver, 3 = sent to the caster.
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_live_1bytes(env: JNIEnv, _class: JClass, what: jint, data: jbyteArray) {
+    let Ok(b) = env.convert_byte_array(data) else { return };
+    let now = now_ms();
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        live(|g| match what {
+            1 => inspect::ring_corr(g, &b, now),
+            2 => inspect::ring_sent(g, "tx", &b, now),
+            3 => inspect::ring_sent(g, "up", &b, now),
+            _ => {}
+        })
+    }));
+}
+
+/// A line about the link itself ("connected", "link lost").
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_live_1event(env: JNIEnv, _class: JClass, id: jni::objects::JString) {
+    let Ok(id) = env.get_string(id) else { return };
+    let id: String = id.into();
+    let now = now_ms();
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| live(|g| inspect::ring_shell(g, "ev", "ev", &id, "", 0, now))));
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_libbluetooth_1gnss_1service_NativeParser_live_1clear(_env: JNIEnv, _class: JClass) {
+    live(inspect::ring_clear);
 }
 
 // Device serial ports (serial_port.rs): fd or -errno, bytes or 0 (timeout) or -errno.

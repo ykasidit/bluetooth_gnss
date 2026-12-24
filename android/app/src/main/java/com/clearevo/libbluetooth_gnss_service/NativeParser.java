@@ -13,6 +13,19 @@ public class NativeParser {
     /** Parser diagnostics since the last call (clearevo_engine diag.rs), versioned JSON. */
     public static native String diag();
 
+    // Live data (clearevo_engine inspect.rs; live_rows.java): the last lines and what each one did, memory only.
+    // rows: after >= 0 the ones behind it, else the newest in front of before (0 = the end); share: for a viewer.
+    public static native String live_rows(long after, long before, int max);
+
+    public static native String live_share(long after, int bytes);
+
+    // what 1 corrections in, 2 sent to the receiver, 3 sent to the caster
+    public static native void live_bytes(int what, byte[] data);
+
+    public static native void live_event(String id);
+
+    public static native void live_clear();
+
     // Device serial ports (rust/src/serial_port.rs): open = fd or -errno (path must be /dev/tty*);
     // read/write = bytes, 0 on timeout, or -errno; close = 0 or -errno. Raw 8N1, no flow control.
     public static native int serial_open(String path, int baud);

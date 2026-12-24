@@ -60,7 +60,7 @@ public final class share_sender {
     /** The phone's units, theme and region (share_logic.LOOK_KEYS), set by the app's shell; read while a share runs. */
     static volatile java.util.function.Supplier<Map<String, String>> look = HashMap::new;
 
-    public static final String STARTED = "started", BUSY = "busy", NO_CONSENT = "no_consent", NO_THREAD = "no_thread";
+    public static final String STARTED = "started", BUSY = "busy", NO_CONSENT = "no_consent", NO_THREAD = "no_thread", NOT_SAVED = "not_saved";
 
     /** What the page and share_status read; written by the loop (and stop) only. */
     static final class shown {
@@ -89,6 +89,8 @@ public final class share_sender {
         final File dir;
         final String name;
         final long since_ms = System.currentTimeMillis(); // shown as a time, never a deadline
+        final long live_floor = live_last(); // no line from before the share started leaves the phone
+        final AtomicLong live_after = new AtomicLong(live_floor);
 
         job(File dir, String name) {
             this.dir = dir;
@@ -108,11 +110,20 @@ public final class share_sender {
         }
     }
 
-    /** Start sharing under the stored consent. STARTED, BUSY (one runs), NO_CONSENT or NO_THREAD. */
+    /** Start sharing under the consent just given, which counts for this start only. STARTED, BUSY (one runs), NO_CONSENT
+     *  or NO_THREAD. */
     public static String start(File dir, @Nullable String typed_name) {
-        final share_store.saved st = share_store.load(dir);
+        final AtomicReference<share_store.saved> was = new AtomicReference<>(share_store.NONE);
+        final share_store.saved after = share_store.update(dir, (s) -> {
+            was.set(s);
+            return s.consent ? share_store.with_consent(s, false) : s;
+        });
+        final share_store.saved st = was.get();
         if (!st.consent)
             return NO_CONSENT;
+        if (after.consent) // the phone's storage is full: a consent that cannot be used up is not used
+            return NOT_SAVED;
+        Log.d(TAG, "share: the person read the warning and accepted it (warning " + share_store.CONSENT_V + ")");
         final String name = share_logic.clean_name(typed_name == null ? st.name : typed_name);
         final job j = new job(dir, name);
         if (!current.compareAndSet(null, j))
@@ -450,6 +461,8 @@ public final class share_sender {
             final byte[] buf = new byte[share_logic.RECV_MAX + 16];
             int have = 0, viewers = 0;
             long last_msg = ms(up_ns), last_ping = last_msg, last_data = -1, last_hello = -1, last_track = -1, version = -1;
+            long last_live = -1;
+            final Map<String, Long> live_to = new HashMap<>(); // the viewers who have Live data open -> until when it is sent
             String last_extra = "";
             for (;;) {
                 final long now = ms(up_ns);
@@ -492,6 +505,18 @@ public final class share_sender {
                         send_d(j, out, key, share_logic.KIND_TRACK, share_logic.PACK_ID, j.name, track, null); // not kept by the relay
                     last_track = now;
                 }
+                if (!shares)
+                    j.live_after.set(live_last()); // a DEMO shown here only: its lines are not for the viewers later either
+                else if (share_logic.live_wanted(live_to, now) && viewers > 0 && (last_live < 0 || now - last_live >= share_logic.LIVE_MS)) {
+                    final String rows = NativeParser.live_share(j.live_after.get(), share_logic.LIVE_BYTES);
+                    final long last = share_logic.live_last_of(rows);
+                    if (last > j.live_after.get()) {
+                        // not kept by the relay; a single viewer's own, so the others do not pay for it
+                        send_d(j, out, key, share_logic.KIND_LIVE, share_logic.PACK_ID, j.name, rows, null, share_logic.live_only(live_to));
+                        j.live_after.set(last);
+                    }
+                    last_live = now;
+                }
                 int n;
                 try {
                     n = in.read(buf, have, buf.length - have);
@@ -520,7 +545,14 @@ public final class share_sender {
                         put(j, out, ws_logic.close_frame(1000, mask()));
                         return;
                     } else if (f.opcode == ws_logic.OP_TEXT) {
-                        final int vw = share_logic.viewers_of(new String(f.payload, StandardCharsets.UTF_8));
+                        final String msg = new String(f.payload, StandardCharsets.UTF_8);
+                        final int ask = share_logic.live_ask(msg);
+                        if (ask != share_logic.LIVE_NONE) {
+                            if (ask == share_logic.LIVE_OPEN)
+                                j.live_after.set(j.live_floor); // what the last lines were, for the one who just opened it
+                            share_logic.live_asked(live_to, share_logic.asker_of(msg), ms(up_ns));
+                        }
+                        final int vw = share_logic.viewers_of(msg);
                         if (vw >= 0 && vw != viewers) {
                             Log.d(TAG, "share: viewers " + vw);
                             if (vw > viewers)
@@ -562,11 +594,22 @@ public final class share_sender {
         return o;
     }
 
+    /** The number of the newest Live data line. */
+    static long live_last() {
+        return share_logic.live_last_of(NativeParser.live_rows(-1, 0, 0));
+    }
+
     static long ms(long since_ns) {
         return (System.nanoTime() - since_ns) / 1_000_000L;
     }
 
     static void send_d(job j, OutputStream out, String key, String kind, String id, String name, String v_json, @Nullable String slot)
+            throws IOException {
+        send_d(j, out, key, kind, id, name, v_json, slot, null);
+    }
+
+    /** to: the one viewer it is for (the relay's id for it), null = all of them. */
+    static void send_d(job j, OutputStream out, String key, String kind, String id, String name, String v_json, @Nullable String slot, @Nullable String to)
             throws IOException {
         final byte[] iv = new byte[12];
         RNG.nextBytes(iv);
@@ -576,7 +619,7 @@ public final class share_sender {
             Log.repeat(TAG, "share too big", "share: a view state over the share's size was not sent");
             return;
         }
-        final String m = "{\"type\":\"d\",\"b\":\"" + b + (slot == null ? "\"}" : "\",\"slot\":\"" + slot + "\"}"); // b: base64, slot: ours
+        final String m = "{\"type\":\"d\",\"b\":\"" + b + (slot == null ? "" : "\",\"slot\":\"" + slot) + (to == null ? "" : "\",\"to\":\"" + to) + "\"}"; // b: base64, slot: ours, to: letters and digits (asker_of)
         if (m.length() > share_logic.SEND_MAX) {
             j.dropped.incrementAndGet();
             Log.repeat(TAG, "share too big", "share: a view state over the relay's message size was not sent");

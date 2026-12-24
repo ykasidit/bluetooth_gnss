@@ -9,7 +9,7 @@ and its tests before writing the port.
 
 - `pages/<id>.js` exports `page = { id, title, menu, mount(root, ctx) }`; add one import line to
   `pages/registry.js`. `title` is the English text (shown through `tr()`), `menu` the order in the menu (null =
-  not in it; Flutter's drawer order, lib/home.dart: Map 10, Position scatter 15, Receiver data 20,
+  not in it; Flutter's drawer order, lib/home.dart: Map 10, Position scatter 15, Live data 20 (id `rxdata`; since 2026-12-24 `top: true`: in the menu's first group, after Receiver details),
   Septentrio receiver 22 (only while its experimental switch is on), Recorded files 25, Share live 35 (web screen only, phase 6), Settings 40, Mock
   location setup 70, Help 80, Report a problem (the log) 85, About 90). `mount` builds into `root`; `ctx.signal` aborts when the
   page is left (every wait and every dialog takes it), `ctx.sub` / `ctx.params` are the address parts, `ctx.go(id,

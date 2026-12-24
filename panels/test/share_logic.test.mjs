@@ -35,7 +35,6 @@ test('broken answers are "not known", never a share that runs or a foreign link'
 		assert.equal(shareModel({ state: 'live', link: bad }).link, '', bad);
 	assert.equal(shareModel({ state: 'live', viewers: -1 }).viewers, 0);
 	assert.equal(shareModel({ state: 'live', viewers: 1.5 }).viewers, 0);
-	assert.equal(shareModel({ state: 'live', consent: 'true' }).consent, false);
 });
 
 test('status words', () => {

@@ -10,7 +10,7 @@ import java.nio.file.Files;
 
 // What sharing keeps on the phone (batray_merge phase 6), in its own file in the app's private files, never in the
 // settings the settings file, a link or a device manager can write: the person's consent (set only by their tick in
-// the share warning, as the experimental switches, R12-D), the share name, and the last room with its publisher
+// the share warning, used up by the start that follows, as the experimental switches, R12-D), the share name, and the last room with its publisher
 // token and key (BatRay's "use the last share link": the same link keeps working for its viewers). Read and written
 // whole (Util.write_whole). Nothing of it reaches the trace.
 public final class share_store {
@@ -18,8 +18,9 @@ public final class share_store {
     }
 
     public static final String FILE = "share.json";
-    /** The warning a consent was given to; a warning that names more is asked again (2: the path and the receiver's name). */
-    static final int CONSENT_V = 2;
+    /** The warning a consent was given to (2: the path and the receiver's name; 3: Live data). It is for one start only
+     *  (owner, 2026-12-24): share_sender.start uses it up. */
+    static final int CONSENT_V = 3;
 
     /** The stored values; a missing or unreadable file is "nothing stored, no consent". */
     public static final class saved {

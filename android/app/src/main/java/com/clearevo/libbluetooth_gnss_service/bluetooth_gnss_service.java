@@ -698,6 +698,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         if (!rx_tap.SENT.equals(st))
             return st;
         l.add_send_buffer(data);
+        live_rows.tx(data);
         if (!"file".equals(kind))
             log(TAG, rx_tap.send_log_text(kind, data.length));
         return st;
@@ -1757,7 +1758,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             // the trace never holds the position: length and interval only
             Log.repeat(TAG, what + " gga sent to ntrip", "ntrip: GGA from the " + (what.equals("typed") ? "typed position" : "phone's own position")
                     + " sent to the caster (" + gga.length() + " bytes; every " + c.gga_every_ms / 1000 + " s while connected)");
-            m.send_buff_to_server(gga.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            final byte[] b = gga.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+            m.send_buff_to_server(b);
+            live_rows.up(b);
         } catch (Exception e) {
             event_fail(TAG, "ntrip send " + what + " GGA", e);
         }
@@ -1867,6 +1870,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                         if (gen != m_ntrip_gen)
                             return; // stopped or replaced meanwhile
                         m_ntrip_up_ns = System.nanoTime();
+                        live_rows.event(live_rows.CORR_UP);
                         m_ntrip_reason = null;
                         m_fixed_gga_ns = 0; // the typed position goes out at once on a new stream
                         ntrip_stats.up(st, m_ntrip_up_ns);
@@ -1973,6 +1977,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             }
 
             public void state(boolean up, Exception why) {
+                if (up != m_radio_up)
+                    live_rows.event(up ? live_rows.CORR_UP : live_rows.CORR_DOWN);
                 m_radio_up = up;
                 if (up) {
                     ntrip_stats st = m_ntrip_stats;
@@ -2001,6 +2007,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             if (st != null)
                 ntrip_stats.add(st, b, System.nanoTime());
             rtcm_rec(b); // saved with the recording like a caster's RTCM
+            live_rows.corr(b);
             final gnss_link l = g_rfcomm_mgr;
             if (l != null)
                 l.add_send_buffer(b);
@@ -2045,6 +2052,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                 ntrip_stats.add(st, read_buff, System.nanoTime());
             ntrip_steady();
             rtcm_rec(read_buff);
+            live_rows.corr(read_buff);
             if (m_ntrip_away_ns != 0) {
                 m_ntrip_dropped_away += read_buff.length; // the receiver is away: nowhere to send it
                 return;
@@ -2187,8 +2195,10 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     return;
                 }
                 try {
-                    for (byte[] c : cmds)
+                    for (byte[] c : cmds) {
                         l.add_send_buffer(c);
+                        live_rows.tx(c);
+                    }
                 } catch (Throwable t) {
                     gsv_ask.not_sent(s);
                     throw t;
@@ -2287,6 +2297,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
 
         if (g_rfcomm_mgr != null) {
             was_connected = g_rfcomm_mgr.is_connected();
+            if (was_connected || m_link_lost)
+                live_rows.event(m_link_lost ? live_rows.LINK_LOST : live_rows.LINK_DOWN);
             close_link(g_rfcomm_mgr);
         }
 
@@ -2328,6 +2340,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
     // the corrections stream and its session state; the phone position for GGA stops with it
     void close_ntrip() {
         NTRIP_GEN.incrementAndGet(this); // a try in flight reports nothing after this
+        if (m_ntrip_up_ns != 0)
+            live_rows.event(live_rows.CORR_DOWN);
         m_ntrip_up_ns = 0; // our own close is not "the caster dropped it"
         m_ntrip_away_ns = 0;
         if (m_ntrip_conn_mgr != null) {
@@ -2459,6 +2473,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                     + (steady_needed_ns(failed, m_link_drops) == LINK_EPISODE_NS ? (LINK_EPISODE_NS / 60_000_000_000L) + " min)" : "a minute)"));
         log(TAG, "on_rfcomm_connected()");
         m_reconnect_tries = 0; // the give-up count is per outage
+        live_rows.event(live_rows.LINK_UP);
         ntrip_receiver_back();
         rec_link_back();
         radio_start(); // a USB radio's corrections need a receiver to go to
@@ -2489,9 +2504,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
             new Thread() {
                 public void run() {
                     try {
-                        g_rfcomm_mgr.add_send_buffer(fromHexString("B5 62 06 01 03 00 F1 00 01 FC 13"));  //enable pubx config data - for pubx accuracies
-                        g_rfcomm_mgr.add_send_buffer(fromHexString("B5 62 0A 04 00 00 0E 34"));  //poll ubx-mon-ver for hardware/firmware info of the receiver
-                        g_rfcomm_mgr.add_send_buffer(fromHexString("B5 62 0A 28 00 00 32 A0"));  //poll ubx-mon-gnss default system-settings
+                        send_query("B5 62 06 01 03 00 F1 00 01 FC 13");  //enable pubx config data - for pubx accuracies
+                        send_query("B5 62 0A 04 00 00 0E 34");  //poll ubx-mon-ver for hardware/firmware info of the receiver
+                        send_query("B5 62 0A 28 00 00 32 A0");  //poll ubx-mon-gnss default system-settings
                     } catch (Exception e) {
                         log(TAG, "m_ubx_send_enable_extra_used_packets exception: "+ getStackTraceString(e));
                     }
@@ -2733,7 +2748,9 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
                                     String send_str = (nmea.strip()) + "\r\n";
                                     // app_trace.txt is shared by users: no position in it
                                     Log.repeat(TAG, "gga sent to ntrip", "ntrip: GGA sent to the caster (" + send_str.length() + " bytes; every " + every / 1000 + " s while connected)");
-                                    m_ntrip_conn_mgr.send_buff_to_server(send_str.getBytes("ascii"));
+                                    final byte[] gga_bytes = send_str.getBytes("ascii");
+                                    m_ntrip_conn_mgr.send_buff_to_server(gga_bytes);
+                                    live_rows.up(gga_bytes);
                                 }
                             } else {
                                 m_last_ntrip_gga_send_ts = 0;
@@ -2826,11 +2843,19 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         }
     }
 
+    private void send_query(String hex) {
+        final byte[] b = fromHexString(hex);
+        g_rfcomm_mgr.add_send_buffer(b);
+        live_rows.tx(b);
+    }
+
     // the one place a position made from a binary fix leaves for the caster (tests replace it)
     void caster_send(byte[] b) throws Exception {
         final ntrip_conn_mgr m = m_ntrip_conn_mgr;
-        if (m != null)
+        if (m != null) {
             m.send_buff_to_server(b);
+            live_rows.up(b);
+        }
     }
 
     volatile int m_link_gen = 0; // bumped at each start / connect and per connect thread, main thread only
@@ -3268,6 +3293,7 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         Log.set_quiet(false); // the watcher thread may have started quiet (a retry after a failure)
         final long up = m_ntrip_up_ns;
         if (up != 0) {
+            live_rows.event(live_rows.CORR_DOWN);
             final ntrip_conn_mgr mm = m_ntrip_conn_mgr;
             m_ntrip_reason = mm != null && mm.m_read_timed_out ? ntrip_reason.TIMED_OUT : ntrip_reason.DROPPED;
             final ntrip_stats st = m_ntrip_stats;

@@ -30,6 +30,12 @@ If the navigation app does not follow, please open an issue with your Android ve
 
 Note: older store text mentioned a debug file named `bt_gnss_test_debug_mock_location_1_1_mode_flag`. Versions 3.x no longer read that file; use the offset test above.
 
+Live data and Share live
+-----------
+
+- **Live data** (menu, or the card on the main screen): every line from the receiver, the corrections from the caster and what the app sent, for about the last 10 minutes of a 10 Hz receiver, in memory. Tap a line and the view pauses: what the app did with it, which value it changed (old and new), and every value as it was at that line with the line that set it. Search by sentence, value or result (`gga height`, `refused`, `corr`).
+- **Share live**: a link that shows this device's screen in a browser, its position and Live data included, while you share. End-to-end encrypted: the key is in the link, the relay cannot read what it passes on. The app asks before **every** share, and writes in its own log on the device that you accepted (no position, no link).
+
 Build instructions
 -----------
 

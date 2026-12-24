@@ -1,25 +1,26 @@
-// Receiver data (lib/rx_data_screen.dart): what the receiver sends, live, and a box to send it commands. The lines
-// come from the Java tap (rx_tap_open / rx_tap_poll every 250 ms, single flight / rx_tap_close) and live in this
-// page's memory only (the last 2000): nothing here writes a line, a command or a file name to the trace. Tap a UBX
-// or RTCM line to see its decoded fields; Save = the receiver log (log_bt_rx + rx_log_set). The u-blox card is on
-// the main screen (ublox-card.js), as in the Flutter screen.
+// Live data (docs/live_data_spec.md; "Receiver data" until 2026-12-24): every line from the receiver, the corrections and
+// what the app sent, live, with its search, Pause and what each line changed (live-view.js), and under it the box to send
+// the receiver a command and the switch that saves its data to a file. The lines live in memory only: nothing here writes
+// a line, a command or a file name to the trace. The u-blox card is on the main screen (ublox-card.js).
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
-import { icon, setIcon, setLabel } from '../icons.js';
-import { call, callOr, listen } from '../bridge.js';
+import { icon } from '../icons.js';
+import { call, callOr, isViewer, listen } from '../bridge.js';
 import { tr } from '../lang.js';
 import { pref, watchPrefs } from '../prefs.js';
 import { isAbort, sleep } from '../sync.js';
-import { chev, lead, dialog, el, notice, switchRow, syncChildren } from '../ui.js';
+import { chev, dialog, el, notice, switchRow } from '../ui.js';
 import * as L from '../rx-data-logic.js';
-import { rxDecode } from '../rx-decode-logic.js';
-import { dlog, rxSend, tapClose, tapOpen, tapPoll, tapReader } from '../rx-tap.js';
+import { linesText } from '../live-data-logic.js';
+import { liveView } from '../live-view.js';
+import { dlog, rxSend } from '../rx-tap.js';
 import { clearShareTmp } from '../track-files.js';
 import { copyText } from '../clip.js';
 
 const KEYS = ['logfile_rx', 'logfile_rx_n_bytes', 'logfile_paused'];
 const PICK_MS = 600000; // the system file picker waits for the person
 const SHARE_MS = 600000; // the share sheet waits for the person
-const SCROLL_HOLD_PX = 24;
+const SHARE_PART = 2000; // lines written at once
+const COPY_MAX = 2000; // lines Copy takes (the newest); Share takes them all, as a file
 
 let styled = false;
 function style() {
@@ -28,191 +29,47 @@ function style() {
 	styled = true;
 	document.head.append(el('style', null, `
 .rx .tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
-.rx .chips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; }
-.rx .chips button { white-space: nowrap; font-variant-numeric: tabular-nums; flex: 0 0 auto; }
 .rx button:disabled { opacity: 0.5; }
-.rx .list { height: 55vh; min-height: 200px; overflow-y: auto; background: var(--bg); border: 1px solid var(--free); border-radius: 12px; margin: 8px; position: relative; }
-.rx .ln { display: block; width: 100%; text-align: left; min-height: 0; padding: 1px 8px; margin: 0; border: 0; border-radius: 0; background: none;
-	font: 12px/1.35 monospace; font-variant-numeric: tabular-nums; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
-.rx button.ln { cursor: pointer; text-decoration: underline dotted var(--free); }
-.rx .ln.bin { color: var(--dim); }
-.rx .ln.dec { color: var(--ok); }
-.rx .ln.bad { color: var(--warn); }
-.rx .empty { color: var(--dim); text-align: center; padding: 24px 8px; }
-.rx .follow { position: sticky; bottom: 8px; float: right; margin: 0 8px; }
 .rx input.f { width: 100%; box-sizing: border-box; min-height: 44px; background: var(--bg); color: var(--fg); border: 1px solid var(--free);
 	border-radius: 12px; padding: 0 8px; font: 14px monospace; }
 .rx .mono { font-family: monospace; font-size: 13px; overflow-wrap: anywhere; }
 .rx .chk { display: flex; align-items: center; gap: 10px; min-height: 48px; }
 .rx .chk input { width: 24px; height: 24px; }
 .rx .prel { white-space: pre-line; }
-.rxdec .r { margin-bottom: 4px; white-space: pre-wrap; }
-.rxdec .k { color: var(--dim); }
-.rxdec .v { font-family: monospace; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 `));
-}
-
-/** The decoded fields of a tapped frame line, in a dialog (shown only here, never logged: they hold positions). */
-async function showFields(l, signal) {
-	const d = rxDecode(l.kind, l.text, tr);
-	const body = d ? [...d.rows.map(([k, v]) => el('div', { class: 'r' }, el('span', { class: 'k' }, `${k}  `), el('span', { class: 'v' }, v))),
-		...d.notes.map((n) => el('p', { class: 'dim' }, n))] : [el('p', null, tr('These bytes are not a whole frame that can be decoded.'))];
-	await dialog(d ? d.title : l.id, [el('div', { class: 'rxdec' }, ...body)], [[null, tr('Close'), { main: true }]], { signal });
 }
 
 export const page = {
 	id: 'rxdata',
-	title: 'Receiver data',
+	title: 'Live data',
 	menu: 20,
 	icon: 'terminal',
-	async mount(root, { signal }) {
+	top: true, // stands with the main screen's sections, under Receiver details (owner, 2026-12-24)
+	async mount(root, { signal, params }) {
 		style();
 		root.classList.add('rx');
 		const st = {
-			ring: L.ringOf(), stats: L.statsOf(), counts: [],
-			connected: false, writable: false, droppedBytes: 0, droppedLines: 0,
-			paused: false, scrolledUp: false, frozen: null, frozenTotal: 0, filter: new Set(),
-			rev: 0, shownRev: -1,
+			connected: false, writable: false,
 			mode: 'text', nmeaCs: true, crlf: true, ubxCs: false, sendOpen: false, sendingFile: false, stopFile: false, sendNote: '',
 			p: {}, logDir: '',
 		};
-		const t0 = performance.now(); // rates: a monotonic clock
-		const now = () => performance.now() - t0;
+		const view = liveView({ signal, seq: Number(params?.line) || 0, onState: (s) => {
+			if (st.connected === s.connected && st.writable === s.writable)
+				return;
+			st.connected = s.connected;
+			st.writable = s.writable;
+			renderSave();
+			renderSendState();
+		} });
 
 		// ---- the elements (made once; renders update them) ----
-		const statusEl = el('p', { class: 'dim', id: 'rx_status' });
-		const pauseBtn = el('button', { type: 'button', id: 'rx_pause' }, icon('pause'), el('span', { class: 'bl' }));
-		const chipsEl = el('div', { class: 'chips', role: 'group', 'aria-label': tr('Show only these (tap again to show all)') });
 		const saveEl = el('p', { class: 'dim', id: 'rx_save' });
 		const sendToggle = el('button', { type: 'button', id: 'rx_send_open', 'aria-expanded': 'false', 'aria-controls': 'rx_sendbox' }, icon('send'), el('span', { class: 'bl' }, tr('Send to the receiver')), chev());
 		const sendBox = el('div', { id: 'rx_sendbox', class: 'unfold', hidden: true });
-		const listEl = el('div', { class: 'list', id: 'rx_list', role: 'log', 'aria-label': tr('Receiver data') });
-		const linesEl = el('div');
-		const lineNodes = new WeakMap(); // line -> its node (lines are kept objects in the ring)
-		const emptyEl = el('div', { class: 'empty' });
-		const followBtn = el('button', { type: 'button', class: 'follow main', id: 'rx_follow', hidden: true });
-		listEl.append(linesEl, followBtn);
-
-		const source = () => st.frozen ?? st.ring.lines;
-		const visible = () => L.rxFiltered(source(), st.filter);
-
-		function hold(paused, scrolledUp) {
-			const was = st.paused || st.scrolledUp;
-			st.paused = paused;
-			st.scrolledUp = scrolledUp;
-			const held = st.paused || st.scrolledUp;
-			if (held && !was) {
-				st.frozen = [...st.ring.lines];
-				st.frozenTotal = st.ring.total;
-			} else if (!held && was) {
-				st.frozen = null;
-			}
-			st.rev++;
-			renderAll();
-		}
-
-		function follow() {
-			listEl.scrollTop = listEl.scrollHeight;
-			hold(false, false);
-		}
-
-		function take(p) {
-			const t = now();
-			if (p.lines.length) {
-				L.ringAdd(st.ring, p.lines);
-				L.statsAddAll(st.stats, p.lines, t);
-				st.rev++;
-			}
-			st.counts = L.statsSnapshot(st.stats, t);
-			st.connected = p.connected;
-			st.writable = p.writable;
-			st.droppedBytes += p.droppedBytes;
-			st.droppedLines += p.droppedLines;
-		}
-
-		function clear() {
-			L.ringClear(st.ring);
-			L.statsClear(st.stats);
-			st.frozen = st.paused || st.scrolledUp ? [] : null;
-			st.frozenTotal = 0;
-			st.counts = [];
-			st.droppedBytes = 0;
-			st.droppedLines = 0;
-			st.rev++;
-			renderAll();
-		}
 
 		// ---- renders ----
 
-		function renderLines() {
-			if (st.shownRev === st.rev)
-				return;
-			st.shownRev = st.rev;
-			const v = visible();
-			// a line keeps its node while it is shown (syncChildren): a tap on a decodable line spans the next poll
-			const kids = v.map((l) => {
-				let n = lineNodes.get(l);
-				if (!n) {
-					const text = `${L.rxTime(l.ts)}  ${L.rxViewText(l, tr)}`;
-					const cls = l.kind === 'decoded' ? 'ln dec' : l.kind === 'nmea' && l.cs < 0 ? 'ln bad' : l.kind === 'nmea' || l.kind === 'text' ? 'ln' : 'ln bin';
-					n = l.kind === 'ubx' || l.kind === 'rtcm'
-						? el('button', { type: 'button', class: cls, onclick: () => void showFields(l, signal) }, text)
-						: el('div', { class: cls }, text);
-					lineNodes.set(l, n);
-				}
-				return n;
-			});
-			if (!v.length) {
-				const t = st.ring.total === 0 ? tr('No data from the receiver yet.') : tr('No lines match the filter.');
-				if (emptyEl.textContent !== t)
-					emptyEl.textContent = t;
-				kids.push(emptyEl);
-			}
-			syncChildren(linesEl, kids);
-			const held = st.paused || st.scrolledUp;
-			followBtn.hidden = !held;
-			followBtn.textContent = tr('Show new lines ({frozenTotal})', { frozenTotal: st.ring.total - st.frozenTotal });
-			if (!held)
-				listEl.scrollTop = listEl.scrollHeight;
-		}
-
-		// one chip per sentence id, kept over the 250 ms poll (final 2 gate: a tap on a chip spans a poll); only its
-		// text and pressed state are written
-		const chipEls = new Map();
-		function renderChips() {
-			const kids = st.counts.map((c) => {
-				let b = chipEls.get(c.id);
-				if (!b) {
-					b = el('button', { type: 'button', title: tr('Show only these (tap again to show all)'), onclick: () => {
-						if (st.filter.has(c.id))
-							st.filter.delete(c.id);
-						else
-							st.filter.add(c.id);
-						st.rev++;
-						renderAll();
-					} });
-					chipEls.set(c.id, b);
-				}
-				const t = L.chipText(c);
-				if (b.textContent !== t)
-					b.textContent = t;
-				const pressed = String(st.filter.has(c.id));
-				if (b.getAttribute('aria-pressed') !== pressed)
-					b.setAttribute('aria-pressed', pressed);
-				return b;
-			});
-			const ids = new Set(st.counts.map((c) => c.id));
-			for (const k of [...chipEls.keys()])
-				if (!ids.has(k))
-					chipEls.delete(k);
-			syncChildren(chipsEl, kids);
-		}
-
-		function renderStatus() {
-			statusEl.textContent = L.statusLineText(st, tr);
-			setLabel(pauseBtn, st.paused ? tr('Paused (tap to show new lines)') : tr('Pause'));
-			setIcon(pauseBtn, st.paused ? 'play_arrow' : 'pause');
-			pauseBtn.setAttribute('aria-pressed', String(st.paused));
+		function renderSave() {
 			saveEl.textContent = L.saveText({ save: pref('log_bt_rx', false) === true, connected: st.connected, name: st.p.logfile_rx, bytes: st.p.logfile_rx_n_bytes,
 				paused: st.p.logfile_paused, dir: st.logDir }, tr);
 		}
@@ -291,15 +148,6 @@ export const page = {
 						st.stopFile = true;
 					} }, tr('Stop'))),
 				el('p', { class: 'dim prel', id: 'rx_note', role: 'status' }));
-			renderSendState();
-		}
-
-		function renderAll() {
-			if (signal.aborted)
-				return;
-			renderStatus();
-			renderChips();
-			renderLines();
 			renderSendState();
 		}
 
@@ -386,10 +234,10 @@ export const page = {
 		}
 
 		async function copy() {
-			const v = visible();
+			const v = view.shown().slice(-COPY_MAX);
 			let ok;
 			try {
-				ok = await copyText(L.rxShareText(v, tr), signal);
+				ok = v.length > 0 && await copyText(linesText(v, tr), signal);
 			} catch (e) {
 				if (isAbort(e))
 					return;
@@ -401,25 +249,30 @@ export const page = {
 		}
 
 		async function share() {
-			const lines = visible();
+			const lines = view.shown();
 			if (!lines.length)
+				return;
+			const ok = await dialog(tr('Share {lines} lines?', { lines: lines.length }), [el('p', null, tr('They hold positions: where the receiver is and has been.'))],
+				[[false, tr('Cancel')], [true, tr('Share'), { main: true }]], { signal });
+			if (ok !== true || signal.aborted)
 				return;
 			const name = L.rxShareName(new Date());
 			try {
 				await clearShareTmp(); // the last share's file; this one stays for the app the person picks
-				await call('file_write', { dir: 'share_tmp', name, b64: L.b64Of(new TextEncoder().encode(L.rxShareText(lines, tr))), append: false }, { signal });
+				for (let i = 0; i < lines.length; i += SHARE_PART)
+					await call('file_write', { dir: 'share_tmp', name, b64: L.b64Of(new TextEncoder().encode(linesText(lines.slice(i, i + SHARE_PART), tr))), append: i > 0 }, { signal });
 				await call('share_file', { dir: 'share_tmp', name, mime: 'text/plain', subject: tr('Receiver data ({lines} lines)', { lines: lines.length }) }, { ms: SHARE_MS, signal });
 			} catch (e) {
 				if (isAbort(e))
 					return;
-				dlog(`receiver data: could not share the lines: ${e && e.code ? e.code : 'failed'}`); // the code only: a message can carry a path
+				dlog(`live data: could not share the lines: ${e && e.code ? e.code : 'failed'}`); // the code only: a message can carry a path
 				notice(tr('Could not share the lines. Copy them instead.'));
 				void clearShareTmp(); // not handed to an app
 			}
 		}
 
 		async function setSave(on) {
-			renderStatus();
+			renderSave();
 			if (!st.connected)
 				return; // the setting applies at the next connect
 			const ok = await callOr('rx_log_set', { on, types: L.recTypes((k) => pref(k, null)) }, null, { signal });
@@ -429,74 +282,41 @@ export const page = {
 				notice(tr('Could not start saving. See Report a problem in the menu.'));
 		}
 
-		// ---- the poll loop: one at a time, 250 ms after the previous answer ----
-
-		async function pollRun() {
-			const tap = tapReader();
-			try {
-				await tapOpen(tap, signal);
-				for (;;) {
-					const p = await tapPoll(tap, signal);
-					if (signal.aborted)
-						return;
-					if (p)
-						take(p);
-					renderAll();
-					await sleep(L.RX_POLL_MS, signal);
-				}
-			} catch (e) {
-				if (!isAbort(e))
-					throw e;
-			} finally {
-				void tapClose(tap);
-			}
-		}
-
 		// ---- the page ----
 
-		pauseBtn.addEventListener('click', () => (st.paused ? follow() : hold(true, st.scrolledUp)));
-		followBtn.addEventListener('click', () => follow());
 		sendToggle.addEventListener('click', () => {
 			st.sendOpen = !st.sendOpen;
 			renderSendBox();
 		});
-		listEl.addEventListener('scroll', () => {
-			const up = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight > SCROLL_HOLD_PX;
-			if (up !== st.scrolledUp)
-				hold(st.paused, up);
-		});
-		root.append(
-			el('section', { class: 'card' },
-				lead(tr("What the receiver sends, as it arrives. Kept in this phone's memory only while this page is open (the last {rxLinesMax} lines); Save writes the receiver's data to a file.", { rxLinesMax: L.RX_LINES_MAX }), tr('Receiver data')),
-				statusEl,
-				el('div', { class: 'tools' }, pauseBtn,
-					el('button', { type: 'button', class: 'iconbtn', id: 'rx_copy', title: tr('Copy the shown lines'), onclick: () => void copy() }, icon('content_copy'), el('span', { class: 'bl' }, tr('Copy the shown lines'))),
-					el('button', { type: 'button', class: 'iconbtn', id: 'rx_share', title: tr('Share the shown lines as a text file'), onclick: () => void share() }, icon('share'), el('span', { class: 'bl' }, tr('Share the shown lines as a text file'))),
-					el('button', { type: 'button', class: 'iconbtn', id: 'rx_clear', title: tr('Clear'), onclick: () => clear() }, icon('delete'), el('span', { class: 'bl' }, tr('Clear')))),
-				chipsEl,
+		view.root.querySelector('.tools')?.append(el('button', { type: 'button', class: 'iconbtn', id: 'rx_copy', title: tr('Copy the shown lines'), onclick: () => void copy() }, icon('content_copy'), el('span', { class: 'bl' }, tr('Copy the shown lines'))));
+		root.append(view.root);
+		if (!isViewer())
+			root.append(el('section', { class: 'card' },
+				el('p', { class: 'dim' }, tr("The last 10 minutes of a 10 Hz receiver are kept in this phone's memory. Positions are in these lines: they are never part of the report you send with Report a problem.")),
+				el('div', { class: 'tools' }, el('button', { type: 'button', id: 'rx_share', onclick: () => void share() }, icon('share'), tr('Share the shown lines')),
+					el('button', { type: 'button', id: 'rx_clear', onclick: () => void view.clear() }, icon('delete'), tr('Clear'))),
 				switchRow('log_bt_rx', tr('Save to a file'), tr('The same log as Settings > Save a log of positions and receiver data'), { onChange: (v) => setSave(v) }),
 				saveEl,
-				sendToggle, sendBox),
-			listEl);
+				sendToggle, sendBox));
 
 		const offEngine = listen('engine', (ev) => {
 			st.p = L.paramsStep(st.p, ev, KEYS);
-			renderStatus();
+			renderSave();
 		});
 		const offPrefs = watchPrefs((k) => {
 			if (k === 'log_bt_rx')
-				renderStatus();
+				renderSave();
 		});
 		signal.addEventListener('abort', () => {
 			offEngine();
 			offPrefs();
 		}, { once: true });
-		renderAll();
-		void pollRun();
+		renderSave();
+		void view.run();
 		const dir = await callOr('get_log_dir', null, '', { signal });
 		if (signal.aborted)
 			return;
 		st.logDir = typeof dir === 'string' ? dir : '';
-		renderStatus();
+		renderSave();
 	},
 };

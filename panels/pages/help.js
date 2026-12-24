@@ -59,6 +59,9 @@ export const page = {
 			p('• Another app (for example a GIS app with its own Bluetooth connection) may hold the receiver: a receiver usually talks to one app at a time.'),
 			p('• If the connection stops when the screen is off, turn battery optimization off for Bluetooth GNSS (the words differ between phones).'),
 			row(button(tr('Open battery optimization'), battery, { id: 'help_battery', icon: 'battery_status_good' })),
+			h('Live data and Share live'),
+			p('Live data shows every line from the receiver, the corrections and what the app sent, for about the last 10 minutes of a 10 Hz receiver. Tap a line: the view pauses and shows what the app did with it and which value it changed. Resume goes on.'),
+			p('Share live shows this device\'s screen to anyone who has your link, its position and Live data included, from the moment you start. The app asks you before every share. Stop, Disconnect or Exit app ends it.'),
 			h('More help'),
 			row(button(tr('Troubleshooting (README)'), readme, { id: 'help_readme', icon: 'menu_book' }), button(tr('Report a problem'), () => go('log'), { id: 'help_issues', icon: 'bug_report' }))));
 	},

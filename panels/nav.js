@@ -73,6 +73,9 @@ function scrollToSection(id) {
 
 function openSection(id) {
 	setMenu(false);
+	const fold = $(id);
+	if (fold instanceof HTMLDetailsElement)
+		fold.open = true;
 	if (!current) {
 		scrollToSection(id);
 		return;
@@ -115,9 +118,8 @@ function buildMenu() {
 	list.append(el('a', { href: hashOf(MAIN), onclick: () => openSection('page-main'), 'data-main': true }, icon('bluetooth_connected'), tr('Main screen')));
 	for (const [words, id, needs, ic] of SECTIONS)
 		list.append(el('button', { type: 'button', class: 'sec', 'data-needs': needs, onclick: () => openSection(id) }, icon(ic), tr(words)));
-	list.append(el('div', { class: 'mh', role: 'separator' }));
-	for (const p of rows)
-		list.append(el('a', { href: hashOf(p.id), onclick: () => setMenu(false), 'data-page': p.id }, icon(p.icon || 'info'), tr(p.menuTitle || p.title)));
+	const pageRow = (p) => el('a', { href: hashOf(p.id), onclick: () => setMenu(false), 'data-page': p.id }, icon(p.icon || 'info'), tr(p.menuTitle || p.title));
+	list.append(...rows.filter((p) => p.top).map(pageRow), el('div', { class: 'mh', role: 'separator' }), ...rows.filter((p) => !p.top).map(pageRow));
 	m.append(list);
 	sectionRows();
 	menuHere();

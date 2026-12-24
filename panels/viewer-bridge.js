@@ -3,7 +3,7 @@
 // viewer page (clearevo.com/btgnss/), which opens the encrypted share and posts each state here. Decisions are
 // viewer-logic.js. The key never comes here, nothing goes to the phone.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
-import { viewerAnswer, viewerState, viewerTake, viewerTrack } from './viewer-logic.js';
+import { viewerAnswer, viewerLive, viewerState, viewerTake, viewerTrack } from './viewer-logic.js';
 
 const S = viewerState();
 /** @type {any[]} */
@@ -39,6 +39,8 @@ function answer(m) {
 		toPage({ k: 'answer', id: m.id, ok: true, value: true });
 		return;
 	}
+	if (m.method === 'live_rows')
+		window.parent.postMessage({ k: 'live_want' }, location.origin); // something here shows them: the parent asks the phone
 	toPage({ k: 'answer', id: m.id, ...viewerAnswer(S, m.method, m.args) });
 	// the page asks this every 2 s: the state again, or one that came before the page listened is never shown
 	if (m.method === 'is_bt_connected')
@@ -49,6 +51,10 @@ window.addEventListener('message', (ev) => {
 	if (ev.source !== window.parent || ev.origin !== location.origin || !ev.data || typeof ev.data !== 'object')
 		return;
 	const d = ev.data;
+	if (d.k === 'shared_live') {
+		viewerLive(S, d.v);
+		return;
+	}
 	const out = d.k === 'shared' ? viewerTake(S, d.v) : d.k === 'shared_track' ? viewerTrack(S, d.rows) : [];
 	if (S.view !== null && early.length) {
 		const calls = early;

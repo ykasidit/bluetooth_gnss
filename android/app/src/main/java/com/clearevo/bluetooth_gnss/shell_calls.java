@@ -2,6 +2,7 @@ package com.clearevo.bluetooth_gnss;
 
 import com.clearevo.libbluetooth_gnss_service.Log;
 import com.clearevo.libbluetooth_gnss_service.NativeParser;
+import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
 import com.clearevo.libbluetooth_gnss_service.json_value;
 
 import org.jspecify.annotations.Nullable;
@@ -52,11 +53,28 @@ final class shell_calls {
     static final String CRASH_LAST = "crash_last";
     static final String CRASH_TOLD = "crash_told";
 
-    static final Set<String> METHODS = Set.of(EXIT_APP, CRASH_LAST, CRASH_TOLD, APP_INFO, OPEN_URL, SHARE_TEXT, SHARE_FILE, SHARE_FILES, KEEP_SCREEN_ON,
+    static final String LIVE_ROWS = "live_rows";
+    static final String LIVE_CLEAR = "live_clear";
+
+    static final Set<String> METHODS = Set.of(LIVE_ROWS, LIVE_CLEAR, EXIT_APP, CRASH_LAST, CRASH_TOLD, APP_INFO, OPEN_URL, SHARE_TEXT, SHARE_FILE, SHARE_FILES, KEEP_SCREEN_ON,
             COPY_TEXT, FILES_LIST, FILE_READ, FILE_WRITE, FILE_DELETE, FILE_RENAME, VIEW_TRACK, VIEW_SAMPLES, VIEW_CLEAR_TRACK,
             VIEW_CLEAR_SAMPLES, VIEW_CLEAR_TRIP, SETTINGS_FETCH, SETTINGS_FETCH_CANCEL, MAP_FILE_OPEN, CLOSE_MAP_FILE);
 
+    static final int LIVE_ROWS_MAX = 2000;
+
     private shell_calls() {
+    }
+
+    /** The engine's rows with what the send box needs to know of the link: {"connected", "writable", "v", "rows", ...}. */
+    static String live_answer(String rows) {
+        final bluetooth_gnss_service s = bluetooth_gnss_service.curInstance;
+        final String link = "{\"connected\":" + (s != null && s.is_bt_connected()) + ",\"writable\":" + (s != null && s.link_takes_writes());
+        return rows.length() > 2 ? link + "," + rows.substring(1) : link + "}";
+    }
+
+    // absent, or a number a long can hold
+    private static boolean whole(@Nullable Object v) {
+        return v == null || v instanceof Number && Double.isFinite(((Number) v).doubleValue());
     }
 
     static void handle(shell_host h, app_call call, app_result r) {
@@ -136,6 +154,23 @@ final class shell_calls {
                 run(h, m, () -> shell_files.outcome.ok(new json_value.raw(NativeParser.view_rows(which, after))), r);
                 return;
             }
+            case LIVE_ROWS: {
+                final Object a = call.argument("after"), b = call.argument("before"), n = call.argument("max");
+                if (!whole(a) || !whole(b) || !whole(n)) {
+                    fail(r, m, shell_logic.E_BAD_ARGS, "live_rows");
+                    return;
+                }
+                final long after = a == null ? -1 : ((Number) a).longValue(), before = b == null ? 0 : ((Number) b).longValue();
+                final int max = n == null ? LIVE_ROWS_MAX : (int) Math.max(0, Math.min(LIVE_ROWS_MAX, ((Number) n).longValue()));
+                run(h, m, () -> shell_files.outcome.ok(new json_value.raw(live_answer(NativeParser.live_rows(after, before, max)))), r);
+                return;
+            }
+            case LIVE_CLEAR:
+                run(h, m, () -> {
+                    NativeParser.live_clear();
+                    return shell_files.outcome.ok(true);
+                }, r);
+                return;
             case SETTINGS_FETCH: {
                 final java.net.URI url = settings_fetch_logic.url_of(call.argument("url"));
                 final long max = settings_fetch_logic.arg(call.argument("max_bytes"), settings_fetch_logic.BYTES_MAX, 1, settings_fetch_logic.BYTES_MAX);

@@ -1,6 +1,7 @@
 // Share live (batray_merge phase 6): the warning and consent, Start / Stop, the link with Copy / Share / QR, the
 // viewer count. Java does the sharing (share_sender.java: the phone's view state, end-to-end encrypted, to the relay
-// at clearevo.com); this page only asks and shows. The consent is stored by Java, set only by the tick here.
+// at clearevo.com); this page only asks and shows. The consent is asked before every start: Java takes it from
+// the tick here, uses it up with that start and writes in the log that it was given.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { call, callOr } from '../bridge.js';
 import { tr } from '../lang.js';
@@ -62,7 +63,6 @@ function paint(S) {
 	e.stop.hidden = !m.canStop;
 	e.linkBox.hidden = m.link === '';
 	e.link.textContent = m.link;
-	e.withdraw.hidden = !m.consent;
 	if (m.link && m.link !== S.qrFor) {
 		e.qr.hidden = !drawQr(e.qr, m.link);
 		S.qrFor = m.link;
@@ -87,11 +87,9 @@ async function poll(S) {
 }
 
 async function doStart(S) {
-	if (!S.model.consent) {
-		if (!(await askConsent(S.signal)))
-			return;
-		await call('share_consent', { agree: true }, { signal: S.signal });
-	}
+	if (!(await askConsent(S.signal)))
+		return;
+	await call('share_consent', { agree: true }, { signal: S.signal });
 	const v = await call('share_start', { name: cleanName(S.els.name.value) }, { signal: S.signal });
 	const why = startRefusal(v);
 	if (S.signal.aborted)
@@ -127,8 +125,6 @@ async function act(S, what) {
 			await doCopy(S);
 		else if (what === 'send')
 			await doSend(S);
-		else if (what === 'withdraw')
-			await call('share_consent', { agree: false }, { signal: S.signal });
 		else if (what === 'forget') {
 			await call('share_forget', null, { signal: S.signal });
 			if (!S.signal.aborted)
@@ -157,7 +153,6 @@ export const page = {
 		e.qr = /** @type {HTMLCanvasElement} */ (el('canvas', { id: 'share_qr', class: 'qr', 'aria-label': tr('QR code of the share link'), hidden: true }));
 		e.start = button(tr('Start sharing'), () => act(S, 'start'), { main: true, id: 'share_start', icon: 'share' });
 		e.stop = button(tr('Stop sharing'), () => act(S, 'stop'), { id: 'share_stop', icon: 'stop' });
-		e.withdraw = button(tr('Withdraw consent'), () => act(S, 'withdraw'), { id: 'share_withdraw' });
 		e.linkBox = el('div', { id: 'share_linkbox', hidden: true },
 			el('p', { class: 'dim' }, tr('Anyone with this link can see this phone live:')), e.link,
 			el('div', { class: 'brow' }, button(tr('Copy link'), () => act(S, 'copy'), { id: 'share_copy', icon: 'content_copy' }),
@@ -170,7 +165,7 @@ export const page = {
 			el('div', { class: 'brow' }, e.start, e.stop),
 			e.linkBox),
 		iconCard('info', tr('Before you share'), ...WARNING.map((l) => el('p', { class: 'dim' }, tr(l))),
-			el('div', { class: 'brow' }, e.withdraw, button(tr('New link next time'), () => act(S, 'forget'), { id: 'share_forget', icon: 'refresh' }))));
+			el('div', { class: 'brow' }, button(tr('New link next time'), () => act(S, 'forget'), { id: 'share_forget', icon: 'refresh' }))));
 		paint(S);
 		await every(POLL_MS, () => poll(S), { signal, first: 0, onError: () => {} });
 	},
