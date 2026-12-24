@@ -14,7 +14,8 @@ const check = (ok, what) => {
 	bad += ok ? 0 : 1;
 };
 const text = (html) => html.replace(/<(script|style)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/&#39;|’/g, "'").replace(/\s+/g, ' ');
-const NEEDS = [['the app by its package', /com\.clearevo\.bluetooth_gnss/], ['the developer', /ClearEvo/], ['that it is a privacy policy', /privacy policy/i],
+const NEEDS = [["that the main map follows the position", /follows your position/], ["the list of apps", /list of apps on your phone/], ["what the relay stores", /stores its IP address/],
+	['the app by its package', /com\.clearevo\.bluetooth_gnss/], ['the developer', /ClearEvo/], ['that it is a privacy policy', /privacy policy/i],
 	['a contact address', /support@clearevo\.com/], ['a date', /Last updated: \d{1,2} \w+ 20\d\d/], ['precise position', /precise position/i],
 	['the raw data of 24 hours', /last 24 hours/], ['the map server', /OpenFreeMap/], ['NTRIP', /NTRIP/], ['Share live and its encryption', /Share live[\s\S]*encrypted/],
 	['how long data is kept', /no time limit/], ['how to delete it', /Deleting your data/]];
