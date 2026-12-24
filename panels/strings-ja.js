@@ -741,6 +741,7 @@ export const JA_TEXT = {
 	"Preparing the log file": "ログファイルを準備中",
 	"Profile": "プロファイル",
 	"Profile added": "プロファイルを追加しました",
+	"Privacy policy": "プライバシーポリシー",
 	"Project homepage": "プロジェクトのホームページ",
 	"Protocol version": "プロトコルのバージョン",
 	"RMC - position, speed, course, date": "RMC - 位置、速度、進行方向、日付",

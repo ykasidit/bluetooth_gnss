@@ -5,6 +5,9 @@ import { ANSWERS, PHONE, review } from './support/review_final5_opus.mjs';
 
 await review(async ({ h, check }) => {
 	const p = await h.open({ viewport: PHONE, hash: '#/about', answers: ANSWERS });
+	await p.page.click('#about_privacy');
+	await p.page.waitForFunction(() => window.__calls.some((c) => c.method === 'open_url'));
+	check((await p.calls('open_url'))[0].args.url === 'https://www.clearevo.com/privacy', 'the privacy policy opens from the page');
 	await p.page.click('#about_lic');
 	await p.page.waitForSelector('dialog[open] pre.lic');
 	const r = await p.page.evaluate(() => ({ t: [...document.querySelectorAll('dialog[open] pre.lic')].map((x) => x.textContent), wide: document.querySelector('dialog[open]').scrollWidth <= innerWidth }));

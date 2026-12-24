@@ -9,6 +9,8 @@ import { button, dialog, el, iconCard } from '../ui.js';
 // the licence texts packed with the app (the Flutter About dialog's View licenses)
 const LICENSES = [['B612', 'fonts/B612-OFL.txt'], ['IBM Plex Sans', 'fonts/IBMPlex-OFL.txt'], ['Material Symbols', 'vendor/material-symbols.LICENSE.txt'], ['MapLibre GL JS', 'vendor/maplibre-gl.LICENSE.txt'], ['qrcode', 'vendor/qrcode.LICENSE.txt']];
 
+/** Google Play asks for the policy's link in the app too. */
+export const PRIVACY_URL = 'https://www.clearevo.com/privacy';
 const READ_MS = 5000; // a file of the app itself
 
 async function licenses(signal) {
@@ -32,6 +34,9 @@ export const page = {
 		async function homepage() {
 			await openUrl('https://github.com/ykasidit/bluetooth_gnss', signal);
 		}
+		async function privacy() {
+			await openUrl(PRIVACY_URL, signal);
+		}
 		const info = await callOr('app_info', null, null, { signal });
 		const version = info && typeof info.version === 'string' ? info.version : '-';
 		if (signal.aborted)
@@ -45,6 +50,7 @@ export const page = {
 			el('p', { class: 'dim' }, tr('Fonts: B612 (Airbus / The B612 Project Authors) and IBM Plex, SIL Open Font License 1.1; see View licenses.')),
 			el('p', { class: 'dim' }, tr('Parts of this app were written with Claude (an AI model), directed, guided and reviewed by the developer.')),
 			el('div', { class: 'brow helpb' }, button(tr('Project homepage'), homepage, { id: 'about_home', icon: 'public' }),
+				button(tr('Privacy policy'), privacy, { id: 'about_privacy', icon: 'description' }),
 				button(tr('View licenses'), () => licenses(signal), { id: 'about_lic', icon: 'description' }))));
 	},
 };
