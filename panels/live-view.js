@@ -120,8 +120,8 @@ export function liveView(o) {
 	const clearFind = el('button', { type: 'button', class: 'iconbtn', id: 'lv_nofind', hidden: true, title: tr('Clear the search'), 'aria-label': tr('Clear the search'), onclick: () => setFind('') }, icon('close'));
 	const pauseBtn = el('button', { type: 'button', class: 'iconbtn', id: 'rx_pause' }, icon('pause'), el('span', { class: 'bl' }));
 	const pausedSub = el('div', { class: 'ps', id: 'lv_new' });
-	const paused = el('div', { class: 'lvpaused', id: 'lv_paused', role: 'status', hidden: true }, icon('pause'),
-		el('div', { class: 'grow' }, el('div', { class: 'pt' }, tr('View paused')), pausedSub),
+	const paused = el('div', { class: 'lvpaused', id: 'lv_paused', hidden: true }, icon('pause'),
+		el('div', { class: 'grow' }, el('div', { class: 'pt', role: 'status' }, tr('View paused')), pausedSub),
 		el('button', { type: 'button', id: 'lv_resume', onclick: () => resume() }, icon('play_arrow'), tr('Resume')));
 	const chips = el('div', { class: 'lvchips', role: 'group', 'aria-label': tr('Show only these (tap again to show all)') });
 	const rowsEl = el('div', { class: 'lvrows' });
