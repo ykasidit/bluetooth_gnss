@@ -81,7 +81,6 @@ public class test_review_live1_opus {
         }
         final raw_rec.state s = t.real();
         Thread.sleep(100); // the process is up, the link comes
-        final boolean closing = raw_rec.g_on == null;
         raw_rec.mark("connected");
         test_raw_rec.rx("$GPGGA,first");
         for (int i = 0; i < 6000 && raw_rec.g_on == null; i++)
@@ -89,7 +88,6 @@ public class test_review_live1_opus {
         assertTrue("premise: it runs", raw_rec.g_on != null);
         test_raw_rec.rx("$GPGGA,later");
         assertTrue(raw_rec.stop(s, 60_000));
-        assumeTrue("premise: the leftover was still being closed", closing);
         final List<String> marks = t.marks();
         boolean first = false, later = false;
         for (raw_format.batch b : t.batches())
@@ -209,5 +207,22 @@ public class test_review_live1_opus {
         ids.removeIf(x -> !x.startsWith("ev receiver"));
         assertTrue("premise: " + ids, ids.contains("ev receiver link lost"));
         assertEquals("one loss, told once", 1, java.util.Collections.frequency(ids, "ev receiver link lost"));
+    }
+
+    /** O1 with no relay there to see the DEMO begin and end: the line the viewers may have starts behind it (live_rows.session). */
+    @Test
+    public void o1_a_local_demos_lines_stay_private_without_the_sender() throws Exception {
+        need_library();
+        live_rows.session(false);
+        live_rows.event(live_rows.LINK_UP);
+        final long before = live_rows.private_to();
+        live_rows.session(true);
+        live_rows.event(live_rows.LINK_UP);
+        final long demo = last();
+        assertEquals("while it runs", demo, live_rows.private_to());
+        live_rows.session(false);
+        live_rows.event(live_rows.LINK_UP);
+        assertEquals("after it", demo, live_rows.private_to());
+        assertTrue("" + before, before < demo && last() > demo);
     }
 }
