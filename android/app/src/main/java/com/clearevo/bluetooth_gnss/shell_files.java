@@ -223,6 +223,13 @@ final class shell_files {
         }
     }
 
+    /** Removes the files of `root` whose names begin with prefix. */
+    static void delete_prefix(File root, String prefix) {
+        final File[] fs = root.listFiles((d, n) -> n.startsWith(prefix));
+        for (File f : fs == null ? new File[0] : fs)
+            f.delete();
+    }
+
     /** true; refused when either name is being written or the target exists (never replaced). */
     /** A name in another letter case: Android's shared storage finds the file by both, so it goes through a third name. */
     static void recase(File a, File b) throws IOException {

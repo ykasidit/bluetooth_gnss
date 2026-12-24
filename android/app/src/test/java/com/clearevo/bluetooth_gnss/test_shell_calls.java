@@ -518,7 +518,8 @@ public class test_shell_calls {
         assertTrue(c.contains("final shell_host m_shell = new shell_android(this);"));
         assertEquals(Set.of("exit_app", "crash_last", "crash_told", "app_info", "open_url", "share_text", "share_file", "share_files", "keep_screen_on", "copy_text",
                 "files_list", "file_read", "file_write", "file_delete", "file_rename", "view_track", "view_samples", "view_clear_track",
-                "view_clear_samples", "view_clear_trip", "settings_fetch", "settings_fetch_cancel", "map_file_open", "close_map_file"), shell_calls.METHODS);
+                "view_clear_samples", "view_clear_trip", "settings_fetch", "settings_fetch_cancel", "map_file_open", "close_map_file",
+                "raw_status", "raw_delete", "raw_export", "raw_export_cancel"), shell_calls.METHODS);
         // not one of Flutter's methods (a name taken by both would be answered by the shell for the web only)
         File g = new File("src/test/resources/bm_golden/method_channel.txt");
         if (!g.isFile())

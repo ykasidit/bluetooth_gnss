@@ -197,6 +197,18 @@ export function sizeText(bytes) {
 	return `${fixed(bytes / 1000000000, 2)} GB`;
 }
 
+/** What the raw recorder (Java raw_rec, raw_status) keeps now: { text, warn }. @param {Tr} t @param {any} st */
+export function rawKeptText(t, st) {
+	if (!st || typeof st !== 'object' || !Number.isFinite(st.bytes))
+		return { text: '', warn: false };
+	if (st.on === true && st.full === true)
+		return { text: t('Not being kept for now: the storage is nearly full or could not be written. Tried again every minute.'), warn: true };
+	if (st.bytes <= 0)
+		return { text: t('Nothing is kept yet.'), warn: false };
+	const from = Number.isFinite(st.oldest_ms) && st.oldest_ms > 0 ? localStamp(st.oldest_ms) : null;
+	return { text: from === null ? t('Kept now: {size}', { size: sizeText(st.bytes) }) : t('Kept now: {size}, since {time}', { size: sizeText(st.bytes), time: from }), warn: false };
+}
+
 const two = (v) => String(v).padStart(2, '0');
 
 /** Local date and time to the minute: 2026-12-08 07:52 @param {number} ms */

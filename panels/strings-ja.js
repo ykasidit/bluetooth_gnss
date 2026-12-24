@@ -1910,7 +1910,27 @@ export const JA_TEXT = {
 	"The app could not read its stored settings, so nothing is shown or changed until they are read: your settings are kept as they are.": "アプリは保存された設定を読み込めませんでした。読み込めるまで何も表示・変更しません。設定はそのまま保たれます。",
 	"Try again": "もう一度試す",
 	"Could not share.": "共有できませんでした。",
-	"Turned with the phone": "端末の向きに合わせる"
+	"Turned with the phone": "端末の向きに合わせる",
+	// the raw data of the last 24 hours (Settings > Recording)
+	"Keep the last 24 hours of raw data": "直近 24 時間の生データを保持",
+	"Everything the receiver sends, positions included. It stays inside the app.": "受信機が送るすべてのデータです。位置も含みます。アプリ内にだけ保存します。",
+	"The exact bytes the receiver and the corrections source sent, and what was sent to them, before any decoding, so that a better version of the app can decode them again. Your positions are in them. Other apps cannot read them, they are in no backup, and the app sends them nowhere by itself. The oldest go after 24 hours, over 500 MB, or when the storage is nearly full. Off: nothing new is kept; what is there still goes at 24 hours, or at the next start of the app after that.": "受信機と補正情報の配信元から届いたデータ、およびそれらに送ったデータを、解析前のそのままの形で保存します。改良版のアプリで解析し直せるようにするためです。あなたの位置が含まれます。ほかのアプリからは読めず、バックアップにも入らず、アプリが自動でどこかに送ることもありません。24 時間を過ぎたとき、500 MB を超えたとき、または空き容量が少なくなったときに、古いものから削除します。オフにすると新しいデータは保存しません。残っているデータは 24 時間で、アプリが動いていなければその後の次回起動時に削除します。",
+	"Share...": "共有...",
+	"Delete now": "今すぐ削除",
+	"Not being kept for now: the storage is nearly full or could not be written. Tried again every minute.": "現在は保存していません。空き容量が少ないか、書き込めませんでした。1 分ごとに再試行します。",
+	"Nothing is kept yet.": "まだ何も保存していません。",
+	"Kept now: {size}": "保存中: {size}",
+	"Kept now: {size}, since {time}": "保存中: {size}({time} から)",
+	"Delete the raw data kept now?": "保存中の生データを削除しますか?",
+	"{size} of raw data. This cannot be undone. Your recorded files stay.": "生データ {size} を削除します。元に戻せません。記録したファイルは残ります。",
+	"Raw data deleted.": "生データを削除しました。",
+	"Could not delete it now. Try again in a minute.": "今は削除できませんでした。1 分ほど待ってからもう一度お試しください。",
+	"Share the raw receiver data?": "受信機の生データを共有しますか?",
+	"One .gz file with everything the receiver sent in the time kept, exactly as it came (NMEA, UBX).": "保存期間中に受信機が送ったすべてのデータを、受信したまま (NMEA、UBX) 1 つの .gz ファイルにします。",
+	"It holds your positions and their times: whoever gets the file can see where you were.": "位置と時刻が含まれます。ファイルを受け取った人は、あなたがいた場所を知ることができます。",
+	"Making the file": "ファイルを作成中",
+	"The receiver has sent nothing in the time kept.": "保存期間中に受信機から届いたデータはありません。",
+	"Bluetooth GNSS raw receiver data": "Bluetooth GNSS 受信機の生データ",
 };
 export const JA_PHRASES = {
 	"Turn off all experimental features": [
@@ -2079,5 +2099,10 @@ export const JA_PHRASES = {
 	"Unlock Developer options": [
 		"開発者向けオプションを",
 		"有効にする"
+	],
+	"Keep the last 24 hours of raw data": [
+		"直近 24 時間の",
+		"生データを",
+		"保持"
 	]
 };

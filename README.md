@@ -30,6 +30,11 @@ If the navigation app does not follow, please open an issue with your Android ve
 
 Note: older store text mentioned a debug file named `bt_gnss_test_debug_mock_location_1_1_mode_flag`. Versions 3.x no longer read that file; use the offset test above.
 
+Raw data of the last 24 hours
+-----------
+
+By default the app keeps the exact bytes of the last 24 hours, from and to the receiver and the corrections source, so that a later version can decode them again. Your positions are in them. They stay in the app's private folder, which other apps cannot read, are in no backup and are at most 500 MB; the app sends them nowhere unless you share them. Turn it off, delete or share the data in Settings > Recording.
+
 Build instructions
 -----------
 

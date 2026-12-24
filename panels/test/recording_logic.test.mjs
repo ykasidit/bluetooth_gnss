@@ -215,3 +215,14 @@ test('kinds: labels, mime types, the Connecting line', () => {
 	const d = new Date(2026, 11, 8, 7, 5);
 	assert.equal(R.localStamp(d.getTime()), '2026-12-08 07:05');
 });
+
+test('the raw data kept now: size and since when, nothing yet, not being kept, junk', () => {
+	const at = new Date(2026, 11, 23, 9, 5).getTime();
+	assert.equal(R.rawKeptText(t, { on: true, full: false, bytes: 42_500_000, oldest_ms: at }).text, `Kept now: ${R.sizeText(42_500_000)}, since 2026-12-23 09:05`);
+	assert.equal(R.rawKeptText(t, { on: false, bytes: 5000, oldest_ms: 0 }).text, `Kept now: ${R.sizeText(5000)}`);
+	assert.deepEqual(R.rawKeptText(t, { on: true, bytes: 0 }), { text: 'Nothing is kept yet.', warn: false });
+	assert.equal(R.rawKeptText(t, { on: true, full: true, bytes: 9 }).warn, true);
+	assert.equal(R.rawKeptText(t, { on: false, full: true, bytes: 9 }).warn, false, 'off: nothing is meant to be kept');
+	for (const junk of [null, undefined, 1, {}, { bytes: 'x' }])
+		assert.deepEqual(R.rawKeptText(t, junk), { text: '', warn: false });
+});

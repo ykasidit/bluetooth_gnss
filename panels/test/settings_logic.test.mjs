@@ -408,6 +408,7 @@ const SAME = new Set(['Bluetooth', 'USB', 'GPX 1.1', 'GeoJSON', 'KML 2.2', ...S.
 test('settings labels: the same titles as Dart had, each with its Japanese; values worded as Settings shows them', () => {
 	// lib/settings_labels.dart settingTitles' keys, frozen when the Dart code was deleted (phase 8)
 	const dartKeys = JSON.parse(fs.readFileSync(path.join(ROOT, 'panels/test/support/frozen_dart.json'), 'utf8')).setting_title_keys;
+	dartKeys.push('raw_keep'); // settings the web screen has and Dart never had
 	assert.equal(Object.keys(L.SETTING_TITLES).length, dartKeys.length);
 	for (const [k, [part, title]] of Object.entries(L.SETTING_TITLES)) {
 		assert.ok(dartKeys.includes(k), k);

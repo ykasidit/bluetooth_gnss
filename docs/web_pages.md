@@ -128,6 +128,10 @@ Flutter screen keeps its plugins.
 | `exit_app` | - | `true`, then the session, the share and the screen end (`app_exit`) |
 | `crash_last` | - | `{ms, froze}` of a crash or freeze the person was not asked about yet (at most a week old), else `null` |
 | `crash_told` | - | `null`: asked |
+| `raw_status` | - | `{on, full, bytes, files, oldest_ms, export_done?, export_total?}`: the raw data kept now (`raw_rec`, `docs/live_data_spec.md` section 3). `full`: not being kept for now (no space, or a write error); `oldest_ms` 0 = nothing kept; `export_*` while a copy is made. The question also makes the recorder read the setting `raw_keep` at once |
+| `raw_delete` | - | `{bytes}`: everything kept is gone, what is being written included, and the last shared copy; error `busy` when the recorder gave no answer in 20 s |
+| `raw_export` | - | `{name, bytes, file_bytes}`: the receiver's bytes alone, in order, as one `.log.gz` in `share_tmp` (then `share_files`), or `{error}`: `empty`, `storage_full`, `cancelled`, `busy`, `io_failed` |
+| `raw_export_cancel` | - | `null`; the copy being made answers `{error: "cancelled"}` |
 | `settings_fetch_cancel` | - | `null`; the fetch in flight answers `{error: "cancelled"}` |
 | `map_file_open` | `{uri}` (the picked file's content URI, as `pick_map_file` gives it) | `{url: "https://appassets.androidplatform.net/mapfile/<gen>/{z}/{x}/{y}", kind: "mbtiles"\|"pmtiles", format: "png"\|"jpg"\|"webp", min_zoom, max_zoom, attribution}` or `{refused: "notMapFile"\|"vector"\|"unsupported"\|"noIndex"\|"corrupt"\|"notOpened"\|"closed"\|"busy"}` |
 | `close_map_file` | - | `null` (the web screen's own file; the Flutter screen's `close_map_file` stays its own) |
