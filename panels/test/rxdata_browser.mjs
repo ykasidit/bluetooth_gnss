@@ -163,6 +163,16 @@ try {
 		await p.page.fill('#lv_find', 'height');
 		await sleepMs(50);
 		check(Date.now() - t0 < 1500, `a search of 40,000 lines: ${Date.now() - t0} ms`);
+		await p.page.evaluate(() => {
+			window.__gaps.length = 0;
+		});
+		await sleepMs(5000); // the search stays while the lines go on
+		const sg = await p.page.evaluate(() => {
+			const g = window.__gaps.slice(5).sort((a, b) => a - b);
+			return { p50: g[Math.floor(g.length * 0.5)], p99: g[Math.floor(g.length * 0.99)], max: g[g.length - 1] };
+		});
+		console.log('10 Hz, full list, a search typed:', JSON.stringify(sg));
+		check(sg.p99 < 100, `frames keep coming under a search: ${JSON.stringify(sg)}`);
 		await p.page.click('#lv_nofind');
 		// the finger meets the line it aimed at, at 10 Hz
 		for (let k = 0; k < 5; k++) {
