@@ -4,6 +4,15 @@ Open questions, decisions, checks and known gaps for the release after 2026.12.1
 Collected by Claude from CLAUDE.md (review rounds R1-R36, WP1-WP20) and `ux_parity/remaining_gaps.md`. Tick or
 delete an item when it is done; add new ones here, not only in CLAUDE.md.
 
+## Decisions of 2026-12-24 (owner)
+
+- StingRay (the battery app, a second flavor of this app with its own service) is started again; it comes after the
+  release with docs/live_data_spec.md. The rule "never build the batray flavor" stays for the old Flutter flavor's name;
+  StingRay gets its own.
+- People watching a share see the live data; a clear consent before every share, written to the log.
+- Raw input is kept for the last 24 hours in the app's private folder.
+- Open: is StingRay GPL v2 as this app is (suggested: yes, the same code)?
+
 ## Where the work stands (2026-12-22)
 
 - All phases are built and on master. The final review loop (Opus + Fable reviewers, one failing test per finding) has
