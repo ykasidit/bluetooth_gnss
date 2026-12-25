@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [lib]
-# cdylib: the .so the app loads (arm64 Android) and the JVM tests load (host, target/release)
+# cdylib: the .so the app loads (64- and 32-bit ARM Android) and the JVM tests load (host, target/release)
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]

@@ -44,7 +44,7 @@ android {
         versionName = appVersionName
 
         ndk {
-            abiFilters "arm64-v8a"
+            abiFilters "arm64-v8a", "armeabi-v7a"
         }
     }
 
@@ -124,7 +124,7 @@ def copyWeb = tasks.register("copyWeb", Sync) {
 }
 tasks.named("preBuild") { dependsOn copyWeb }
 
-// The Rust glue (../../rust) for arm64 Android with the NDK's clang -> build/rust_jni/arm64-v8a, before the
+// The Rust glue (../../rust) for 64- and 32-bit ARM Android with the NDK's clang -> build/rust_jni/<abi>, before the
 // native libraries are merged (cargo is incremental: an unchanged crate costs a second). tool/engine_pinned.sh
 // runs first. The JVM tests load the host build instead (cargo build --release in rust/).
 def rustJni = layout.buildDirectory.dir("rust_jni")
@@ -137,11 +137,12 @@ def buildRust = tasks.register("buildRust", Exec) {
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn buildRust }
 // an APK without the Rust library builds fine and dies at start (UnsatisfiedLinkError)
 def checkRustLib = tasks.register("checkRustLib") {
-    def so = rustJni.get().file("arm64-v8a/librust_lib_bluetooth_gnss.so").asFile
+    def sos = ["arm64-v8a", "armeabi-v7a"].collect { rustJni.get().file("$it/librust_lib_bluetooth_gnss.so").asFile }
     dependsOn buildRust
     doLast {
-        if (!so.isFile())
-            throw new GradleException("missing " + so)
+        for (so in sos)
+            if (!so.isFile())
+                throw new GradleException("missing " + so)
     }
 }
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("NativeLibs") }.configureEach { dependsOn checkRustLib }

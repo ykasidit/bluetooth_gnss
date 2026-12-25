@@ -55,7 +55,7 @@ Versions this repo is built and tested with (Dec 2026):
 | Android SDK | compileSdk 37 (minor 2), targetSdk 36, minSdk 26 |
 | Android NDK | 28.2.13676358 (r28c; links native code for 16 KB pages) |
 
-The app is built for arm64-v8a only.
+The app is built for 64- and 32-bit ARM (arm64-v8a, armeabi-v7a) in one APK.
 
 1. Install the Android SDK (command-line tools) and Java 17, then the SDK parts:
    ```
@@ -64,7 +64,7 @@ The app is built for arm64-v8a only.
 2. Install Rust from <https://rustup.rs/> and the Android target:
    ```
    rustup default stable
-   rustup target add aarch64-linux-android
+   rustup target add aarch64-linux-android armv7-linux-androideabi
    ```
    The Rust library is built by gradle (task `buildRust`: `tool/build_rust_android.sh`, the NDK's clang) before the APK's native libraries are merged. Put `sdk.dir=/path/to/android/sdk` in `android/local.properties` (or set `ANDROID_HOME`).
 3. Fetch the web screen's test tools: `(cd panels && npm ci)` (ESLint, TypeScript; nothing of them ships in the APK)
@@ -90,7 +90,7 @@ The app is built for arm64-v8a only.
    ```
 7. Build the release APK and AAB:
    ```
-   ./build.sh       # web tests, lint, clean, build; fails if the Rust library, the web screen or the arm64-only check fails
+   ./build.sh       # web tests, lint, clean, build; fails if the Rust library, the web screen or the ARM-only check fails
    ```
    This writes `app-release.apk` (for GitHub releases) and `app-release.aab` (for Google Play).
 8. Debug build and install on a phone with adb: `(cd android && ./gradlew :app:installBtgnssDebug)` (signed with the same `key.properties`).

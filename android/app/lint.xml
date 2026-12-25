@@ -41,7 +41,7 @@
     <issue id="AndroidGradlePluginVersion" severity="ignore" />
     <issue id="OldTargetApi" severity="ignore" />
 
-    <!-- arm64-v8a only, by decision (CLAUDE.md "Target ABI"). -->
+    <!-- ARM only (arm64-v8a, armeabi-v7a), by decision (CLAUDE.md "Target ABI"). -->
     <issue id="ChromeOsAbiSupport" severity="ignore" />
 
     <!-- The launcher icon files are the published app's icon (made once by flutter_launcher_icons

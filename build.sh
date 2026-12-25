@@ -12,17 +12,17 @@ apk=build/app/outputs/apk/btgnss/release/app-btgnss-release.apk
 aab=build/app/outputs/bundle/btgnssRelease/app-btgnss-release.aab
 ls -l "$apk" "$aab"
 apk_files=$(unzip -l "$apk")
-if [[ $apk_files != *lib/arm64-v8a/librust_lib_bluetooth_gnss.so* || $apk_files != *assets/web/index.html* ]]; then
+if [[ $apk_files != *lib/arm64-v8a/librust_lib_bluetooth_gnss.so* || $apk_files != *lib/armeabi-v7a/librust_lib_bluetooth_gnss.so* || $apk_files != *assets/web/index.html* ]]; then
 	echo "BUILD FAILED: the APK lacks librust_lib_bluetooth_gnss.so or the web screen"
 	exit 1
 fi
-if [[ $apk_files == *armeabi-v7a* || $apk_files == *x86* || $apk_files == *libflutter.so* ]]; then
-	echo "BUILD FAILED: the APK carries a non-arm64 ABI or Flutter"
+if [[ $apk_files == *x86* || $apk_files == *libflutter.so* ]]; then
+	echo "BUILD FAILED: the APK carries an ABI other than ARM, or Flutter"
 	exit 1
 fi
 aab_files=$(unzip -l "$aab")
-if [[ $aab_files != *base/lib/arm64-v8a/librust_lib_bluetooth_gnss.so* || $aab_files == *armeabi-v7a* || $aab_files == *x86* ]]; then
-	echo "BUILD FAILED: AAB lacks the Rust .so or carries a non-arm64 ABI"
+if [[ $aab_files != *base/lib/arm64-v8a/librust_lib_bluetooth_gnss.so* || $aab_files != *base/lib/armeabi-v7a/librust_lib_bluetooth_gnss.so* || $aab_files == *x86* ]]; then
+	echo "BUILD FAILED: AAB lacks a Rust .so or carries an ABI other than ARM"
 	exit 1
 fi
 cp "$aab" app-release.aab
