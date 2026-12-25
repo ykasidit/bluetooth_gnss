@@ -29,4 +29,4 @@ Bluetooth Low Energy, USB and network receivers are experimental and off until y
 DOES MY MAP APP FOLLOW?
 Connect, open Map and long-press a point far away. After you confirm, the location sent to other apps moves there. If your map app moves too, it uses the receiver. Tap "Remove offset" afterwards.
 
-Needs Android 8 or newer on an ARM device, 64-bit or 32-bit. 32-bit support is new and not yet tried by the developer on a real 32-bit device. Free and open source (GPL v2). The screenshots show example data.
+Needs Android 8 or newer on an ARM device, 64-bit or 32-bit. It was tested on 64-bit devices only, as we have no 32-bit device to test on. Free and open source (GPL v2). The screenshots show example data.
