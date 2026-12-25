@@ -41,8 +41,9 @@ Raw data of the last 24 hours
 
 By default the app keeps the exact bytes of the last 24 hours, from and to the receiver and the corrections source. Your positions are in them.
 
-- **Why:** so that a later, better version of the app can decode them again. Decoded values alone could not be corrected afterwards.
-- **What uses them today:** only the "Keep the last 24 hours of raw data" card in **Settings > Recording**. It shows how much is kept, and has **Share** (one file with what the receiver sent, for example to look into a problem) and **Delete**. No other page of the app reads them yet.
+- **Why:** a backup, so that you do not have to walk or drive a route again. If the app decodes something from your receiver wrongly, the original data is still there, even if you were not recording. It can be decoded again once the mistake is fixed, and the track made again from it (GPX, CSV and so on).
+- **If you see a wrong position:** within 24 hours, open **Settings > Recording** and tap **Share** to save the data as one `.gz` file. Keep it, or email it to support@clearevo.com so that we can find the mistake. It holds your positions, so do not attach it to a GitHub issue, which is public. The app cannot make a GPX or CSV from this file by itself yet.
+- **What uses them today:** only the "Keep the last 24 hours of raw data" card in **Settings > Recording**. It shows how much is kept, and has **Share** (one file with what the receiver sent) and **Delete**. No other page of the app reads them yet.
 - **Not the same as Live data:** that page shows about the last 10 minutes from its own list in memory, not from these files.
 - **In the code:** the card is [`settings-recording.js`](panels/pages/settings-recording.js), the recorder is [`raw_rec.java`](android/app/src/main/java/com/clearevo/libbluetooth_gnss_service/raw_rec.java), and Live data is [`rxdata.js`](panels/pages/rxdata.js).
 
