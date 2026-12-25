@@ -10,8 +10,29 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
   release with docs/live_data_spec.md. The rule "never build the batray flavor" stays for the old Flutter flavor's name;
   StingRay gets its own.
 - People watching a share see the live data; a clear consent before every share, written to the log.
-- Raw input is kept for the last 24 hours in the app's private folder.
+- Raw input is kept for the last 24 hours in the app's private folder. (Changed 2026-12-25: off by default, see below.)
 - Open: is StingRay GPL v2 as this app is (suggested: yes, the same code)?
+
+## Next release: raw data belongs to a recording (owner, 2026-12-25)
+
+The rule (owner): raw data never gets changed; positions and every other format are made from it, again when a new
+version decodes better. 2026.12.250 (in Play's review) keeps the 24-hour recorder on, and the policy says so: change the
+app, the policy (EN, TH), README, store text and `tool/store/check_privacy.mjs` together, in one release.
+
+- [ ] **24-hour recorder off by default** (`raw_keep`): the switch stays in Settings > Recording, for looking into a
+  problem afterwards. Decide in the work: someone who already has the app and never touched the switch gets off too,
+  and what is kept then still goes at 24 hours. A choice the person made stays.
+- [ ] **Record saves the raw data beside the track, GPX on by default** (`rec_gpx`; the raw file `rec_raw` and the CSV
+  are on already). Defaults are in Java and in the page's tables: change both.
+- [ ] **Make the files again from the raw data:** Recorded files > a recording > make GPX / CSV / GeoJSON / KML / NMEA
+  from its raw file with this version's decoder: for a wrong decode that was fixed, or values a new version adds. The raw
+  file is only read; the result is a new file, and an older track is never overwritten.
+  Check first: `_rx.txt` has marker lines of ours between the receiver's bytes, no arrival times and nothing we sent
+  (corrections are in `_rtcm.bin`); the 24-hour format (`raw_format`) has all of these, so it may be the better file for
+  a recording. Old `_rx.txt` files must still work. Settings that change a sent position (test offset, antenna height,
+  datum) are not in the raw data.
+- [ ] **Live data opens a recording:** choose a drive, scroll its lines, see what each one changed.
+- [ ] **Keep the recorder's code for StingRay**, where it is on by default (monitoring all day, nobody taps Record).
 
 ## Where the work stands (2026-12-22)
 
