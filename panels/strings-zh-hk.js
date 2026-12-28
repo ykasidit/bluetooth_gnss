@@ -81,6 +81,7 @@ const text = {
 	"Latitude offset (meters)": "緯度偏移（米）",
 	"Longitude offset (meters)": "經度偏移（米）",
 	"Lost the connection to {label}. Is it still on and on the same network?": "與 {label} 的連線已中斷。它是否仍開著並在同一個網絡中？",
+	"Make sure the receiver is switched on and its USB cable is plugged in.": "請確認接收機已開機，且 USB 線已插好。",
 	"Make sure the receiver is switched on and this device is on its network.": "請確認接收機已開機，且此裝置已連上接收機所在的網絡。",
 	"Marked. Now tap Report to send the log.": "已標記。現在輕按「報告」傳送記錄檔。",
 	"Mean sea level, as the receiver reports": "平均海平面，依接收機報告的值",
