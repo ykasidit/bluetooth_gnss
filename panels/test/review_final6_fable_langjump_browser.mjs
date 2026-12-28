@@ -1,4 +1,4 @@
-// Final review round 6 (reviewer Fable) F3: Settings > Look > Language on a phone held sideways (640 x 360, or any
+// Final review round 6 (reviewer Fable) F3: Settings > Look and language > Language on a phone held sideways (640 x 360, or any
 // screen at a large text size): the row is below the first screen, and choosing a language throws the page back to
 // its top (nav.js: onLang mounts the page again, show() scrolls to 0) with the focus on nothing, so the choice just
 // made - and the "machine-assisted" note beside it - is off the screen in a language the person may not read. The

@@ -346,7 +346,7 @@ async function loadSettings(signal) {
 			return;
 		signal.throwIfAborted();
 		dlog('start: the settings could not be read');
-		applyLang(); // the phone's language (Settings > Look > Language is one of the settings not read)
+		await applyLang(); // the phone's language (Settings > Look and language > Language is one of the settings not read)
 		prefsFailed(true);
 		document.documentElement.dataset.navStarted = '1'; // the start has come to its end state (test/support/page_harness.mjs)
 		const r = await select(signal, { tap: (s) => prefsRetry.ready({ signal: s }), again: (s) => sleep(PREFS_AGAIN_MS, s) });
@@ -382,8 +382,7 @@ async function start() {
 		await startHooks(signal); // lib/main.dart's start: switch pair, profiles, managed config
 	} else
 		appReady.set(true);
-	// eslint-disable-next-line house/ui-after-await -- start() runs once at load: nothing else owns the page yet
-	applyLang();
+	await applyLang();
 	applyLook();
 	buildMenu();
 	started = true;

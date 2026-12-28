@@ -1,4 +1,4 @@
-// Final review round 1 (reviewer Fable), F6: with Japanese chosen (Settings > Look > Language; WP10: every text the
+// Final review round 1 (reviewer Fable), F6: with Japanese chosen (Settings > Look and language > Language; WP10: every text the
 // person sees goes through tr(), keyed by the English) the main screen keeps English where app.js / index.html (the
 // first beta drawing) write literals: the link line "Not connected" until the first view state (so for the whole
 // idle screen), the Fix tile's value ("Autonomous": the Dart tile showed fixQualityText through tr(), 単独測位 is in

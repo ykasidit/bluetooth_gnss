@@ -32,7 +32,7 @@ export function preloadOf(html, read) {
 			}
 		}
 	}
-	return [...seen].filter((f) => !/^strings-ja/.test(f)); // the reader's language decides that one in the page
+	return [...seen].filter((f) => !/^strings-(ja|zh)/.test(f)); // the reader's language decides that one in the page
 }
 
 /** index.html with its list as it should be. @param {string} html @param {(f: string) => string} read */

@@ -1,6 +1,6 @@
 // The connected screen's At a glance, Position, Sky view and Signal levels (the port of lib/connect_screen_connected.dart
 // GlanceGrid / PositionSection / SkySection / SignalsSection): the shell over main-view-logic.js. Drawn from the Rust
-// view state ({k:"view"}) in the units of Settings > Look, again on a language or Look change; nodes are updated in
+// view state ({k:"view"}) in the units of Settings > Look and language, again on a language or Look change; nodes are updated in
 // place. The sky plot turns with the phone while "sky_compass" is on (one loop reads the compass channel, held only
 // while the section is shown). The map loop of app.js is not touched.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
@@ -253,8 +253,8 @@ function renderBars(sm) {
 const sumKeep = new Map(), usedKeep = new Map();
 
 function renderSummaryRow(sm) {
-	syncKeyed($('sumrow'), sumKeep, V.satSummary(sm.sats).map(([sys, used, n]) => [sys, `${V.sysName(sys)} ${used}/${n}`,
-		() => el('span', { class: 'sumc' }, el('i', { class: `sw sys${sys}` }), `${V.sysName(sys)} `, el('b', null, `${used}/${n}`))]));
+	syncKeyed($('sumrow'), sumKeep, V.satSummary(sm.sats).map(([sys, used, n]) => [sys, `${tr(V.sysName(sys))} ${used}/${n}`,
+		() => el('span', { class: 'sumc' }, el('i', { class: `sw sys${sys}` }), `${tr(V.sysName(sys))} `, el('b', null, `${used}/${n}`))]));
 }
 
 function renderTable(sm) {
@@ -276,7 +276,7 @@ function renderTable(sm) {
 		const sw = /** @type {Element} */ (c[0].firstChild);
 		if (sw.getAttribute('class') !== `sw sys${s.sys}`)
 			sw.setAttribute('class', `sw sys${s.sys}`);
-		setText(/** @type {Element} */ (c[0].lastChild), V.sysName(s.sys));
+		setText(/** @type {Element} */ (c[0].lastChild), tr(V.sysName(s.sys)));
 		setText(c[1], String(s.prn));
 		setText(c[2], s.el === null ? '-' : s.el.toFixed(0));
 		setText(c[3], s.az === null ? '-' : s.az.toFixed(0));
@@ -297,9 +297,9 @@ function renderUsed(sm) {
 	box.hidden = false;
 	const note = tr('Satellites used in the fix, from the receiver\'s GSA sentences. Signal levels and positions in the sky need GSV.');
 	syncKeyed(box, usedKeep, [...sm.used.map(([sys, prns]) => {
-		const spoken = tr('{system}: {n} used in the fix, numbers {list}', { system: V.sysName(sys), n: prns.length, list: prns.join(', ') });
+		const spoken = tr('{system}: {n} used in the fix, numbers {list}', { system: tr(V.sysName(sys)), n: prns.length, list: prns.join(', ') });
 		return /** @type {[string, string, () => Node]} */ ([sys, spoken, () => el('div', { class: 'usedrow', role: 'group', 'aria-label': spoken },
-			el('span', { 'aria-hidden': 'true' }, el('i', { class: `sw sys${sys}` }), `${V.sysName(sys)} `, el('b', null, String(prns.length))),
+			el('span', { 'aria-hidden': 'true' }, el('i', { class: `sw sys${sys}` }), `${tr(V.sysName(sys))} `, el('b', null, String(prns.length))),
 			...prns.map((p) => el('span', { class: `chip sys${sys}`, 'aria-hidden': 'true' }, String(p))))]);
 	}), ['note', note, () => el('p', { class: 'dim' }, note)]]);
 }

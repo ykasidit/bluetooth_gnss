@@ -17,7 +17,7 @@ const shot = async (p, n) => {
 		await p.page.screenshot({ path: `${process.env.SHOTS}/${n}.png` });
 };
 try {
-	for (const [w, hh, lang] of /** @type {[number, number, string][]} */ ([[360, 640, 'en'], [360, 640, 'ja'], [412, 860, 'en']])) {
+	for (const [w, hh, lang] of /** @type {[number, number, string][]} */ ([[360, 640, 'en'], [360, 640, 'ja'], [360, 640, 'zh-CN'], [412, 860, 'en']])) {
 		const at = `${w}x${hh} ${lang}`;
 		const p = await h.open({ hash: '#/rxdata', answers: { ...rxAnswers, ...liveAnswers }, viewport: { width: w, height: hh }, lang, prefs: { app_lang: lang } });
 		await p.page.waitForSelector('#rx_list');

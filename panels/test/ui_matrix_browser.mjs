@@ -14,6 +14,8 @@ const ANCHORS = {
 const RUNS = [
 	{ id: 'en 360x640', lang: 'en', w: 360, h: 640, theme: 'navy' },
 	{ id: 'ja 360x640', lang: 'ja', w: 360, h: 640, theme: 'navy' },
+	{ id: 'zh-CN 360x640', lang: 'zh-CN', w: 360, h: 640, theme: 'navy' },
+	{ id: 'zh-HK 412x900 light', lang: 'zh-HK', w: 412, h: 900, theme: 'light' },
 	{ id: 'en 412x900', lang: 'en', w: 412, h: 900, theme: 'navy' },
 	{ id: 'ja 412x900 light', lang: 'ja', w: 412, h: 900, theme: 'light' },
 	{ id: 'en 1280x800', lang: 'en', w: 1280, h: 800, theme: 'navy', tablet: true },
@@ -209,7 +211,7 @@ function note(row, title, keep, run, ok, detail) {
 const few = (a, n = 3) => a.slice(0, n).join('; ') + (a.length > n ? `; and ${a.length - n} more` : '');
 
 async function drive(h, run) {
-	const p = await h.open({ prefs: { app_lang: run.lang, app_theme: run.theme }, answers, viewport: { width: run.w, height: run.h }, lang: run.lang === 'ja' ? 'ja-JP' : 'en-US' });
+	const p = await h.open({ prefs: { app_lang: run.lang, app_theme: run.theme }, answers, viewport: { width: run.w, height: run.h }, lang: run.lang === 'ja' ? 'ja-JP' : run.lang.startsWith('zh') ? run.lang : 'en-US' });
 	const pg = p.page;
 	const ev = (f, a) => pg.evaluate(f, a);
 	const chk = (row, title, keep, ok, detail) => note(row, title, keep, run, ok, detail);

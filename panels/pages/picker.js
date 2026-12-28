@@ -19,7 +19,7 @@ const PAIRED_MS = 2000; // as the main screen's check
 const get = (k) => pref(k, null);
 const T = (en, a) => tr(en, a);
 const SOURCE_ICONS = { bt: 'bluetooth', usb: 'usb', tcp: 'lan', serial: 'cable' };
-const LABELS = { bt: () => 'Bluetooth', usb: () => 'USB', tcp: () => tr('Network'), serial: () => tr('Serial port') };
+const LABELS = { bt: () => tr('Bluetooth'), usb: () => 'USB', tcp: () => tr('Network'), serial: () => tr('Serial port') };
 
 async function pairedList(signal) {
 	const l = await callOr('get_bd_list', null, null, { signal });

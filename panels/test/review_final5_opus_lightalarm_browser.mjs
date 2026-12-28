@@ -1,4 +1,4 @@
-// Final review round 5 (reviewer Opus) O1: Settings > Look > Light: the ALARM row, the test-offset banner and "why the
+// Final review round 5 (reviewer Opus) O1: Settings > Look and language > Light: the ALARM row, the test-offset banner and "why the
 // last session ended" are dark text on a dark red box (index.html `.banner, .alarms { background: #4a2130 }` is fixed,
 // the text is the look's own --fg, near black in the light look): 1.3 to 1 where the rule is 4.5 to 1 in both looks
 // (theme_test.dart). The navy look is the premise.

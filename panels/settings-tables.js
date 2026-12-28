@@ -223,7 +223,10 @@ export const SETTING_SPECS = {
 		"choices": [
 			"auto",
 			"en",
-			"ja"
+			"ja",
+			"zh-CN",
+			"zh-TW",
+			"zh-HK"
 		]
 	},
 	"app_theme": {

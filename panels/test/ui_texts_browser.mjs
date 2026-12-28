@@ -11,7 +11,7 @@ const h = await harness();
 const seen = [];
 const drive = async (lang, pages) => {
 	const p = await h.open({ prefs: { app_lang: lang, exp_on: true }, answers: { is_bt_connected: false, get_bd_map: {}, dlog: null, app_info: { version: '1' }, get_log_dir: '/x' },
-		viewport: { width: 360, height: 640 }, lang: lang === 'ja' ? 'ja-JP' : 'en-US' });
+		viewport: { width: 360, height: 640 }, lang: lang === 'en' ? 'en-US' : lang });
 	for (const hash of pages) {
 		await p.page.evaluate((x) => {
 			location.hash = x;
@@ -40,7 +40,7 @@ const drive = async (lang, pages) => {
 	await p.close();
 };
 try {
-	await Promise.all(['en', 'ja'].map((l) => drive(l, PAGES)));
+	await Promise.all(['en', 'ja', 'zh-CN', 'zh-TW'].map((l) => drive(l, PAGES)));
 	for (const t of seen) {
 		console.log('FAIL: ' + t);
 		process.exitCode = 1;

@@ -4,13 +4,11 @@
 // (2 s) follows dev_options_enabled and is_mock_location_enabled.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { callOr } from '../bridge.js';
-import { lang, menu, phrases, tr, trFrom } from '../lang.js';
+import { lang, menu, menuKnown, phrases, tr, trFrom } from '../lang.js';
 import { button, card, dialog, el, notice, fill } from '../ui.js';
 import { sleep } from '../sync.js';
-import { JA_MENU } from '../strings-ja.js';
 import * as G from '../guide-logic.js';
 
-const known = (l) => Object.prototype.hasOwnProperty.call(JA_MENU, l);
 const T = (en, a) => tr(en, a);
 
 /** Opens a link in another app; when none takes it the person gets the address (UX2-1). */
@@ -58,7 +56,7 @@ export const page = {
 					el('h2', null, el('span', { class: done ? 'mark ok' : 'mark' }, done ? tr('done') : ''), ' ', `${n}. ${ph ? ph.join('') : tr(title)}`),
 					done ? el('p', null, doneText) : [el('p', { class: 'pre' }, body), el('div', { class: 'brow left' }, ...buttons), ...more]);
 			};
-			const path = (taps) => G.pathText(guide, taps, T, menu, known);
+			const path = (taps) => G.pathText(guide, taps, T, menu, menuKnown);
 			const notes = [...guide.alsoTry, ...guide.notes].map((x) => el('p', { class: 'rs' }, '• ' + tr(x)));
 			fill(root,
 				el('p', null, tr('Android takes positions from another app only when you choose that app in Developer options. This is done once per phone, and only you can do it: no app can change this setting itself.')),
@@ -69,14 +67,14 @@ export const page = {
 					tr('{unlockText}.\nAndroid may ask for your PIN. A message then says Developer options are on.', { unlockText: path(guide.unlock) }),
 					[button(tr('Open About phone'), () => callOr('open_device_info_settings', null, false, { signal }), { main: true })], extras(1)),
 				step(2, mockOn, 'Choose Bluetooth GNSS', tr('Bluetooth GNSS is the mock location app.'),
-					tr('{devoptsText} > {mockLabel} > Bluetooth GNSS.\n{sdk}', { devoptsText: path(guide.devopts), mockLabel: G.menuLabel(guide, G.MOCK_LABEL, menu, known), sdk: trFrom(G.mockWhere(facts.sdk)) }),
+					tr('{devoptsText} > {mockLabel} > Bluetooth GNSS.\n{sdk}', { devoptsText: path(guide.devopts), mockLabel: G.menuLabel(guide, G.MOCK_LABEL, menu, menuKnown), sdk: trFrom(G.mockWhere(facts.sdk)) }),
 					[button(tr('Open Developer options'), () => callOr('open_phone_developer_settings', null, false, { signal }), { main: true, disabled: !devOn })], extras(2)),
 				card('', el('p', { class: mockOn ? 'rt okline' : 'rt', role: 'status' }, mockOn ? tr('Done. Go back and connect.') : tr('Waiting for you to choose Bluetooth GNSS...')),
 					mockOn ? button(tr('Back'), () => {
 						location.replace(location.pathname + location.search + '#/');
 					}, { main: true }) : null),
 				...notes,
-				lang() === 'ja' && G.someLabelsEnglish(guide, known) ? el('p', { class: 'rs' }, tr('Menu names not checked in this language are shown in English.')) : null,
+				lang() !== 'en' && G.someLabelsEnglish(guide, menuKnown) ? el('p', { class: 'rs' }, tr('Menu names not checked in this language are shown in English.')) : null,
 				guide.ja !== '' ? el('p', { class: 'rs' }, guide.ja) : null,
 				el('p', { class: 'rs' }, G.sourceNote(guide, T)),
 				button(name === '' ? tr('Steps look different? Search the web') : tr('Steps look different? Search the web for {displayName}', { displayName: name }),

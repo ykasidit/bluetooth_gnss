@@ -5,6 +5,7 @@
 // keyed by the same English as Dart. Pure: no DOM, clock, IO.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import { isFeetUnit, lenPerMetre, lenText } from './coord-format-logic.js';
+import { LANGS } from './i18n-logic.js';
 import { dartIntParse } from './view-text.js';
 import { DEMO_SOURCE, GIVE_UP_CHOICES, RECONNECT_INTERVALS, SOURCE_IDS, USB_BAUDS, demoName, giveUpOf, reconnectSecsOf, sourceOf } from './connect-args-logic.js';
 import { REC_FILE_TYPES, REC_GATE_ACC_CMS, REC_GATE_AGE_SS, REC_GATE_FIXES, REC_INTERVALS, REC_MAX_FILE_MBS, REC_MIN_SPEEDS, REC_SPACE_MBS, recAnyType, recNoShareable, recTypes } from './recording-logic.js';
@@ -82,7 +83,7 @@ export const lenUnitLabels = (tr) => ({ metric: tr('Metres'), feet: tr('Feet'), 
 export const timeRefLabels = (tr) => ({ utc: 'UTC', local: tr('This device\'s time zone') });
 
 /** The saved language choice, anything else "auto" (lib/lang_settings.dart langPrefOf). */
-export const langPrefOf = (v) => (['auto', 'en', 'ja'].includes(v) ? v : 'auto');
+export const langPrefOf = (v) => (LANGS.includes(v) ? v : 'auto');
 
 /** The screen stays on only while connected and the person did not turn it off (lib/lang_settings.dart). */
 export const screenOnWanted = (connected, p) => !!connected && p !== false;

@@ -2,6 +2,7 @@
 // person knows it by in Settings and its value as Settings shows it, not the stored key and value. The titles are the
 // English texts the settings pages pass to tr(), so the translations are theirs. Pure: `t` is the shell's tr.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
+import { LANGS } from './i18n-logic.js';
 import { NO_SWITCH_SETTINGS } from './settings-tables.js';
 import { EXP_SHOWN } from './experimental-logic.js';
 import { accLabel, secsLabel } from './alarm-logic.js';
@@ -247,7 +248,7 @@ export function settingValueShown(key, v, get, t, langText) {
 		return intShown(key, v, get, t);
 	switch (key) {
 	case 'source':
-		return v === 'demo' ? 'DEMO' : choice({ bt: 'Bluetooth', usb: 'USB', tcp: t('Network'), serial: t('Serial port') }, v);
+		return v === 'demo' ? 'DEMO' : choice({ bt: t('Bluetooth'), usb: 'USB', tcp: t('Network'), serial: t('Serial port') }, v);
 	case 'speed_unit':
 		return choice({ auto: t('Automatic'), kmh: 'km/h', mph: 'mph', knots: t('knots') }, v);
 	case 'app_theme':
@@ -255,7 +256,7 @@ export function settingValueShown(key, v, get, t, langText) {
 	case 'app_font':
 		return choice({ b612: 'B612', plex: 'IBM Plex Sans', roboto: 'Roboto' }, v);
 	case 'app_lang':
-		return ['auto', 'en', 'ja'].includes(v) ? langText(v) : String(v);
+		return LANGS.includes(v) ? langText(v) : String(v);
 	case 'coord_format':
 		return choice({ dd: t('Degrees (48.11730)'), dm: t("Deg min (48\u00b0 07.038')"), dms: t("Deg min sec (48\u00b0 07' 02.3\")") }, v);
 	case 'len_unit':

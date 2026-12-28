@@ -1,4 +1,4 @@
-// The page's look (batray_merge phase 4, WP-P1a; lib/app_theme.dart themeFor): Settings > Look's theme ("app_theme":
+// The page's look (batray_merge phase 4, WP-P1a; lib/app_theme.dart themeFor): Settings > Look and language's theme ("app_theme":
 // navy, the default, or light) and font ("app_font": B612, IBM Plex Sans, Roboto) as data attributes on <html>; the
 // palettes and @font-face rules are in index.html. Applied at the start and after every change.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.

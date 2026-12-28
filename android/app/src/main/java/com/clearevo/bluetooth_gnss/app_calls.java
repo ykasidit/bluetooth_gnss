@@ -276,7 +276,7 @@ public final class app_calls {
                         lo instanceof Number ? ((Number) lo).doubleValue() : Double.NaN,
                         al instanceof Number ? ((Number) al).doubleValue() : Double.NaN);
             } else if (call.method.equals("set_app_lang")) {
-                // the language of notifications and toasts (Settings > Look)
+                // the language of notifications and toasts (Settings > Look and language)
                 final Object lang = call.argument("lang");
                 ui_text.save(getApplicationContext(), lang == null ? ui_text.AUTO : lang.toString());
                 return_success_val = 0;

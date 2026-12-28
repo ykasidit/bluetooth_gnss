@@ -316,8 +316,8 @@ function paint(S, ui) {
 		keep.add(k);
 		let mk = S.sysMarks.get(k);
 		if (!mk) {
-			const e = el('div', { class: 'fmsys ' + (LABEL_SIDE[k] || 'b'), role: 'img', 'aria-label': tr('{system} position', { system: sysName(k) }), style: `background:${sysColor(k)}` },
-				el('span', null, sysName(k)));
+			const e = el('div', { class: 'fmsys ' + (LABEL_SIDE[k] || 'b'), role: 'img', 'aria-label': tr('{system} position', { system: tr(sysName(k)) }), style: `background:${sysColor(k)}` },
+				el('span', null, tr(sysName(k))));
 			mk = new maplibregl.Marker({ element: e }).setLngLat([q[1], q[0]]).addTo(m);
 			S.sysMarks.set(k, mk);
 		}
@@ -1045,7 +1045,7 @@ function sheetSubs(S) {
 		acc: accuracyCircleNote(sessionSend(S), demoNow(S), tr),
 		sys: by.length === 0
 			? tr('This receiver sends one combined position. Some receivers also send GPS-only, GLONASS-only, ... positions; they appear here when it does.')
-			: systemsNote(by.map(sysName).join(', '), sessionSend(S), demoNow(S), tr),
+			: systemsNote(by.map((k) => tr(sysName(k))).join(', '), sessionSend(S), demoNow(S), tr),
 		track: tr('This session\'s path: up to {trackMax} points, at most one a second; {pts} now. Kept in memory only.', { trackMax: TRACK_MAX, pts: S.track.length }),
 	};
 }

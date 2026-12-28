@@ -30,7 +30,7 @@ function close(min) {
 
 await review(async ({ check, open }) => {
 	let total = 0;
-	for (const lang of ['en', 'ja'])
+	for (const lang of ['en', 'ja', 'zh-CN'])
 		for (const text of [1, 1.5]) {
 			const look = async (p, where) => {
 				await p.page.evaluate((t) => {

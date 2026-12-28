@@ -17,15 +17,27 @@ Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 	if (window.parent === window)
 		return;
 	document.documentElement.classList.add('viewer');
-	var langs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || '']).map(function (l) { return String(l).slice(0, 2).toLowerCase(); });
-	var ja = langs.filter(function (l) { return l === 'ja' || l === 'en'; })[0] === 'ja'; // i18n-logic.js resolveLang
+	var langs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || '']).map(function (l) { return String(l).toLowerCase(); });
+	var words = langs.map(function (l) { // i18n-logic.js langOfTag: the file with the reader's words
+		var p = l.split(/[-_]/), has = function (x) { return p.indexOf(x) >= 0; };
+		if (p[0] === 'ja' || p[0] === 'en')
+			return p[0];
+		if (p[0] !== 'zh' && p[0] !== 'yue' && p[0] !== 'cmn')
+			return '';
+		if (has('hans') || has('cn'))
+			return 'zh-cn';
+		if (has('hk') || has('mo') || p[0] === 'yue')
+			return 'zh-hk';
+		return has('tw') || has('hant') ? 'zh-tw' : 'zh-cn';
+	}).filter(Boolean)[0] || 'en';
+	var ja = words === 'ja', zh = { 'zh-cn': ['strings-zh-cn.js'], 'zh-tw': ['strings-zh-tw.js'], 'zh-hk': ['strings-zh-hk.js', 'strings-zh-tw.js'] }[words] || [];
 	var m = document.createElement('script');
 	m.type = 'importmap';
 	m.textContent = JSON.stringify({ imports: Object.assign({ './pages/registry.js': './viewer-pages.js', './app-start.js': './viewer-none.js', './recording-card.js': './viewer-none.js',
 		'./corrections.js': './viewer-none.js', './ublox-card.js': './viewer-none.js' }, ja ? {} : { './strings-ja.js': './viewer-none.js' }) });
 	document.head.appendChild(m);
 	// the list is written by tool/viewer_preload.mjs (test/viewer_preload.test.mjs fails when it is old)
-	('viewer-preload: viewer-bridge.js app-log.js app.js main-connect.js main-view.js live-card.js viewer-logic.js bridge.js prefs.js settings-tables.js app-log-logic.js sync.js nav.js sky-logic.js offline-logic.js offline-maps.js view-text.js motion.js view-feed.js map-logic.js map-kept.js map-lib.js track-copy.js lang.js icons.js ui.js connect-logic.js connect-args-logic.js viewer-none.js live-push.js settings-logic.js router-logic.js experimental-logic.js track-layers-logic.js share-logic.js trip-logic.js clip.js main-view-logic.js compass-logic.js live-data-logic.js look.js viewer-pages.js i18n-logic.js mock-options-logic.js vendor/material-symbols.js datum-logic.js coord-format-logic.js recording-logic.js track-export-logic.js').split(' ').slice(1).concat(ja ? 'strings-ja.js' : []).forEach(function (src) {
+	('viewer-preload: viewer-bridge.js app-log.js app.js main-connect.js main-view.js live-card.js viewer-logic.js bridge.js prefs.js settings-tables.js app-log-logic.js sync.js nav.js sky-logic.js offline-logic.js offline-maps.js view-text.js motion.js view-feed.js map-logic.js map-kept.js map-lib.js track-copy.js lang.js icons.js ui.js connect-logic.js connect-args-logic.js viewer-none.js live-push.js settings-logic.js router-logic.js experimental-logic.js track-layers-logic.js share-logic.js trip-logic.js clip.js main-view-logic.js compass-logic.js live-data-logic.js look.js viewer-pages.js i18n-logic.js mock-options-logic.js vendor/material-symbols.js datum-logic.js coord-format-logic.js recording-logic.js track-export-logic.js texts-elsewhere-logic.js').split(' ').slice(1).concat(ja ? 'strings-ja.js' : zh).forEach(function (src) {
 		var l = document.createElement('link');
 		l.rel = 'modulepreload';
 		l.href = src;
@@ -35,7 +47,7 @@ Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 </script>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <style>
-/* the two looks of lib/app_theme.dart (Settings > Look, look.js): navy = the BatRay / DICOM viewer palette (default),
+/* the two looks of lib/app_theme.dart (Settings > Look and language, look.js): navy = the BatRay / DICOM viewer palette (default),
    light = white cards on a pale blue grey, quiet blue (owner, 2026-12-23); the fonts are the unmodified OFL files in fonts/ (Roboto = the platform font) */
 @font-face { font-family: "B612"; src: url("fonts/B612-Regular.ttf"); font-weight: 400; }
 @font-face { font-family: "B612"; src: url("fonts/B612-Bold.ttf"); font-weight: 700; }
@@ -533,13 +545,15 @@ button.tile.pick[aria-current] .rs { color: var(--ok); font-weight: 600; }
 		});
 		return;
 	}
-	var ja = /^ja\b/i.test(navigator.language || '');
+	var tag = (navigator.language || '').toLowerCase(), ja = /^ja\b/.test(tag), zh = /^(zh|yue|cmn)\b/.test(tag), hans = zh && (/hans|cn/.test(tag) || !/hant|tw|hk|mo|yue/.test(tag));
 	var p = document.createElement('p');
 	p.id = 'oldwebview';
 	p.setAttribute('role', 'alert');
 	p.style.padding = '16px';
 	p.textContent = ja
 		? 'この画面には新しい Android System WebView が必要です。Play ストアから Android System WebView (または Chrome) を更新してから、もう一度アプリを開いてください。'
+		: hans ? '此界面需要较新版本的 Android System WebView。请在 Play 商店中更新 Android System WebView（或 Chrome），然后重新打开应用。'
+		: zh ? '此畫面需要較新版本的 Android System WebView。請在 Play 商店更新 Android System WebView（或 Chrome），然後重新開啟應用程式。'
 		: 'This screen needs a newer Android System WebView. Update it from the Play Store (Android System WebView or Chrome), then open the app again.';
 	document.body.textContent = '';
 	document.body.appendChild(p);

@@ -25,7 +25,7 @@ import { mountExperimental } from './settings-experimental.js';
 import { mountRecording } from './settings-recording.js';
 
 /** This page's own sub-pages. */
-const SUBS = { look: 'Look', mock: 'Sent to Android', alarms: 'Alarms', experimental: 'Experimental features', recording: 'Recording' };
+const SUBS = { look: 'Look and language', mock: 'Sent to Android', alarms: 'Alarms', experimental: 'Experimental features', recording: 'Recording' };
 
 async function mountSub(sub, root, ctx) {
 	if (sub === 'look')
@@ -253,11 +253,11 @@ async function mountMain(root, ctx) {
 	const demo = section(['demo_uri', 'demo_name', 'demo_mock'], () => demoRows(ctx));
 	const radio = section((k) => k === CORR_SRC || k.startsWith('usb_radio') || k.startsWith('exp_'), () => radioRows(ctx));
 	const links = section((k) => k.startsWith('alarm_') || k === P_EXP_ON || k === P_SEND || k === 'log_bt_rx' || k === 'use_ntrip' || k === 'len_unit', () => [
-		linkCard('Look', null, 'look', { id: 'go_look', icon: 'palette' }),
+		linkCard('Look and language', null, 'look', { id: 'go_look', icon: 'translate' }),
 		linkCard('Sent to Android', mockSendOf(get(P_SEND)) ? tr('Apps that use Android\'s location get the receiver\'s position.') : tr('Off: apps that use Android\'s location do not get the receiver\'s position. It is still shown here, recorded if recording is on, and sent by the NMEA output if that is on (it has its own switch).'), 'mock', { id: 'go_mock', icon: 'mobile_share' }),
 	]);
 	const later = section((k) => k.startsWith('alarm_') || k === P_EXP_ON || k === 'log_bt_rx' || k === 'use_ntrip', () => [
-		linkCard('Recording', tr('Save a log of positions and receiver data') + ': ' + (get('log_bt_rx') === true ? tr('On') : tr('Off')), 'recording', { id: 'go_recording', icon: 'save' }),
+		linkCard('Recording', tr('{title}: {value}', { title: tr('Save a log of positions and receiver data'), value: get('log_bt_rx') === true ? tr('On') : tr('Off') }), 'recording', { id: 'go_recording', icon: 'save' }),
 		linkCard('Output to other apps', null, ['outputs'], { id: 'go_outputs', icon: 'output' }),
 		linkCard('Alarms', alarmsOnText(tr, alarmsOn(alarmArgs(get))), 'alarms', { id: 'go_alarms', icon: 'notifications_active' }),
 		linkCard('Experimental features', get(P_EXP_ON) === true ? tr('On') : tr('Off'), 'experimental', { id: 'go_experimental', icon: 'science' }),

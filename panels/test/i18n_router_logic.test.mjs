@@ -2,8 +2,12 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LANG_EN, LANG_JA, placeholders, resolveLang, trFromIn, trIn, phrasesIn } from '../i18n-logic.js';
+import { LANGS, LANG_EN, LANG_JA, addTable, langChoiceText, langOfTag, menuIn, placeholders, resolveLang, trFromIn, trIn, phrasesIn } from '../i18n-logic.js';
 import { JA_TEXT, JA_FROM_ELSEWHERE } from '../strings-ja.js';
+import { TABLE as CN } from '../strings-zh-cn.js';
+import { TABLE as TW } from '../strings-zh-tw.js';
+import { TABLE as HK } from '../strings-zh-hk.js';
+import fs from 'node:fs';
 import { MAIN, backAction, hashOf, routeOf } from '../router-logic.js';
 
 test('resolveLang: a set choice wins, else the first known phone language, else English', () => {
@@ -72,4 +76,61 @@ test('backAction: dialog, then menu, then the page, then leave', () => {
 	assert.equal(backAction({ menuOpen: false, dialogOpen: false, page: 'log', depth: 1 }), 'history_back');
 	assert.equal(backAction({ menuOpen: false, dialogOpen: false, page: 'log', depth: 0 }), 'go_main');
 	assert.equal(backAction({ menuOpen: false, dialogOpen: false, page: MAIN, depth: 3 }), 'leave');
+});
+
+const ZH = { 'zh-CN': CN, 'zh-TW': TW, 'zh-HK': HK };
+
+test('langOfTag: Android\'s three kinds of Chinese and Cantonese; the script goes before the region', () => {
+	const want = { zh: 'zh-CN', 'zh-CN': 'zh-CN', 'zh-SG': 'zh-CN', 'zh-Hans-HK': 'zh-CN', 'yue-Hans-CN': 'zh-CN', 'cmn-Hans-CN': 'zh-CN', 'zh-TW': 'zh-TW', 'zh-Hant': 'zh-TW', zh_Hant_TW: 'zh-TW',
+		'zh-HK': 'zh-HK', 'zh-MO': 'zh-HK', 'zh-Hant-HK': 'zh-HK', yue: 'zh-HK', 'yue-Hant-HK': 'zh-HK', 'ja-JP': 'ja', 'en-US': 'en', zha: null, de: null, '': null };
+	for (const [t, l] of Object.entries(want))
+		assert.equal(langOfTag(t), l, t);
+	assert.equal(resolveLang('auto', ['de', 'zh-Hant-HK', 'en']), 'zh-HK');
+	assert.equal(resolveLang('zh-TW', ['ja']), 'zh-TW');
+	assert.equal(resolveLang('zh', ['ja']), 'ja', 'an unknown choice is automatic');
+	assert.equal(new Set(LANGS.map((l) => langChoiceText('en', l))).size, LANGS.length);
+});
+
+test('Chinese: every text of the Japanese table in all three, placeholders and lines kept, the right characters', () => {
+	const cjk = /[\u3400-\u9fff]/;
+	for (const [l, t] of Object.entries(ZH)) {
+		assert.deepEqual(Object.keys(t.text).filter((k) => !(k in JA_TEXT)), [], `${l}: not in the Japanese table`);
+		assert.deepEqual(Object.keys(JA_TEXT).filter((k) => !(k in t.text)), [], `${l}: missing`);
+		for (const [k, v] of Object.entries(t.text)) {
+			assert.ok(typeof v === 'string' && v.trim() !== '', `${l}: ${k}`);
+			// {s} / {s2} after a word is the English plural's s: Chinese has none (nor has the Japanese)
+			const named = placeholders(k).filter((p) => !(/^s2?$/.test(p) && new RegExp(`[a-z]\\{${p}\\}`).test(k)));
+			assert.deepEqual(placeholders(v), named, `${l}: ${k}`);
+			assert.equal(v.split('\n').length, k.split('\n').length, `${l} lines: ${k}`);
+			assert.ok(!/\|state/.test(v), `${l}: ${k}`);
+			assert.ok(!/[\u4e00-\u9fff][,;:?!](\s|$)/.test(v), `${l}: half-width punctuation: ${v}`);
+		}
+		assert.ok(Object.values(t.text).filter((v) => cjk.test(v)).length > 1700, l);
+	}
+	for (const v of Object.values(CN.text))
+		assert.ok(!/[們這為發設讓號對時話網頁應連圖記開選擇縮顯標軌體裝衛]/.test(v), `Simplified: ${v}`);
+	for (const v of [...Object.values(TW.text), ...Object.values(HK.text)])
+		assert.ok(!/[们这为发设让对时话网页应连图关开选择缩显标轨体装卫]/.test(v), `Traditional: ${v}`);
+});
+
+test('Chinese: texts made in Java are found, and menu names are Android\'s', () => {
+	for (const [l, t] of Object.entries(ZH)) {
+		addTable(l, t);
+		assert.equal(trFromIn(l, 'No position sent for 12 s'), t.text['No position sent for {s} s'].replace('{s}', '12'));
+		assert.deepEqual(Object.keys(t.menu).sort(), ['About phone', 'About tablet', 'Build number', 'Debugging', 'Developer options', 'Location', 'Select mock location app', 'Settings', 'System'].sort());
+	}
+	assert.equal(menuIn('zh-CN', 'Select mock location app'), '选择模拟位置信息应用');
+	assert.equal(menuIn('zh-TW', 'Select mock location app'), '選取模擬位置應用程式');
+	assert.equal(menuIn('zh-HK', 'Select mock location app'), '選擇模擬位置應用程式');
+});
+
+test('the notifications (Java) say the same words as the screen, in Japanese and Chinese', () => {
+	const dir = new URL('../../android/app/src/main/java/com/clearevo/libbluetooth_gnss_service/', import.meta.url);
+	const rows = (f, n) => [...fs.readFileSync(new URL(f, dir), 'utf8').matchAll(new RegExp('^\\s+\\{' + Array(n).fill('("(?:[^"\\\\]|\\\\.)*")').join(', ') + '\\},?', 'gm'))].map((m) => m.slice(1).map((x) => JSON.parse(x)));
+	const ja = rows('ui_text_ja.java', 2), zh = rows('ui_text_zh.java', 4);
+	assert.ok(ja.length > 120);
+	assert.deepEqual(zh.map((r) => r[0]), ja.map((r) => r[0]), 'the same texts in the same order');
+	for (const r of zh)
+		if (r[0] in CN.text)
+			assert.deepEqual(r.slice(1), [CN.text[r[0]], TW.text[r[0]], HK.text[r[0]]], r[0]);
 });

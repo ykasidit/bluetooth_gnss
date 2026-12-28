@@ -8,7 +8,7 @@ WHAT YOU SEE
 - Sky view and the signal level of each satellite
 - Map with your track, and offline maps from a map file address you enter
 - Live data: each line from the receiver, and what it changed
-- Dark or light look, English and Japanese
+- Dark or light look; English, Japanese and Chinese (Simplified and Traditional)
 
 FOR SURVEY AND FIELD WORK
 - NTRIP corrections for receivers that support RTK (the accuracy you get depends on your receiver, antenna and base station)

@@ -61,7 +61,7 @@ export async function review(body) {
 	};
 	const open = async ({ viewport = { width: 360, height: 640 }, prefs = {}, connected = false, flags = {}, lang = 'en' } = {}) => {
 		const fl = { ...flags, ...(connected ? { __conn: true } : {}) };
-		const p = await h.open({ prefs: { ...PREFS, app_lang: lang, ...prefs }, answers: ANSWERS, viewport, lang: lang === 'ja' ? 'ja-JP' : 'en-US' });
+		const p = await h.open({ prefs: { ...PREFS, app_lang: lang, ...prefs }, answers: ANSWERS, viewport, lang: lang === 'en' ? 'en-US' : lang === 'ja' ? 'ja-JP' : lang });
 		await p.page.route(/^https:/, (r) => r.abort());
 		await p.page.evaluate((f) => Object.assign(window, f), fl);
 		await p.page.waitForTimeout(2400); // the 2 s check has seen the flags

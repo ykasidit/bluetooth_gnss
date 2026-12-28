@@ -6,6 +6,7 @@
 import { call, callOr } from './bridge.js';
 import { pref, prefsLoaded } from './prefs.js';
 import { isAbort } from './sync.js';
+import { langPrefOf } from './settings-logic.js';
 import { alarmArgs, experimentalArgs, liveArgs } from './connect-args-logic.js';
 
 const get = (k) => pref(k, null);
@@ -82,5 +83,5 @@ export async function pushLang(signal) {
 	if (unread('set_app_lang'))
 		return;
 	const v = get('app_lang');
-	await callOr('set_app_lang', { lang: ['auto', 'en', 'ja'].includes(v) ? v : 'auto' }, null, { signal });
+	await callOr('set_app_lang', { lang: langPrefOf(v) }, null, { signal });
 }

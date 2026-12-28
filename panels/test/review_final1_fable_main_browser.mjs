@@ -1,7 +1,7 @@
 // Final review round 1 (reviewer Fable): the connected main screen against the Dart screen it replaced
 // (git show 040daf2:lib/connect_screen_connected.dart GlanceGrid, PositionSection, SignalsSection, SkySection). The
 // sections At a glance, Position, Sky view and Signal levels are still app.js's first beta drawing: they read
-// none of Settings > Look and show a part of what the Dart sections showed. Each check below failed on 0a7b45d.
+// none of Settings > Look and language and show a part of what the Dart sections showed. Each check below failed on 0a7b45d.
 //   F3  At a glance ignores "Heights and accuracy in" (len_unit) and "Speed unit" (speed_unit): always m and km/h.
 //   F4  Position ignores "Coordinate format" (Settings says "Latitude / longitude on screen and in Copy") and
 //       shows latitude and longitude only: no altitude, heights, speed, course, time, date, DOPs, accuracy, UTM,
@@ -55,7 +55,7 @@ try {
 		const g = await p.text('#glance');
 		const alt = lenText(100, 'feet', 1); // ["328.1", "ft"]
 		if (!g.includes('mph') || g.includes('km/h'))
-			fail(`F3: Speed unit mph chosen in Settings > Look, At a glance shows: ${JSON.stringify(g.replace(/\n+/g, ' | '))}`);
+			fail(`F3: Speed unit mph chosen in Settings > Look and language, At a glance shows: ${JSON.stringify(g.replace(/\n+/g, ' | '))}`);
 		else
 			ok('F3: the glance speed is in the chosen unit');
 		if (!g.includes(alt[0]) || !g.includes('ft'))

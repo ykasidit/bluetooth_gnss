@@ -84,11 +84,42 @@ public class test_ui_text {
 
     @Test
     public void alarm_notification_text() {
-        assertEquals("10:00:01 から", ui_text.alarm_text_ja("Since 10:00:01"));
+        assertEquals("10:00:01 から", ui_text.alarm_text_in("ja", "Since 10:00:01"));
         assertEquals("10:00:01 から、断続的に発生 (3 回)。ほかに: PDOP が 4 を超えています (消音中)",
-                ui_text.alarm_text_ja("Since 10:00:01, comes and goes (3 times); also: PDOP above 4 (silenced)"));
+                ui_text.alarm_text_in("ja", "Since 10:00:01, comes and goes (3 times); also: PDOP above 4 (silenced)"));
         // a form it does not know is passed through, never dropped
-        assertEquals("odd text", ui_text.alarm_text_ja("odd text"));
+        assertEquals("odd text", ui_text.alarm_text_in("ja", "odd text"));
         assertEquals("アラーム: 受信機の接続切れ", ui_text.t_in("ja", "Alarm: Receiver link lost"));
+    }
+
+    @Test
+    public void chinese_of_the_phone_or_the_choice() {
+        final String[][] want = {{"zh", "zh-CN"}, {"zh-CN", "zh-CN"}, {"zh-Hans-HK", "zh-CN"}, {"yue-Hans-CN", "zh-CN"}, {"zh-TW", "zh-TW"},
+                {"zh-Hant-TW", "zh-TW"}, {"zh-Hant", "zh-TW"}, {"zh-HK", "zh-HK"}, {"zh-Hant-MO", "zh-HK"}, {"yue-Hant-HK", "zh-HK"}, {"yue", "zh-HK"},
+                {"zha", "en"}, {"", "en"}, {"ja-JP", "ja"}};
+        for (final String[] w : want)
+            assertEquals(w[0], w[1], ui_text.resolve("auto", w[0]));
+        assertEquals("zh-TW", ui_text.resolve("zh-TW", "ja-JP"));
+        assertEquals("en", ui_text.resolve("auto", null));
+    }
+
+    @Test
+    public void chinese_table_is_whole() {
+        final java.util.regex.Pattern ph = java.util.regex.Pattern.compile("\\{([a-zA-Z0-9_]+)\\}");
+        assertEquals(ui_text_ja.PAIRS.length, ui_text_zh.ROWS.length);
+        for (final String[] r : ui_text_zh.ROWS) {
+            assertEquals(r[0], 4, r.length);
+            final java.util.regex.Matcher m = ph.matcher(r[0]);
+            while (m.find())
+                for (int i = 1; i < 4; i++)
+                    assertTrue(r[0], r[i].contains(m.group()));
+        }
+        for (final String l : new String[]{"zh-CN", "zh-TW", "zh-HK"}) {
+            assertNotEquals("Receiver link lost", ui_text.t_in(l, "Receiver link lost"));
+            assertNotEquals("Alarm: Receiver link lost", ui_text.t_in(l, "Alarm: Receiver link lost"));
+            assertFalse(ui_text.t_in(l, "Alarm: Receiver link lost").contains("Receiver"));
+        }
+        assertEquals("自 10:00:01 起，时有时无（3 次）；另有：" + ui_text.t_in("zh-CN", "PDOP above 4") + "（已静音）",
+                ui_text.alarm_text_in("zh-CN", "Since 10:00:01, comes and goes (3 times); also: PDOP above 4 (silenced)"));
     }
 }

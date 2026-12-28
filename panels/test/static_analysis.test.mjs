@@ -23,7 +23,7 @@ const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const listJs = (dir) => fs.readdirSync(path.join(WEB, dir)).filter((f) => f.endsWith('.js')).map((f) => (dir === '.' ? f : `${dir}/${f}`)).sort();
 const FILES = [...listJs('.'), ...listJs('pages')];
 // pure modules: *-logic.js, the view words and the two generated tables (data only)
-const isLogic = (f) => /(^|\/)[a-z0-9-]+-logic\.js$/.test(f) || ['view-text.js', 'strings-ja.js', 'settings-tables.js'].includes(f);
+const isLogic = (f) => /(^|\/)[a-z0-9-]+-logic\.js$/.test(f) || ['view-text.js', 'strings-ja.js', 'strings-zh-cn.js', 'strings-zh-tw.js', 'strings-zh-hk.js', 'settings-tables.js'].includes(f);
 const LOGIC = FILES.filter(isLogic);
 const SHELLS = FILES.filter((f) => !isLogic(f) && f !== 'sync.js');
 // the pilot's own paint functions, beyond BatRay's names, for house/ui-after-await (R4-G1)
