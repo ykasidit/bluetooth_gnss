@@ -3,6 +3,7 @@
 // Machine-assisted: corrections welcome.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 const text = {
+	"Tap to open {name}": "輕觸即可開啟 {name}",
 	"BeiDou": "北斗",
 	"Bluetooth": "藍牙",
 	"{title}: {value}": "{title}：{value}",

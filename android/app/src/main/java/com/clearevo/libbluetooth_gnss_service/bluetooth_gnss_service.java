@@ -1285,8 +1285,8 @@ public class bluetooth_gnss_service extends Service implements rfcomm_conn_callb
         final NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         nm.notify(3, new NotificationCompat.Builder(this, notification_channel_id)
                 .setSmallIcon(m_icon_id)
-                .setContentTitle("Connected to " + dev_label())
-                .setContentText("Tap to open " + label)
+                .setContentTitle(ui_text.t("Connected to " + dev_label()))
+                .setContentText(ui_text.t("Tap to open " + label))
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build());

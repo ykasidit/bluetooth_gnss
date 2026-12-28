@@ -142,5 +142,7 @@ final class ui_text_zh {
         {"This screen needs a newer Android System WebView. Update it from the Play Store (Android System WebView or Chrome), then open the app again.", "此界面需要更新版本的 Android System WebView。请在 Play 商店中更新（Android System WebView 或 Chrome），然后重新打开应用。", "這個畫面需要較新版本的 Android System WebView。請在 Play 商店更新（Android System WebView 或 Chrome），然後重新開啟應用程式。", "這個畫面需要較新版本的 Android System WebView。請在 Play 商店更新（Android System WebView 或 Chrome），然後重新開啟應用程式。"},
         {"The screen stopped several times in a minute. Tap Try again. If it keeps stopping, update Android System WebView from the Play Store.", "界面在一分钟内多次停止。请点按“重试”。如果仍不断停止，请在 Play 商店中更新 Android System WebView。", "畫面在一分鐘內多次停止。請輕觸「重試」。如果仍不斷停止，請在 Play 商店更新 Android System WebView。", "畫面在一分鐘內多次停止。請輕按「重試」。如果仍不斷停止，請在 Play 商店更新 Android System WebView。"},
         {"Try again", "重试", "重試", "重試"},
+        {"Connected to {name}", "已连接到 {name}", "已連線到 {name}", "已連接到 {name}"},
+        {"Tap to open {name}", "点按即可打开 {name}", "輕觸即可開啟 {name}", "輕按即可開啟 {name}"},
     };
 }

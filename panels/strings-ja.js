@@ -16,6 +16,7 @@ export const JA_MENU = {
 	"Location": "場所"
 };
 export const JA_TEXT = {
+	"Tap to open {name}": "タップして {name} を開く",
 	"BeiDou": "BeiDou",
 	"Bluetooth": "Bluetooth",
 	"{title}: {value}": "{title}: {value}",

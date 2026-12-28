@@ -5,6 +5,7 @@
 import { TABLE as TW } from './strings-zh-tw.js';
 
 const text = {
+	"Tap to open {name}": "輕按即可開啟 {name}",
 	"These features have not been tested by the developer on real devices. They may not work, or may work only with some receivers. Each one moves out of this list once it is confirmed on a real device. Reports are welcome: Menu > Report a problem.": "開發者尚未在實際裝置上測試這些功能，可能無法使用，或只適用於部分接收機。任何一項在實際裝置上確認後，就會移出這份清單。歡迎報告：選單 > 報告問題。",
 	"Not yet tested by the developer with a real Bluetooth LE receiver: the scan, the connection, the receiver battery level and Qstarz receivers (they connect over Bluetooth LE).": "開發者尚未用實際的藍牙低功耗接收機測試：掃瞄、連線、接收機電量，以及 Qstarz 接收機（透過藍牙低功耗連線）。",
 	"Network (TCP) receivers": "網絡（TCP）接收機",

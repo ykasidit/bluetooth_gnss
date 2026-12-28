@@ -99,6 +99,8 @@ public class test_ui_text {
                 {"zha", "en"}, {"", "en"}, {"ja-JP", "ja"}};
         for (final String[] w : want)
             assertEquals(w[0], w[1], ui_text.resolve("auto", w[0]));
+        assertEquals("the first of the phone's languages the app has", "zh-CN", ui_text.resolve("auto", "ms-MY,zh-Hans-CN,en-US"));
+        assertEquals("en", ui_text.resolve("auto", "en-GB,zh-CN"));
         assertEquals("zh-TW", ui_text.resolve("zh-TW", "ja-JP"));
         assertEquals("en", ui_text.resolve("auto", null));
     }

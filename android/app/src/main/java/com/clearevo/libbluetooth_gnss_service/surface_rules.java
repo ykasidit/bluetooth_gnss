@@ -181,7 +181,7 @@ public final class surface_rules {
 
     /** Everything one drawing shows and does: two views with one key need no redraw. */
     public static String view_key(view v) {
-        return v == null ? "" : v.tile_state + "|" + v.who + "|" + (v.text == null ? "" : v.text) + "|" + v.action;
+        return v == null ? "" : ui_text.lang() + "|" + v.tile_state + "|" + v.who + "|" + (v.text == null ? "" : v.text) + "|" + v.action;
     }
 
     /** Redraw only when what is shown changes (a 10 Hz fix must not redraw anything). */

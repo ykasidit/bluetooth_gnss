@@ -13,31 +13,54 @@ const phoneLangs = () => (Array.isArray(navigator.languages) && navigator.langua
 // a Chinese table is read when it is first used
 const LOADERS = { 'zh-CN': () => import('./strings-zh-cn.js'), 'zh-TW': () => import('./strings-zh-tw.js'), 'zh-HK': () => import('./strings-zh-hk.js') };
 const { signal } = new AbortController(); // the page's
-const LOAD_MS = 15000;
+const LATE_MS = 15000, AGAIN_MS = 5000;
 let wanted = LANG_EN;
+/** @type {Map<string, Promise<void>>} */
+const loading = new Map();
 
-/** Work out the language again (after the settings loaded, or a change). At once, except the first time a Chinese one
- *  is used: its words are read first, and the last choice wins. */
-export async function applyLang() {
-	const l = resolveLang(pref('app_lang', 'auto'), phoneLangs());
-	wanted = l;
-	if (!hasTable(l)) {
-		let r;
-		try {
-			r = await select(signal, { words: () => LOADERS[l](), late: (s) => sleep(LOAD_MS, s) });
-		} catch {
-			return; // the words could not be read: the screen stays as it is, the next change tries again
-		}
-		if (r.key !== 'words')
-			return;
-		addTable(l, r.value.TABLE);
-	}
+function show(l) {
 	if (l !== wanted || l === active)
 		return;
 	active = l;
 	document.documentElement.lang = l;
 	for (const fn of watchers)
 		fn(l);
+}
+
+/** Reads a Chinese table and shows it, however late it comes; a read that fails is tried again while that language is
+ *  still the wanted one. One at a time per language. @param {string} l */
+async function load(l) {
+	for (;;) {
+		try {
+			const words = LOADERS[l]();
+			let r = null;
+			while (r === null || r.key !== 'words')
+				r = await select(signal, { words: () => words, late: (s) => sleep(LATE_MS, s) });
+			addTable(l, r.value.TABLE);
+			break;
+		} catch {
+			await sleep(AGAIN_MS, signal);
+			if (l !== wanted)
+				break; // asked for again: a new read
+		}
+	}
+	loading.delete(l);
+	if (hasTable(l))
+		show(l);
+}
+
+/** Work out the language again (after the settings loaded, or a change). At once, except the first time a Chinese one
+ *  is used: its words are read first (the start waits for them at most LATE_MS), and the last choice wins. */
+export async function applyLang() {
+	const l = resolveLang(pref('app_lang', 'auto'), phoneLangs());
+	wanted = l;
+	if (hasTable(l)) {
+		show(l);
+		return;
+	}
+	const words = loading.get(l) ?? load(l);
+	loading.set(l, words);
+	await select(signal, { words: () => words, late: (s) => sleep(LATE_MS, s) });
 }
 
 export const lang = () => active;

@@ -37,7 +37,7 @@ export function langOfTag(tag) {
 		return p[0];
 	if (p[0] !== 'zh' && p[0] !== 'yue' && p[0] !== 'cmn')
 		return null;
-	if (p.includes('hans') || p.includes('cn'))
+	if (p.includes('hans') || p.includes('cn') && !p.includes('hant'))
 		return LANG_CN;
 	if (p.includes('hk') || p.includes('mo') || p[0] === 'yue')
 		return LANG_HK;

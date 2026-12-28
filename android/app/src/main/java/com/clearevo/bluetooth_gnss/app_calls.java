@@ -279,6 +279,7 @@ public final class app_calls {
                 // the language of notifications and toasts (Settings > Look and language)
                 final Object lang = call.argument("lang");
                 ui_text.save(getApplicationContext(), lang == null ? ui_text.AUTO : lang.toString());
+                surface_shell.refresh(getApplicationContext()); // the tile and the widget say it in the new language
                 return_success_val = 0;
             } else if (call.method.equals("set_experimental")) {
                 // Settings > Experimental features, kept for starts with the app closed (WP13)

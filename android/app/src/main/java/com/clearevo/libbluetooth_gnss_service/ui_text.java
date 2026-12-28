@@ -34,18 +34,24 @@ public final class ui_text {
     public static String resolve(String pref, String phone_tag) {
         if (EN.equals(pref) || TABLES.containsKey(pref))
             return pref;
-        return lang_of_tag(phone_tag);
+        // the first of the phone's languages the app has, as the screen does
+        for (final String t : (phone_tag == null ? "" : phone_tag).split(",")) {
+            final String l = lang_of_tag(t);
+            if (!l.isEmpty())
+                return l;
+        }
+        return EN;
     }
 
-    // the app's language for a phone's ("zh-Hant-TW", "yue-HK"): the same rule as the screen's i18n-logic.js langOfTag
+    // the app's language for one of the phone's ("zh-Hant-TW", "yue-HK"), or "": the same rule as the screen's i18n-logic.js langOfTag
     static String lang_of_tag(String tag) {
-        final List<String> p = Arrays.asList((tag == null ? "" : tag).toLowerCase(Locale.ROOT).split("[-_]"));
+        final List<String> p = Arrays.asList(tag.toLowerCase(Locale.ROOT).split("[-_]"));
         final String l = p.get(0);
-        if (JA.equals(l))
-            return JA;
+        if (JA.equals(l) || EN.equals(l))
+            return l;
         if (!"zh".equals(l) && !"yue".equals(l) && !"cmn".equals(l))
-            return EN;
-        if (p.contains("hans") || p.contains("cn"))
+            return "";
+        if (p.contains("hans") || p.contains("cn") && !p.contains("hant"))
             return CN;
         if (p.contains("hk") || p.contains("mo") || "yue".equals(l))
             return HK;
@@ -57,7 +63,16 @@ public final class ui_text {
     }
 
     public static void set_lang(String pref) {
-        s_lang = resolve(pref, Locale.getDefault().toLanguageTag());
+        s_lang = resolve(pref, phone_tags());
+    }
+
+    // the phone's languages in the person's order, comma separated
+    private static String phone_tags() {
+        try {
+            return android.os.LocaleList.getDefault().toLanguageTags();
+        } catch (RuntimeException e) {
+            return Locale.getDefault().toLanguageTag(); // a unit test's android.jar has no list
+        }
     }
 
     // MainActivity: the person's choice, kept for a service started at boot

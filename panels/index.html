@@ -24,7 +24,7 @@ Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 			return p[0];
 		if (p[0] !== 'zh' && p[0] !== 'yue' && p[0] !== 'cmn')
 			return '';
-		if (has('hans') || has('cn'))
+		if (has('hans') || has('cn') && !has('hant'))
 			return 'zh-cn';
 		if (has('hk') || has('mo') || p[0] === 'yue')
 			return 'zh-hk';
@@ -145,6 +145,8 @@ button.iconbtn[aria-pressed=true] { background: var(--sel); color: var(--link); 
 .old { opacity: 0.5; }
 .sechead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sechead h2 { flex: 1 1 0; margin: 0; min-width: min-content; }
+/* a Chinese title that wraps is split evenly: never one character alone on the last line */
+h1:lang(zh), h2:lang(zh), h3:lang(zh), .rt:lang(zh), button:lang(zh), summary:lang(zh) { text-wrap: balance; }
 .sechead h2:lang(zh) { word-break: keep-all; } /* the button beside it wraps, not a title of two characters */
 #posrows .prow .pv { font-size: 16px; }
 #sky { width: 100%; max-width: 256px; display: block; margin: 0 auto; }
@@ -546,7 +548,7 @@ button.tile.pick[aria-current] .rs { color: var(--ok); font-weight: 600; }
 		});
 		return;
 	}
-	var tag = (navigator.language || '').toLowerCase(), ja = /^ja\b/.test(tag), zh = /^(zh|yue|cmn)\b/.test(tag), hans = zh && (/hans|cn/.test(tag) || !/hant|tw|hk|mo|yue/.test(tag));
+	var tag = (navigator.language || '').toLowerCase(), ja = /^ja\b/.test(tag), zh = /^(zh|yue|cmn)\b/.test(tag), hans = zh && (/hans/.test(tag) || /cn/.test(tag) && !/hant/.test(tag) || !/hant|tw|hk|mo|yue/.test(tag));
 	var p = document.createElement('p');
 	p.id = 'oldwebview';
 	p.setAttribute('role', 'alert');
