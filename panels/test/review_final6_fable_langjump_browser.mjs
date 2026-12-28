@@ -16,13 +16,13 @@ const row = (p) => p.page.evaluate(() => {
 		focus: document.activeElement ? document.activeElement.tagName : '' };
 });
 await review(async ({ h, check }) => {
-	const p = await h.open({ prefs: PREFS, answers: { ...ANSWERS, set_app_lang: 0 }, viewport: { width: 640, height: 360 }, hash: '#/settings/look', lang: 'en-US' });
+	const p = await h.open({ prefs: PREFS, answers: { ...ANSWERS, set_app_lang: 0 }, viewport: { width: 640, height: 240 }, hash: '#/settings/look', lang: 'en-US' });
 	await p.page.waitForSelector('[data-key=app_lang] select');
 	const s = p.page.locator('[data-key=app_lang] select');
-	await p.page.evaluate(() => document.querySelector('[data-key=app_lang]').scrollIntoView({ block: 'center' })); // as after a finger's scroll
+	await p.page.evaluate(() => window.scrollTo(0, 50)); // as after a finger's scroll (Language is the first row since Dec 2026)
 	await p.page.waitForTimeout(100);
 	const a = await row(p);
-	check(a !== null && a.seen && a.top > 0 && a.y > 150, 'the Language row is on screen, the page scrolled down to it (premise): ' + JSON.stringify(a));
+	check(a !== null && a.seen && a.bottom > 0 && a.y > 30, 'the Language row is on screen, the page scrolled down to it (premise): ' + JSON.stringify(a));
 	await s.focus();
 	await s.selectOption({ index: 2 }); // Japanese
 	await p.page.waitForFunction(() => /言語/.test(document.querySelector('[data-key=app_lang]')?.textContent || ''), null, { timeout: 5000 });

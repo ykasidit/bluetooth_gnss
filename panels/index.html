@@ -145,6 +145,7 @@ button.iconbtn[aria-pressed=true] { background: var(--sel); color: var(--link); 
 .old { opacity: 0.5; }
 .sechead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sechead h2 { flex: 1 1 0; margin: 0; min-width: min-content; }
+.sechead h2:lang(zh) { word-break: keep-all; } /* the button beside it wraps, not a title of two characters */
 #posrows .prow .pv { font-size: 16px; }
 #sky { width: 100%; max-width: 256px; display: block; margin: 0 auto; }
 #sky .ring { fill: none; stroke: var(--free); stroke-width: 1; }

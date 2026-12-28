@@ -28,6 +28,8 @@ await review(async ({ check, open }) => {
 		const want = lang === 'yue-Hant-HK' ? 'zh-HK' : lang;
 		check(await p.page.evaluate(() => document.documentElement.lang) === want, `${lang}: the page is in ${want}`);
 		check((await p.page.locator('body').innerText()).includes(connect), `${lang}: the main screen says ${connect}`);
+		if (lang === 'zh-CN')
+			check(await p.page.evaluate(() => document.getElementById('hmap').getBoundingClientRect().height) < 30, 'the title of two characters stays on one line');
 		for (const h of PAGES) {
 			await p.page.evaluate((x) => {
 				location.hash = x;
