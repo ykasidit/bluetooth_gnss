@@ -44,7 +44,7 @@ try {
 		await p.page.click('#share_start');
 		await p.page.waitForSelector('dialog[open]');
 		const dt = await p.page.locator('dialog').innerText();
-		for (const w of ['anyone who has the link', 'cannot read it', 'no time limit', 'every line the receiver sends', 'corrections', 'before every share', 'log'])
+		for (const w of ['anyone who has the link', 'cannot read it', 'about 90 days', 'every line the receiver sends', 'corrections', 'before every share', 'log'])
 			if (!dt.includes(w))
 				fail(`the warning lacks "${w}"`);
 		await p.page.click('dialog button.main');

@@ -9,8 +9,8 @@ export const NAME_MAX = 40;
 export const POLL_MS = 2000;
 
 /** The warning shown before every share (owner, 2026-12-24: "before each start, each share"), line by line (English; tr() by the page). Facts from the code: the
- *  relay (ykasidit.github.io batray/relay room.rs) keeps the newest message of each kind with no time limit in its
- *  code; it cannot read them (AES-GCM, the key only in the link's # part, which browsers never send). */
+ *  relay (ykasidit.github.io batray/relay room.rs) keeps the newest message of each kind until a
+ *  share is unused for about 90 days; it cannot read them (AES-GCM, the key only in the link's # part, which browsers never send). */
 export const WARNING = Object.freeze([
 	'What is shared: everything the main screen shows, with your position, the path of this session and the receiver\'s name - about once a second while someone watches.',
 	'Live data is shared too: every line the receiver sends (its positions, time and satellites) and the corrections it gets, from the start of this share, whenever a viewer opens Live data.',
@@ -18,7 +18,7 @@ export const WARNING = Object.freeze([
 	'Who can see it: anyone who has the link. The link holds the key; whoever you send it to can pass it on.',
 	'Where it goes: through the relay at clearevo.com. It is encrypted on this phone, so the relay cannot read it.',
 	'Viewers see the position on a map: their browser loads the map of that area from OpenFreeMap (tiles.openfreemap.org).',
-	'How long it is kept: the relay keeps the newest message, with no time limit, until you tap Stop. If the phone loses its connection first, the last position stays there.',
+	'How long it is kept: the relay keeps the newest message until you tap Stop. If the phone loses its connection first, the last position stays there until nobody has used the share for about 90 days.',
 	'It uses data: roughly 15 to 30 MB an hour while someone watches, up to about 35 MB more while a viewer has Live data open, much less while nobody watches.',
 	'Sharing stops when you tap Stop or Disconnect. It goes on with the screen off while the app is connected.',
 	'You are asked this before every share. That you accepted is written in this app\'s own log on this phone, without your position or the link.',

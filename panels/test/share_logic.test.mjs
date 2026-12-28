@@ -61,7 +61,7 @@ test('names as Java keeps them', () => {
 
 test('the warning says what, who, where, how long and when it stops', () => {
 	const w = WARNING.join(' ');
-	for (const word of ['position', 'anyone who has the link', 'relay at clearevo.com', 'cannot read it', 'no time limit', 'Stop', 'Disconnect'])
+	for (const word of ['position', 'anyone who has the link', 'relay at clearevo.com', 'cannot read it', 'about 90 days', 'Stop', 'Disconnect'])
 		assert.ok(w.includes(word), word);
 });
 
