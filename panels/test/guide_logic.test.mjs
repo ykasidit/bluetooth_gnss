@@ -102,3 +102,17 @@ test('paths: AOSP names in Japanese only on near-stock phones; a maker skin keep
 	assert.match(G.sourceNote(gen, (e) => e), /Google's Android pages/);
 	assert.match(G.sourceNote(G.guideById('sony'), (e) => e), /could not be confirmed/);
 });
+
+test('the maker\'s own Chinese path: only for a family of the guide, only in its language', async () => {
+	const { zhPath, ZH_PATH_IDS } = await import('../guide-zh-logic.js');
+	const { OEM_GUIDES } = await import('../oem-guides-logic.js');
+	for (const id of ZH_PATH_IDS)
+		assert.ok(OEM_GUIDES.some((g) => g.id === id), id);
+	assert.match(zhPath('vivo', 'zh-CN').join(), /软件版本号（连续点击 7 次）.*开发者选项/);
+	for (const l of ['en', 'ja', 'zh-TW', 'zh-HK'])
+		assert.deepEqual(zhPath('vivo', l), []);
+	assert.equal(zhPath('sony', 'zh-TW').length, 1);
+	assert.deepEqual(zhPath('sony', 'zh-CN'), []);
+	assert.deepEqual(zhPath('generic', 'zh-CN'), []);
+	assert.deepEqual(zhPath('constructor', 'zh-CN'), []);
+});

@@ -8,6 +8,7 @@ import { lang, menu, menuKnown, phrases, tr, trFrom } from '../lang.js';
 import { button, card, dialog, el, notice, fill } from '../ui.js';
 import { sleep } from '../sync.js';
 import * as G from '../guide-logic.js';
+import { zhPath } from '../guide-zh-logic.js';
 
 const T = (en, a) => tr(en, a);
 
@@ -62,6 +63,7 @@ export const page = {
 				el('p', null, tr('Android takes positions from another app only when you choose that app in Developer options. This is done once per phone, and only you can do it: no app can change this setting itself.')),
 				card('', el('div', { class: 'rt' }, name === '' ? tr('This phone') : name),
 					el('div', { class: 'rs' }, detected ? tr('Steps for {name}', { name: tr(guide.name) }) : tr('Steps for most Android phones')),
+					...zhPath(guide.id, lang()).map((l) => el('p', { class: 'rs zhpath' }, l)),
 					button(tr('Other phone'), otherPhone, { id: 'otherphone' })),
 				step(1, devOn, 'Unlock Developer options', tr('Developer options are on.'),
 					tr('{unlockText}.\nAndroid may ask for your PIN. A message then says Developer options are on.', { unlockText: path(guide.unlock) }),
