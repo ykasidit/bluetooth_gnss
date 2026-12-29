@@ -1,0 +1,23 @@
+# BatRay for Android
+
+BatRay for Android. Copyright (C) 2026 Kasidit Yusuf. Free software under the GNU General Public License v2 or later; no warranty.
+Written with Claude (Anthropic), directed by the author.
+
+Reads JK BMS batteries over Bluetooth LE from an Android phone left beside them (a foreground service, screen off), keeps the
+readings on the phone, alerts, and shares them live to the BatRay page (https://www.clearevo.com/batray/?view=...). Its own app
+(`com.clearevo.batray`) and its own Gradle project: nothing of Bluetooth GNSS's build knows about it. Not tried on a phone yet.
+
+- `rust/`: the native glue over `clearevo_engine` (the decoder and share crypto of the BatRay page), pinned to one revision.
+- `app/`: Java. `bms_link` (one loop per battery) over `gatt_port` (Android's Bluetooth) with the rules in `link_logic`;
+  `watcher` (what runs, alerts, day files) in `watch_service`; `relay` (the share) with `relay_logic`; `alert_logic`, `store`,
+  `day_log`. Five files are compiled from `../android` (named in `app/build.gradle`): the log, the WebSocket codec.
+- `web/`: the screen, one page in a WebView, loaded from the APK only.
+
+Build and test (`../android/gradlew` and `../android/local.properties` as for Bluetooth GNSS; copy `local.properties` here):
+
+    ./run_tests.sh                                          # Java, over the host build of rust/
+    (cd rust && cargo test --release)
+    node --test web/test/*.test.mjs
+    node web/test/browser_check.mjs [folder for pictures]   # the screen
+    node web/test/live_drive.mjs                            # a simulated battery -> the live relay -> the live BatRay page
+    ../android/gradlew -p . :app:lintDebug :app:assembleRelease

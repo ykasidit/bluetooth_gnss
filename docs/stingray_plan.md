@@ -1,5 +1,9 @@
 # StingRay: plan (for the owner's review, 2026-12-25; reviewed by Fable against the code)
 
+**2026-12-29 (owner): build it now, named BatRay ("BatRay Android app"), for a phone where Chrome fails almost daily.** S0-S2 are in `batray_app/`: its own Gradle
+project (not a module of `android/`), id `com.clearevo.batray` (final only at a first Play upload), its own share room and link
+(the page's old link is not taken over yet). Later: rules that act by themselves, as Home Assistant / ESPHome do, on this phone alone.
+
 StingRay = the battery reader as an Android app. It reads the owner's two JK BMS packs over Bluetooth LE day and night
 and publishes to BatRay's existing share link, so viewers keep the page and link they have. Owner (2026-12-25): "so I can
 run 24/7 and monitor my 2 banks that are having issues right now"; "it should be able to share to the same battery link".

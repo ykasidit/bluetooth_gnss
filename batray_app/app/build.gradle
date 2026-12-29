@@ -1,0 +1,120 @@
+plugins {
+    id "com.android.application"
+    id "net.ltgt.errorprone"
+}
+
+def app_version = new File(rootDir, "VERSION").text.trim().split("\\+")
+// the same key as Bluetooth GNSS; read here only, never printed or copied
+def keyFile = file("${rootDir}/../../key.properties")
+def key = new Properties()
+if (keyFile.isFile())
+    keyFile.withInputStream { key.load(it) }
+
+// Shared with Bluetooth GNSS, compiled from its own folder: pure code and the log, nothing that knows a receiver.
+def shared = "${rootDir}/../android/app/src/main/java"
+def sharedFiles = ["com/clearevo/libbluetooth_gnss_service/Log.java", "com/clearevo/libbluetooth_gnss_service/app_trace.java",
+                   "com/clearevo/libbluetooth_gnss_service/chunked_input.java", "com/clearevo/bluetooth_gnss/share_logic.java",
+                   "com/clearevo/bluetooth_gnss/ws_logic.java"]
+def sharedOut = layout.buildDirectory.dir("shared_java")
+def copyShared = tasks.register("copyShared", Sync) {
+    from(shared) { sharedFiles.each { include it } }
+    into sharedOut
+}
+def webOut = layout.buildDirectory.dir("web_assets")
+def copyWeb = tasks.register("copyWeb", Sync) {
+    from("${rootDir}/web") { include "*.html", "*.js" }
+    into webOut.map { it.dir("web") }
+}
+def jniOut = layout.buildDirectory.dir("rust_jni")
+def buildRust = tasks.register("buildRust", Exec) {
+    commandLine "${rootDir}/build_rust.sh", jniOut.get().asFile.path
+}
+
+android {
+    namespace "com.clearevo.batray"
+    compileSdk 37
+    compileSdkMinor 2
+    ndkVersion "28.2.13676358"
+    defaultConfig {
+        applicationId "com.clearevo.batray"
+        minSdk 26
+        targetSdk 36
+        versionName app_version[0]
+        versionCode app_version[1].toInteger()
+        ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets {
+        main {
+            java.srcDirs += sharedOut.get().asFile
+            assets.srcDirs = [webOut.get().asFile]
+            jniLibs.srcDirs = [jniOut.get().asFile]
+        }
+    }
+    signingConfigs {
+        release {
+            if (keyFile.isFile()) {
+                keyAlias key['keyAlias']
+                keyPassword key['keyPassword']
+                storeFile file("${rootDir}/../android/app/" + key['storeFile'])
+                storePassword key['storePassword']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig keyFile.isFile() ? signingConfigs.release : null
+            minifyEnabled false
+        }
+    }
+    lint {
+        abortOnError true
+        warningsAsErrors true
+        // versions are raised on purpose; one language for now; the free-space question is meant as asked
+        disable "GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "UsableSpace", "ObsoleteSdkInt", "OldTargetApi"
+    }
+    testOptions { unitTests.returnDefaultValues = true }
+}
+
+tasks.named("preBuild") { dependsOn copyShared, copyWeb }
+tasks.configureEach {
+    if (name ==~ /merge.*JniLibFolders/)
+        dependsOn buildRust
+}
+tasks.withType(Test).configureEach {
+    systemProperty "java.library.path", "${rootDir}/rust/target/release"
+    testLogging { exceptionFormat "full"; events "failed" }
+}
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ["-Werror"]
+    options.errorprone {
+        disableWarningsInGeneratedCode = true
+        excludedPaths = ".*/shared_java/.*" // Bluetooth GNSS's own build checks these
+        disable("ClassName", "MemberName") // snake_case, the house's Java
+        if (name.toLowerCase().contains("test")) {
+            disable("NullAway")
+        } else {
+            error("NullAway")
+            option("NullAway:AnnotatedPackages", "com.clearevo.batray")
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.18.0'
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.annotation:annotation:1.8.0'
+    compileOnly 'org.jspecify:jspecify:1.0.1'
+    errorprone 'com.google.errorprone:error_prone_core:2.54.0'
+    errorprone 'com.uber.nullaway:nullaway:0.14.4'
+    annotationProcessor 'com.google.errorprone:error_prone_core:2.54.0'
+    annotationProcessor 'com.uber.nullaway:nullaway:0.14.4'
+    testAnnotationProcessor 'com.google.errorprone:error_prone_core:2.54.0'
+    testAnnotationProcessor 'com.uber.nullaway:nullaway:0.14.4'
+    testImplementation 'junit:junit:4.12'
+    testImplementation 'org.json:json:20240303'
+    testCompileOnly 'org.jspecify:jspecify:1.0.1'
+}
