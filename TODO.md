@@ -4,6 +4,15 @@ Open questions, decisions, checks and known gaps for the release after 2026.12.1
 Collected by Claude from CLAUDE.md (review rounds R1-R36, WP1-WP20) and `ux_parity/remaining_gaps.md`. Tick or
 delete an item when it is done; add new ones here, not only in CLAUDE.md.
 
+## BatRay for Android (owner, 2026-12-29: `batray_app/`)
+
+- [ ] Owner: try it on a phone. Nothing of it has run on one: the Bluetooth link to a real JK BMS, two batteries at once, a
+      day with the screen off, a restart of the phone, Bluetooth switched off and on by the app (Android 12 and older).
+- [ ] Later: rules that act by themselves (as Home Assistant / ESPHome, on this phone alone). Which actions, over what?
+- [ ] Later: take over the link of the old Chrome reader; a link to the app on the BatRay page (needs a deploy); Thai.
+- [ ] Before Google Play: the direct "ignore battery optimisation" question is restricted there; a privacy policy; the final id.
+- [ ] Alerts sound on the phone beside the battery only. Wanted on your own phone too with the page closed?
+
 ## Decisions of 2026-12-24 (owner)
 
 - StingRay (the battery app, a second flavor of this app with its own service) is started again; it comes after the

@@ -12,6 +12,6 @@ If the text of that file is not in your context (the import was not approved, or
 https://github.com/ykasidit/clearevo_online_tools/blob/master/CLAUDE.md . Until you have read it, at least:
 - develop on `master`, never rebase or force-push; commit trailers as the session gives them;
 - never read, print, commit or move the signing key or `key.properties`;
-- never build or publish the `batray` flavor;
+- BatRay for Android is its own project in `batray_app/`; never publish it without the owner's word;
 - never name an employer, customer, operator or vendor;
 - questions for the owner go to `TODO.md`; public text only from the owner's words, the code or a verified record.
