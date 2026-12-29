@@ -122,6 +122,7 @@ export const I18N = {
     setupWarnLabel: 'Reader setup: something is missing or not confirmed - tap for the list',
     // what the Android app says instead (app.js words()): its service reads, stores, shares and alerts, not a browser tab
     app: {
+      alertPhone: 'this phone is unplugged or its battery is low',
       emptyTxt: 'Leave this phone near the battery, on its charger. BatRay reads your JK BMS over Bluetooth all day, also with the screen off.',
       emptyWhy: 'A JK BMS talks to one phone at a time: close BatRay in Chrome, and the JK app, on every other phone first.',
       btConnectTitle: 'read a JK BMS over Bluetooth', addPack: '+ Add battery', addPackTitle: 'read another JK BMS as well', autoRe: 'reconnect by itself',
@@ -417,6 +418,7 @@ export const I18N = {
     setupAnyway: 'ทำต่อเลย', setupMark: 'ทำแล้ว', setupUndo: 'ยังไม่ได้ทำ', setupFlag: 'Chrome จำสิทธิ์บลูทูธ', setupFlagOn: 'ใช่ (มี getDevices)', setupFlagOff: 'ไม่ - chrome://flags หัวข้อ "Use the new permissions backend for Web Bluetooth"',
     setupWarnLabel: 'ตั้งค่าเครื่องอ่าน: มีข้อที่ยังขาดหรือยังไม่ยืนยัน - กดเพื่อดูรายการ',
     app: {
+      alertPhone: 'โทรศัพท์เครื่องนี้ถูกถอดสายชาร์จหรือแบตเตอรี่เหลือน้อย',
       emptyTxt: 'วางมือถือเครื่องนี้ไว้ใกล้แบตเตอรี่และเสียบชาร์จไว้ BatRay จะอ่าน JK BMS ของคุณทางบลูทูธทั้งวัน แม้จอดับ',
       emptyWhy: 'JK BMS คุยกับมือถือได้ทีละเครื่อง: ปิด BatRay ใน Chrome และแอป JK บนมือถือเครื่องอื่นทุกเครื่องก่อน',
       btConnectTitle: 'อ่าน JK BMS ทางบลูทูธ', addPack: '+ เพิ่มแบตเตอรี่', addPackTitle: 'อ่าน JK BMS อีกตัวพร้อมกัน', autoRe: 'เชื่อมต่อใหม่เอง',

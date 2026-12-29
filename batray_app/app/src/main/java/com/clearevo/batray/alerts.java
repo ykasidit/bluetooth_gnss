@@ -26,7 +26,8 @@ public final class alerts {
         final JSONObject a = cfg.optJSONObject("alerts");
         if (a != null) {
             final JSONObject s = core.object("alert_settings", a);
-            final JSONObject e = a.optJSONObject("events");
+            final JSONObject e = a.optJSONObject("events"), ch = a.optJSONObject("channels");
+            s.getJSONObject("channels").put("chrome", ch == null || ch.optBoolean("chrome", true));
             s.getJSONObject("events").put("phone", e == null || e.optBoolean("phone", true));
             return s;
         }

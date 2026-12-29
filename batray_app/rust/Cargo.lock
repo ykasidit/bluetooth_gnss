@@ -124,7 +124,7 @@ checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 [[package]]
 name = "batray_core"
 version = "0.1.0"
-source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=a5f712ec53c35d9a999d825e866c9599ba1ced6b#a5f712ec53c35d9a999d825e866c9599ba1ced6b"
+source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=ebab117170ecc85ca5b783893abda9cac97b9892#ebab117170ecc85ca5b783893abda9cac97b9892"
 dependencies = [
  "jkbms",
  "serde_json",
@@ -144,7 +144,7 @@ dependencies = [
 [[package]]
 name = "batray_store"
 version = "0.1.0"
-source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=a5f712ec53c35d9a999d825e866c9599ba1ced6b#a5f712ec53c35d9a999d825e866c9599ba1ced6b"
+source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=ebab117170ecc85ca5b783893abda9cac97b9892#ebab117170ecc85ca5b783893abda9cac97b9892"
 dependencies = [
  "base64",
  "batray_core",
@@ -248,7 +248,7 @@ dependencies = [
 [[package]]
 name = "clearevo_engine"
 version = "0.1.0"
-source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=a5f712ec53c35d9a999d825e866c9599ba1ced6b#a5f712ec53c35d9a999d825e866c9599ba1ced6b"
+source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=ebab117170ecc85ca5b783893abda9cac97b9892#ebab117170ecc85ca5b783893abda9cac97b9892"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -596,7 +596,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "jkbms"
 version = "0.1.0"
-source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=a5f712ec53c35d9a999d825e866c9599ba1ced6b#a5f712ec53c35d9a999d825e866c9599ba1ced6b"
+source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=ebab117170ecc85ca5b783893abda9cac97b9892#ebab117170ecc85ca5b783893abda9cac97b9892"
 
 [[package]]
 name = "jni"

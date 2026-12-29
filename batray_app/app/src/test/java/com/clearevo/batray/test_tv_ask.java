@@ -11,7 +11,7 @@ public class test_tv_ask {
     static final String KEY = "AAECAwQFBgcICQoLDA0ODw", OTHER = "AQECAwQFBgcICQoLDA0ODw";
 
     static JSONObject ask(String key, String text) throws Exception {
-        return new JSONObject().put("type", "tv-req").put("from", "v1").put("b", String.valueOf(native_bms.seal(key, new byte[12], text)));
+        return new JSONObject().put("type", "req").put("from", "v1").put("b", String.valueOf(native_bms.seal(key, new byte[12], text)));
     }
 
     @Test
@@ -28,7 +28,7 @@ public class test_tv_ask {
         assertFalse(relay_logic.open_tv(ask(OTHER, "{\"k\":\"tv-req\",\"v\":{\"act\":\"start\"}}"), KEY));
         assertFalse(relay_logic.open_tv(ask(KEY, "{\"k\":\"data\",\"v\":{\"act\":\"start\"}}"), KEY));
         assertFalse(relay_logic.open_tv(ask(KEY, "not json"), KEY));
-        assertFalse(relay_logic.open_tv(new JSONObject().put("type", "tv-req").put("b", "%%%"), KEY));
-        assertFalse(relay_logic.open_tv(new JSONObject().put("type", "tv-req"), KEY));
+        assertFalse(relay_logic.open_tv(new JSONObject().put("type", "req").put("b", "%%%"), KEY));
+        assertFalse(relay_logic.open_tv(new JSONObject().put("type", "req"), KEY));
     }
 }

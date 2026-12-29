@@ -166,6 +166,7 @@ final class watcher implements relay.source {
 
     /** The day files of 0.1.x, one a call; what does not go in now (a full phone) is tried again. */
     private void take_over() {
+        history.renames(); // what a process that was ended left
         int r = 1;
         while (r != 0 && !stop.get()) {
             r = history.import_csv();
@@ -183,8 +184,10 @@ final class watcher implements relay.source {
         for (final Iterator<bms_link> it = links.values().iterator(); it.hasNext(); ) {
             final bms_link l = it.next();
             final JSONObject w = want.get(l.id);
-            if (w != null && w.getString("addr").equals(l.addr) && w.getString("name").equals(l.name))
+            if (w != null && w.getString("addr").equals(l.addr)) {
+                l.name = w.getString("name");
                 continue;
+            }
             bms_link.stop(l);
             it.remove();
             rules.forget("p" + l.id);
@@ -363,7 +366,7 @@ final class watcher implements relay.source {
                 .put("startedAt", System.currentTimeMillis() - (now() - since)).put("browser", new JSONObject().put("name", "BatRay app").put("version", trace_shell.version(ctx)).put("os", "Android " + Build.VERSION.RELEASE))
                 .put("mem", new JSONObject().put("used", used).put("limit", r.maxMemory()).put("pct", used * 100 / Math.max(1, r.maxMemory())))
                 .put("usage", all - dir.getUsableSpace()).put("quota", all).put("missing", new JSONArray())
-                .put("log", new JSONObject().put("on", upload.on).put("files", 1).put("bytes", upload.log.length())).put("setup", core.object("checklist", shell_calls.setup(ctx)));
+                .put("log", new JSONObject().put("on", upload.on).put("files", 1).put("bytes", upload.log.length())).put("setup", core.object("checklist", shell_calls.setup(ctx, cfg_now.get())));
         if (level >= 0 && scale > 0)
             f.put("batt", new JSONObject().put("level", level / (double) scale).put("charging", b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0));
         if (prev != null)

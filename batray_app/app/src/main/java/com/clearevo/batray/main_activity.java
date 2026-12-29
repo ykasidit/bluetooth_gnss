@@ -67,7 +67,6 @@ public final class main_activity extends Activity {
         super.onCreate(b);
         shown.set(new WeakReference<>(this));
         find = new finder(getApplicationContext());
-        watch_service.start(this, "screen opened");
         final WebView v = new WebView(this);
         web = v;
         v.setBackgroundColor(0xff070f18);
@@ -88,6 +87,8 @@ public final class main_activity extends Activity {
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) {
+                if (r.getUrl().toString().equals(PAGE)) // it loads itself anew after its settings were put back
+                    return false;
                 if (r.hasGesture() && "https".equals(r.getUrl().getScheme())) // a link: in the browser
                     view(r.getUrl());
                 return true; // the page itself goes nowhere
@@ -121,6 +122,13 @@ public final class main_activity extends Activity {
         v.loadUrl(PAGE);
         if (Build.VERSION.SDK_INT >= 33)
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+    }
+
+    /** Also back from Android's own settings, where a permission may just have been given. */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        watch_service.start(this, "screen opened");
     }
 
     @Override
@@ -160,6 +168,8 @@ public final class main_activity extends Activity {
             try {
                 final JSONObject a = new JSONObject(args);
                 final JSONObject r = shell_calls.change(getFilesDir(), name, a);
+                if (name.equals("rename"))
+                    slow.execute(history::renames);
                 if (r == null)
                     return handle(name, a).toString();
                 final watcher w = watch_service.running.get();

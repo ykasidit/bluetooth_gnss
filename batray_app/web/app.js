@@ -3773,10 +3773,10 @@ function seeState(s) {
 /** The card of the phone itself; drawn anew only when something on it changed (a control under a finger stays). */
 function renderAppCard(s) {
   const h = s.share || {}, todo = checklistSummary(APP.setup(setupS.done)), un = h.on && h.unproven ? T.app.unproven(h.unproven) : '';
-  const key = JSON.stringify([langCode, s.packs.map((x) => [x.id, x.name]), s.watch, un, todo, s.auto_start, s.can_reset, s.bt_reset]);
+  const key = JSON.stringify([langCode, s.packs.map((x) => [x.id, x.name]), s.watch && s.running, un, todo, s.auto_start, s.can_reset, s.bt_reset]);
   if (key === appS.card) return;
   appS.card = key;
-  $('appCard').hidden = false; $('appIdle').hidden = !!s.watch || !s.packs.length;
+  $('appCard').hidden = false; $('appIdle').hidden = !!(s.watch && s.running) || !s.packs.length;
   $('appUnproven').hidden = !un; $('appUnproven').textContent = un;
   $('appAuto').checked = !!s.auto_start; $('appBtRow').hidden = !s.can_reset; $('appBt').checked = !!s.bt_reset;
   $('appSetup').textContent = T.app.setupLine(todo.missing.length + todo.todo.length);

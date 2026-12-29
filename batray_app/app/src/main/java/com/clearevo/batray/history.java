@@ -65,6 +65,27 @@ public final class history {
         }
     }
 
+    /** A battery has another name: its readings go with it, those of now at once, the stored days in renames(). */
+    static void rename(File files, String from, String to) {
+        try {
+            if (!from.equals(to) && open(files))
+                call(op("rename").put("from", from).put("to", to));
+        } catch (IOException | JSONException e) {
+            Log.repeat("days", "rename", "days: a battery's new name was not noted (" + e.getMessage() + ")");
+        }
+    }
+
+    /** The stored days take the new names; may take a while. */
+    static void renames() {
+        try {
+            final int n = ((JSONObject) call(op("renames"))).optInt("days");
+            if (n > 0)
+                Log.d("days", "days: a battery's new name is in " + n + " days");
+        } catch (IOException e) {
+            Log.repeat("days", "renames", "days: the new name is not in every day yet (" + e.getMessage() + ")");
+        }
+    }
+
     /** What waits goes into the files. False when it could not. */
     public static boolean flush() {
         try {

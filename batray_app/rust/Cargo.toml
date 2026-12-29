@@ -12,8 +12,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # the JK BMS decoder and the share crypto; BatRay's rules and the stored history (the page runs the same rules as
 # WebAssembly): all of one revision
-clearevo_engine = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "a5f712ec53c35d9a999d825e866c9599ba1ced6b", default-features = false, features = ["jkbms", "share"] }
-batray_core = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "a5f712ec53c35d9a999d825e866c9599ba1ced6b" }
-batray_store = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "a5f712ec53c35d9a999d825e866c9599ba1ced6b" }
+clearevo_engine = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "ebab117170ecc85ca5b783893abda9cac97b9892", default-features = false, features = ["jkbms", "share"] }
+batray_core = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "ebab117170ecc85ca5b783893abda9cac97b9892" }
+batray_store = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "ebab117170ecc85ca5b783893abda9cac97b9892" }
 jni = "0.8.1"
 serde_json = { version = "1.0.109", features = ["float_roundtrip"] }

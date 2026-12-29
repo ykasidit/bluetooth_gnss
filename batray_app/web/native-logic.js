@@ -78,7 +78,7 @@ export function settingsCalls(get) {
   const parse = (t) => { try { return JSON.parse(t); } catch { return null; } };
   const pct = get('batray_cutoff_pct'), v = get('batray_cutoff_v'), a = parse(get('batray_alerts') || 'null');
   return [
-    ['alerts', { v: a && typeof a === 'object' ? a : {} }],
+    ['alerts', { v: a && typeof a === 'object' ? a : { channels: { chrome: true } } }],   // none kept (Reset settings): as a new install, notifications on
     ['cut', { v: { mode: get('batray_cutoff_mode') === 'v' ? 'v' : 'pct', pct: pct === null || pct === '' ? 10 : +pct, v: v === null || v === '' ? null : +v } }],
   ];
 }

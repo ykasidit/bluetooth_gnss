@@ -47,7 +47,7 @@ export function nativeApp(shell) {
   backend.cutDays = ({ p, volts, days }) => sql('cutDays', { p, days, k: cutArgs(volts) });
   backend.estimate = async () => call('space');
 
-  const saved = call('saved'), kick = new Channel();
+  const saved = call('saved'), kick = new Channel(); let awake = null;
   const conns = new Map();                                          // battery id -> its connection as the page reads it
   const app = {
     version: String(saved.version || ''), android: saved.android || 0, crashed: !!saved.crashed, backend, state: call('state'), sharing: null,
@@ -70,7 +70,7 @@ export function nativeApp(shell) {
     remove(id) { call('remove', { id }); app.look(); },
     copy: (t) => { call('copy', { t }); },
     sendLink: () => { call('share_link'); },
-    awake: (on) => { call('awake', { on }); },
+    awake: (on) => { if (on !== awake) { awake = on; call('awake', { on }); } },
     exit: () => { call('exit'); },
     testAlert: () => !!call('test_alert').ok,
     testNtfy: (to) => ask('test_ntfy', { to }, 20000),
@@ -97,7 +97,7 @@ export function nativeApp(shell) {
     },
     /** A battery's connection: what conn.js's BleConn is in a browser (`cs` to read, `tell` for a tap). */
     conn(id) {
-      const c = { cs: { ...connState(), hasDevice: true }, running: true, stop() {}, tell(cmd) { for (const [name, a] of connCalls(cmd, id, (app.state.packs || []).find((p) => p.id === id), app.state.watch)) call(name, a); app.look(); } };
+      const c = { cs: { ...connState(), hasDevice: true }, running: true, stop() {}, tell(cmd) { for (const [name, a] of connCalls(cmd, id, (app.state.packs || []).find((p) => p.id === id), app.state.watch && app.state.running)) call(name, a); app.look(); } };
       conns.set(id, c);
       return c;
     },

@@ -154,6 +154,7 @@ export function initAlerts({ log, T, getPacks, viewMode, onStatus, toast = (_msg
       <div class="agrp"><b>${A.eventsH}</b>
         ${viewMode ? `<label class="chk"><input type="checkbox" id="alEvReader" ${settings.events.reader ? 'checked' : ''}> ${A.evReader}</label>`
                    : `<label class="chk"><input type="checkbox" id="alEvViewers" ${settings.events.viewers ? 'checked' : ''}> ${A.evViewers}</label>`}
+        ${app ? `<label class="chk"><input type="checkbox" id="alEvPhone" ${settings.events.phone === false ? '' : 'checked'}> ${T().app.alertPhone}</label>` : ''}
         <label class="chk"><input type="checkbox" id="alEvNet" ${settings.events.net ? 'checked' : ''}> ${A.evNet}</label>
       </div>
       <div class="agrp" ${viewMode || !NTFY_ENABLED ? 'hidden' : ''}><b>${A.watchH}</b>
@@ -183,6 +184,7 @@ export function initAlerts({ log, T, getPacks, viewMode, onStatus, toast = (_msg
     $('alertsBody').querySelectorAll('[data-val]').forEach((el) => el.addEventListener('change', () => { const r = RULES.find((x) => x.id === el.dataset.val); const v = +el.value; if (Number.isFinite(v) && v >= 0) settings.rules[r.id].value = r.unit === 's' ? Math.max(60, Math.round(v * 60)) : v; save(); }));
     $('alertsBody').querySelectorAll('[data-hold]').forEach((el) => el.addEventListener('change', () => { const v = +el.value; if (Number.isFinite(v) && v >= 0) settings.rules[el.dataset.hold].holdS = Math.round(v * 60); save(); }));
     on('alEvViewers', 'change', (e) => { settings.events.viewers = e.target.checked; save(); });
+    on('alEvPhone', 'change', (e) => { settings.events.phone = e.target.checked; save(); });
     on('alEvNet', 'change', (e) => { settings.events.net = e.target.checked; save(); });
     on('alEvReader', 'change', (e) => { settings.events.reader = e.target.checked; save(); });
     on('alWatch', 'change', (e) => { w.on = e.target.checked; save(); if (w.on) void heartbeat(true); else void stopWatch(); });

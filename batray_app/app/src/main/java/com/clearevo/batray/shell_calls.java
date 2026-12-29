@@ -46,7 +46,7 @@ final class shell_calls {
     }
 
     /** What the watch needs of the phone: [{id, state: ok | missing | off}]; the page and the viewers name them. */
-    static JSONArray setup(Context c) throws JSONException {
+    static JSONArray setup(Context c, JSONObject cfg) throws JSONException {
         boolean near = true;
         for (final String p : permissions())
             if (!p.endsWith("POST_NOTIFICATIONS"))
@@ -55,7 +55,6 @@ final class shell_calls {
         final BluetoothAdapter a = bm == null ? null : bm.getAdapter();
         final PowerManager pm = c.getSystemService(PowerManager.class);
         final LocationManager lm = c.getSystemService(LocationManager.class);
-        final JSONObject cfg = store.load(c.getFilesDir());
         final JSONArray l = new JSONArray();
         item(l, "app_near", near);
         item(l, "app_bluetooth", a != null && a.isEnabled());
@@ -107,7 +106,7 @@ final class shell_calls {
         if (w != null)
             log.put("sent_at", w.upload.sent_wall).put("why", w.upload.why).put("id", w.upload.last_id).put("bytes", w.upload.log.length());
         return new JSONObject().put("version", trace_shell.version(c)).put("watch", cfg.optBoolean("watch")).put("running", w != null).put("packs", out).put("share", sh).put("tv", tv).put("log", log)
-                .put("setup", setup(c)).put("can_reset", Build.VERSION.SDK_INT < 33).put("bt_reset", cfg.optBoolean("bt_reset", true)).put("auto_start", cfg.optBoolean("auto_start", true)).put("auto_connect", cfg.optBoolean("auto_connect", true));
+                .put("setup", setup(c, cfg)).put("can_reset", Build.VERSION.SDK_INT < 33).put("bt_reset", cfg.optBoolean("bt_reset", true)).put("auto_start", cfg.optBoolean("auto_start", true)).put("auto_connect", cfg.optBoolean("auto_connect", true));
     }
 
     /** What the page reads once when it opens. */
@@ -145,7 +144,11 @@ final class shell_calls {
                 c = (s) -> store.remove_pack(s, pack_of(a));
                 break;
             case "rename":
-                c = (s) -> store.rename_pack(s, pack_of(a), a.getString("name"));
+                c = (s) -> {
+                    final String was = store.name_of(s, pack_of(a));
+                    store.rename_pack(s, pack_of(a), a.getString("name"));
+                    history.rename(dir, was, store.name_of(s, pack_of(a))); // the readings are kept by name
+                };
                 break;
             case "share":
                 c = (s) -> s.put("share", store.share(s).put("on", a.getBoolean("on")).put("name", share_logic.clean_name(a.optString("name"))));

@@ -68,7 +68,8 @@ public final class bms_link {
     private boolean fed;
     private boolean quiet;        // how the last link ended; the loop's own
     final int id, slot;     // the battery's number, and its place at the relay and in native_bms
-    final String name, addr;
+    final String addr;
+    volatile String name; // the person can change it while the link is up
     final ble_port port;
     final link_logic.limits lim;
     final LongSupplier clock;

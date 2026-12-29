@@ -291,6 +291,7 @@ export function tvReaderCanMake(version) {
   const m = /^(\d+)\.(\d+)\.(\d+)/.exec(String(version || ''));
   if (!m) return true;
   const v = [+m[1], +m[2], +m[3]];
+  if (v[0] === 0 && v[1] < 8) return true;                                // the Android app counts its own versions, from 0.1 (the page shared from 0.9 on): after 0.7 it goes to 1.0
   for (let i = 0; i < 3; i++) if (v[i] !== TV_READER_MIN[i]) return v[i] > TV_READER_MIN[i];
   return true;
 }

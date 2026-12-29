@@ -148,16 +148,16 @@ public final class relay_logic {
         return Double.isNaN(v) ? JSONObject.NULL : Math.floor(v * 100 + 0.5) / 100;
     }
 
-    /** A viewer's request {type: log-req | hist-req | tv-req, from, ..}, else null. */
+    /** A viewer's request {type: log-req | hist-req | req, from, ..}; req = sealed, see open_tv, else null. */
     static @Nullable JSONObject request(String text) {
-        if (!text.contains("-req"))
+        if (!text.contains("req\""))
             return null;
         try {
             final JSONObject o = new JSONObject(text);
             final String t = o.optString("type");
             if (!o.optString("from").matches("[0-9A-Za-z_-]{1,40}"))
                 return null;
-            return t.equals("hist-req") || t.equals("tv-req") || (t.equals("log-req") && o.optString("nonce").matches("[0-9A-Za-z]{1,32}")) ? o : null;
+            return t.equals("hist-req") || (t.equals("req") && o.has("b")) || (t.equals("log-req") && o.optString("nonce").matches("[0-9A-Za-z]{1,32}")) ? o : null;
         } catch (JSONException e) {
             return null;
         }
@@ -171,6 +171,7 @@ public final class relay_logic {
             if (v == null)
                 return false;
             m.remove("b");
+            m.put("type", "tv-req");
             m.put("v", v);
             return true;
         } catch (JSONException e) {

@@ -148,6 +148,14 @@ public final class store {
         }
     }
 
+    static String name_of(JSONObject s, int id) throws JSONException {
+        final JSONArray p = packs(s);
+        for (int i = 0; i < p.length(); i++)
+            if (p.getJSONObject(i).getInt("id") == id)
+                return p.getJSONObject(i).getString("name");
+        return "";
+    }
+
     public static void rename_pack(JSONObject s, int id, String name) throws JSONException {
         final JSONArray p = packs(s);
         for (int i = 0; i < p.length(); i++) {

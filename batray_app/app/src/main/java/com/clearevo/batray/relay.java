@@ -584,7 +584,7 @@ public final class relay {
                                 Log.repeat(TAG, "asks", "share: a viewer asks too often, not read");
                             else if (ask.optString("type").equals("hist-req"))
                                 j.src.history_asked(ask);
-                            else if (!ask.optString("type").equals("tv-req") || relay_logic.open_tv(ask, key))
+                            else if (!ask.optString("type").equals("req") || relay_logic.open_tv(ask, key))
                                 j.src.asked(j, ask);
                         }
                         final int vw = share_logic.viewers_of(text);
