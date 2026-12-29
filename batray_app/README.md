@@ -40,6 +40,6 @@ by the author), 1 MB at most at once, 256 KB of what went before the first time;
 
 `test_page_vectors` holds this app to the page's own answers for the link's asks, the waits between connects, the phone's
 power and the rounding; `node web/test/make_vectors.mjs` writes them anew after a change of `public/batray`. Differences on
-purpose: a weak link's alert holds go on over gaps under 5 minutes; a failed read or a 403 never makes a new link; after
+purpose: a battery counts as connected for viewers only once its current link gave a reading; a weak link's alert holds go on over gaps under 5 minutes; a failed read or a 403 never makes a new link; after
 another reader took the link the app comes back in 5 minutes. "Reconnect by itself" and "Start again by itself after the
 phone restarts" are on until switched off; Exit holds over a restart. Not here yet: the page's history for a viewer.
