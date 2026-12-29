@@ -26,7 +26,7 @@ public class test_live_drive {
         final File out = new File(env.get("BATRAY_LIVE_DIR"));
         final fake_bms b = new fake_bms(400);
         final link_logic.limits lim = new link_logic.limits();
-        final bms_link l = new bms_link(0, "DEMO battery", "AA:BB:CC:00:00:01", b, lim, () -> System.nanoTime() / 1_000_000, (x, r, t) -> {
+        final bms_link l = new bms_link(0, 0, "DEMO battery", "AA:BB:CC:00:00:01", b, lim, () -> System.nanoTime() / 1_000_000, (x, r, t) -> {
         });
         bms_link.start(l);
         relay.test_host = "127.0.0.1";
@@ -36,7 +36,7 @@ public class test_live_drive {
             public List<relay_logic.pack> packs() {
                 final bms_link.view v = l.shown.get();
                 final List<relay_logic.pack> o = new ArrayList<>();
-                o.add(new relay_logic.pack(l.id, l.name, v.phase.equals("reading"), v.reading, v.info, v.settings, Math.max(0, v.reading_wall_ms), v.drops, v.fails));
+                o.add(new relay_logic.pack(l.id, l.slot, l.name, v.phase.equals("reading"), v.reading, v.info, v.settings, Math.max(0, v.reading_wall_ms), v.drops, v.fails));
                 return o;
             }
 

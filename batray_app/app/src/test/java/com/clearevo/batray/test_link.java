@@ -33,7 +33,7 @@ public class test_link {
     }
 
     bms_link link(int id, fake_bms b) {
-        final bms_link l = new bms_link(id, "Bank " + id, "AA:BB:CC:00:00:0" + id, b, fast(), () -> System.nanoTime() / 1_000_000, (x, r, t) -> got.incrementAndGet());
+        final bms_link l = new bms_link(id, id, "Bank " + id, "AA:BB:CC:00:00:0" + id, b, fast(), () -> System.nanoTime() / 1_000_000, (x, r, t) -> got.incrementAndGet());
         all.add(l);
         bms_link.start(l);
         return l;
@@ -144,8 +144,8 @@ public class test_link {
         bad.refuse = 1_000_000;
         final ble_port g = counted(good, open, most), x = counted(bad, open, most);
         final AtomicInteger a = new AtomicInteger();
-        final bms_link l1 = new bms_link(1, "good", "AA:BB:CC:00:00:01", g, fast(), () -> System.nanoTime() / 1_000_000, (l, r, t) -> a.incrementAndGet());
-        final bms_link l2 = new bms_link(2, "bad", "AA:BB:CC:00:00:02", x, fast(), () -> System.nanoTime() / 1_000_000, (l, r, t) -> a.addAndGet(1000));
+        final bms_link l1 = new bms_link(1, 1, "good", "AA:BB:CC:00:00:01", g, fast(), () -> System.nanoTime() / 1_000_000, (l, r, t) -> a.incrementAndGet());
+        final bms_link l2 = new bms_link(2, 2, "bad", "AA:BB:CC:00:00:02", x, fast(), () -> System.nanoTime() / 1_000_000, (l, r, t) -> a.addAndGet(1000));
         all.add(l1);
         all.add(l2);
         bms_link.start(l1);

@@ -65,7 +65,9 @@ final class watcher implements relay.source {
     private final Map<Integer, Long> known_since = new TreeMap<>();
     private long last_look = -LOOK_MS, last_show = -SHOW_MS, last_beat, last_reset;
     private int resets;
-    private boolean enable_owed;
+    private boolean enable_owed, seen_off;
+    private long owed_at;
+    static final long OWED_MS = 120_000;
     private String last_shown = "";
     private boolean stop_owed;
     private String share_gen = ""; // changes when the person asks for a new link
@@ -96,11 +98,14 @@ final class watcher implements relay.source {
 
     private void run() {
         last_beat = last_reset = now();
+        enable_owed = store.load(dir).optBoolean("bt_owed"); // we switched it off, and the process ended before it was on again
+        owed_at = now();
         boolean read = true;
         while (!stop.get()) {
             try {
-                if (read)
-                    sync(store.load(dir));
+                final JSONObject cfg = read ? store.load_or_null(dir) : null;
+                if (cfg != null)
+                    sync(cfg);
                 final boolean again = stop_owed; // a share that is still ending is looked at again
                 tick();
                 read = kick.poll(TICK_MS, TimeUnit.MILLISECONDS) != null || again;
@@ -143,7 +148,7 @@ final class watcher implements relay.source {
         for (final Map.Entry<Integer, JSONObject> e : want.entrySet()) {
             if (links.containsKey(e.getKey()))
                 continue;
-            final bms_link l = new bms_link(e.getKey(), e.getValue().getString("name"), e.getValue().getString("addr"), new gatt_port(ctx), new link_logic.limits(), SystemClock::elapsedRealtime, this::reading);
+            final bms_link l = new bms_link(e.getKey(), e.getValue().getInt("slot"), e.getValue().getString("name"), e.getValue().getString("addr"), new gatt_port(ctx), new link_logic.limits(), SystemClock::elapsedRealtime, this::reading);
             known_since.put(e.getKey(), now());
             links.put(e.getKey(), l);
             bms_link.start(l);
@@ -259,7 +264,7 @@ final class watcher implements relay.source {
     @SuppressLint("MissingPermission") // refused: told
     @SuppressWarnings("deprecation")
     private void bluetooth(long now, long newest, boolean allowed) {
-        if (Build.VERSION.SDK_INT >= 33 || links.isEmpty())
+        if (Build.VERSION.SDK_INT >= 33 || links.isEmpty() && !enable_owed)
             return;
         final BluetoothManager bm = ctx.getSystemService(BluetoothManager.class);
         final BluetoothAdapter a = bm == null ? null : bm.getAdapter();
@@ -267,12 +272,17 @@ final class watcher implements relay.source {
             return;
         try {
             if (enable_owed && a.getState() == BluetoothAdapter.STATE_OFF) {
+                seen_off = true;
                 final boolean ok = a.enable(); // asked again at every look until it is on
                 Log.repeat(TAG, "bt enable", "watch: Bluetooth on again: " + (ok ? "asked" : "refused"));
                 return;
             }
-            if (a.isEnabled()) {
+            if (enable_owed) {
+                // a slow phone may still go off: the promise ends when it was off and is on, or never went off at all
+                if (!a.isEnabled() || !seen_off && now - owed_at < OWED_MS)
+                    return;
                 enable_owed = false;
+                store.update(dir, (s) -> s.remove("bt_owed"));
                 Log.repeat_reset("bt enable");
             }
             if (newest > last_reset)
@@ -282,7 +292,13 @@ final class watcher implements relay.source {
             last_reset = now;
             resets++;
             Log.d(TAG, "watch: no reading from any battery for " + (now - newest) / 60_000 + " min, Bluetooth off and on (" + resets + ")");
-            enable_owed = a.disable();
+            if (!store.update(dir, (s) -> s.put("bt_owed", true))) // a promise that cannot be kept is not made
+                return;
+            enable_owed = true;
+            seen_off = false;
+            owed_at = now;
+            if (!a.disable())
+                Log.d(TAG, "watch: Android refused to switch Bluetooth off");
         } catch (SecurityException e) {
             Log.repeat(TAG, "bt reset", "watch: Android did not allow switching Bluetooth off and on");
         }
@@ -325,7 +341,7 @@ final class watcher implements relay.source {
         final List<relay_logic.pack> o = new ArrayList<>();
         for (final bms_link l : links.values()) {
             final bms_link.view v = l.shown.get();
-            o.add(new relay_logic.pack(l.id, l.name, v.phase.equals("reading"), v.reading, v.info, v.settings, Math.max(0, v.reading_wall_ms), v.drops, v.fails));
+            o.add(new relay_logic.pack(l.id, l.slot, l.name, v.phase.equals("reading"), v.reading, v.info, v.settings, Math.max(0, v.reading_wall_ms), v.drops, v.fails));
         }
         return o;
     }

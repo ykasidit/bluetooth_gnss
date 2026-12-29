@@ -21,15 +21,16 @@ public final class relay_logic {
 
     /** One battery as the sender sees it. */
     public static final class pack {
-        final int id;
+        final int id, slot;
         final String name;
         final boolean on;
         final @Nullable String reading, info, settings;
         final long at_ms; // wall clock of the reading, 0 = none
         final int drops, fails;
 
-        pack(int id, String name, boolean on, @Nullable String reading, @Nullable String info, @Nullable String settings, long at_ms, int drops, int fails) {
+        pack(int id, int slot, String name, boolean on, @Nullable String reading, @Nullable String info, @Nullable String settings, long at_ms, int drops, int fails) {
             this.id = id;
+            this.slot = slot;
             this.name = name;
             this.on = on;
             this.reading = reading;
@@ -105,6 +106,8 @@ public final class relay_logic {
             s.status = now;
         }
         for (final pack p : packs) {
+            if (!p.on)
+                continue; // the page takes anything fresh of a battery as "it is there": the list above says it is not
             once(o, s, "info", p, p.info);
             once(o, s, "settings", p, p.settings);
             final Long at = s.data_at.get(p.id), of = s.data_of.get(p.id);
@@ -114,7 +117,7 @@ public final class relay_logic {
             s.data_at.put(p.id, now);
             s.data_of.put(p.id, p.at_ms);
             // t is when it was read: a viewer never takes an old reading for a new one
-            o.add(new out("data", pack_id(p.id), p.name, p.reading, "data" + p.id));
+            o.add(new out("data", pack_id(p.id), p.name, p.reading, "data" + p.slot));
         }
         return o;
     }
@@ -123,7 +126,7 @@ public final class relay_logic {
         if (v == null || v.equals(s.last.get(kind + p.id)))
             return;
         s.last.put(kind + p.id, v);
-        o.add(new out(kind, pack_id(p.id), p.name, v, kind + p.id));
+        o.add(new out(kind, pack_id(p.id), p.name, v, kind + p.slot));
     }
 
     private static JSONObject status_pack(pack p) throws JSONException {
@@ -147,10 +150,10 @@ public final class relay_logic {
                 .put("setup", new JSONObject().put("ready", ph.unrestricted ? 1 : 0).put("total", 1).put("missing", new JSONArray()).put("todo", ph.unrestricted ? new JSONArray() : new JSONArray().put("battery")).put("off", new JSONArray()));
     }
 
-    /** The relay does not know this room or its token any more. Anything else (a busy or broken server) keeps the room:
-     *  nobody is at this phone to send people a new link. */
-    static boolean room_gone(int status) {
-        return status == 404 || status == 403 || status == 410;
+    /** The relay itself says that it does not know this room. Anything else, a 403 of something in front of it too, keeps
+     *  the room: nobody is at this phone to send people a new link. */
+    static boolean room_gone(int status, String body) {
+        return status == 404 && body.contains("no such room");
     }
 
     static String link(String room, String key) {

@@ -136,6 +136,7 @@ public final class watch_service extends Service implements watcher.shell {
             wifi = l;
         }
         ContextCompat.registerReceiver(this, bluetooth, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED);
+        relay.chip = phone_proof::make;
         final watcher x = new watcher(getApplicationContext(), this);
         w = x;
         running.set(x);

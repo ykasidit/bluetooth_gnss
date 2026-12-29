@@ -56,7 +56,7 @@ public final class bms_link {
         void got(bms_link l, String reading, long wall_ms);
     }
 
-    final int id;           // the battery's number: its slot at the relay and in native_bms
+    final int id, slot;     // the battery's number, and its place at the relay and in native_bms
     final String name, addr;
     final ble_port port;
     final link_logic.limits lim;
@@ -76,8 +76,9 @@ public final class bms_link {
     private final ArrayDeque<Long> drops = new ArrayDeque<>(), fails = new ArrayDeque<>();
     private int others;
 
-    bms_link(int id, String name, String addr, ble_port port, link_logic.limits lim, LongSupplier clock, on_reading sink) {
+    bms_link(int id, int slot, String name, String addr, ble_port port, link_logic.limits lim, LongSupplier clock, on_reading sink) {
         this.id = id;
+        this.slot = slot;
         this.name = name;
         this.addr = addr;
         this.port = port;
@@ -158,7 +159,7 @@ public final class bms_link {
             try {
                 l.gen++;
                 l.q.clear();
-                native_bms.open(l.id);
+                native_bms.open(l.slot);
                 l.port.open(l.addr, l.gen, l.q);
                 final long c = Log.repeat_count("connect " + l.id);
                 Log.d(TAG, l.name + ": connected on try " + n + " in " + (l.clock.getAsLong() - t0) + " ms" + (c > 0 ? ", after " + c + " failed tries" : ""));
@@ -232,7 +233,7 @@ public final class bms_link {
 
     private static void take(bms_link l, link_logic.marks m, byte[] data, long now) {
         m.rx = now;
-        final String s = native_bms.feed(l.id, data);
+        final String s = native_bms.feed(l.slot, data);
         if (s == null || s.length() <= 2)
             return;
         try {

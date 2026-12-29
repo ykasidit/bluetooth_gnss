@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CHARTS, figures, flow, packStatus, path, range, shareText, span, steps } from '../page-logic.js';
+import { CHARTS, figures, flow, packStatus, path, range, shareText, span, steps, unprovenText } from '../page-logic.js';
 
 const ok = { near: true, bluetooth: true, location: true, battery: true, notify: true, old: false };
 test('a battery says what it is doing, and how old the reading is', () => {
@@ -24,7 +24,10 @@ test('the steps are only what is missing', () => {
 });
 test('the share says who watches, and what stopped it', () => {
   assert.match(shareText({ on: true, state: 'live', viewers: 1 }), /1 screen is/);
-  assert.match(shareText({ on: true, state: 'replaced' }), /another BatRay reader/);
+  assert.match(shareText({ on: true, state: 'replaced' }), /within 5 minutes/);
+  assert.match(shareText({ on: true, state: 'live', viewers: 1, proven: true }), /On, verified\./);
+  assert.match(unprovenText({ on: true, unproven: 'the phone is unlocked or modified' }), /Not verified: the phone is unlocked.*Sharing works/);
+  assert.equal(unprovenText({ on: true, unproven: '' }) + unprovenText({ on: false, unproven: 'x' }) + unprovenText({ on: true }), '', 'a server that does not ask is not the phone\'s fault');
   assert.match(shareText({ on: false }), /Nothing leaves/);
 });
 test('a chart breaks its line at a hole and keeps zero for a current', () => {

@@ -1,7 +1,7 @@
 // BatRay for Android, the page: asks the shell for the state once a second and shows it. Nothing here is state of its
 // own but what the person has open. Text is set, never built into markup.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
-import { CHARTS, FRESH_S, RULES, figures, flow, known, packStatus, path, range, shareText, steps, switches } from './page-logic.js';
+import { CHARTS, FRESH_S, RULES, figures, flow, known, packStatus, path, range, shareText, steps, switches, unprovenText } from './page-logic.js';
 
 const $ = (id) => document.getElementById(id);
 const shell = window.shell;
@@ -140,6 +140,7 @@ function show(s) {
   $('add').className = s.packs.length ? '' : 'main';
   $('share').hidden = !s.packs.length;
   $('shareOn').checked = s.share.on; set($('shareText'), shareText(s.share));
+  const un = unprovenText(s.share); set($('unproven'), un); $('unproven').hidden = !un;
   $('shareBtns').hidden = $('shareNew').hidden = !(s.share.on && s.share.link);
   for (const [id] of RULES) { const x = $(`rule_${id}`); if (x) x.checked = !s.off.includes(id); }
   $('btRow').hidden = !s.setup.can_reset; $('btReset').checked = s.bt_reset;

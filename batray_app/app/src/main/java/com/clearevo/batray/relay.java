@@ -45,6 +45,7 @@ public final class relay {
     static final String TAG = "share";
     static final SecureRandom RNG = new SecureRandom();
     static final int REPLACED = 4000;
+    static final long REPLACED_WAIT_MS = 5 * 60_000;
 
     /** JVM tests talk plain TCP to a loopback relay; never set in the app. */
     static volatile @Nullable String test_host = null;
@@ -82,6 +83,7 @@ public final class relay {
         final File dir;
         final String name;
         final source src;
+        boolean tried; // the proof; the loop's own
 
         job(File dir, String name, source src) {
             this.dir = dir;
@@ -100,7 +102,7 @@ public final class relay {
         }
     }
 
-    /** Another reader took this room over: this one does not take it back (they would throw each other out for ever). */
+    /** Another socket took this room over: this one waits long before it takes it back (they would throw each other out). */
     static final class replaced_exception extends IOException {
         replaced_exception() {
             super("another BatRay reader uses this link now");
@@ -145,9 +147,10 @@ public final class relay {
                     break;
                 } catch (replaced_exception e) {
                     j.shown.set(new shown("replaced", 0, String.valueOf(e.getMessage())));
-                    Log.d(TAG, "share: another reader took this link over, not taken back");
-                    j.stop.await();
-                    break;
+                    Log.repeat(TAG, "replaced", "share: another socket took this link over, tried again in " + REPLACED_WAIT_MS / 60_000 + " min");
+                    if (j.stop.await(REPLACED_WAIT_MS, TimeUnit.MILLISECONDS)) // most likely a late one of our own: come back, but do not fight
+                        break;
+                    continue;
                 } catch (Throwable e) {
                     if (j.stopped())
                         break;
@@ -180,29 +183,101 @@ public final class relay {
         final JSONObject s = store.share(store.load(j.dir));
         final String room = s.optString("room"), pub = s.optString("pub"), key = s.optString("key");
         if (share_logic.valid_id(room) && share_logic.valid_id(pub) && share_logic.valid_id(key)) {
-            int status;
+            answer a;
             try {
-                status = http(j, "GET", share_logic.API + "/room/" + room).status;
+                a = http(j, "GET", share_logic.API + "/room/" + room, "");
             } catch (stopped_exception e) {
                 throw e;
             } catch (IOException e) {
                 throw new IOException("no answer from clearevo.com", e);
             }
-            if (!relay_logic.room_gone(status))
+            if (!relay_logic.room_gone(a.status, a.body)) {
+                if (a.status == 200 && !s.optBoolean("proven") && !j.tried)
+                    prove(j, room, pub);
                 return new String[]{room, pub, key};
+            }
             Log.d(TAG, "share: the relay does not know the saved room any more, making a new one (a new link)");
         }
-        final answer a = http(j, "POST", share_logic.API + "/room");
+        final @Nullable String proof = proof(j);
+        final answer a = http(j, "POST", share_logic.API + "/room", proof == null ? "" : proof);
         final String[] rp = a.status == 200 ? share_logic.room_of(a.body) : null;
         if (rp == null)
             throw new IOException("room " + a.status);
         final byte[] k = new byte[16];
         RNG.nextBytes(k);
         final String nk = Base64.getUrlEncoder().withoutPadding().encodeToString(k);
-        if (!store.update(j.dir, (o) -> o.put("share", store.share(o).put("room", rp[0]).put("pub", rp[1]).put("key", nk))))
+        if (!store.update(j.dir, (o) -> o.put("share", proven(store.share(o).put("room", rp[0]).put("pub", rp[1]).put("key", nk), proof, a.body))))
             throw new IOException("the link could not be saved: the phone's storage is full");
         Log.d(TAG, "share: room created");
         return new String[]{rp[0], rp[1], nk};
+    }
+
+    /** Set by the app: the phone's security chip (phone_proof); none in a JVM test. */
+    static volatile java.util.function.@Nullable Function<byte[], List<byte[]>> chip = null;
+
+    static final long CHIP_MS = 60_000;
+
+    /** The body that proves our app on a real phone, for the relay's question: "" = this phone has no answer, null = not
+     *  asked (a relay from before this, a test). Tried once a share run. */
+    private static @Nullable String proof(job j) throws IOException {
+        j.tried = true;
+        final java.util.function.Function<byte[], List<byte[]>> c = chip;
+        if (c == null)
+            return null;
+        final answer q = http(j, "GET", share_logic.API + "/attest", "");
+        if (q.status != 200)
+            return null;
+        try {
+            final String ask = new JSONObject(q.body).getString("challenge");
+            final byte[] nonce = Base64.getDecoder().decode(ask);
+            // the chip's service can hang on a broken phone: on a thread of its own, and the share goes on without it
+            final java.util.concurrent.BlockingQueue<List<byte[]>> got = new java.util.concurrent.ArrayBlockingQueue<>(1);
+            final Thread t = new Thread(() -> got.offer(c.apply(nonce)), "proof");
+            t.setDaemon(true);
+            t.start();
+            List<byte[]> l = null;
+            for (final long from = System.nanoTime(); l == null && ms(from) < CHIP_MS && (t.isAlive() || !got.isEmpty()); ) {
+                if (j.stopped())
+                    throw new stopped_exception();
+                l = got.poll(200, TimeUnit.MILLISECONDS);
+            }
+            final org.json.JSONArray a = new org.json.JSONArray();
+            for (final byte[] x : l == null ? List.<byte[]>of() : l)
+                a.put(Base64.getEncoder().encodeToString(x));
+            return a.length() == 0 ? "" : new JSONObject().put("challenge", ask).put("proof", a).toString();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new stopped_exception();
+        } catch (JSONException | IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** What came of the proof, beside the room: `unproven` = why not, for the screen. */
+    private static JSONObject proven(JSONObject share, @Nullable String proof, String body) throws JSONException {
+        if (proof == null)
+            return share.put("proven", false).put("unproven", "");
+        final JSONObject r = new JSONObject(proof.isEmpty() ? "{}" : body);
+        final boolean ok = r.optBoolean("proven");
+        final String why = ok ? "" : r.optString("why", "this phone's security chip gave no answer");
+        Log.repeat(TAG, "proven " + ok + why, "share: this phone is " + (ok ? "proven to the relay" : "not proven to the relay (" + why + ")"));
+        return share.put("proven", ok).put("unproven", why);
+    }
+
+    /** The proof for a room made without one. Whatever goes wrong here, the share goes on. */
+    private static void prove(job j, String room, String pub) throws stopped_exception {
+        try {
+            final String p = proof(j);
+            if (p == null)
+                return;
+            final answer a = p.isEmpty() ? new answer(200, "{}") : http(j, "POST", share_logic.API + "/room/" + room + "/proof?token=" + pub, p);
+            if (a.status == 200)
+                store.update(j.dir, (o) -> o.put("share", proven(store.share(o), p, a.body)));
+        } catch (stopped_exception e) {
+            throw e;
+        } catch (IOException e) {
+            Log.repeat(TAG, "prove", "share: the proof was not taken (" + share_logic.fail_text(e) + ")");
+        }
     }
 
     static final class answer {
@@ -216,13 +291,13 @@ public final class relay {
     }
 
     /** One request to the relay; the answer's status and body (capped). */
-    static answer http(job j, String method, String path) throws IOException {
+    static answer http(job j, String method, String path, String send) throws IOException {
         final Socket s = open(j);
         try {
             final String host = host();
             final String req = method + " " + path + " HTTP/1.1\r\nHost: " + host + "\r\nOrigin: " + share_logic.ORIGIN
                     + "\r\nUser-Agent: BatRay-Android\r\nAccept: application/json\r\nContent-Type: application/json\r\n"
-                    + "Content-Length: 0\r\nConnection: close\r\n\r\n";
+                    + "Content-Length: " + send.length() + "\r\nConnection: close\r\n\r\n" + send; // ASCII: base64 in JSON
             s.setSoTimeout(share_logic.HTTP_MS);
             s.getOutputStream().write(req.getBytes(StandardCharsets.US_ASCII));
             s.getOutputStream().flush();

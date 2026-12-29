@@ -65,11 +65,16 @@ export function steps(s) {
   return l;
 }
 
+/** Loud, beside the switch: this phone did not prove to the server that it runs the real BatRay. */
+export function unprovenText(h) {
+  return h.on && h.unproven ? `Not verified: ${h.unproven}. Sharing works, but on a day when the live server is misused by others, unverified shares are the first to stop.` : '';
+}
+
 export function shareText(h) {
   if (!h.on) return 'Off. Nothing leaves this phone.';
   switch (h.state) {
-    case 'live': return `On. ${h.viewers === 0 ? 'Nobody is watching now.' : h.viewers === 1 ? '1 screen is watching.' : `${h.viewers} screens are watching.`}`;
-    case 'replaced': return 'Stopped: another BatRay reader uses this link now. Turn sharing off and on to take it back.';
+    case 'live': return `On${h.proven ? ', verified' : ''}. ${h.viewers === 0 ? 'Nobody is watching now.' : h.viewers === 1 ? '1 screen is watching.' : `${h.viewers} screens are watching.`}`;
+    case 'replaced': return 'Paused: something else used this link. BatRay takes it back within 5 minutes.';
     case 'retry': return `On, waiting for the internet${h.why ? ` (${h.why})` : ''}.`;
     case undefined: return 'On. Starts when BatRay is watching.';
     default: return 'On, connecting.';

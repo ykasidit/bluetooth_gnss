@@ -5,6 +5,7 @@ import com.clearevo.libbluetooth_gnss_service.Log;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -15,34 +16,55 @@ import java.nio.file.StandardCopyOption;
 
 // What the app keeps, in one JSON file: the batteries, the share (its token and key are secrets: never in a log, left out
 // of backups), the alert settings, and whether it should be watching. Written whole or not at all.
-// {watch, packs: [{id, name, addr}], share: {on, name, room, pub, key}, off: [rule], sound, ntfy, bt_reset}
+// {watch, next, packs: [{id, slot, name, addr}], share: {on, name, room, pub, key}, off: [rule], sound, ntfy, bt_reset}
 public final class store {
     private store() {
     }
 
     static final String FILE = "batray.json";
-    public static final int PACKS_MAX = 8;
+    public static final int PACKS_MAX = 7; // three kept messages each and three more: the room keeps 24
     private static final Object store_lock = new Object(); // around the file only; takes no other lock but Log's
 
     public interface change {
         void on(JSONObject s) throws JSONException;
     }
 
+    /** What is saved; empty when nothing is, or when it cannot be read now (then see read_ok). */
     public static JSONObject load(File dir) {
+        final JSONObject s = load_or_null(dir);
+        return s == null ? new JSONObject() : s;
+    }
+
+    /** null = there is something, and it could not be read: whoever runs on it goes on as before. */
+    public static @Nullable JSONObject load_or_null(File dir) {
         synchronized (store_lock) {
-            return read(dir);
+            try {
+                return read(dir);
+            } catch (IOException e) {
+                Log.repeat("store", "store read", "store: the settings are not readable (" + e.getClass().getSimpleName() + ")");
+                return null;
+            }
         }
     }
 
-    private static JSONObject read(File dir) {
-        final File f = new File(dir, FILE);
+    private static @Nullable JSONObject parse(File f) throws IOException {
+        if (!f.isFile())
+            return null;
         try {
-            if (f.isFile())
-                return new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
-        } catch (IOException | JSONException e) {
-            Log.repeat("store", "store read", "store: the settings are not readable (" + e.getClass().getSimpleName() + ")");
+            return new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+        } catch (JSONException e) {
+            Log.repeat("store", "store damaged " + f.getName(), "store: " + f.getName() + " is damaged");
+            return null;
         }
-        return new JSONObject();
+    }
+
+    /** The saved file, else the copy of the one before it. */
+    private static JSONObject read(File dir) throws IOException {
+        final JSONObject s = parse(new File(dir, FILE));
+        if (s != null)
+            return s;
+        final JSONObject old = parse(new File(dir, FILE + ".old"));
+        return old == null ? new JSONObject() : old;
     }
 
     /** Applies `c`; false when it could not be kept (the storage is full): nothing changed then. */
@@ -56,6 +78,8 @@ public final class store {
                     o.write(s.toString().getBytes(StandardCharsets.UTF_8));
                     o.getFD().sync();
                 }
+                if (parse(f) != null)
+                    Files.copy(f.toPath(), new File(dir, FILE + ".old").toPath(), StandardCopyOption.REPLACE_EXISTING);
                 Files.move(t.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
                 return true;
             } catch (IOException | JSONException e) {
@@ -77,29 +101,45 @@ public final class store {
         return o == null ? new JSONObject() : o;
     }
 
-    /** Adds a battery under the lowest free number; false when it is there already or there are too many. */
+    /** Adds a battery; false when it is there already or there are too many. Its id is never used again (the page keeps
+     *  what it knows of a battery under it); its slot, the lowest free one, is. */
     public static boolean add_pack(JSONObject s, String name, String addr) throws JSONException {
         final JSONArray a = packs(s);
         if (a.length() >= PACKS_MAX || !addr.matches("([0-9A-F]{2}:){5}[0-9A-F]{2}"))
             return false;
-        int id = 0;
-        boolean free = false;
-        while (!free) {
-            free = true;
-            for (int i = 0; i < a.length(); i++) {
-                if (a.getJSONObject(i).getString("addr").equals(addr))
-                    return false;
-                if (a.getJSONObject(i).getInt("id") == id) {
-                    id++;
-                    free = false;
-                    break;
-                }
-            }
+        int slots = 0, id = s.optInt("next");
+        for (int i = 0; i < a.length(); i++) {
+            final JSONObject p = a.getJSONObject(i);
+            if (p.getString("addr").equals(addr))
+                return false;
+            slots |= 1 << p.getInt("slot");
+            id = Math.max(id, p.getInt("id") + 1);
         }
-        final String n = name.trim();
-        a.put(new JSONObject().put("id", id).put("name", n.isEmpty() ? "Battery " + (id + 1) : n.substring(0, Math.min(n.length(), 32))).put("addr", addr));
-        s.put("packs", a);
+        final int slot = Integer.numberOfTrailingZeros(~slots);
+        a.put(new JSONObject().put("id", id).put("slot", slot).put("name", free_name(a, name.trim().isEmpty() ? "Battery " + (slot + 1) : name, -1)).put("addr", addr));
+        s.put("packs", a).put("next", id + 1);
         return true;
+    }
+
+    /** `name` cut to 32 characters, with a number behind it when another battery has it: readings are kept by name, and two
+     *  JK BMS of one model call themselves the same. */
+    static String free_name(JSONArray packs, String name, int but) throws JSONException {
+        final String n = name.replaceAll("[,\"\\p{Cntrl}]", " ").trim();
+        for (int k = 1; ; k++) {
+            final String end = k == 1 ? "" : " " + k, t = n.substring(0, Math.min(n.length(), 32 - end.length())) + end;
+            boolean taken = false;
+            for (int i = 0; i < packs.length(); i++)
+                taken |= packs.getJSONObject(i).getInt("id") != but && packs.getJSONObject(i).getString("name").equals(t);
+            if (!taken)
+                return t;
+        }
+    }
+
+    public static void rename_pack(JSONObject s, int id, String name) throws JSONException {
+        final JSONArray p = packs(s);
+        for (int i = 0; i < p.length() && !name.trim().isEmpty(); i++)
+            if (p.getJSONObject(i).getInt("id") == id)
+                p.getJSONObject(i).put("name", free_name(p, name, id));
     }
 
     public static void remove_pack(JSONObject s, int id) throws JSONException {

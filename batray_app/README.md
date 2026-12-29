@@ -21,3 +21,10 @@ Build and test (`../android/gradlew` and `../android/local.properties` as for Bl
     node web/test/browser_check.mjs [folder for pictures]   # the screen
     node web/test/live_drive.mjs                            # a simulated battery -> the live relay -> the live BatRay page
     ../android/gradlew -p . :app:lintDebug :app:assembleRelease
+
+## Proof to the live server
+
+`phone_proof` has the phone's security chip sign the relay's question (Android Key Attestation, no Google Play): this is
+our signed app on an unmodified, locked phone. It goes with a new room, or later for one that exists; tried once each
+time sharing starts, at most a minute, and whatever comes of it the share goes on with the same link. The page says
+"verified", or loudly why not. A relay that does not ask is no reason for a notice. Not tried on a real phone.

@@ -44,10 +44,11 @@ public class test_relay {
     /** POST /room, GET /room/<id>, the socket. `status` = the answer to GET; `end` = a close code sent after the first messages. */
     final class server extends Thread {
         final ServerSocket s = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
-        final AtomicInteger made = new AtomicInteger(), sockets = new AtomicInteger();
+        final AtomicInteger made = new AtomicInteger(), sockets = new AtomicInteger(), proofs = new AtomicInteger();
         final List<JSONObject> got = new CopyOnWriteArrayList<>();
         final List<Socket> open = new CopyOnWriteArrayList<>();
         volatile int status = 200, end = 0;
+        volatile boolean asks;
 
         server() throws IOException {
             setDaemon(true);
@@ -82,11 +83,18 @@ public class test_relay {
             final InputStream in = new BufferedInputStream(c.getInputStream());
             final String l = relay.line(in);
             final java.util.Map<String, String> h = relay.headers(in);
-            if (l.startsWith("POST /batray/api/room ")) {
-                answer(c, 200, "{\"room\":\"" + ROOM + "\",\"pub\":\"" + PUB + "\"}");
+            final String sent = new String(exactly(in, Integer.parseInt(h.getOrDefault("content-length", "0"))), StandardCharsets.US_ASCII);
+            final String ok = "\"proven\":" + (sent.contains("AQID") && sent.contains("BAUG"));
+            if (l.startsWith("GET /batray/api/attest ") && asks) {
+                answer(c, 200, "{\"challenge\":\"AQID\"}");
+            } else if (l.startsWith("POST /batray/api/room/" + ROOM + "/proof?token=" + PUB + " ")) {
+                proofs.incrementAndGet();
+                answer(c, 200, "{" + ok + "}");
+            } else if (l.startsWith("POST /batray/api/room ")) {
+                answer(c, 200, "{\"room\":\"" + ROOM + "\",\"pub\":\"" + PUB + "\"," + ok + "}");
                 made.incrementAndGet();
             } else if (l.startsWith("GET /batray/api/room/" + ROOM + " ")) {
-                answer(c, status, "{}");
+                answer(c, status, status == 404 ? "{\"error\":\"no such room\"}" : "{}");
             } else if (l.startsWith("GET /batray/api/room/" + ROOM + "/ws?role=pub&token=" + PUB + " ")) {
                 assertEquals("https://www.clearevo.com", h.get("origin"));
                 c.getOutputStream().write(("HTTP/1.1 101 x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
@@ -157,7 +165,7 @@ public class test_relay {
     final class now_source implements relay.source {
         @Override
         public List<relay_logic.pack> packs() {
-            return List.of(new relay_logic.pack(0, "NMC", true, "{\"ok\":true,\"soc\":55,\"packV\":51.8,\"current\":-10}", null, null, System.currentTimeMillis(), 0, 0));
+            return List.of(new relay_logic.pack(0, 0, "NMC", true, "{\"ok\":true,\"soc\":55,\"packV\":51.8,\"current\":-10}", null, null, System.currentTimeMillis(), 0, 0));
         }
 
         @Override
@@ -259,5 +267,42 @@ public class test_relay {
         assertEquals("replaced", j.shown.get().state);
         Thread.sleep(500);
         assertEquals(3, sv.sockets.get());
+    }
+
+    private boolean run_with(java.util.function.Function<byte[], List<byte[]>> chip) throws Exception {
+        relay.chip = chip;
+        try {
+            final int n = sv.sockets.get();
+            j = relay.start(dir(), "x", new now_source());
+            test_link.until("live", () -> sv.sockets.get() > n);
+            relay.stop(j);
+            assertTrue(j.ended.await(5, TimeUnit.SECONDS));
+            return store.share(store.load(dir())).optBoolean("proven");
+        } finally {
+            relay.chip = null;
+        }
+    }
+
+    /** The proof goes with the new room; a room from before it is proven later, once, and stays the same room. A phone that
+     *  cannot, a chip that throws and a relay that does not ask share all the same, and only the first two are told. */
+    @Test
+    public void the_phone_proves_itself_and_a_phone_that_cannot_shares_all_the_same() throws Exception {
+        assertFalse("a relay that does not ask", run_with((q) -> List.of(new byte[]{4, 5, 6})));
+        final JSONObject before = store.share(store.load(dir()));
+        assertEquals("", before.getString("unproven"));
+        sv.asks = true;
+        assertFalse(run_with((q) -> List.of()));
+        assertTrue(store.share(store.load(dir())).getString("unproven").contains("security chip"));
+        assertFalse(run_with((q) -> {
+            throw new IllegalStateException("test: the chip fails");
+        }));
+        assertEquals("nothing to send", 0, sv.proofs.get());
+        assertTrue(run_with((q) -> List.of(new byte[]{4, 5, 6})));
+        assertTrue(run_with((q) -> List.of()));
+        final JSONObject after = store.share(store.load(dir()));
+        assertEquals("one room for good", 1, sv.made.get());
+        assertEquals(before.getString("key"), after.getString("key"));
+        assertEquals("", after.getString("unproven"));
+        assertEquals("a proven room is not asked again", 1, sv.proofs.get());
     }
 }

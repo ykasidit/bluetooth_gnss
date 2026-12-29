@@ -28,7 +28,7 @@ public class test_review1_opus {
     static final long W = 1_800_000_000_000L;
 
     static relay_logic.pack pack(int id, String name, boolean on, long at) {
-        return new relay_logic.pack(id, name, on, "{\"soc\":55,\"packV\":51.8,\"current\":-10}", "{\"model\":\"JK\"}", "{\"cells\":14}", at, 0, 0);
+        return new relay_logic.pack(id, id, name, on, "{\"soc\":55,\"packV\":51.8,\"current\":-10}", "{\"model\":\"JK\"}", "{\"cells\":14}", at, 0, 0);
     }
 
     /** O1. The room's token never leaves this phone, so a 4000 is this app's own late socket (its upgrade, sent again by

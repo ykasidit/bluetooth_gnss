@@ -28,6 +28,7 @@ public final class day_log {
     }
 
     static final long ROW_MS = 3000, MAX_BYTES = 1_000_000_000L, FREE_MIN = 300_000_000L;
+    static final int KEEP_DAYS = 14;
     static final String HEAD = "utc,battery,soc_pct,volt,amp,watt,cell_min_v,cell_max_v,spread_v,mos_c,t1_c,t2_c,remain_ah,charge_on,discharge_on,balancing,alarm_bits,cells_v\n";
 
     public static File dir(File files) {
@@ -107,7 +108,8 @@ public final class day_log {
         long sum = 0;
         for (final File f : l)
             sum += f.length();
-        while (!l.isEmpty() && (sum > MAX_BYTES || d.getUsableSpace() < FREE_MIN)) {
+        // a phone that is full of other things is not made free by the readings: the last KEEP_DAYS stay
+        while (sum > MAX_BYTES && !l.isEmpty() || l.size() > KEEP_DAYS && d.getUsableSpace() < FREE_MIN) {
             final File f = l.remove(0);
             sum -= f.length();
             if (!f.delete())

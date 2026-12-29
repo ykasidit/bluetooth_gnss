@@ -102,10 +102,10 @@ public class test_rules {
         assertTrue(store.update(d, (s) -> store.remove_pack(s, 0)));
         assertTrue(store.update(d, (s) -> store.add_pack(s, "LFP", "AA:BB:CC:00:00:03")));
         final JSONArray a = store.packs(store.load(d));
-        assertEquals("[1,0]", "[" + a.getJSONObject(0).getInt("id") + "," + a.getJSONObject(1).getInt("id") + "]");
+        assertEquals("ids are used once, slots again", "1 1, 2 0", a.getJSONObject(0).getInt("id") + " " + a.getJSONObject(0).getInt("slot") + ", " + a.getJSONObject(1).getInt("id") + " " + a.getJSONObject(1).getInt("slot"));
         assertEquals("Battery 2", a.getJSONObject(0).getString("name"));
         Files.write(new File(d, store.FILE).toPath(), "{cut".getBytes(StandardCharsets.UTF_8));
-        assertEquals("a damaged file is an empty one, never a crash", 0, store.packs(store.load(d)).length());
+        assertEquals("a damaged file: the copy before it", 1, store.packs(store.load(d)).length());
     }
 
     static JSONObject reading(double soc, double v, double low) throws Exception {
@@ -150,7 +150,7 @@ public class test_rules {
     }
 
     static relay_logic.pack pack(long at) {
-        return new relay_logic.pack(0, "NMC", true, "{\"soc\":55,\"packV\":51.8,\"current\":-10}", "{\"model\":\"JK\"}", null, at, 1, 2);
+        return new relay_logic.pack(0, 0, "NMC", true, "{\"soc\":55,\"packV\":51.8,\"current\":-10}", "{\"model\":\"JK\"}", null, at, 1, 2);
     }
 
     static final relay_logic.phone PH = new relay_logic.phone(80, true, 60, "0.1", "Android 12", true);
@@ -187,8 +187,9 @@ public class test_rules {
 
     @Test
     public void only_a_room_the_relay_forgot_is_replaced() {
-        assertTrue(relay_logic.room_gone(404));
-        for (final int s : new int[]{200, 429, 500, 502, 503})
-            assertFalse(relay_logic.room_gone(s));
+        assertTrue(relay_logic.room_gone(404, "{\"error\":\"no such room\"}"));
+        assertFalse(relay_logic.room_gone(404, "<html>"));
+        for (final int s : new int[]{200, 403, 410, 429, 500, 502, 503})
+            assertFalse(relay_logic.room_gone(s, "no such room"));
     }
 }

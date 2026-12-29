@@ -27,7 +27,7 @@ function pretend() {
     if (name === 'state') return JSON.stringify(w.st);
     if (name === 'find') return JSON.stringify({ why: '', list: [{ name: 'JK_B1A24S15P', addr: 'C8:47:80:00:12:34', rssi: -61, jk: true }, { name: '<b>x</b>', addr: 'C8:47:80:00:12:35', rssi: -80, jk: false }] });
     if (name === 'add') { w.st.packs = [w.nmc]; w.st.running = true; }
-    if (name === 'share') { w.st.share = { on: a.on, name: a.name, link: 'x', state: 'live', viewers: 1 }; }
+    if (name === 'share') { w.st.share = { on: a.on, name: a.name, link: 'x', state: 'live', viewers: 1, proven: false, unproven: 'the phone is unlocked or modified' }; }
     if (name === 'off') w.st.off = a.list;
     if (name === 'crashed') return '{"ok":false}';
     if (name === 'history') { const n = 240, f = (g) => Array.from({ length: n }, (_, i) => (i > 100 && i < 120 ? null : g(i))); setTimeout(() => w.batrayAnswer(a.n, { from: Date.UTC(2026, 11, 28, 5), step: 360000, soc: f((i) => 60 + 30 * Math.sin(i / 38)), v: f((i) => 52 + Math.sin(i / 38)), a: f((i) => 40 * Math.cos(i / 38)), low: f((i) => 3.6 + 0.1 * Math.sin(i / 38)), high: f((i) => 3.63 + 0.1 * Math.sin(i / 38)), spread: f(() => 0.03) }), 50); }

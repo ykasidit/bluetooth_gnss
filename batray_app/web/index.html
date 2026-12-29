@@ -21,7 +21,7 @@ h2{font-size:18px;font-weight:500;margin:0;overflow-wrap:anywhere}
 .row{display:flex;align-items:center;gap:12px;min-height:48px}
 .row>:first-child{flex:1;min-width:0}
 .dim{color:var(--dim);font-size:14px}
-.good{color:var(--good)}.busy{color:var(--warn)}.bad{color:var(--bad)}.off{color:var(--dim)}
+.loud{margin:10px 0 0;padding:10px 12px;border:1px solid var(--warn);border-radius:12px;color:var(--warn)}.good{color:var(--good)}.busy{color:var(--warn)}.bad{color:var(--bad)}.off{color:var(--dim)}
 button{font:inherit;font-weight:500;color:var(--ink);background:#183350;border:0;border-radius:24px;min-height:48px;padding:0 20px;flex:none}
 button:active{filter:brightness(1.3)}
 button.main{background:var(--btn);color:#fff}
@@ -71,6 +71,7 @@ dialog .btns{justify-content:flex-end}
   <section class="card" id="addCard"><button class="main" id="add" style="width:100%">Add a battery</button></section>
   <section class="card" id="share"><label class="row"><h2>Share live</h2><input type="checkbox" role="switch" class="sw" id="shareOn"></label>
     <div class="dim" id="shareText" role="status"></div>
+    <p class="loud" id="unproven" hidden></p>
     <div class="btns" id="shareBtns" hidden><button class="main" id="shareSend">Send the link</button><button id="shareView">Open it here</button></div>
     <button class="text" id="shareNew" hidden>Make a new link</button></section>
   <section class="card" id="more">

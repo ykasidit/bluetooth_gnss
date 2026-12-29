@@ -32,11 +32,11 @@ public final class alert_logic {
         }
     }
 
+    static final int REPEAT_S = 1800, FRESH_S = 120, SILENT_S = 300, DAY_FROM_H = 9, DAY_TO_H = 15;
     static final rule[] RULES = {
             new rule("soc_low", 40, 300, false), new rule("soc_critical", 25, 120, true), new rule("no_charge", 1, 1800, false),
-            new rule("cell_spread", 0.10, 600, false), new rule("silent", 300, 0, true), new rule("bms_alarm", 0, 10, true),
+            new rule("cell_spread", 0.10, 600, false), new rule("silent", SILENT_S, 0, true), new rule("bms_alarm", 0, 10, true),
     };
-    static final int REPEAT_S = 1800, FRESH_S = 120, DAY_FROM_H = 9, DAY_TO_H = 15;
     static final double FULL_SOC = 95;
     /** Bits of the BMS's fault line that are news, not faults: "fully charged", the GPS module, the password reminder. */
     static final long NOT_FAULTS = 1L << 4 | 1L << 18 | 1L << 19 | 1L << 28;
@@ -113,8 +113,9 @@ public final class alert_logic {
             final held h = st.m.computeIfAbsent(key + "|" + r.id, (k) -> new held());
             final boolean silent = r.id.equals("silent");
             if (!silent && s.age_s > FRESH_S && !off.contains(r.id)) {
-                if (h.fired < 0)
-                    h.since = -1; // a hold that has not fired starts again with the next fresh reading
+                // a weak link's gaps do not start a hold again (it would never fire); a gap that is itself told does
+                if (h.fired < 0 && s.age_s > SILENT_S)
+                    h.since = -1;
                 continue;
             }
             if (off.contains(r.id) || !holds(r, s, hour)) {

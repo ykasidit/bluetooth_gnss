@@ -75,7 +75,8 @@ final class shell_calls {
         final JSONObject s = store.share(cfg);
         final relay.job j = w == null ? null : w.job.get();
         final String room = s.optString("room"), key = s.optString("key");
-        final JSONObject sh = new JSONObject().put("on", s.optBoolean("on")).put("name", watcher.share_name(s)).put("link", room.isEmpty() || key.isEmpty() ? JSONObject.NULL : relay_logic.link(room, key));
+        final JSONObject sh = new JSONObject().put("on", s.optBoolean("on")).put("name", watcher.share_name(s)).put("link", room.isEmpty() || key.isEmpty() ? JSONObject.NULL : relay_logic.link(room, key))
+                .put("proven", s.optBoolean("proven")).put("unproven", s.optString("unproven"));
         if (j != null) {
             final relay.shown v = j.shown.get();
             sh.put("state", v.state).put("viewers", v.viewers).put("why", v.why);
@@ -91,7 +92,7 @@ final class shell_calls {
         if (v.reading != null)
             o.put("reading", new JSONObject(v.reading)).put("age_s", (now - v.reading_at) / 1000);
         if (v.reading != null)
-            o.put("faults", alert_logic.faults(new JSONObject(v.reading).optLong("errors")));
+            o.put("faults", now - v.reading_at > alert_logic.FRESH_S * 1000L ? "" : alert_logic.faults(new JSONObject(v.reading).optLong("errors") & ~alert_logic.NOT_FAULTS));
         if (v.info != null)
             o.put("info", new JSONObject(v.info));
         if (active != null)
@@ -110,13 +111,7 @@ final class shell_calls {
                 c = (s) -> store.remove_pack(s, a.getInt("id"));
                 break;
             case "rename":
-                c = (s) -> {
-                    final JSONArray p = store.packs(s);
-                    final String n = a.getString("name").trim();
-                    for (int i = 0; i < p.length(); i++)
-                        if (p.getJSONObject(i).getInt("id") == a.getInt("id") && !n.isEmpty())
-                            p.getJSONObject(i).put("name", n.substring(0, Math.min(n.length(), 32)));
-                };
+                c = (s) -> store.rename_pack(s, a.getInt("id"), a.getString("name"));
                 break;
             case "share":
                 c = (s) -> s.put("share", store.share(s).put("on", a.getBoolean("on")).put("name", share_logic.clean_name(a.optString("name"))));
@@ -127,6 +122,8 @@ final class shell_calls {
                     o.remove("room");
                     o.remove("pub");
                     o.remove("key");
+                    o.remove("proven");
+                    o.remove("unproven");
                     s.put("share", o.put("gen", String.valueOf(System.currentTimeMillis())));
                 };
                 break;
