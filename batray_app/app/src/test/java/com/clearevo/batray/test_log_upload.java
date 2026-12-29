@@ -135,9 +135,9 @@ public class test_log_upload {
     /** A viewer's "Upload log" brings this phone's, as from the page: only while the person has it on, once in 2 minutes. */
     @Test
     public void a_viewer_that_asks_gets_the_uploads_id_and_never_switches_it_on() throws Exception {
-        assertEquals("n1 v4", String.join(" ", java.util.Objects.requireNonNull(relay_logic.log_asked("{\"type\":\"log-req\",\"from\":\"v4\",\"nonce\":\"n1\"}"))));
+        assertEquals("n1", java.util.Objects.requireNonNull(relay_logic.request("{\"type\":\"log-req\",\"from\":\"v4\",\"nonce\":\"n1\"}")).getString("nonce"));
         for (final String bad : new String[]{"{\"type\":\"log-req\"}", "{\"type\":\"log-req\",\"from\":\"v\\\"4\",\"nonce\":\"n\"}", "log-req", "{\"type\":\"status\",\"x\":\"log-req\"}"})
-            assertTrue(bad, relay_logic.log_asked(bad) == null);
+            assertTrue(bad, relay_logic.request(bad) == null);
         final log_upload u = begin();
         add(u, "one\n");
         u.start();
@@ -146,14 +146,14 @@ public class test_log_upload {
         test_link.until("told", () -> share.answers.size() == 1);
         relay_logic.out o = java.util.Objects.requireNonNull(share.answers.poll());
         assertEquals("v4", o.to);
-        assertTrue(o.value, o.value.contains("\"why\":\"off\"") && o.value.contains("\"id\":null"));
+        assertTrue(o.text, o.text.contains("\"why\":\"off\"") && o.text.contains("\"id\":null"));
         assertEquals(0, got.size());
         debug(true);
         u.on = true;
         u.asked(share, "n2", "v5");
         test_link.until("told", () -> share.answers.size() == 1);
         o = java.util.Objects.requireNonNull(share.answers.poll());
-        assertTrue(o.value, o.value.contains("\"id\":\"abc\"") && o.value.contains("n2"));
+        assertTrue(o.text, o.text.contains("\"id\":\"abc\"") && o.text.contains("n2"));
         relay.stop(u.j);
         assertTrue(u.j.ended.await(2, java.util.concurrent.TimeUnit.SECONDS));
     }

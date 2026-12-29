@@ -33,6 +33,7 @@ public final class watch_service extends Service implements watcher.shell {
     static final int ID_WATCH = 1, ID_REFUSED = 2, ID_ALERT = 10;
     static final AtomicReference<@Nullable watcher> running = new AtomicReference<>(null);
 
+    private volatile String lang = "en";
     private @Nullable watcher w;                   // main thread only
     private PowerManager.@Nullable WakeLock cpu;
     private WifiManager.@Nullable WifiLock wifi;
@@ -61,11 +62,16 @@ public final class watch_service extends Service implements watcher.shell {
         }
     }
 
-    static void channels(Context c) {
+    /** The app's own settings' language; the settings are read, so not in a loop. */
+    static String lang(Context c) {
+        return watcher.language(store.load(c.getFilesDir()));
+    }
+
+    static void channels(Context c, String lang) {
         final NotificationManager m = c.getSystemService(NotificationManager.class);
-        m.createNotificationChannel(new NotificationChannel(CH_WATCH, "Watching", NotificationManager.IMPORTANCE_LOW));
-        m.createNotificationChannel(new NotificationChannel(CH_ALERT, "Battery alerts", NotificationManager.IMPORTANCE_DEFAULT));
-        m.createNotificationChannel(new NotificationChannel(CH_URGENT, "Urgent battery alerts", NotificationManager.IMPORTANCE_HIGH));
+        m.createNotificationChannel(new NotificationChannel(CH_WATCH, core.say("ch_watch", lang), NotificationManager.IMPORTANCE_LOW)); // again = the new name
+        m.createNotificationChannel(new NotificationChannel(CH_ALERT, core.say("ch_alert", lang), NotificationManager.IMPORTANCE_DEFAULT));
+        m.createNotificationChannel(new NotificationChannel(CH_URGENT, core.say("ch_urgent", lang), NotificationManager.IMPORTANCE_HIGH));
     }
 
     static PendingIntent open_app(Context c) {
@@ -73,9 +79,10 @@ public final class watch_service extends Service implements watcher.shell {
     }
 
     static void refused(Context c) {
-        channels(c);
-        post(c, ID_REFUSED, new NotificationCompat.Builder(c, CH_URGENT).setSmallIcon(R.drawable.ic_ray).setContentTitle("BatRay is not watching")
-                .setContentText("Tap to open it: Android let it start only from the screen").setContentIntent(open_app(c)).setAutoCancel(true).build());
+        final String lang = lang(c);
+        channels(c, lang);
+        post(c, ID_REFUSED, new NotificationCompat.Builder(c, CH_URGENT).setSmallIcon(R.drawable.ic_ray).setContentTitle(core.say("refused_title", lang))
+                .setContentText(core.say("refused", lang)).setContentIntent(open_app(c)).setAutoCancel(true).build());
     }
 
     static void post(Context c, int id, Notification n) {
@@ -90,7 +97,7 @@ public final class watch_service extends Service implements watcher.shell {
         final PendingIntent exit = PendingIntent.getBroadcast(this, 1, new Intent(this, app_receiver.class).setAction(app_receiver.EXIT), PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this, CH_WATCH).setSmallIcon(R.drawable.ic_ray).setContentTitle(title).setContentText(text.replace('\n', ';'))
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open_app(this)).setOngoing(true).setOnlyAlertOnce(true)
-                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).addAction(0, "Exit app", exit).build();
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).addAction(0, core.say("exit", lang), exit).build();
     }
 
     @Override
@@ -100,9 +107,10 @@ public final class watch_service extends Service implements watcher.shell {
 
     @Override
     public int onStartCommand(@Nullable Intent i, int flags, int id) {
-        channels(this);
+        lang = lang(this);
+        channels(this, lang);
         try {
-            ServiceCompat.startForeground(this, ID_WATCH, note("BatRay", "Starting"), Build.VERSION.SDK_INT >= 29 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE : 0);
+            ServiceCompat.startForeground(this, ID_WATCH, note("BatRay", core.say("starting", lang)), Build.VERSION.SDK_INT >= 29 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE : 0);
         } catch (RuntimeException e) { // no Nearby devices permission, or not from the background
             Log.repeat("watch", "foreground refused", "watch: Android refused to keep it running (" + e.getClass().getSimpleName() + ")");
             refused(this);
@@ -169,9 +177,19 @@ public final class watch_service extends Service implements watcher.shell {
     }
 
     @Override
+    public void language(String l) {
+        lang = l;
+        channels(this, l);
+    }
+
+    @Override
     public void alert(String key, String title, String text, boolean urgent) {
+        notify_alert(this, key, title, text, urgent);
+    }
+
+    static void notify_alert(Context c, String key, String title, String text, boolean urgent) {
         final int id = ID_ALERT + Math.floorMod(key.hashCode(), 100_000);
-        post(this, id, new NotificationCompat.Builder(this, urgent ? CH_URGENT : CH_ALERT).setSmallIcon(R.drawable.ic_ray).setContentTitle(title).setContentText(text)
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open_app(this)).setAutoCancel(true).setWhen(System.currentTimeMillis()).setShowWhen(true).build());
+        post(c, id, new NotificationCompat.Builder(c, urgent ? CH_URGENT : CH_ALERT).setSmallIcon(R.drawable.ic_ray).setContentTitle(title).setContentText(text)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open_app(c)).setAutoCancel(true).setWhen(System.currentTimeMillis()).setShowWhen(true).build());
     }
 }

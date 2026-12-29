@@ -28,7 +28,7 @@ public class test_review1_opus {
     static final long W = 1_800_000_000_000L;
 
     static relay_logic.pack pack(int id, String name, boolean on, long at) {
-        return new relay_logic.pack(id, id, name, on, "{\"soc\":55,\"packV\":51.8,\"current\":-10}", "{\"model\":\"JK\"}", "{\"cells\":14}", at, 0, 0);
+        return new relay_logic.pack(id, id, name, on, "{\"soc\":55,\"packV\":51.8,\"current\":-10}", "{\"model\":\"JK\"}", "{\"cells\":14}", at, 0, 0, "");
     }
 
     /** O1. The room's token never leaves this phone, so a 4000 is this app's own late socket (its upgrade, sent again by
@@ -86,12 +86,13 @@ public class test_review1_opus {
         }));
         final JSONArray p = store.packs(store.load(d));
         final String a = p.getJSONObject(0).getString("name"), b = p.getJSONObject(1).getString("name");
-        final StringBuilder rows = new StringBuilder();
-        for (long t = W - 3600_000; t < W; t += 3000)
-            rows.append(day_log.row(a, test_rules.reading(90, 54, 3.4), t)).append(day_log.row(b, test_rules.reading(10, 48, 2.9), t));
-        day_log.append(d, rows.toString(), W);
-        final JSONArray soc = day_log.history(d, a, 24, W).getJSONArray("soc");
-        assertEquals("the first battery is at 90 %", 90.0, soc.getDouble(day_log.BUCKETS - 2), 0);
+        assertTrue(history.open(d));
+        for (long t = W - 3600_000; t < W; t += 3000) {
+            history.reading(a, test_rules.reading(90, 54, 3.4).toString(), t);
+            history.reading(b, test_rules.reading(10, 48, 2.9).toString(), t);
+        }
+        for (final double soc : test_rules.chart(a, W - 3600_000, W, (String) core.ask("day_key", W - 1), (String) core.ask("day_key", W - 3600_000)))
+            assertEquals("the first battery is at 90 %", 90.0, soc, 0);
     }
 
     /** O4. The page knows a battery by its pack id: a new battery under the id of a removed one gets that one's last
@@ -108,37 +109,39 @@ public class test_review1_opus {
 
     private static String listed_id(File d) throws Exception {
         final JSONObject p = store.packs(store.load(d)).getJSONObject(0);
-        final List<relay_logic.out> o = relay_logic.due(new relay_logic.sent(), List.of(pack(p.getInt("id"), p.getString("name"), false, 0)), test_rules.PH, "x", 0, 0, W);
+        final List<relay_logic.out> o = test_rules.due(new relay_logic.sent(), List.of(pack(p.getInt("id"), p.getString("name"), false, 0)), "x", 0, 0, W);
         for (final relay_logic.out x : o)
             if (x.kind.equals("packs"))
-                return new JSONArray(x.value).getJSONObject(0).getString("id");
+                return ((JSONArray) test_rules.val(x)).getJSONObject(0).getString("id");
         throw new AssertionError("no list");
     }
 
     /** O5. A weak link: half a minute of readings (cells 250 mV apart), then 3 1/2 min of failed tries, all night. The
      *  gap is too short for "no reading" (5 min) and long enough (over 2 min) to start every hold again. */
     @Test
-    public void o5_cells_far_apart_on_a_weak_link_are_told_within_eight_hours() {
-        final alert_logic.state st = new alert_logic.state();
+    public void o5_cells_far_apart_on_a_weak_link_are_told_within_eight_hours() throws Exception {
+        final alerts st = new alerts();
         final List<String> got = new ArrayList<>();
+        final JSONObject r = new JSONObject().put("soc", 35).put("current", -20).put("cellDelta", 0.25);
         for (long t = 0; t < 8 * 3600; t += 5) {
             final long in = t % 240, age = in < 30 ? 0 : in - 30;
-            for (final alert_logic.event e : alert_logic.tick(st, "p0", "Bank", new alert_logic.sample(35, -20, 0.25, 0, age), t, 22, List.of()))
-                got.add(e.rule);
+            final JSONArray l = st.look(test_rules.set(), "p0", "Bank", alerts.sample(r, (double) age), t * 1000, 22, "en");
+            for (int i = 0; i < l.length(); i++)
+                got.add(l.getJSONObject(i).getString("rule"));
         }
-        assertTrue("120 looks in a row at 35 % and 250 mV, and no alert of any kind: " + got, got.contains("cell_spread") || got.contains("soc_low") || got.contains("silent"));
+        assertTrue("120 looks in a row at 35 % and 250 mV, and no alert of any kind: " + got, got.contains("cellDelta") || got.contains("socLow") || got.contains("silent"));
     }
 
     /** O6. The page takes any fresh message of a battery as "it is live": info / settings of one that is off, sent on a
      *  new socket after the list that says it is off, make it live with its old reading until the next list (10 s). */
     @Test
     public void o6_a_battery_that_is_off_sends_nothing_after_the_list_that_says_so() throws Exception {
-        final List<relay_logic.out> o = relay_logic.due(new relay_logic.sent(), List.of(pack(0, "NMC", false, W - 86_400_000)), test_rules.PH, "x", 1, 0, W);
+        final List<relay_logic.out> o = test_rules.due(new relay_logic.sent(), List.of(pack(0, "NMC", false, W - 86_400_000)), "x", 1, 0, W);
         int list = -1;
         for (int i = 0; i < o.size(); i++) {
             if (o.get(i).kind.equals("packs"))
                 list = i;
-            else if (o.get(i).id.equals("android-0"))
+            else if (o.get(i).text.contains("\"id\":\"android-0\",\"name\":\"NMC\"},"))
                 assertTrue("a fresh '" + o.get(i).kind + "' of a battery that is off, behind the list", list < 0);
         }
     }
@@ -147,7 +150,7 @@ public class test_review1_opus {
      *  of an hour ago is "less than 8 s old", and the relay stamps it as new. */
     @Test
     public void o7_an_old_reading_from_before_the_clock_was_set_back_is_not_sent_as_new() throws Exception {
-        final List<String> k = test_rules.kinds(relay_logic.due(new relay_logic.sent(), List.of(pack(0, "NMC", false, W + 600_000)), test_rules.PH, "x", 1, 0, W));
+        final List<String> k = test_rules.kinds(test_rules.due(new relay_logic.sent(), List.of(pack(0, "NMC", false, W + 600_000)), "x", 1, 0, W));
         assertFalse("sent: " + k, k.contains("data0"));
     }
 
@@ -158,7 +161,7 @@ public class test_review1_opus {
         final List<relay_logic.pack> l = new ArrayList<>();
         for (int i = 0; i < store.PACKS_MAX; i++)
             l.add(pack(i, "B" + i, true, W));
-        final Set<String> slots = new TreeSet<>(test_rules.kinds(relay_logic.due(new relay_logic.sent(), l, test_rules.PH, "x", 0, 0, W)));
+        final Set<String> slots = new TreeSet<>(test_rules.kinds(test_rules.due(new relay_logic.sent(), l, "x", 0, 0, W)));
         assertTrue(slots.size() + " slots: " + slots, slots.size() <= 24);
     }
 

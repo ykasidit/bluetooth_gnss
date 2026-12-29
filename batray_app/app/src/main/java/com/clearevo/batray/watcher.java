@@ -6,6 +6,8 @@ import android.bluetooth.BluetoothManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.PowerManager;
@@ -30,6 +32,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 // The watch: one loop that keeps what runs in step with what is saved (a link per battery, the share), looks at the
@@ -44,6 +47,9 @@ final class watcher implements relay.source {
         void show(String title, String text);
 
         void alert(String key, String title, String text, boolean urgent);
+
+        /** The person's language changed. */
+        void language(String lang);
     }
 
     final Context ctx;
@@ -53,15 +59,27 @@ final class watcher implements relay.source {
     final ArrayBlockingQueue<Boolean> kick = new ArrayBlockingQueue<>(1);
     final ConcurrentHashMap<Integer, bms_link> links = new ConcurrentHashMap<>();
     final AtomicReference<relay.@Nullable job> job = new AtomicReference<>(null);
-    final ConcurrentHashMap<Integer, String> active = new ConcurrentHashMap<>(); // battery -> its running alerts (JSON list)
-    final ArrayBlockingQueue<String[]> rows = new ArrayBlockingQueue<>(400); // {day row, wall ms}
-    final ConcurrentHashMap<Integer, Long> row_at = new ConcurrentHashMap<>();
-    final newest<relay_logic.phone> phone = new newest<>(new relay_logic.phone(-1, true, 0, "", "", true));
+    final ConcurrentHashMap<Integer, String> rows = new ConcurrentHashMap<>(); // battery -> its newest stored row (JSON)
+    final newest<JSONObject> facts = new newest<>(new JSONObject()); // of the phone and the app, for the viewers' status
+    final newest<JSONObject> cfg_now = new newest<>(new JSONObject()); // the settings the loop runs on
+    final ArrayBlockingQueue<String> tv_asks = new ArrayBlockingQueue<>(16); // viewers' TV requests, for the page while it is open
+    final AtomicLong page_seen = new AtomicLong(-PAGE_MS); // when the screen last asked for the state
+    static final long PAGE_MS = 5000;
     final long since = SystemClock.elapsedRealtime();
     final Thread thread = new Thread(this::run, "watch");
 
     // the loop's own
-    private final alert_logic.state alerts = new alert_logic.state();
+    private final alerts rules = new alerts();
+    private final ntfy far = new ntfy();
+    private Object phone_was = JSONObject.NULL;
+    private JSONObject set = new JSONObject();
+    private String lang = "en";
+    private long last_tidy = -TIDY_MS, last_run = -RUN_MS;
+    private int viewers = -1;
+    private long net_gone;
+    private boolean net_told, full_told;
+    private @Nullable JSONObject prev;
+    static final long TIDY_MS = 3600_000, RUN_MS = 60_000, NET_MS = 60_000;
     private final Map<Integer, Long> known_since = new TreeMap<>();
     private long last_look = -LOOK_MS, last_show = -SHOW_MS, last_beat, last_reset;
     private int resets;
@@ -105,7 +123,17 @@ final class watcher implements relay.source {
         enable_owed = store.load(dir).optBoolean("bt_owed"); // we switched it off, and the process ended before it was on again
         owed_at = now();
         boolean read = true;
+        prev = run_record.take(dir);
         upload.start();
+        far.start();
+        history.open(dir);
+        final Thread old = new Thread(() -> {
+            boolean more = true;
+            while (more && !stop.get())
+                more = history.import_csv(); // one old day a call
+        }, "import");
+        old.setDaemon(true);
+        old.start();
         while (!stop.get()) {
             try {
                 final JSONObject cfg = read ? store.load_or_null(dir) : null;
@@ -131,7 +159,9 @@ final class watcher implements relay.source {
         if (j != null)
             relay.stop(j);
         relay.stop(upload.j);
-        flush();
+        far.end();
+        history.flush();
+        run_record.write(dir, true);
         Log.d(TAG, "watch: ended");
     }
 
@@ -139,7 +169,8 @@ final class watcher implements relay.source {
         final JSONArray packs = store.packs(cfg);
         final Map<Integer, JSONObject> want = new TreeMap<>();
         for (int i = 0; i < packs.length(); i++)
-            want.put(packs.getJSONObject(i).getInt("id"), packs.getJSONObject(i));
+            if (!packs.getJSONObject(i).optBoolean("off")) // the person left this one for another app
+                want.put(packs.getJSONObject(i).getInt("id"), packs.getJSONObject(i));
         for (final Iterator<bms_link> it = links.values().iterator(); it.hasNext(); ) {
             final bms_link l = it.next();
             final JSONObject w = want.get(l.id);
@@ -147,8 +178,8 @@ final class watcher implements relay.source {
                 continue;
             bms_link.stop(l);
             it.remove();
-            alert_logic.forget(alerts, "p" + l.id);
-            active.remove(l.id);
+            rules.forget("p" + l.id);
+            rows.remove(l.id);
             known_since.remove(l.id);
         }
         for (final Map.Entry<Integer, JSONObject> e : want.entrySet()) {
@@ -185,31 +216,11 @@ final class watcher implements relay.source {
         return n.isEmpty() ? "BatRay" : com.clearevo.bluetooth_gnss.share_logic.clean_name(n);
     }
 
-    /** A reading, on its link's thread: a row for the day file every 3 s. */
+    /** A reading, on its link's thread: the store keeps one a battery every 3 s. */
     private void reading(bms_link l, String json, long wall) {
-        final Long at = row_at.get(l.id);
-        if (at != null && Math.abs(wall - at) < day_log.ROW_MS)
-            return;
-        row_at.put(l.id, wall);
-        try {
-            rows.offer(new String[]{day_log.row(l.name, new JSONObject(json), wall), String.valueOf(wall)});
-        } catch (JSONException e) {
-            Log.repeat(TAG, "row", "watch: a reading could not be kept");
-        }
-    }
-
-    private void flush() {
-        final List<String[]> l = new ArrayList<>();
-        rows.drainTo(l);
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < l.size(); i++) {
-            b.append(l.get(i)[0]);
-            final long t = Long.parseLong(l.get(i)[1]);
-            if (i + 1 == l.size() || !day_log.day(Long.parseLong(l.get(i + 1)[1])).equals(day_log.day(t))) {
-                day_log.append(dir, b.toString(), t);
-                b = new StringBuilder();
-            }
-        }
+        final String r = history.reading(l.name, json, wall);
+        if (!r.isEmpty())
+            rows.put(l.id, r);
     }
 
     private void tick() throws JSONException {
@@ -220,8 +231,21 @@ final class watcher implements relay.source {
         }
         if (now - last_show >= SHOW_MS) {
             last_show = now;
-            flush();
+            final boolean kept = history.flush();
+            if (!kept && !full_told && dir.getUsableSpace() < FULL_BYTES) {
+                full_told = true;
+                tell("days", say("days_full"), say("days_full_body"), true, 5, "floppy_disk");
+            }
+            full_told &= !kept;
             show();
+        }
+        if (now - last_tidy >= TIDY_MS) {
+            last_tidy = now;
+            history.tidy(dir);
+        }
+        if (now - last_run >= RUN_MS) {
+            last_run = now;
+            run_record.write(dir, false);
         }
         if (now - last_beat >= HEARTBEAT_MS) {
             last_beat = now;
@@ -232,42 +256,119 @@ final class watcher implements relay.source {
     private void look(long now) throws JSONException {
         final JSONObject now_cfg = store.load_or_null(dir), cfg = now_cfg == null ? last_cfg : now_cfg;
         last_cfg = cfg;
+        cfg_now.set(cfg);
         upload.on = cfg.optBoolean("debug");
-        final List<String> off = new ArrayList<>();
-        final JSONArray o = cfg.optJSONArray("off");
-        for (int i = 0; o != null && i < o.length(); i++)
-            off.add(o.optString(i));
+        set = alerts.settings(cfg);
+        final String l_now = language(cfg);
+        if (!l_now.equals(lang)) {
+            lang = l_now;
+            sh.language(lang);
+            last_shown = "";
+        }
         long newest = since;
         final double hour = LocalTime.now(java.time.ZoneId.systemDefault()).toSecondOfDay() / 3600.0;
         for (final bms_link l : links.values()) {
             final bms_link.view v = l.shown.get();
             final long at = v.reading_at == link_logic.NONE ? known_since.getOrDefault(l.id, since) : v.reading_at;
             newest = Math.max(newest, at);
-            final alert_logic.sample s = alert_logic.sample_of(v.reading == null ? null : new JSONObject(v.reading), (now - at) / 1000);
-            for (final alert_logic.event e : alert_logic.tick(alerts, "p" + l.id, l.name, s, now / 1000, hour, off)) {
-                Log.d("alert", "alert: " + e.rule + (e.over ? " over" : "") + " on " + l.name);
-                sh.alert(e.rule + l.id, e.pack, e.text, e.urgent);
-            }
-            active.put(l.id, alert_logic.active(alerts, "p" + l.id).toString());
-        }
-        final relay_logic.phone was = phone.get(), is = phone_now(now);
-        phone.set(is);
-        if (is.pct >= 0) {
-            final String t = was.pct < 0 ? null : alert_logic.phone(was.pct, was.charging, is.pct, is.charging);
-            if (t != null && !off.contains("phone")) {
-                Log.d("alert", "alert: phone " + is.pct + " %, " + (is.charging ? "charging" : "not charging"));
-                sh.alert("phone", "BatRay phone", t, !is.charging);
+            final JSONArray ev = rules.look(set, "p" + l.id, l.name, alerts.sample(v.reading == null ? null : new JSONObject(v.reading), (now - at) / 1000.0), now, hour, lang);
+            for (int i = 0; i < ev.length(); i++) {
+                final JSONObject e = ev.getJSONObject(i);
+                Log.d("alert", "alert: " + e.optString("rule") + " " + e.optString("event") + " on " + l.name);
+                tell(e.optString("rule") + l.id, e.getString("title"), e.getString("body"), e.optInt("priority") >= 4, e.optInt("priority"), e.optString("tag"));
             }
         }
+        final JSONObject f = facts_now();
+        facts.set(f);
+        final JSONObject p = core.object("phone_power", phone_was, core.object("status", f).get("bat"));
+        phone_was = p.get("ps");
+        if (!p.isNull("ev")) {
+            final JSONObject b = f.getJSONObject("batt");
+            Log.d("alert", "alert: phone " + p.getString("ev"));
+            if (event("phone"))
+                tell("phone", say("phone_title"), core.say("phone_" + p.getString("ev"), lang, "pct", Math.round(b.getDouble("level") * 100)), !p.getString("ev").equals("plugged"), p.getString("ev").equals("plugged") ? 2 : 4, "battery");
+        }
+        share_events(now);
         bluetooth(now, newest, cfg.optBoolean("bt_reset", true));
     }
 
-    private relay_logic.phone phone_now(long now) {
+    static final long FULL_BYTES = 50_000_000;
+
+    static String language(JSONObject cfg) {
+        final String l = cfg.optString("lang");
+        return l.isEmpty() ? java.util.Locale.getDefault().getLanguage().equals("th") ? "th" : "en" : l.equals("th") ? "th" : "en";
+    }
+
+    private String say(String key) {
+        return core.say(key, lang);
+    }
+
+    private boolean event(String name) {
+        final JSONObject e = set.optJSONObject("events");
+        return e == null || e.optBoolean(name, true);
+    }
+
+    /** To everywhere the person wants it: this phone's notifications, and ntfy. */
+    private void tell(String key, String title, String text, boolean urgent, int priority, String tag) {
+        final JSONObject ch = set.optJSONObject("channels"), to = set.optJSONObject("ntfy");
+        if (ch == null || ch.optBoolean("chrome"))
+            sh.alert(key, title, text, urgent);
+        if (ch != null && to != null && ch.optBoolean("ntfy"))
+            far.send(to, title, text, priority, tag);
+    }
+
+    /** Viewers who come and go, and a share that cannot reach the relay for a minute. */
+    private void share_events(long now) {
+        final relay.job j = job.get();
+        final relay.shown v = j == null ? null : j.shown.get();
+        if (v == null) {
+            viewers = -1;
+            net_gone = 0;
+            net_told = false;
+            return;
+        }
+        if (v.state.equals("live")) {
+            if (viewers >= 0 && v.viewers != viewers && event("viewers"))
+                tell("viewers", say(v.viewers > viewers ? "viewer_joined" : "viewer_left"), v.viewers == 1 ? say("viewers_1") : core.say("viewers_n", lang, "n", v.viewers), false, 3, "eyes");
+            viewers = v.viewers;
+            if (net_told)
+                tell("net", say("net_back"), say("net_back_body"), false, 3, "globe_with_meridians");
+            net_gone = 0;
+            net_told = false;
+            return;
+        }
+        if (net_gone == 0)
+            net_gone = now;
+        if (!net_told && now - net_gone >= NET_MS && event("net")) {
+            net_told = true;
+            tell("net", say("net_lost"), say("net_lost_body"), false, 3, "globe_with_meridians");
+        }
+    }
+
+    private JSONObject facts_now() throws JSONException {
         final Intent b = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         final int level = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = b == null ? 0 : b.getIntExtra(BatteryManager.EXTRA_SCALE, 0);
-        final PowerManager pm = ctx.getSystemService(PowerManager.class);
-        return new relay_logic.phone(level < 0 || scale <= 0 ? -1 : level * 100 / scale, b == null || b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0,
-                (now - since) / 1000, trace_shell.version(ctx), "Android " + Build.VERSION.RELEASE, pm == null || pm.isIgnoringBatteryOptimizations(ctx.getPackageName()));
+        final Runtime r = Runtime.getRuntime();
+        final long used = r.totalMemory() - r.freeMemory(), all = dir.getTotalSpace();
+        final JSONObject f = new JSONObject().put("ver", trace_shell.version(ctx)).put("sid", "android").put("visible", now() - page_seen.get() < PAGE_MS).put("wake", true).put("sharing", job.get() != null)
+                .put("startedAt", System.currentTimeMillis() - (now() - since)).put("browser", new JSONObject().put("name", "BatRay app").put("version", trace_shell.version(ctx)).put("os", "Android " + Build.VERSION.RELEASE))
+                .put("mem", new JSONObject().put("used", used).put("limit", r.maxMemory()).put("pct", used * 100 / Math.max(1, r.maxMemory())))
+                .put("usage", all - dir.getUsableSpace()).put("quota", all).put("missing", new JSONArray())
+                .put("log", new JSONObject().put("on", upload.on).put("files", 1).put("bytes", upload.log.length())).put("setup", core.object("checklist", shell_calls.setup(ctx)));
+        if (level >= 0 && scale > 0)
+            f.put("batt", new JSONObject().put("level", level / (double) scale).put("charging", b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0));
+        if (prev != null)
+            f.put("prev", prev);
+        final ConnectivityManager cm = ctx.getSystemService(ConnectivityManager.class);
+        final NetworkCapabilities n = cm == null ? null : cm.getNetworkCapabilities(cm.getActiveNetwork());
+        f.put("net", new JSONObject().put("online", n != null).put("type", n == null ? "" : n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ? "wifi" : n.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ? "cellular" : "other"));
+        try {
+            final JSONObject h = (JSONObject) history.call(history.op("facts"));
+            f.put("hist", new JSONObject().put("backend", "sqlite").put("days", h.optInt("days")).put("rows", h.optInt("rows")).put("pend", h.optInt("pend")).put("fails", Log.repeat_count("flush")));
+        } catch (java.io.IOException e) {
+            f.put("hist", new JSONObject().put("backend", "none"));
+        }
+        return f;
     }
 
     /** Bluetooth that answers nobody for 10 min is switched off and on (Android 12 and older; newer ones refuse apps
@@ -322,20 +423,27 @@ final class watcher implements relay.source {
         }
     }
 
-    static String summary(bms_link l) throws JSONException {
+    static final long SHOWN_MS = 120_000; // an older reading is not told as the battery's state
+
+    static String summary(bms_link l, String lang) throws JSONException {
         final bms_link.view v = l.shown.get();
-        if (v.reading == null || now() - v.reading_at > alert_logic.FRESH_S * 1000L)
-            return l.name + ": no reading";
+        if (v.reading == null || now() - v.reading_at > SHOWN_MS)
+            return l.name + ": " + core.say("no_reading", lang);
         final JSONObject r = new JSONObject(v.reading);
-        return l.name + ": " + alert_logic.num(r.optDouble("soc"), 0) + " %, " + alert_logic.num(r.optDouble("packV"), 1) + " V, " + alert_logic.num(r.optDouble("current"), 1) + " A";
+        return l.name + ": " + num(r.optDouble("soc"), 0) + " %, " + num(r.optDouble("packV"), 1) + " V, " + num(r.optDouble("current"), 1) + " A";
+    }
+
+    static String num(double v, int digits) {
+        return Double.isNaN(v) ? "-" : String.format(java.util.Locale.US, "%." + digits + "f", v);
     }
 
     private void show() throws JSONException {
         final StringBuilder b = new StringBuilder();
         for (final bms_link l : links.values())
-            b.append(b.length() == 0 ? "" : "\n").append(summary(l));
+            b.append(b.length() == 0 ? "" : "\n").append(summary(l, lang));
         final relay.job j = job.get();
-        final String title = "Watching " + links.size() + (links.size() == 1 ? " battery" : " batteries") + (j == null ? "" : j.shown.get().state.equals("live") ? ", sharing" : j.shown.get().state.equals("retry") ? ", sharing waits for the internet" : ", sharing starts");
+        final String st = j == null ? "" : j.shown.get().state;
+        final String title = (links.size() == 1 ? say("watching_1") : core.say("watching_n", lang, "n", links.size())) + (j == null ? "" : ", " + say(st.equals("live") ? "sharing" : st.equals("retry") ? "sharing_waits" : "sharing_starts"));
         if (last_shown.equals(title + b))
             return;
         last_shown = title + b;
@@ -346,12 +454,12 @@ final class watcher implements relay.source {
         final StringBuilder b = new StringBuilder("hb: up " + (now - since) / 60_000 + " min");
         for (final bms_link l : links.values()) {
             final bms_link.view v = l.shown.get();
-            b.append(" | ").append(summary(l)).append(", ").append(v.phase).append(", ").append(v.drops).append(" drops and ").append(v.fails).append(" failed tries in the last hour");
+            b.append(" | ").append(summary(l, "en")).append(", ").append(v.phase).append(", ").append(v.drops).append(" drops and ").append(v.fails).append(" failed tries in the last hour");
         }
-        final relay_logic.phone p = phone.get();
+        final JSONObject p = facts.get().optJSONObject("batt");
         final relay.job j = job.get();
         final Runtime r = Runtime.getRuntime();
-        Log.d(TAG, b + " | phone " + p.pct + " %" + (p.charging ? " charging" : "") + " | share " + (j == null ? "off" : j.shown.get().state) + " | memory " + (r.totalMemory() - r.freeMemory()) / 1_000_000 + " MB");
+        Log.d(TAG, b + " | phone " + (p == null ? "-" : Math.round(p.optDouble("level") * 100) + " %" + (p.optBoolean("charging") ? " charging" : "")) + " | share " + (j == null ? "off" : j.shown.get().state) + " | memory " + (r.totalMemory() - r.freeMemory()) / 1_000_000 + " MB");
     }
 
     @Override
@@ -359,18 +467,49 @@ final class watcher implements relay.source {
         final List<relay_logic.pack> o = new ArrayList<>();
         for (final bms_link l : links.values()) {
             final bms_link.view v = l.shown.get();
-            o.add(new relay_logic.pack(l.id, l.slot, l.name, v.live(), v.reading, v.info, v.settings, Math.max(0, v.reading_wall_ms), v.drops, v.fails));
+            o.add(new relay_logic.pack(l.id, l.slot, l.name, v.live(), v.reading, v.info, v.settings, Math.max(0, v.reading_wall_ms), v.drops, v.fails, rows.getOrDefault(l.id, "")));
         }
         return o;
     }
 
     @Override
-    public void log_asked(relay.job j, String nonce, String from) {
-        upload.asked(j, nonce, from);
+    public JSONObject facts() {
+        return facts.get();
     }
 
     @Override
-    public relay_logic.phone phone() {
-        return phone.get();
+    public @Nullable JSONObject cut() {
+        return cfg_now.get().optJSONObject("cut");
+    }
+
+    @Override
+    public void asked(relay.job j, JSONObject m) {
+        if (m.optString("type").equals("log-req"))
+            upload.asked(j, m.optString("nonce"), m.optString("from"));
+        else if (now() - page_seen.get() >= PAGE_MS || !tv_asks.offer(m.toString())) { // the picture is drawn by the page: closed = none
+            final JSONObject v = m.optJSONObject("v");
+            final String nonce = v == null ? "" : v.optString("nonce");
+            j.answers.offer(relay_logic.answer("tv", "{\"on\":false,\"nonce\":" + JSONObject.quote(nonce.length() > 64 ? "" : nonce) + ",\"why\":\"nocodec\"}", System.currentTimeMillis(), m.optString("from")));
+        }
+    }
+
+    @Override
+    public void history_asked(@Nullable JSONObject m) {
+        try {
+            history.call(m == null ? history.op("ask_stop") : history.op("ask").put("from", m.optString("from")).put("have", m.opt("have")));
+        } catch (java.io.IOException | JSONException e) {
+            Log.repeat(TAG, "hist ask", "watch: a viewer's request for the history was not taken (" + e.getMessage() + ")");
+        }
+    }
+
+    @Override
+    public @Nullable JSONObject history(long now_ms, int viewers) {
+        try {
+            final Object r = history.call(history.op("ask_next").put("now", now_ms).put("viewers", viewers));
+            return r instanceof JSONObject o ? o : null;
+        } catch (java.io.IOException | JSONException e) {
+            Log.repeat(TAG, "hist next", "watch: the history a viewer asked for was not read (" + e.getMessage() + ")");
+            return null;
+        }
     }
 }

@@ -122,7 +122,7 @@ public class test_review4_fable {
             Thread.sleep(1200); // the loop's own first round found nothing new
             u.asked(share, "n1", "v4");
             test_link.until("an answer", () -> share.answers.size() == 1);
-            final JSONObject v = new JSONObject(java.util.Objects.requireNonNull(share.answers.poll()).value);
+            final JSONObject v = (JSONObject) test_rules.val(java.util.Objects.requireNonNull(share.answers.poll()));
             assertEquals("the log is on and the server answers: " + v, "", v.optString("why"));
             assertEquals("abc", v.optString("id"));
         } finally {

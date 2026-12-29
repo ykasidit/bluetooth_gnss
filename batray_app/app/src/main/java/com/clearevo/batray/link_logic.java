@@ -1,7 +1,11 @@
 package com.clearevo.batray;
 
-// What to do on the link to one JK BMS, as pure tables (BatRay's page, conn-logic.js and jkbms.js linkStep, whose rules
-// come from the owner's logs of these packs). All times are one monotonic clock in ms; NONE = it has not happened.
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.jspecify.annotations.Nullable;
+
+// What to do on the link to one JK BMS: the core's rules (link.rs, which come from the owner's logs of these packs), asked
+// with this app's clock. All times are one monotonic clock in ms; NONE = it has not happened.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 public final class link_logic {
     private link_logic() {
@@ -10,20 +14,27 @@ public final class link_logic {
     public static final long NONE = -1;
     public static final int CMD_DEVICE_INFO = 0x97, CMD_CELL_INFO = 0x96;
 
+    private static final JSONObject K = core.object("constants").optJSONObject("link");
+
+    private static long[] waits(int base_s, int n) {
+        final long[] t = new long[n];
+        for (int i = 0; i < n; i++)
+            t[i] = Math.round(((Number) core.ask("backoff_s", base_s, i)).doubleValue() * 1000);
+        return t;
+    }
+
     /** The clock of a link; tests run it faster. */
     public static final class limits {
-        long stale_ms = 12_000;      // a BMS streams 2-3 times a second: this much silence = the link is gone
-        long startup_ms = 20_000;    // a link that never gave a reading
-        long handshake_ms = 1500;    // 0x96 waits for the device info at most this long
-        long nudge_ms = 3000;
-        long quick_ms = 1000;        // a first ask the BMS did not serve is repeated sooner
-        int quick_asks = 3;
+        long stale_ms = K.optLong("STALE_MS");
+        long startup_ms = K.optLong("STARTUP_MS");
+        long handshake_ms = K.optLong("HANDSHAKE_WAIT_MS");
+        long nudge_ms = K.optLong("NUDGE_MS");
+        long quick_ms = K.optLong("STARTUP_QUICK_MS");
         long tick_ms = 250;
-        int tries = 3;
-        long gap_ms = 1500;          // Android refuses a first connect and takes the next
-        // the page's waits (conn-logic.js): by rounds in a row without a reading
-        long[] backoff_ms = {10_000, 10_000, 20_000, 40_000, 60_000};
-        long[] quiet_ms = {3000, 3000, 6000, 12_000, 24_000, 48_000, 60_000}; // the link went quiet: the BMS is there
+        int tries = K.optInt("CONNECT_TRIES");
+        long gap_ms = K.optLong("CONNECT_GAP_MS");
+        // by rounds in a row without a reading; a link that went quiet is there, only its stream stopped
+        long[] backoff_ms = waits(10, 6), quiet_ms = waits(3, 8);
         long turn_ms = 60_000;       // one connect at a time; a single try lasts at most 45 s
     }
 
@@ -36,18 +47,31 @@ public final class link_logic {
 
     public static final int NOTHING = 0, STALL = 1, HANDSHAKE = 2, ASK = 3, NUDGE = 4;
 
-    /** The next thing to do on a link that is up. Never a periodic command: the BMS beeps at each one. */
+    private static @Nullable Object at(long t) {
+        return t == NONE ? null : t + 1; // 0 is "never" to the rule, and this clock may start there
+    }
+
+    /** The next thing to do on a link that is up (the core's link_step). Never a periodic command: the BMS beeps at each. */
     public static int step(marks m, long now, limits l) {
-        if (m.reading == NONE ? now - m.up > l.startup_ms : now - m.reading > l.stale_ms)
-            return STALL;
-        if (m.asked == NONE)
-            return m.info || now - m.up >= l.handshake_ms ? HANDSHAKE : NOTHING;
-        if (m.first_cell == NONE) {
-            // the clock runs from the last ask: this BMS chats for seconds without streaming
-            final boolean served = m.settings != NONE && m.settings >= m.asked;
-            return now - m.asked >= (!served && m.asks < l.quick_asks ? l.quick_ms : l.nudge_ms) ? ASK : NOTHING;
+        try {
+            final JSONObject o = new JSONObject().put("now", now + 1).put("connectedAt", at(m.up)).put("lastDataAt", at(m.reading)).put("lastRxAt", at(m.rx)).put("firstCellAt", at(m.first_cell))
+                    .put("askedAt", at(m.asked)).put("settingsAt", at(m.settings)).put("info", m.info).put("asks", m.asks);
+            final JSONObject lim = new JSONObject().put("staleMs", l.stale_ms).put("startupMs", l.startup_ms).put("handshakeMs", l.handshake_ms).put("nudgeMs", l.nudge_ms).put("quickMs", l.quick_ms);
+            switch (core.object("link_step", o, lim).optString("act")) {
+                case "stall":
+                    return STALL;
+                case "handshake":
+                    return HANDSHAKE;
+                case "ask":
+                    return ASK;
+                case "nudge":
+                    return NUDGE;
+                default:
+                    return NOTHING;
+            }
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
         }
-        return now - Math.max(m.rx, m.asked) >= l.nudge_ms ? NUDGE : NOTHING;
     }
 
     /** The wait after `fails` rounds in a row without a reading (0 = the last link gave some). */

@@ -163,6 +163,10 @@ public class test_review2_opus {
         };
         final watcher w = new watcher(c, new watcher.shell() {
             @Override
+            public void language(String lang) {
+            }
+
+            @Override
             public void show(String title, String text) {
             }
 
@@ -192,13 +196,12 @@ public class test_review2_opus {
         final File d = tmp.getRoot();
         final long w = test_review1_opus.W;
         store.update(d, (s) -> store.add_pack(s, "JK_PB2A16S20P", "AA:BB:CC:00:00:01"));
-        final StringBuilder rows = new StringBuilder();
-        for (long t = w - 3600_000; t < w; t += 3000)
-            rows.append(day_log.row(name(d), test_rules.reading(90, 54, 3.4), t));
-        day_log.append(d, rows.toString(), w);
+        assertTrue(history.open(d));
+        for (long t = w - 600_000; t < w; t += 3000)
+            history.reading(name(d), test_rules.reading(90, 54, 3.4).toString(), t);
         store.update(d, (s) -> store.remove_pack(s, 0));
         store.update(d, (s) -> store.add_pack(s, "JK_PB2A16S20P", "AA:BB:CC:00:00:02"));
-        assertTrue("another battery, never read, with a chart at 90 %", day_log.history(d, name(d), 24, w).getJSONArray("soc").isNull(day_log.BUCKETS - 2));
+        assertEquals("another battery, never read, with a chart at 90 %", java.util.List.of(), test_rules.chart(name(d), w - 600_000, w, (String) core.ask("day_key", w - 1)));
     }
 
     /** P6. A name of nothing but what is taken out (a quote, a comma) leaves the battery without one. */

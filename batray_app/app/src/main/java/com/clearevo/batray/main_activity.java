@@ -12,6 +12,8 @@ import android.provider.Settings;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -30,23 +32,27 @@ import org.jspecify.annotations.Nullable;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.RandomAccessFile;
 import java.lang.ref.WeakReference;
 import java.nio.file.Files;
-import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
+import java.util.zip.GZIPOutputStream;
 
-/** The screen: one WebView with the page from the app itself (assets/web); nothing in it comes from the internet. */
+/** The screen: one WebView with BatRay's page from the app itself (assets/web), at the address it has on the site, so that
+ *  its TV picture can go to the relay. Nothing of the page comes from the internet; only /batray/api/ is let through. */
 public final class main_activity extends Activity {
-    static final String ORIGIN = "https://appassets.androidplatform.net", PAGE = ORIGIN + "/assets/web/index.html";
+    static final String ORIGIN = "https://www.clearevo.com", PAGE = ORIGIN + "/batray/index.html";
     static final AtomicReference<@Nullable WeakReference<main_activity>> shown = new AtomicReference<>(null);
 
-    private final ExecutorService slow = Executors.newSingleThreadExecutor((r) -> new Thread(r, "slow_calls"));
+    private final ExecutorService slow = Executors.newFixedThreadPool(2, (r) -> new Thread(r, "slow_calls")); // a week's chart and a tap
     private @Nullable WebView web;
     private @Nullable finder find;
+    private @Nullable ValueCallback<Uri[]> file_wanted; // main thread
+    private int restore_call;                           // main thread
+    static final int PICK_FILE = 2, PICK_BACKUP = 3;
 
     static void close() {
         final WeakReference<main_activity> r = shown.get();
@@ -66,20 +72,25 @@ public final class main_activity extends Activity {
         web = v;
         v.setBackgroundColor(0xff070f18);
         v.getSettings().setJavaScriptEnabled(true);
+        v.getSettings().setDomStorageEnabled(true); // how the page looks: the tab, the chart lines, the text size
+        v.getSettings().setMediaPlaybackRequiresUserGesture(false); // the TV picture's preview
         v.getSettings().setAllowFileAccess(false);
         v.getSettings().setAllowContentAccess(false);
         v.addJavascriptInterface(new bridge(), "shell");
-        final WebViewAssetLoader loader = new WebViewAssetLoader.Builder().addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
+        final WebViewAssetLoader.AssetsPathHandler files = new WebViewAssetLoader.AssetsPathHandler(this);
+        final WebViewAssetLoader loader = new WebViewAssetLoader.Builder().setDomain("www.clearevo.com").addPathHandler("/batray/", (path) -> path.startsWith("api/") ? null : files.handle("web/" + path)).build();
         v.setWebViewClient(new WebViewClient() {
             @Override
             public @Nullable WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest r) {
                 final WebResourceResponse a = loader.shouldInterceptRequest(r.getUrl());
-                return a != null ? a : new WebResourceResponse("text/plain", "utf-8", 404, "Not here", null, null);
+                return a != null ? a : r.getUrl().toString().startsWith(ORIGIN + "/batray/api/tv") ? null : new WebResourceResponse("text/plain", "utf-8", 404, "Not here", null, null);
             }
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) {
-                return true; // the page goes nowhere
+                if (r.hasGesture() && "https".equals(r.getUrl().getScheme())) // a link: in the browser
+                    view(r.getUrl());
+                return true; // the page itself goes nowhere
             }
 
             @Override
@@ -87,6 +98,16 @@ public final class main_activity extends Activity {
                 Log.d("screen", "screen: the page's process ended, opened again");
                 recreate(); // the watch goes on without the page
                 return true;
+            }
+        });
+        v.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                final ValueCallback<Uri[]> old = file_wanted;
+                if (old != null)
+                    old.onReceiveValue(null);
+                file_wanted = cb;
+                return pick(PICK_FILE);
             }
         });
         v.setOnApplyWindowInsetsListener((x, in) -> {
@@ -159,9 +180,9 @@ public final class main_activity extends Activity {
     private JSONObject handle(String name, JSONObject a) throws JSONException {
         switch (name) {
             case "state":
-                return shell_calls.state(this).put("crashed", false);
-            case "crashed":
-                return ok(trace_shell.take_crash());
+                return shell_calls.state(this);
+            case "saved":
+                return shell_calls.saved(this).put("crashed", trace_shell.take_crash());
             case "find":
                 return find == null ? ok(false) : find.ask();
             case "find_stop":
@@ -174,7 +195,7 @@ public final class main_activity extends Activity {
                 return ok(true);
             case "now": {
                 final watcher w = watch_service.running.get();
-                final bms_link l = w == null ? null : w.links.get(a.getInt("id"));
+                final bms_link l = w == null ? null : w.links.get(shell_calls.pack_of(a));
                 if (l != null)
                     bms_link.tell(l, bms_link.CMD_NOW);
                 return ok(l != null);
@@ -191,11 +212,93 @@ public final class main_activity extends Activity {
             case "exit":
                 runOnUiThread(() -> app_receiver.exit(getApplicationContext()));
                 return ok(true);
-            case "history":
-                later(a.getInt("n"), () -> day_log.history(getFilesDir(), a.getString("name"), Math.max(1, Math.min(168, a.getInt("hours"))), System.currentTimeMillis()));
+            case "store": // the page's history store: the same calls as in a browser
+                later(a.getInt("n"), () -> {
+                    if (!history.open(getFilesDir()))
+                        return new JSONObject().put("error", "the store does not open");
+                    return new JSONObject(String.valueOf(native_bms.store(a.getJSONObject("q").toString())));
+                });
                 return ok(true);
-            case "send":
-                later(a.getInt("n"), () -> ok(send(a.optString("what"), a.optInt("days", 1))));
+            case "space": {
+                final File[] l = history.dir(getFilesDir()).listFiles();
+                long used = 0;
+                for (int i = 0; l != null && i < l.length; i++)
+                    used += l[i].length();
+                return new JSONObject().put("usage", used).put("quota", used + getFilesDir().getUsableSpace());
+            }
+            case "backup":
+                later(a.getInt("n"), () -> {
+                    final File f = send_file("batray-history-" + java.time.LocalDate.now(java.time.ZoneOffset.UTC) + ".tar");
+                    history.call(history.op("backup").put("file", f.getPath()).put("now", System.currentTimeMillis()));
+                    offer(f, "application/x-tar");
+                    return ok(true);
+                });
+                return ok(true);
+            case "restore":
+                runOnUiThread(() -> {
+                    restore_call = a.optInt("n");
+                    if (!pick(PICK_BACKUP))
+                        answer(restore_call, "{\"ok\":false}");
+                });
+                return ok(true);
+            case "save": // a small file the page made
+                later(a.getInt("n"), () -> {
+                    final File f = send_file(a.getString("name").replaceAll("[^0-9A-Za-z._-]", "_"));
+                    Files.write(f.toPath(), java.util.Base64.getDecoder().decode(a.getString("b64")));
+                    offer(f, "application/octet-stream");
+                    return ok(true);
+                });
+                return ok(true);
+            case "log_file":
+                later(a.getInt("n"), () -> {
+                    final File f = send_file("batray-log-" + java.time.LocalDate.now(java.time.ZoneOffset.UTC) + ".txt.gz");
+                    try (GZIPOutputStream o = new GZIPOutputStream(new FileOutputStream(f))) {
+                        Files.copy(Log.getTraceLog(this).toPath(), o);
+                    }
+                    offer(f, "application/gzip");
+                    return ok(true);
+                });
+                return ok(true);
+            case "log_text":
+                later(a.getInt("n"), () -> new JSONObject().put("text", log_tail()));
+                return ok(true);
+            case "log_send": {
+                final watcher w = watch_service.running.get();
+                if (w != null)
+                    w.upload.now();
+                return ok(w != null);
+            }
+            case "log": // the page's lines go into the one log
+                Log.d("page", a.optString("t"));
+                return ok(true);
+            case "test_alert": {
+                final String lang = watch_service.lang(this);
+                watch_service.channels(this, lang);
+                watch_service.notify_alert(this, "test", core.say("test_title", lang), core.say("test_body", lang), false);
+                return ok(getSystemService(android.app.NotificationManager.class).areNotificationsEnabled());
+            }
+            case "test_ntfy":
+                later(a.getInt("n"), () -> {
+                    final String lang = watch_service.lang(this), why = ntfy.now(a.getJSONObject("to"), core.say("test_title", lang), core.say("test_body", lang));
+                    return ok(why == null).put("why", why == null ? "" : why);
+                });
+                return ok(true);
+            case "tv": { // what the page tells the viewers about its TV picture
+                final watcher w = watch_service.running.get();
+                final relay.job j = w == null ? null : w.job.get();
+                final String v = a.getJSONObject("v").toString(), to = a.optString("to");
+                return ok(j != null && j.answers.offer(to.isEmpty() ? relay_logic.kept("tv", v, System.currentTimeMillis()) : relay_logic.answer("tv", v, System.currentTimeMillis(), to)));
+            }
+            case "copy":
+                runOnUiThread(() -> getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("BatRay", a.optString("t"))));
+                return ok(true);
+            case "awake": // while the page draws a TV picture it must stay on the screen
+                runOnUiThread(() -> {
+                    if (a.optBoolean("on"))
+                        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else
+                        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                });
                 return ok(true);
             default:
                 return ok(false);
@@ -215,11 +318,53 @@ public final class main_activity extends Activity {
                 Log.repeat("screen", "slow", "screen: a slow call failed: " + Log.short_stack(e, 5));
                 r = "{\"ok\":false}";
             }
-            final String js = "window.batrayAnswer(" + n + "," + r.replace("\u2028", " ").replace("\u2029", " ") + ")";
-            runOnUiThread(() -> {
-                if (web != null)
-                    web.evaluateJavascript(js, null);
-            });
+            final String t = r;
+            runOnUiThread(() -> answer(n, t));
+        });
+    }
+
+    private void answer(int n, String json) {
+        if (web != null)
+            web.evaluateJavascript("window.batrayAnswer(" + n + "," + json.replace("\u2028", " ").replace("\u2029", " ") + ")", null);
+    }
+
+    /** Android's own file picker; any type: a .tar has no name of its own on every phone. */
+    @SuppressWarnings("deprecation") // the plain Activity way
+    private boolean pick(int code) {
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), code);
+            return true;
+        } catch (ActivityNotFoundException e) {
+            Log.d("screen", "screen: this phone has no file picker");
+            return false;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    protected void onActivityResult(int code, int result, @Nullable Intent i) {
+        super.onActivityResult(code, result, i);
+        final Uri u = result == RESULT_OK && i != null ? i.getData() : null;
+        if (code == PICK_FILE && file_wanted != null) {
+            file_wanted.onReceiveValue(u == null ? null : new Uri[]{u});
+            file_wanted = null;
+        }
+        if (code != PICK_BACKUP)
+            return;
+        if (u == null) {
+            answer(restore_call, "{\"ok\":false,\"none\":true}");
+            return;
+        }
+        later(restore_call, () -> {
+            final File f = send_file("restore.tar");
+            try (InputStream in = getContentResolver().openInputStream(u)) {
+                if (in == null)
+                    throw new IOException("the file is not there");
+                Files.copy(in, f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                return ok(true).put("r", history.call(history.op("restore").put("file", f.getPath())));
+            } finally {
+                Files.deleteIfExists(f.toPath());
+            }
         });
     }
 
@@ -264,13 +409,6 @@ public final class main_activity extends Activity {
             case "lock":
                 i = new Intent(Settings.ACTION_SECURITY_SETTINGS);
                 break;
-            case "view": {
-                final String link = link();
-                if (link == null)
-                    return;
-                i = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
-                break;
-            }
             default:
                 i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me);
         }
@@ -278,6 +416,14 @@ public final class main_activity extends Activity {
             startActivity(i);
         } catch (ActivityNotFoundException | SecurityException e) {
             Log.d("screen", "screen: no page for " + what + " (" + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    private void view(Uri u) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, u));
+        } catch (ActivityNotFoundException e) {
+            Log.d("screen", "screen: no browser on this phone");
         }
     }
 
@@ -292,30 +438,33 @@ public final class main_activity extends Activity {
             startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, l), null));
     }
 
-    /** Zips the log, or the last `days` day files, and offers them to another app. */
-    private boolean send(String what, int days) throws IOException {
+    /** A file to hand to another app; the ones before it go. */
+    private File send_file(String name) throws IOException {
         final File d = new File(getCacheDir(), "send");
         if (!d.isDirectory() && !d.mkdirs())
-            return false;
+            throw new IOException("no folder");
         final File[] old = d.listFiles();
         for (int i = 0; old != null && i < old.length; i++)
             Files.deleteIfExists(old[i].toPath());
-        final List<File> all = day_log.days(getFilesDir());
-        final List<File> l = what.equals("log") ? List.of(Log.getTraceLog(this)) : all.subList(Math.max(0, all.size() - days), all.size());
-        if (l.isEmpty())
-            return false;
-        final File z = new File(d, (what.equals("log") ? "batray_log_" : "batray_readings_") + day_log.day(System.currentTimeMillis()) + ".zip");
-        try (ZipOutputStream o = new ZipOutputStream(new FileOutputStream(z))) {
-            for (final File f : l) {
-                o.putNextEntry(new ZipEntry(f.getName()));
-                Files.copy(f.toPath(), o);
-                o.closeEntry();
-            }
-        }
-        final Uri u = FileProvider.getUriForFile(this, getPackageName() + ".files", z);
-        final Intent i = new Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return new File(d, name);
+    }
+
+    private void offer(File f, String type) {
+        final Uri u = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
+        final Intent i = new Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         i.setClipData(android.content.ClipData.newRawUri("", u));
         runOnUiThread(() -> startActivity(Intent.createChooser(i, null)));
-        return true;
+    }
+
+    /** The newest 200 KB of the log, whole lines. */
+    private String log_tail() throws IOException {
+        try (RandomAccessFile r = new RandomAccessFile(Log.getTraceLog(this), "r")) {
+            final long from = Math.max(0, r.length() - 200_000);
+            final byte[] b = new byte[(int) (r.length() - from)];
+            r.seek(from);
+            r.readFully(b);
+            final String t = new String(b, java.nio.charset.StandardCharsets.UTF_8);
+            return from == 0 ? t : t.substring(t.indexOf('\n') + 1);
+        }
     }
 }

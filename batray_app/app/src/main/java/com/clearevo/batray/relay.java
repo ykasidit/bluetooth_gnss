@@ -60,10 +60,25 @@ public final class relay {
     interface source {
         List<relay_logic.pack> packs();
 
-        relay_logic.phone phone();
+        /** What the status says beside the batteries (batray_core status.rs). */
+        JSONObject facts();
 
-        /** A viewer wants this phone's log beside its own; the answer goes into j.answers. */
-        default void log_asked(job j, String nonce, String from) {
+        /** The person's inverter cut-off, for the viewers. */
+        default @Nullable JSONObject cut() {
+            return null;
+        }
+
+        /** A viewer asks for the log or the TV picture; an answer goes into j.answers. */
+        default void asked(job j, JSONObject m) {
+        }
+
+        /** The next piece of the history a viewer asked for, or null. */
+        default @Nullable JSONObject history(long now_ms, int viewers) {
+            return null;
+        }
+
+        /** A viewer's list of what it has; null = the socket ended, nobody waits any more. */
+        default void history_asked(@Nullable JSONObject m) {
         }
     }
 
@@ -82,7 +97,7 @@ public final class relay {
         final CountDownLatch stop = new CountDownLatch(1), ended = new CountDownLatch(1);
         final AtomicReference<@Nullable Socket> sock = new AtomicReference<>(null), raw = new AtomicReference<>(null);
         final AtomicLong write_ns = new AtomicLong(), heard_ns = new AtomicLong(), sent = new AtomicLong();
-        final java.util.concurrent.BlockingQueue<relay_logic.out> answers = new java.util.concurrent.ArrayBlockingQueue<>(8);
+        final java.util.concurrent.BlockingQueue<relay_logic.out> answers = new java.util.concurrent.ArrayBlockingQueue<>(16);
         final newest<shown> shown = new newest<>(new shown("starting", 0, ""));
         final AtomicReference<@Nullable Long> open_ns = new AtomicReference<>(null);
         final File dir;
@@ -505,7 +520,8 @@ public final class relay {
             final relay_logic.sent told = new relay_logic.sent();
             final byte[] buf = new byte[share_logic.RECV_MAX + 16];
             int have = 0, viewers = 0;
-            long last_msg = ms(up_ns), last_ping = last_msg;
+            JSONObject asks = new JSONObject();
+            long last_msg = ms(up_ns), last_ping = last_msg, looked = -LOOK_MS;
             for (;;) {
                 final long now = ms(up_ns);
                 if (j.stopped()) {
@@ -519,17 +535,18 @@ public final class relay {
                     put(j, out, ws_logic.text_frame("{\"type\":\"ping\"}", mask()));
                     last_ping = now;
                 }
-                final List<relay_logic.pack> packs = j.src.packs();
-                final long wall = System.currentTimeMillis();
                 for (relay_logic.out m = j.answers.poll(); m != null; m = j.answers.poll())
-                    send(j, out, key, m, wall);
-                for (final relay_logic.out m : relay_logic.due(told, packs, j.src.phone(), j.name, viewers, now, wall)) {
-                    long t = wall;
-                    for (final relay_logic.pack p : packs)
-                        if (m.kind.equals("data") && m.id.equals(relay_logic.pack_id(p.id)))
-                            t = p.at_ms;
-                    send(j, out, key, m, t);
+                    send(j, out, key, m);
+                if (now - looked >= LOOK_MS) {
+                    looked = now;
+                    for (final relay_logic.out m : relay_logic.due(told, j.src.packs(), j.src.facts(), j.name, j.src.cut(), viewers, now, System.currentTimeMillis()))
+                        send(j, out, key, m);
                 }
+                // one piece of history a turn: the readings go first, and a slow line holds only the history back
+                final JSONObject piece = viewers > 0 ? j.src.history(now, viewers) : null;
+                if (piece != null)
+                    send(j, out, key, relay_logic.answer("hist-file", piece.getJSONObject("v").toString(), System.currentTimeMillis(), piece.getString("to")));
+                s.setSoTimeout(piece != null ? 20 : share_logic.READ_TICK_MS);
                 final int n;
                 try {
                     n = in.read(buf, have, buf.length - have);
@@ -559,9 +576,17 @@ public final class relay {
                         throw new IOException("the relay closed the socket (" + code + ")");
                     } else if (f.opcode == ws_logic.OP_TEXT) {
                         final String text = new String(f.payload, StandardCharsets.UTF_8);
-                        final String[] ask = relay_logic.log_asked(text);
-                        if (ask != null)
-                            j.src.log_asked(j, ask[0], ask[1]);
+                        final JSONObject ask = relay_logic.request(text);
+                        if (ask != null) {
+                            final JSONObject g = core.object("admit", asks, ask.optString("from"), last_msg);
+                            asks = g.getJSONObject("g");
+                            if (!g.getBoolean("ok"))
+                                Log.repeat(TAG, "asks", "share: a viewer asks too often, not read");
+                            else if (ask.optString("type").equals("hist-req"))
+                                j.src.history_asked(ask);
+                            else if (!ask.optString("type").equals("tv-req") || relay_logic.open_tv(ask, key))
+                                j.src.asked(j, ask);
+                        }
                         final int vw = share_logic.viewers_of(text);
                         if (vw >= 0 && vw != viewers) {
                             Log.repeat(TAG, "viewers", "share: viewers " + vw);
@@ -575,6 +600,7 @@ public final class relay {
             }
         } finally {
             over.countDown();
+            j.src.history_asked(null);
             close_quietly(s);
             j.sock.compareAndSet(s, null);
         }
@@ -584,11 +610,13 @@ public final class relay {
         return (System.nanoTime() - since_ns) / 1_000_000L;
     }
 
-    static void send(job j, OutputStream out, String key, relay_logic.out m, long t) throws IOException {
+    static final long LOOK_MS = 400;
+
+    static void send(job j, OutputStream out, String key, relay_logic.out m) throws IOException {
         final byte[] iv = new byte[12];
         RNG.nextBytes(iv);
-        final String b = native_bms.seal(key, iv, m.kind, m.id, m.name, m.value, (double) t);
-        final String w = "{\"type\":\"d\",\"b\":\"" + b + "\",\"" + (m.to.isEmpty() ? "slot\":\"" + m.slot : "to\":\"" + m.to) + "\"}"; // base64, a slot of ours, a checked id
+        final String b = native_bms.seal(key, iv, m.text);
+        final String w = "{\"type\":\"d\",\"b\":\"" + b + "\"" + (!m.to.isEmpty() ? ",\"to\":\"" + m.to + "\"" : m.slot.isEmpty() ? "" : ",\"slot\":\"" + m.slot + "\"") + "}"; // base64, a slot of ours, a checked id
         if (b == null || w.length() > share_logic.SEND_MAX) {
             Log.repeat(TAG, "share too big", "share: a " + m.kind + " message could not be sent");
             return;

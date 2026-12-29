@@ -165,11 +165,11 @@ public class test_relay {
     final class now_source implements relay.source {
         @Override
         public List<relay_logic.pack> packs() {
-            return List.of(new relay_logic.pack(0, 0, "NMC", true, "{\"ok\":true,\"soc\":55,\"packV\":51.8,\"current\":-10}", null, null, System.currentTimeMillis(), 0, 0));
+            return List.of(new relay_logic.pack(0, 0, "NMC", true, "{\"ok\":true,\"soc\":55,\"packV\":51.8,\"current\":-10}", null, null, System.currentTimeMillis(), 0, 0, ""));
         }
 
         @Override
-        public relay_logic.phone phone() {
+        public JSONObject facts() {
             return test_rules.PH;
         }
     }

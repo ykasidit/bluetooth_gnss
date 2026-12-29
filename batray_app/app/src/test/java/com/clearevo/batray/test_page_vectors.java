@@ -55,17 +55,6 @@ public class test_page_vectors {
     }
 
     @Test
-    public void the_phones_power_is_news_when_it_is_on_the_page() throws Exception {
-        final JSONArray all = v.getJSONArray("power");
-        for (int i = 0; i < all.length(); i++) {
-            final JSONArray p = all.getJSONArray(i);
-            final String t = alert_logic.phone(p.getInt(0), p.getInt(1) == 1, p.getInt(2), p.getInt(3) == 1);
-            final String got = t == null ? "null" : t.contains("low") ? "low" : t.contains("charging again") ? "plugged" : "unplugged";
-            assertEquals(p.toString(), String.valueOf(p.get(4)), got);
-        }
-    }
-
-    @Test
     public void volts_and_amps_are_rounded_as_on_the_page() throws Exception {
         final JSONArray all = v.getJSONArray("cents");
         for (int i = 0; i < all.length(); i++) {

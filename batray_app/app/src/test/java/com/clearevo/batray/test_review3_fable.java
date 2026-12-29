@@ -58,12 +58,11 @@ public class test_review3_fable {
     // where the page says "51.84 V". node: Math.round(51.8371 * 100) / 100 = 51.84, Math.round(-10.1299 * 100) / 100 = -10.13.
     @Test
     public void r3_2_the_status_gives_volts_and_amps_as_the_page_gives_them() throws Exception {
-        final relay_logic.pack p = new relay_logic.pack(0, 0, "Bank 1", true, "{\"ok\":true,\"soc\":55,\"packV\":51.8371,\"current\":-10.1299}", null, null, 1_000_000, 0, 0);
-        final relay_logic.phone ph = new relay_logic.phone(80, true, 60, "0.1.1", "Android 14", true);
+        final relay_logic.pack p = new relay_logic.pack(0, 0, "Bank 1", true, "{\"ok\":true,\"soc\":55,\"packV\":51.8371,\"current\":-10.1299}", null, null, 1_000_000, 0, 0, "");
         JSONObject status = null;
-        for (final relay_logic.out o : relay_logic.due(new relay_logic.sent(), List.of(p), ph, "x", 0, 0, 1_000_500))
+        for (final relay_logic.out o : test_rules.due(new relay_logic.sent(), List.of(p), "x", 0, 0, 1_000_500))
             if (o.kind.equals("status"))
-                status = new JSONObject(o.value);
+                status = (JSONObject) test_rules.val(o);
         assertTrue("a status goes out with the first messages", status != null);
         final JSONArray packs = status.getJSONArray("packs");
         assertEquals(51.84, packs.getJSONObject(0).getDouble("v"), 0);

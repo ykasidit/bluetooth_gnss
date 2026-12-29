@@ -3,16 +3,24 @@
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 pub mod bms;
 
+use batray_store::Store;
+use clearevo_engine::share;
 use jni::objects::{JClass, JString};
 use jni::sys::{jbyteArray, jdouble, jint, jstring};
 use jni::JNIEnv;
 use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
 const LINKS_MAX: usize = 16; // the app keeps at most 8 batteries
 static LINKS: LazyLock<Mutex<HashMap<i32, bms::Link>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
+fn string(env: &JNIEnv, s: JString) -> Option<String> {
+    if s.is_null() {
+        return None;
+    }
+    env.get_string(s).ok().map(|x| x.into())
+}
 fn text(env: &JNIEnv, s: Option<String>) -> jstring {
     s.and_then(|t| env.new_string(t).ok()).map_or(std::ptr::null_mut(), |o| o.into_inner())
 }
@@ -43,15 +51,58 @@ pub extern "C" fn Java_com_clearevo_batray_native_1bms_feed(env: JNIEnv, _class:
     text(&env, Some(json.unwrap_or_else(|| "[]".to_string())))
 }
 
-/// clearevo_engine::share::seal_envelope: base64 for the relay, or null when it cannot be sealed.
+/// A share message sealed for the relay: base64, or null when it cannot be sealed.
 #[no_mangle]
-#[allow(clippy::too_many_arguments)]
-pub extern "C" fn Java_com_clearevo_batray_native_1bms_seal(env: JNIEnv, _class: JClass, key: JString, iv: jbyteArray, kind: JString, id: JString, name: JString, v_json: JString, t_ms: jdouble) -> jstring {
-    let s = |j: JString| -> Option<String> { env.get_string(j).ok().map(|x| x.into()) };
+pub extern "C" fn Java_com_clearevo_batray_native_1bms_seal(env: JNIEnv, _class: JClass, key: JString, iv: jbyteArray, text_: JString) -> jstring {
     let out = (|| {
-        let (key, kind, id, name, v) = (s(key)?, s(kind)?, s(id)?, s(name)?, s(v_json)?);
-        let iv = env.convert_byte_array(iv).ok()?;
-        catch_unwind(|| clearevo_engine::share::seal_envelope(&key, &iv, &kind, &id, &name, &v, t_ms).ok()).ok().flatten()
+        let (key, t) = (string(&env, key)?, string(&env, text_)?);
+        let iv: [u8; share::IV_LEN] = env.convert_byte_array(iv).ok()?.try_into().ok()?;
+        let k = share::key_from_b64url(&key).ok()?;
+        catch_unwind(|| share::seal(&k, &iv, t.as_bytes()).ok()).ok().flatten().map(|b| share::to_b64(&b))
     })();
     text(&env, out)
+}
+
+/// A sealed message (base64) opened with the share key; null when it was not sealed with it.
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_batray_native_1bms_unseal(env: JNIEnv, _class: JClass, key: JString, b64: JString) -> jstring {
+    let out = (|| {
+        let (key, b) = (string(&env, key)?, string(&env, b64)?);
+        let k = share::key_from_b64url(&key).ok()?;
+        catch_unwind(|| share::from_b64(&b).ok().and_then(|m| share::open(&k, &m).ok())).ok().flatten().and_then(|t| String::from_utf8(t).ok())
+    })();
+    text(&env, out)
+}
+
+/// BatRay's rules (batray_core::call): JSON in, JSON out.
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_batray_native_1bms_core(env: JNIEnv, _class: JClass, call: JString) -> jstring {
+    let r = string(&env, call).and_then(|c| catch_unwind(|| batray_core::call(&c)).ok());
+    text(&env, Some(r.unwrap_or_else(|| "{\"e\":\"the rule failed\"}".into())))
+}
+
+/// The stored history: one store a process (the service and the screen share it).
+static STORE: Mutex<Option<(String, Arc<Store>)>> = Mutex::new(None);
+
+/// Opens the store in `dir` (again = the open one). Null when it is open, else why not.
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_batray_native_1bms_store_1open(env: JNIEnv, _class: JClass, dir: JString, now: jdouble) -> jstring {
+    let r = string(&env, dir).ok_or("no folder".to_string()).and_then(|d| {
+        let mut s = STORE.lock().unwrap_or_else(|e| e.into_inner());
+        if s.as_ref().is_some_and(|(x, _)| *x == d) {
+            return Ok(());
+        }
+        let n = catch_unwind(|| Store::open(std::path::Path::new(&d), now)).map_err(|_| "the store failed".to_string())?.map_err(|e| e.to_string())?;
+        *s = Some((d, Arc::new(n)));
+        Ok(())
+    });
+    text(&env, r.err())
+}
+
+/// batray_store's calls: JSON in, JSON out.
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_batray_native_1bms_store(env: JNIEnv, _class: JClass, call: JString) -> jstring {
+    let s = STORE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(_, s)| s.clone()); // not held during the call
+    let r = s.zip(string(&env, call)).and_then(|(s, c)| catch_unwind(AssertUnwindSafe(|| s.call(&c))).ok());
+    text(&env, Some(r.unwrap_or_else(|| "{\"error\":\"the store is not open\",\"corrupt\":null}".into())))
 }

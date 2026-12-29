@@ -19,7 +19,7 @@ import java.util.function.Supplier;
  *  does it, so a phone nobody is near can be looked into. One loop on its own thread; what could not be sent stays for the
  *  next time, over a restart too. */
 final class log_upload {
-    static final long EVERY_MS = 15 * 60_000, LOOK_MS = 500, SAME_MS = 2 * 60_000;
+    static final long EVERY_MS = 15 * 60_000, LOOK_MS = 500;
     static final int FIRST = 256 * 1024, MOST = 1024 * 1024; // the first time, and ever at once: the newest
     static final long NONE = -1;
 
@@ -27,7 +27,9 @@ final class log_upload {
     final File log;
     final Supplier<String> head;
     private final BlockingQueue<ask> asks = new ArrayBlockingQueue<>(4);
-    private String last_id = ""; // the newest upload and when; the loop's own
+    private final BlockingQueue<Boolean> tap = new ArrayBlockingQueue<>(1);
+    private boolean tapped; // sent once although it is switched off
+    volatile String last_id = ""; // the newest upload and when; the loop's own
     private long id_ns;
     volatile boolean on;
     volatile long sent_wall;       // the last one that arrived, 0 = none in this run
@@ -57,12 +59,17 @@ final class log_upload {
             while (!j.stopped()) {
                 final ask a = asks.poll(LOOK_MS, TimeUnit.MILLISECONDS);
                 final boolean now = on;
-                if (a != null && now && (last_id.isEmpty() || relay.ms(id_ns) >= SAME_MS)) {
+                if (a != null && core.ask("log_ask", now, last_id, 0, relay.ms(id_ns)).equals("upload")) {
                     Log.d("log", "log: a viewer asked for it"); // first, as the page does
                     round(true);
                 }
                 if (a != null)
                     answer(a, now);
+                if (tap.poll() != null) {
+                    tapped = true;
+                    round(true);
+                    tapped = false;
+                }
                 if (now && (!was || relay.ms(last) >= EVERY_MS)) {
                     last = System.nanoTime();
                     round();
@@ -79,10 +86,10 @@ final class log_upload {
     private void answer(ask a, boolean is_on) {
         if (!is_on)
             Log.repeat("log", "log asked", "log: a viewer asked for it, it is switched off");
-        final boolean fresh = is_on && !last_id.isEmpty() && relay.ms(id_ns) < SAME_MS;
+        final boolean fresh = core.ask("log_ask", is_on, last_id, 0, relay.ms(id_ns)).equals("reuse");
         try {
-            a.share.answers.offer(new relay_logic.out("log-id", "*", "*", new JSONObject().put("nonce", a.nonce).put("id", fresh ? last_id : JSONObject.NULL)
-                    .put("why", !is_on ? "off" : fresh ? "" : "upload failed").put("sid", "android").toString(), "", a.from));
+            a.share.answers.offer(relay_logic.answer("log-id", new JSONObject().put("nonce", a.nonce).put("id", fresh ? last_id : JSONObject.NULL)
+                    .put("why", !is_on ? "off" : fresh ? "" : "upload failed").put("sid", "android").toString(), System.currentTimeMillis(), a.from));
         } catch (JSONException e) {
             // no NaN in it
         }
@@ -99,6 +106,11 @@ final class log_upload {
         }
     }
 
+    /** The person's tap: now, and what came of it ("" = sent). */
+    void now() {
+        tap.offer(Boolean.TRUE);
+    }
+
     void round() {
         round(false);
     }
@@ -106,7 +118,7 @@ final class log_upload {
     private void round(boolean asked) {
         try {
             final JSONObject cfg = store.load_or_null(j.dir);
-            if (cfg == null || !cfg.optBoolean("debug"))
+            if (cfg == null || !(tapped || cfg.optBoolean("debug")))
                 return;
             final long from = from(log.length(), cfg.optLong("log_at", NONE));
             final byte[] b = read(log, from);
@@ -114,7 +126,7 @@ final class log_upload {
             if (n == 0 && !asked)
                 return;
             final int skip = from == 0 || from == cfg.optLong("log_at", NONE) ? 0 : first(b);
-            final String text = head.get() + "\n---\n" + (n == 0 ? "a viewer asked; nothing new since the last upload\n" : new String(b, skip, n - skip, StandardCharsets.UTF_8));
+            final String text = head.get() + "\n---\n" + (n == 0 ? (tapped ? "sent by hand; nothing new since the last upload\n" : "a viewer asked; nothing new since the last upload\n") : new String(b, skip, n - skip, StandardCharsets.UTF_8));
             final relay.answer a = relay.http(j, "POST", share_logic.API + "/log", text.getBytes(StandardCharsets.UTF_8), "text/plain");
             if (a.status != 200)
                 throw new IOException("answer " + a.status);
