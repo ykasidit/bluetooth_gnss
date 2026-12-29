@@ -36,7 +36,7 @@ public class test_live_drive {
             public List<relay_logic.pack> packs() {
                 final bms_link.view v = l.shown.get();
                 final List<relay_logic.pack> o = new ArrayList<>();
-                o.add(new relay_logic.pack(l.id, l.slot, l.name, v.phase.equals("reading"), v.reading, v.info, v.settings, Math.max(0, v.reading_wall_ms), v.drops, v.fails));
+                o.add(new relay_logic.pack(l.id, l.slot, l.name, v.live(), v.reading, v.info, v.settings, Math.max(0, v.reading_wall_ms), v.drops, v.fails));
                 return o;
             }
 

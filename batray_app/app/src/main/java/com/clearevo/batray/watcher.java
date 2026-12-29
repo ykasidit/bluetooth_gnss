@@ -359,7 +359,7 @@ final class watcher implements relay.source {
         final List<relay_logic.pack> o = new ArrayList<>();
         for (final bms_link l : links.values()) {
             final bms_link.view v = l.shown.get();
-            o.add(new relay_logic.pack(l.id, l.slot, l.name, v.phase.equals("reading"), v.reading, v.info, v.settings, Math.max(0, v.reading_wall_ms), v.drops, v.fails));
+            o.add(new relay_logic.pack(l.id, l.slot, l.name, v.live(), v.reading, v.info, v.settings, Math.max(0, v.reading_wall_ms), v.drops, v.fails));
         }
         return o;
     }

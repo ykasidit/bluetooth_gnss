@@ -241,4 +241,19 @@ public class test_link {
         l.auto = true;
         until("by itself", () -> b.opens.get() == 3);
     }
+
+    /** Live drive: a silent battery's new link said "connected" and the live page showed "viewing live" over an old reading. */
+    @Test
+    public void a_link_is_live_only_once_it_gave_a_reading_itself() throws Exception {
+        final fake_bms b = new fake_bms(10);
+        final bms_link l = link(1, b);
+        until("live", () -> l.shown.get().live());
+        b.mute = true;
+        until("given up", () -> l.shown.get().phase.equals("waiting"));
+        assertTrue(!l.shown.get().live());
+        until("a new link, silent", () -> l.shown.get().phase.equals("reading"));
+        assertTrue("an old reading is not this link's", !l.shown.get().live());
+        b.mute = false;
+        until("live again", () -> l.shown.get().live());
+    }
 }

@@ -35,8 +35,10 @@ public final class bms_link {
         public final long reading_at, reading_wall_ms;  // NONE = no reading yet
         public final int drops, fails;                  // of the last hour
         public final String why;                        // the last failure, for a person
+        private final boolean fed;                      // this link gave a reading
 
-        view(String phase, int attempt, long next_at, @Nullable String reading, @Nullable String info, @Nullable String settings, long reading_at, long reading_wall_ms, int drops, int fails, String why) {
+        view(String phase, int attempt, long next_at, @Nullable String reading, @Nullable String info, @Nullable String settings, long reading_at, long reading_wall_ms, int drops, int fails, String why, boolean fed) {
+            this.fed = fed;
             this.phase = phase;
             this.attempt = attempt;
             this.next_at = next_at;
@@ -49,6 +51,11 @@ public final class bms_link {
             this.fails = fails;
             this.why = why;
         }
+
+        /** Up and reading now: a new link over an old reading is not. */
+        boolean live() {
+            return phase.equals("reading") && fed;
+        }
     }
 
     /** Called on the link's thread for every reading (JSON, wall clock ms). */
@@ -57,6 +64,7 @@ public final class bms_link {
     }
 
     volatile boolean auto = true; // "Reconnect by itself"
+    private boolean fed;
     private boolean quiet;        // how the last link ended; the loop's own
     final int id, slot;     // the battery's number, and its place at the relay and in native_bms
     final String name, addr;
@@ -87,7 +95,7 @@ public final class bms_link {
         this.lim = lim;
         this.clock = clock;
         this.sink = sink;
-        this.shown = new newest<>(new view("connecting", 0, link_logic.NONE, null, null, null, link_logic.NONE, link_logic.NONE, 0, 0, ""));
+        this.shown = new newest<>(new view("connecting", 0, link_logic.NONE, null, null, null, link_logic.NONE, link_logic.NONE, 0, 0, "", false));
     }
 
     static void start(bms_link l) {
@@ -193,6 +201,7 @@ public final class bms_link {
         final long t0 = l.clock.getAsLong();
         m.up = t0;
         l.others = 0;
+        l.fed = false;
         l.phase = "reading";
         l.attempt = 0;
         publish(l);
@@ -265,6 +274,7 @@ public final class bms_link {
                             Log.d(TAG, l.name + ": first reading " + (now - m.up) + " ms after the link came up, " + (m.asks + 1) + " asks");
                         }
                         m.reading = now;
+                        l.fed = true;
                         l.reading = o.getJSONObject("v").toString();
                         l.reading_at = now;
                         l.reading_wall = System.currentTimeMillis();
@@ -327,6 +337,6 @@ public final class bms_link {
 
     private static void publish(bms_link l) {
         final long now = l.clock.getAsLong();
-        l.shown.set(new view(l.phase, l.attempt, l.next_at, l.reading, l.info, l.settings, l.reading_at, l.reading_wall, hour(l.drops, now), hour(l.fails, now), l.why));
+        l.shown.set(new view(l.phase, l.attempt, l.next_at, l.reading, l.info, l.settings, l.reading_at, l.reading_wall, hour(l.drops, now), hour(l.fails, now), l.why, l.fed));
     }
 }

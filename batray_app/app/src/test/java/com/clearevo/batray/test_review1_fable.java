@@ -11,7 +11,7 @@ import java.lang.reflect.Method;
 public class test_review1_fable {
     static JSONObject card(long errors, long age_ms) throws Exception {
         final long now = 10_000_000;
-        final bms_link.view v = new bms_link.view("reading", 0, link_logic.NONE, "{\"ok\":true,\"soc\":100,\"errors\":" + errors + "}", null, null, now - age_ms, 0, 0, 0, "");
+        final bms_link.view v = new bms_link.view("reading", 0, link_logic.NONE, "{\"ok\":true,\"soc\":100,\"errors\":" + errors + "}", null, null, now - age_ms, 0, 0, 0, "", true);
         final Method live = shell_calls.class.getDeclaredMethod("live", JSONObject.class, bms_link.view.class, long.class, String.class);
         live.setAccessible(true);
         final JSONObject o = new JSONObject();
