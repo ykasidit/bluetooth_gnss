@@ -43,7 +43,7 @@ public class test_log_upload {
                     final java.util.Map<String, String> h = relay.headers(in);
                     assertEquals("https://www.clearevo.com", h.get("origin"));
                     got.add(new String(test_relay.exactly(in, Integer.parseInt(h.getOrDefault("content-length", "0"))), StandardCharsets.UTF_8));
-                    c.getOutputStream().write(("HTTP/1.1 " + code + " x\r\nContent-Length: 2\r\n\r\n{}").getBytes(StandardCharsets.US_ASCII));
+                    c.getOutputStream().write(("HTTP/1.1 " + code + " x\r\nContent-Length: 12\r\n\r\n{\"id\":\"abc\"}").getBytes(StandardCharsets.US_ASCII));
                 } catch (IOException e) {
                     // the end
                 }
@@ -128,6 +128,32 @@ public class test_log_upload {
         u.start();
         test_link.until("sent", () -> got.size() == 1);
         assertFalse(u.j.stopped());
+        relay.stop(u.j);
+        assertTrue(u.j.ended.await(2, java.util.concurrent.TimeUnit.SECONDS));
+    }
+
+    /** A viewer's "Upload log" brings this phone's, as from the page: only while the person has it on, once in 2 minutes. */
+    @Test
+    public void a_viewer_that_asks_gets_the_uploads_id_and_never_switches_it_on() throws Exception {
+        assertEquals("n1 v4", String.join(" ", java.util.Objects.requireNonNull(relay_logic.log_asked("{\"type\":\"log-req\",\"from\":\"v4\",\"nonce\":\"n1\"}"))));
+        for (final String bad : new String[]{"{\"type\":\"log-req\"}", "{\"type\":\"log-req\",\"from\":\"v\\\"4\",\"nonce\":\"n\"}", "log-req", "{\"type\":\"status\",\"x\":\"log-req\"}"})
+            assertTrue(bad, relay_logic.log_asked(bad) == null);
+        final log_upload u = begin();
+        add(u, "one\n");
+        u.start();
+        final relay.job share = new relay.job(tmp.getRoot(), "x", new test_relay().new now_source());
+        u.asked(share, "n1", "v4");
+        test_link.until("told", () -> share.answers.size() == 1);
+        relay_logic.out o = java.util.Objects.requireNonNull(share.answers.poll());
+        assertEquals("v4", o.to);
+        assertTrue(o.value, o.value.contains("\"why\":\"off\"") && o.value.contains("\"id\":null"));
+        assertEquals(0, got.size());
+        debug(true);
+        u.on = true;
+        u.asked(share, "n2", "v5");
+        test_link.until("told", () -> share.answers.size() == 1);
+        o = java.util.Objects.requireNonNull(share.answers.poll());
+        assertTrue(o.value, o.value.contains("\"id\":\"abc\"") && o.value.contains("n2"));
         relay.stop(u.j);
         assertTrue(u.j.ended.await(2, java.util.concurrent.TimeUnit.SECONDS));
     }

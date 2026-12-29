@@ -159,6 +159,9 @@ final class watcher implements relay.source {
             links.put(e.getKey(), l);
             bms_link.start(l);
         }
+        final boolean auto = cfg.optBoolean("auto_connect", true);
+        for (final bms_link l : links.values())
+            l.auto = auto;
         final JSONObject s = store.share(cfg);
         final boolean on = s.optBoolean("on");
         final String name = share_name(s);
@@ -253,7 +256,7 @@ final class watcher implements relay.source {
             final String t = was.pct < 0 ? null : alert_logic.phone(was.pct, was.charging, is.pct, is.charging);
             if (t != null && !off.contains("phone")) {
                 Log.d("alert", "alert: phone " + is.pct + " %, " + (is.charging ? "charging" : "not charging"));
-                sh.alert("phone", "BatRay phone", t, true);
+                sh.alert("phone", "BatRay phone", t, !is.charging);
             }
         }
         bluetooth(now, newest, cfg.optBoolean("bt_reset", true));
@@ -359,6 +362,11 @@ final class watcher implements relay.source {
             o.add(new relay_logic.pack(l.id, l.slot, l.name, v.phase.equals("reading"), v.reading, v.info, v.settings, Math.max(0, v.reading_wall_ms), v.drops, v.fails));
         }
         return o;
+    }
+
+    @Override
+    public void log_asked(relay.job j, String nonce, String from) {
+        upload.asked(j, nonce, from);
     }
 
     @Override

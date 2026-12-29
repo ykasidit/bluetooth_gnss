@@ -20,6 +20,8 @@ public final class app_receiver extends BroadcastReceiver {
         final String a = String.valueOf(i.getAction());
         if (a.equals(EXIT))
             exit(c);
+        else if (a.equals(Intent.ACTION_BOOT_COMPLETED) && !store.auto_start(c.getFilesDir()))
+            Log.d("watch", "watch: the phone restarted; starting by itself is switched off");
         else if (a.equals(KEEP) || a.equals(Intent.ACTION_BOOT_COMPLETED) || a.equals(Intent.ACTION_MY_PACKAGE_REPLACED))
             watch_service.start(c, a.substring(a.lastIndexOf('.') + 1));
     }

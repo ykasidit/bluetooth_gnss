@@ -3,12 +3,15 @@ package com.clearevo.batray;
 import com.clearevo.bluetooth_gnss.share_logic;
 import com.clearevo.libbluetooth_gnss_service.Log;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
@@ -16,13 +19,16 @@ import java.util.function.Supplier;
  *  does it, so a phone nobody is near can be looked into. One loop on its own thread; what could not be sent stays for the
  *  next time, over a restart too. */
 final class log_upload {
-    static final long EVERY_MS = 15 * 60_000, LOOK_MS = 2000;
+    static final long EVERY_MS = 15 * 60_000, LOOK_MS = 500, SAME_MS = 2 * 60_000;
     static final int FIRST = 256 * 1024, MOST = 1024 * 1024; // the first time, and ever at once: the newest
     static final long NONE = -1;
 
     final relay.job j;
     final File log;
     final Supplier<String> head;
+    private final BlockingQueue<ask> asks = new ArrayBlockingQueue<>(4);
+    private String last_id = ""; // the newest upload and when; the loop's own
+    private long id_ns;
     volatile boolean on;
     volatile long sent_wall;       // the last one that arrived, 0 = none in this run
     volatile String why = "";      // the last one did not
@@ -39,21 +45,54 @@ final class log_upload {
         t.start();
     }
 
+    /** From the share's thread: a viewer wants this log beside its own. Never switches anything on. */
+    void asked(relay.job share, String nonce, String from) {
+        asks.offer(new ask(share, nonce, from));
+    }
+
     private void run() {
         long last = 0;
         boolean was = false;
         try {
-            while (!j.stop.await(LOOK_MS, TimeUnit.MILLISECONDS)) {
-                if (on && (!was || relay.ms(last) >= EVERY_MS)) {
+            while (!j.stopped()) {
+                final ask a = asks.poll(LOOK_MS, TimeUnit.MILLISECONDS);
+                final boolean now = on;
+                if (a != null && now && (last_id.isEmpty() || relay.ms(id_ns) >= SAME_MS))
+                    round();
+                if (a != null)
+                    answer(a, now);
+                if (now && (!was || relay.ms(last) >= EVERY_MS)) {
                     last = System.nanoTime();
                     round();
                 }
-                was = on;
+                was = now;
             }
         } catch (InterruptedException e) {
             // the process is going
         } finally {
             j.ended.countDown();
+        }
+    }
+
+    private void answer(ask a, boolean is_on) {
+        Log.repeat("log", "log asked", "log: a viewer asked for it, " + (is_on ? "answered" : "it is switched off"));
+        final boolean fresh = is_on && !last_id.isEmpty() && relay.ms(id_ns) < SAME_MS;
+        try {
+            a.share.answers.offer(new relay_logic.out("log-id", "*", "*", new JSONObject().put("nonce", a.nonce).put("id", fresh ? last_id : JSONObject.NULL)
+                    .put("why", !is_on ? "off" : fresh ? "" : "upload failed").put("sid", "android").toString(), "", a.from));
+        } catch (JSONException e) {
+            // no NaN in it
+        }
+    }
+
+    private static final class ask {
+        final relay.job share;
+        final String nonce, from;
+
+        ask(relay.job share, String nonce, String from) {
+            this.share = share;
+            this.nonce = nonce;
+            this.from = from;
         }
     }
 
@@ -77,6 +116,8 @@ final class log_upload {
                 if (s.optLong("log_at", NONE) == cfg.optLong("log_at", NONE))
                     s.put("log_at", from + n);
             });
+            last_id = id_of(a.body);
+            id_ns = System.nanoTime();
             sent_wall = System.currentTimeMillis();
             why = "";
             Log.repeat("log", "log sent", "log: sent to clearevo.com");
@@ -85,6 +126,14 @@ final class log_upload {
                 return;
             why = share_logic.fail_text(e);
             Log.repeat("log", "log fail", "log: not sent (" + why + ")");
+        }
+    }
+
+    private static String id_of(String body) {
+        try {
+            return new JSONObject(body).optString("id");
+        } catch (JSONException e) {
+            return "";
         }
     }
 

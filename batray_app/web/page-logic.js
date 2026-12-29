@@ -28,6 +28,7 @@ export function packStatus(p) {
   }
   const why = p.why ? ` ${p.why.charAt(0).toUpperCase()}${p.why.slice(1)}.` : '';
   if (p.phase === 'connecting') return { text: `Connecting${p.attempt > 1 ? `, try ${p.attempt} of 3` : ''}.${last}${p.attempt > 1 ? why : ''}`, tone: 'busy' };
+  if (p.next_s === null) return { text: `Not connected. Reconnecting by itself is switched off.${why}${last}`, tone: 'bad' };
   return { text: `Not connected, next try in ${p.next_s} s.${why}${last}`, tone: 'bad' };
 }
 

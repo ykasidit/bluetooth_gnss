@@ -19,7 +19,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok' : 'FAIL'}: ${what}`); if 
 function pretend() {
   const cells = (n, v) => Array.from({ length: n }, (_, i) => ({ n: i + 1, v: v + i * 0.001 }));
   const w = window; w.calls = [];
-  w.st = { version: '0.1.0', watch: false, running: false, packs: [], share: { on: false, name: 'BatRay', link: null }, off: [], log: { on: false, sent_at: 0, why: '' }, bt_reset: true, setup: { near: false, notify: true, bluetooth: true, battery: false, location: true, old: true, can_reset: true }, days: 0 };
+  w.st = { version: '0.1.0', watch: false, running: false, packs: [], share: { on: false, name: 'BatRay', link: null }, off: [], log: { on: false, sent_at: 0, why: '' }, bt_reset: true, auto_start: true, auto_connect: true, setup: { near: false, notify: true, bluetooth: true, battery: false, location: true, old: true, can_reset: true }, days: 0 };
   w.nmc = { id: 0, name: 'Sea hut NMC', phase: 'reading', drops: 0, fails: 0, why: '', age_s: 1, faults: '', alerts: [], reading: { soc: 57, packV: 51.83, current: -12.4, power: -642.7, cellMin: 3.698, cellMax: 3.71, cellDelta: 0.012, remainAh: 142.2, temp1: 31, temp2: 30.5, tempMos: 34, chgMos: true, dsgMos: true, balancing: 0, cells: cells(14, 3.698) } };
   w.lfp = { id: 1, name: 'JK_PB1A16S15P', phase: 'waiting', next_s: 38, drops: 4, fails: 9, why: 'the link dropped (Android code 8)', age_s: 5400, faults: 'Cell voltage too low', alerts: ['silent'], reading: { soc: 22, packV: 50.1, current: 0, power: 0, cellMin: 2.9, cellMax: 3.2, cellDelta: 0.3, chgMos: true, dsgMos: false, cells: cells(16, 3.1) } };
   w.shell = { call(name, a) {

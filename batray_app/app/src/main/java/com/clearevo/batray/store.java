@@ -53,6 +53,12 @@ public final class store {
         return s == null || s.optBoolean("watch");
     }
 
+    /** After a restart of the phone; on unless switched off. */
+    public static boolean auto_start(File dir) {
+        final JSONObject s = load_or_null(dir);
+        return s == null || s.optBoolean("auto_start", true);
+    }
+
     private static @Nullable JSONObject parse(File f) throws IOException {
         if (!f.isFile())
             return null;

@@ -56,6 +56,8 @@ public final class bms_link {
         void got(bms_link l, String reading, long wall_ms);
     }
 
+    volatile boolean auto = true; // "Reconnect by itself"
+    private boolean quiet;        // how the last link ended; the loop's own
     final int id, slot;     // the battery's number, and its place at the relay and in native_bms
     final String name, addr;
     final ble_port port;
@@ -144,7 +146,9 @@ public final class bms_link {
             final boolean up = connect(l);
             final boolean got = up && serve(l);
             failed = got ? 0 : failed + 1;
-            wait_next(l, link_logic.backoff(failed, l.lim));
+            if (!up)
+                note(l.fails, l.clock.getAsLong()); // a round of tries, as the page counts
+            wait_next(l, link_logic.backoff(failed, up && l.quiet, l.lim));
         }
     }
 
@@ -154,7 +158,10 @@ public final class bms_link {
             l.phase = "connecting";
             l.attempt = n;
             publish(l);
-            CONNECTING.acquire(); // its holder is bounded by gatt_port's own timeouts
+            // its holder is bounded by gatt_port's timeouts, but not where Android itself hangs: then go on beside it
+            final boolean turn = CONNECTING.tryAcquire(l.lim.turn_ms, TimeUnit.MILLISECONDS);
+            if (!turn)
+                Log.repeat(TAG, "turn " + l.id, l.name + ": another battery's connect does not end, going on without waiting");
             final long t0 = l.clock.getAsLong();
             try {
                 l.gen++;
@@ -169,10 +176,10 @@ public final class bms_link {
             } catch (IOException e) {
                 l.port.close();
                 l.why = String.valueOf(e.getMessage());
-                note(l.fails, l.clock.getAsLong());
                 Log.repeat(TAG, "connect " + l.id, l.name + ": try " + n + " failed after " + (l.clock.getAsLong() - t0) + " ms: " + l.why);
             } finally {
-                CONNECTING.release();
+                if (turn)
+                    CONNECTING.release();
             }
             if (n < l.lim.tries)
                 Thread.sleep(l.lim.gap_ms);
@@ -190,6 +197,7 @@ public final class bms_link {
         l.attempt = 0;
         publish(l);
         String end;
+        l.quiet = false;
         try {
             for (;;) {
                 final ble_port.ev e = l.q.poll(l.lim.tick_ms, TimeUnit.MILLISECONDS);
@@ -204,6 +212,7 @@ public final class bms_link {
                 }
                 final int s = link_logic.step(m, now, l.lim);
                 if (s == link_logic.STALL) {
+                    l.quiet = true;
                     end = "no reading for " + (now - (m.reading == link_logic.NONE ? m.up : m.reading)) / 1000 + " s";
                     break;
                 }
@@ -286,9 +295,17 @@ public final class bms_link {
         l.attempt = 0;
         l.next_at = until;
         publish(l);
-        for (long left = ms; left > 0 && !l.stop.get(); left = until - l.clock.getAsLong()) {
-            final ble_port.ev e = l.q.poll(left, TimeUnit.MILLISECONDS);
-            if (e != null && e.kind == ble_port.ev.CMD)
+        for (;;) {
+            final boolean auto = l.auto;
+            final long left = until - l.clock.getAsLong(), next = auto ? until : link_logic.NONE;
+            if (l.stop.get() || (auto && left <= 0))
+                break;
+            if (l.next_at != next) {
+                l.next_at = next;
+                publish(l);
+            }
+            final ble_port.ev e = l.q.poll(auto ? Math.min(left, 1000) : 1000, TimeUnit.MILLISECONDS);
+            if (e != null && e.kind == ble_port.ev.CMD && (l.auto || e.status == CMD_NOW))
                 break; // "try now", or Bluetooth came back
         }
         l.next_at = link_logic.NONE;

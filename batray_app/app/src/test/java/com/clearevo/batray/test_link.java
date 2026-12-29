@@ -29,6 +29,9 @@ public class test_link {
         l.gap_ms /= FAST;
         for (int i = 0; i < l.backoff_ms.length; i++)
             l.backoff_ms[i] /= FAST;
+        for (int i = 0; i < l.quiet_ms.length; i++)
+            l.quiet_ms[i] /= FAST;
+        l.turn_ms /= FAST;
         return l;
     }
 
@@ -82,7 +85,7 @@ public class test_link {
         final int n = got.get();
         until("reading again", () -> got.get() > n + 3);
         assertEquals(1, l.shown.get().drops);
-        assertEquals(2, l.shown.get().fails);
+        assertEquals("a round of tries that got there is no failure", 0, l.shown.get().fails);
     }
 
     @Test
@@ -215,5 +218,27 @@ public class test_link {
         assertTrue("at most every 2 h", link_logic.reset_due(link_logic.RESET_MAX_WAIT_MS, 0, 0, 60));
         assertFalse(link_logic.reset_due(link_logic.RESET_MAX_WAIT_MS - 1, 0, 0, 60));
         assertFalse("readings came", link_logic.reset_due(10_000_000, 9_990_000, 0, 0));
+    }
+
+    /** "Reconnect by itself" off: a lost link stays lost, Bluetooth back on included, until "Try now" or the switch. */
+    @Test
+    public void without_reconnect_by_itself_only_the_person_connects_again() throws Exception {
+        final fake_bms b = new fake_bms(10);
+        final bms_link l = link(1, b);
+        until("reading", () -> got.get() > 0);
+        l.auto = false;
+        b.drop();
+        until("waiting", () -> l.shown.get().phase.equals("waiting") && l.shown.get().next_at == link_logic.NONE);
+        bms_link.tell(l, bms_link.CMD_BT_ON);
+        Thread.sleep(1500); // 60 s of the link's own clock
+        assertEquals(1, b.opens.get());
+        final int n = got.get();
+        bms_link.tell(l, bms_link.CMD_NOW);
+        until("again", () -> b.opens.get() == 2);
+        until("reading again", () -> l.shown.get().phase.equals("reading") && got.get() > n);
+        b.drop();
+        until("waiting", () -> l.shown.get().phase.equals("waiting"));
+        l.auto = true;
+        until("by itself", () -> b.opens.get() == 3);
     }
 }

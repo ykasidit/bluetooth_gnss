@@ -62,8 +62,14 @@ public final class relay_logic {
     /** A message to seal: the envelope's kind, pack and value, and the slot the relay keeps it in. */
     public static final class out {
         final String kind, id, name, value, slot;
+        final String to; // one viewer, "" = all
 
         out(String kind, String id, String name, String value, String slot) {
+            this(kind, id, name, value, slot, "");
+        }
+
+        out(String kind, String id, String name, String value, String slot, String to) {
+            this.to = to;
             this.kind = kind;
             this.id = id;
             this.name = name;
@@ -132,7 +138,26 @@ public final class relay_logic {
     private static JSONObject status_pack(pack p) throws JSONException {
         final JSONObject r = p.reading == null ? new JSONObject() : new JSONObject(p.reading);
         return new JSONObject().put("name", p.name).put("conn", p.on).put("at", p.at_ms == 0 ? JSONObject.NULL : p.at_ms)
-                .put("soc", or_null(r, "soc")).put("v", or_null(r, "packV")).put("a", or_null(r, "current")).put("drops", p.drops).put("fails", p.fails);
+                .put("soc", or_null(r, "soc")).put("v", cents(r, "packV")).put("a", cents(r, "current")).put("drops", p.drops).put("fails", p.fails);
+    }
+
+    /** As the page rounds them. */
+    private static Object cents(JSONObject r, String k) {
+        final double v = r.optDouble(k);
+        return Double.isNaN(v) ? JSONObject.NULL : Math.floor(v * 100 + 0.5) / 100;
+    }
+
+    /** {nonce, from} when a viewer asks for this phone's log, else null. */
+    static String @Nullable [] log_asked(String text) {
+        if (!text.contains("log-req"))
+            return null;
+        try {
+            final JSONObject o = new JSONObject(text);
+            final String n = o.optString("nonce"), f = o.optString("from");
+            return o.optString("type").equals("log-req") && n.matches("[0-9A-Za-z]{1,32}") && f.matches("[0-9A-Za-z_-]{1,40}") ? new String[]{n, f} : null;
+        } catch (JSONException e) {
+            return null;
+        }
     }
 
     private static Object or_null(JSONObject r, String k) {

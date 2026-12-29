@@ -35,3 +35,11 @@ nothing about it can stop a share or change its link. The chip is asked at most 
 "Send the log to clearevo.com every 15 minutes" is off until the person says yes to what it holds, and is said on the
 screen as long as it is on. `log_upload`: new whole lines only, to the BatRay page's own `/batray/api/log` (90 days, read
 by the author), 1 MB at most at once, 256 KB of what went before the first time; what fails comes again, over a restart too.
+
+## The same as the page
+
+`test_page_vectors` holds this app to the page's own answers for the link's asks, the waits between connects, the phone's
+power and the rounding; `node web/test/make_vectors.mjs` writes them anew after a change of `public/batray`. Differences on
+purpose: a weak link's alert holds go on over gaps under 5 minutes; a failed read or a 403 never makes a new link; after
+another reader took the link the app comes back in 5 minutes. "Reconnect by itself" and "Start again by itself after the
+phone restarts" are on until switched off; Exit holds over a restart. Not here yet: the page's history for a viewer.

@@ -88,12 +88,12 @@ final class shell_calls {
         }
         final JSONArray off = cfg.optJSONArray("off");
         return new JSONObject().put("version", trace_shell.version(c)).put("watch", cfg.optBoolean("watch")).put("running", w != null).put("packs", out).put("share", sh)
-                .put("off", off == null ? new JSONArray() : off).put("bt_reset", cfg.optBoolean("bt_reset", true)).put("setup", setup(c))
+                .put("off", off == null ? new JSONArray() : off).put("bt_reset", cfg.optBoolean("bt_reset", true)).put("setup", setup(c)).put("auto_start", cfg.optBoolean("auto_start", true)).put("auto_connect", cfg.optBoolean("auto_connect", true))
                 .put("log", new JSONObject().put("on", cfg.optBoolean("debug")).put("sent_at", w == null ? 0 : w.upload.sent_wall).put("why", w == null ? "" : w.upload.why)).put("days", day_log.days(c.getFilesDir()).size());
     }
 
     private static void live(JSONObject o, bms_link.view v, long now, @Nullable String active) throws JSONException {
-        o.put("phase", v.phase).put("attempt", v.attempt).put("next_s", v.next_at == link_logic.NONE ? 0 : Math.max(0, (v.next_at - now + 999) / 1000))
+        o.put("phase", v.phase).put("attempt", v.attempt).put("next_s", v.next_at == link_logic.NONE ? (v.phase.equals("waiting") ? JSONObject.NULL : 0) : Math.max(0, (v.next_at - now + 999) / 1000))
                 .put("why", v.why).put("drops", v.drops).put("fails", v.fails);
         if (v.reading != null)
             o.put("reading", new JSONObject(v.reading)).put("age_s", (now - v.reading_at) / 1000);
@@ -143,7 +143,9 @@ final class shell_calls {
                 c = (s) -> s.put("off", a.getJSONArray("list"));
                 break;
             case "bt_reset":
-                c = (s) -> s.put("bt_reset", a.getBoolean("on"));
+            case "auto_start":
+            case "auto_connect":
+                c = (s) -> s.put(name, a.getBoolean("on"));
                 break;
             default:
                 return null;

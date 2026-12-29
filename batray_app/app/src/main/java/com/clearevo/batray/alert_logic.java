@@ -197,10 +197,12 @@ public final class alert_logic {
 
     // ---- the phone itself: a watcher off its charger dies silently some hours later ----
     public static @Nullable String phone(int was_pct, boolean was_on, int pct, boolean on) {
+        if (!on && pct <= 20 && (was_on || was_pct > 20)) // the page's order: low says more than unplugged
+            return "The phone's battery is low: " + pct + " %";
         if (was_on && !on)
             return "The phone is off its charger (" + pct + " %)";
-        if (!on && pct <= 20 && was_pct > 20)
-            return "The phone's battery is low: " + pct + " %";
+        if (!was_on && on)
+            return "The phone is charging again (" + pct + " %)";
         return null;
     }
 }

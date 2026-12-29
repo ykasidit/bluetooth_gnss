@@ -65,7 +65,7 @@ function showCard(c, p) {
   c.now.hidden = p.phase !== 'waiting';
   const al = [...(p.faults ? [`BMS: ${p.faults}`] : []), ...(p.alerts || []).filter((x) => x !== 'bms_alarm').map((x) => (RULES.find((k) => k[0] === x) || [x, x])[1])];
   c.alarm.hidden = !al.length; set(c.alarm, al.join('. '));
-  set(c.foot, p.drops || p.fails ? `In the last hour: ${p.drops} lost connections, ${p.fails} failed tries` : ''); c.foot.hidden = !c.foot.textContent;
+  set(c.foot, p.drops || p.fails ? `In the last hour: ${p.drops} lost connections, ${p.fails} times no connection after 3 tries` : ''); c.foot.hidden = !c.foot.textContent;
   if (!r) return;
   c.body.classList.toggle('old', !(known(p.age_s) && p.age_s <= FRESH_S));
   set(c.soc, known(r.soc) ? `${r.soc} %` : '-'); set(c.dir, flow(r.current));
@@ -144,6 +144,7 @@ function show(s) {
   $('shareBtns').hidden = $('shareNew').hidden = !(s.share.on && s.share.link);
   for (const [id] of RULES) { const x = $(`rule_${id}`); if (x) x.checked = !s.off.includes(id); }
   $('btRow').hidden = !s.setup.can_reset; $('btReset').checked = s.bt_reset;
+  $('autoConnect').checked = s.auto_connect; $('autoStart').checked = s.auto_start;
   $('logOn').checked = s.log.on; const lt = logText(s.log, new Date(), s.running); set($('logNow'), lt); $('logNow').hidden = !lt;
   set($('version'), `BatRay ${s.version}`);
 }
@@ -178,7 +179,7 @@ function showFound() {
 }
 function addPack(x) {
   const r = call('add', { name: x.name, addr: x.addr });
-  if (!r.ok) { void ask('Not added', 'It is in your list already, or the list is full (8 batteries).', 'OK'); return; }
+  if (!r.ok) { void ask('Not added', 'It is in your list already, or the list is full (7 batteries).', 'OK'); return; }
   call('watch'); openFind(false);
 }
 
@@ -200,6 +201,8 @@ $('shareOn').onchange = async () => {
 $('shareSend').onclick = () => { call('share_link'); };
 $('shareView').onclick = () => { call('open', { what: 'view' }); };
 $('shareNew').onclick = async () => { if (await ask('Make a new link?', 'The link you sent before gets no more readings. You send the new one to everybody again.', 'New link')) { call('share_new'); refresh(); } };
+$('autoConnect').onchange = () => { call('auto_connect', { on: $('autoConnect').checked }); };
+$('autoStart').onchange = () => { call('auto_start', { on: $('autoStart').checked }); };
 $('btReset').onchange = () => { call('bt_reset', { on: $('btReset').checked }); };
 $('logOn').onchange = async () => {
   const on = $('logOn').checked;

@@ -21,7 +21,10 @@ public final class link_logic {
         long tick_ms = 250;
         int tries = 3;
         long gap_ms = 1500;          // Android refuses a first connect and takes the next
-        long[] backoff_ms = {5000, 10_000, 20_000, 40_000, 60_000};
+        // the page's waits (conn-logic.js): by rounds in a row without a reading
+        long[] backoff_ms = {10_000, 10_000, 20_000, 40_000, 60_000};
+        long[] quiet_ms = {3000, 3000, 6000, 12_000, 24_000, 48_000, 60_000}; // the link went quiet: the BMS is there
+        long turn_ms = 60_000;       // one connect at a time, but none waits longer than this for another's
     }
 
     /** The marks of one link, written by its loop alone. */
@@ -49,7 +52,12 @@ public final class link_logic {
 
     /** The wait after `fails` rounds in a row without a reading (0 = the last link gave some). */
     public static long backoff(int fails, limits l) {
-        return l.backoff_ms[Math.max(0, Math.min(fails, l.backoff_ms.length - 1))];
+        return backoff(fails, false, l);
+    }
+
+    public static long backoff(int fails, boolean quiet, limits l) {
+        final long[] t = quiet ? l.quiet_ms : l.backoff_ms;
+        return t[Math.max(0, Math.min(fails, t.length - 1))];
     }
 
     /** The 20-byte request frame. */

@@ -61,6 +61,10 @@ public final class relay {
         List<relay_logic.pack> packs();
 
         relay_logic.phone phone();
+
+        /** A viewer wants this phone's log beside its own; the answer goes into j.answers. */
+        default void log_asked(job j, String nonce, String from) {
+        }
     }
 
     static final class shown {
@@ -78,6 +82,7 @@ public final class relay {
         final CountDownLatch stop = new CountDownLatch(1), ended = new CountDownLatch(1);
         final AtomicReference<@Nullable Socket> sock = new AtomicReference<>(null), raw = new AtomicReference<>(null);
         final AtomicLong write_ns = new AtomicLong(), heard_ns = new AtomicLong(), sent = new AtomicLong();
+        final java.util.concurrent.BlockingQueue<relay_logic.out> answers = new java.util.concurrent.ArrayBlockingQueue<>(8);
         final newest<shown> shown = new newest<>(new shown("starting", 0, ""));
         final AtomicReference<@Nullable Long> open_ns = new AtomicReference<>(null);
         final File dir;
@@ -516,6 +521,8 @@ public final class relay {
                 }
                 final List<relay_logic.pack> packs = j.src.packs();
                 final long wall = System.currentTimeMillis();
+                for (relay_logic.out m = j.answers.poll(); m != null; m = j.answers.poll())
+                    send(j, out, key, m, wall);
                 for (final relay_logic.out m : relay_logic.due(told, packs, j.src.phone(), j.name, viewers, now, wall)) {
                     long t = wall;
                     for (final relay_logic.pack p : packs)
@@ -551,7 +558,11 @@ public final class relay {
                             throw new replaced_exception();
                         throw new IOException("the relay closed the socket (" + code + ")");
                     } else if (f.opcode == ws_logic.OP_TEXT) {
-                        final int vw = share_logic.viewers_of(new String(f.payload, StandardCharsets.UTF_8));
+                        final String text = new String(f.payload, StandardCharsets.UTF_8);
+                        final String[] ask = relay_logic.log_asked(text);
+                        if (ask != null)
+                            j.src.log_asked(j, ask[0], ask[1]);
+                        final int vw = share_logic.viewers_of(text);
                         if (vw >= 0 && vw != viewers) {
                             Log.repeat(TAG, "viewers", "share: viewers " + vw);
                             viewers = vw;
@@ -577,7 +588,7 @@ public final class relay {
         final byte[] iv = new byte[12];
         RNG.nextBytes(iv);
         final String b = native_bms.seal(key, iv, m.kind, m.id, m.name, m.value, (double) t);
-        final String w = "{\"type\":\"d\",\"b\":\"" + b + "\",\"slot\":\"" + m.slot + "\"}"; // base64, and a slot of ours
+        final String w = "{\"type\":\"d\",\"b\":\"" + b + "\",\"" + (m.to.isEmpty() ? "slot\":\"" + m.slot : "to\":\"" + m.to) + "\"}"; // base64, a slot of ours, a checked id
         if (b == null || w.length() > share_logic.SEND_MAX) {
             Log.repeat(TAG, "share too big", "share: a " + m.kind + " message could not be sent");
             return;
