@@ -20,6 +20,7 @@ import { connState } from './conn-logic.js';
 import { makerOf, connOf, connCalls, shareOf, setupOf, storeAnswer, cutArgs, settingsCalls, pageKeys, foundRows, castOf, FIX } from './native-logic.js';
 
 const STATE_MS = 500, ASK_MS = 60000, LINK_MS = 25000;
+const TV_ASK_MS = 10000;   // a viewer's TV request waits this long for the page's share
 const PAGE_OPS = ['days', 'info', 'rows', 'last', 'query', 'span', 'remove', 'clear'];
 const NONE = async () => ({ files: [], stores: [], own: null, removed: 0, bytes: 0, text: '' });   // what the service does by itself
 
@@ -47,7 +48,7 @@ export function nativeApp(shell) {
   backend.cutDays = ({ p, volts, days }) => sql('cutDays', { p, days, k: cutArgs(volts) });
   backend.estimate = async () => call('space');
 
-  const saved = call('saved'), kick = new Channel(); let awake = null; const asks = []; let castN = 0;
+  const saved = call('saved'), kick = new Channel(); let awake = null; const asks = []; let castN = Math.floor(Math.random() * 1e9), shared = false;   // the app outlives the page: a new page's first tap must not be an old one's number
   const conns = new Map();                                          // battery id -> its connection as the page reads it
   const app = {
     version: String(saved.version || ''), android: saved.android || 0, crashed: !!saved.crashed, backend, state: call('state'), sharing: null,
@@ -140,7 +141,7 @@ export function nativeApp(shell) {
         see(s) { pub.link = s.link || pub.link; pub.state = shareOf(s); hooks.onState(pub.state); },
         tv: hooks.onTvRequest,
       };
-      app.sharing = pub;
+      app.sharing = pub; shared = true;
       return pub;
     },
     /** Asks for the state for as long as the page lives; `seen(state)` paints it. */
@@ -152,9 +153,9 @@ export function nativeApp(shell) {
             app.state = s;
             if (app.sharing && s.share) app.sharing.see(s.share);
             seen(s);
-            asks.push(...(s.tv || []));                                     // one that came before the page had its share waits for it
+            asks.push(...(s.tv || []).map((m) => ({ ...m, at: performance.now() })));
             if (app.sharing) for (const m of asks.splice(0)) app.sharing.tv(m.v, m.from);
-            else if (asks.length > 8) asks.length = 8;
+            else asks.splice(0, asks.length, ...(shared ? [] : asks.filter((m) => performance.now() - m.at < TV_ASK_MS).slice(-8)));   // the page just opened: its share is about to come; after a share was stopped nobody is answered later
           }
         } catch (e) { onError(e); }
         await select(null, { kick: (sg) => kick.ready({ signal: sg }), tick: (sg) => sleep(STATE_MS, sg) });

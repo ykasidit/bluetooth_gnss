@@ -2965,10 +2965,16 @@ function listenCastMedia(sess) {
 }
 // ---- Cast in the Android app: its own cast library finds the TVs and hands one the link; the same sheet, phases and
 // budgets as below, read from the app's state ----
-let appCastRun = false;
+let appCastRun = false, appCastSaid = '';
+/** Once a second, when no tap's flow runs: the TV card says what the TV does now, also after its session ended. */
+function appCastFollow() {
+  const c = APP.cast(), said = c.dev ? T.tvCastState(c.dev, c.player || '-') : '';
+  if (appCastRun || said === appCastSaid) return;
+  appCastSaid = said; castHint(said || T.tvCastLoads);
+}
 async function appCast(testVideo) {
   if (appCastRun || (!testVideo && !tvNow())) return;
-  appCastRun = true;
+  appCastRun = true; appCastSaid = '?';
   try { await appCastFlow(testVideo); } catch (e) { log(`ERROR cast: ${e && e.message ? e.message : e}`); } finally { appCastRun = false; if (castS.busy) castFlowEnd(castS); APP.castLook(false); }
   // eslint-disable-next-line house/ui-after-await -- the buttons follow castS, the one cast state, whoever ended the flow
   renderCastButtons();
@@ -2977,6 +2983,7 @@ async function appCastFlow(testVideo) {
   const left = new AbortController();
   APP.castLook(true); castHint(T.castLooking);
   const pick = openSheet('castPick'); void pick.finally(() => left.abort());
+  void every(20000, () => APP.castLook(true), { first: 20000, signal: left.signal, onError: jobError('cast search') }).catch(() => {});   // the app's search ends by itself
   void every(500, () => updateSheet('castPick'), { signal: left.signal, onError: jobError('cast list') }).catch(() => {});
   const id = await pick;
   if (id === 'end') { APP.castEnd(); log('cast: ended by the user'); castHint(T.tvCastReady); return; }
@@ -3142,6 +3149,7 @@ void every(1000, () => {
   const t = performance.now(), gap = t - tvTickAt; tvTickAt = t;
   if (tvRemote) tvRemote.at = tvHeardAt(tvRemote.at, gap, !!(viewer && viewer.state.sig));   // time this page could not hear does not count (G1)
   if (tvRemote && tvRemoteGone(tvRemote.ageMs, t - tvRemote.at)) remoteTvOff('no word from the reader for over a minute');   // F2
+  if (APP) appCastFollow();
   const s = tvNow();
   if (!s) return;
   renderPreview();

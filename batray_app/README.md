@@ -11,8 +11,7 @@ readings on the phone, alerts, and shares them live to the BatRay page (https://
   history, cut-off) and `batray_store` (the history, SQLite), pinned to one revision. The page runs the same `batray_core` as
   WebAssembly.
 - `app/`: Java. `bms_link` (one loop per battery) over `gatt_port` (Android's Bluetooth) with the rules in `link_logic`;
-  `watcher` (what runs, alerts, day files) in `watch_service`; `relay` (the share) with `relay_logic`; `alert_logic`, `store`,
-  `day_log`. Five files are compiled from `../android` (named in `app/build.gradle`): the log, the WebSocket codec.
+  `watcher` (what runs, alerts, day files) in `watch_service`; `relay` (the share) with `relay_logic`; `store` (the settings). Five files are compiled from `../android` (named in `app/build.gradle`): the log, the WebSocket codec.
 - `web/`: the screen: the BatRay page itself (`clearevo_online_tools/public/batray`), copied by `tool/sync_page.mjs` and never
   edited here, in a WebView, loaded from the APK only. In the app the page asks the service for its state (`native.js`)
   where it asks the browser in Chrome.

@@ -139,12 +139,7 @@ public final class store {
      *  first name, and two JK BMS of one model call themselves the same. */
     static String free_name(JSONObject s, String name, String none, String addr) throws JSONException {
         final String c = name.replaceAll("[,\"\\p{Cntrl}]", " ").trim(), n = c.isEmpty() ? none : c;
-        final JSONObject names = s.has("names") ? s.getJSONObject("names") : new JSONObject();
-        s.put("names", names);
-        for (int i = 0; i < packs(s).length(); i++) { // 0.1.x did not note them all
-            final JSONObject p = packs(s).getJSONObject(i);
-            names.put(p.getString("name"), p.getString("addr")).put(key(p), p.getString("addr"));
-        }
+        final JSONObject names = taken(s);
         for (int k = 1; ; k++) {
             final String end = k == 1 ? "" : " " + k, t = n.substring(0, Math.min(n.length(), 32 - end.length())) + end;
             if (!names.optString(t, addr).equals(addr))
@@ -152,6 +147,17 @@ public final class store {
             names.put(t, addr);
             return t;
         }
+    }
+
+    /** Every name a battery has or had, and whose it is; those on the list are noted too (0.1.x did not note them). */
+    private static JSONObject taken(JSONObject s) throws JSONException {
+        final JSONObject names = s.has("names") ? s.getJSONObject("names") : new JSONObject();
+        s.put("names", names);
+        for (int i = 0; i < packs(s).length(); i++) {
+            final JSONObject p = packs(s).getJSONObject(i);
+            names.put(p.getString("name"), p.getString("addr")).put(key(p), p.getString("addr"));
+        }
+        return names;
     }
 
     /** The name a battery's readings are stored under: the first one it had here, whatever the person calls it later. */
@@ -170,6 +176,7 @@ public final class store {
     }
 
     public static void remove_pack(JSONObject s, int id) throws JSONException {
+        taken(s); // its name stays its own
         final JSONArray a = packs(s), b = new JSONArray();
         for (int i = 0; i < a.length(); i++)
             if (a.getJSONObject(i).getInt("id") != id)

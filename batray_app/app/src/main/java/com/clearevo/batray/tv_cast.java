@@ -4,6 +4,7 @@ import android.content.Context;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import androidx.mediarouter.media.MediaRouteSelector;
 import androidx.mediarouter.media.MediaRouter;
@@ -24,6 +25,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.jspecify.annotations.Nullable;
 
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
 
 // "Cast to TV" in the app: Google's cast library for Android finds the TVs and hands one the link of the page's TV
@@ -32,11 +34,14 @@ import java.util.concurrent.atomic.AtomicReference;
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 final class tv_cast {
     static final long LOOK_MS = 90_000; // a search nobody watches any more ends by itself
+    private static final long WANT_MS = 90_000; // a TV that answers later than this is not sent the stream any more
+    private static final Executor LOADER = (r) -> new Thread(r, "cast_load").start(); // Play services loads its part: not on the main thread
 
     /** What the page asked to play. */
     private static final class media {
         final String url, title;
         final boolean live;
+        final long at = SystemClock.elapsedRealtime();
 
         media(String url, String title, boolean live) {
             this.url = url;
@@ -62,12 +67,16 @@ final class tv_cast {
 
     private tv_cast(Context app) {
         router = MediaRouter.getInstance(app);
-        CastContext.getSharedInstance(app, Runnable::run).addOnSuccessListener((c) -> main.post(() -> {
+        CastContext.getSharedInstance(app, LOADER).addOnSuccessListener((c) -> main.post(() -> {
             cast = c;
             c.getSessionManager().addSessionManagerListener(sessions, CastSession.class);
             on = c.getSessionManager().getCurrentCastSession();
             publish();
-        })).addOnFailureListener((e) -> main.post(() -> fail("no_library", e.getClass().getSimpleName())));
+        })).addOnFailureListener((e) -> main.post(() -> {
+            fail("no_library", e.getClass().getSimpleName());
+            unlook();
+            one = null; // the next tap tries again
+        }));
     }
 
     /** Is a stream's link ours to hand to a TV? Only the relay's, or the test picture. */
@@ -149,10 +158,13 @@ final class tv_cast {
                 continue;
             Log.d("cast", "cast: a TV was chosen");
             final CastSession s = on;
-            if (s != null && s.isConnected() && r.isSelected())
+            if (s != null && s.isConnected() && r.isSelected()) {
                 load(s);
-            else
+            } else if (s == null || !s.isConnecting() || !r.isSelected()) {
+                if (r.isSelected()) // without a session: chosen anew
+                    router.unselect(MediaRouter.UNSELECT_REASON_DISCONNECTED);
                 r.select(); // the library begins a session with it
+            }
             publish();
             return;
         }
@@ -165,6 +177,8 @@ final class tv_cast {
         if (c == null || m == null)
             return;
         want = null;
+        if (SystemClock.elapsedRealtime() - m.at > WANT_MS)
+            return;
         final MediaMetadata name = new MediaMetadata(MediaMetadata.MEDIA_TYPE_GENERIC);
         name.putString(MediaMetadata.KEY_TITLE, m.title);
         final MediaInfo i = new MediaInfo.Builder(m.url).setContentUrl(Uri.parse(m.url).toString()).setContentType("video/mp4").setStreamType(m.live ? MediaInfo.STREAM_TYPE_LIVE : MediaInfo.STREAM_TYPE_BUFFERED).setMetadata(name).build();
