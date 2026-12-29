@@ -43,7 +43,7 @@ public class test_relay {
 
     /** POST /room, GET /room/<id>, the socket. `status` = the answer to GET; `end` = a close code sent after the first messages. */
     final class server extends Thread {
-        final ServerSocket s = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+        final ServerSocket s = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
         final AtomicInteger made = new AtomicInteger(), sockets = new AtomicInteger(), proofs = new AtomicInteger();
         final List<JSONObject> got = new CopyOnWriteArrayList<>();
         final List<Socket> open = new CopyOnWriteArrayList<>();
@@ -147,7 +147,7 @@ public class test_relay {
         int n = h[1] & 0x7f;
         if (n == 126) {
             final byte[] x = exactly(in, 2);
-            n = (x[0] & 0xff) << 8 | x[1] & 0xff;
+            n = ((x[0] & 0xff) << 8) | (x[1] & 0xff);
         }
         final byte[] k = exactly(in, 4), b = exactly(in, n);
         for (int i = 0; i < n; i++)

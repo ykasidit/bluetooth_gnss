@@ -78,7 +78,7 @@ public final class relay {
         final CountDownLatch stop = new CountDownLatch(1), ended = new CountDownLatch(1);
         final AtomicReference<@Nullable Socket> sock = new AtomicReference<>(null), raw = new AtomicReference<>(null);
         final AtomicLong write_ns = new AtomicLong(), heard_ns = new AtomicLong(), sent = new AtomicLong();
-        final AtomicReference<shown> shown = new AtomicReference<>(new shown("starting", 0, ""));
+        final newest<shown> shown = new newest<>(new shown("starting", 0, ""));
         final AtomicReference<@Nullable Long> open_ns = new AtomicReference<>(null);
         final File dir;
         final String name;
@@ -325,7 +325,7 @@ public final class relay {
                 if (out.size() > share_logic.HTTP_BODY_MAX)
                     throw new IOException("answer too long");
             }
-            return new answer(Integer.parseInt(p[1]), out.toString("UTF-8"));
+            return new answer(Integer.parseInt(p[1]), out.toString(StandardCharsets.UTF_8));
         } catch (NumberFormatException e) {
             throw new IOException("bad length");
         } finally {
@@ -463,7 +463,7 @@ public final class relay {
             j.open_ns.set(up_ns);
             j.shown.set(new shown("live", 0, ""));
             Log.d(TAG, "share: socket open");
-            final relay_logic.sent sent = new relay_logic.sent();
+            final relay_logic.sent told = new relay_logic.sent();
             final byte[] buf = new byte[share_logic.RECV_MAX + 16];
             int have = 0, viewers = 0;
             long last_msg = ms(up_ns), last_ping = last_msg;
@@ -482,7 +482,7 @@ public final class relay {
                 }
                 final List<relay_logic.pack> packs = j.src.packs();
                 final long wall = System.currentTimeMillis();
-                for (final relay_logic.out m : relay_logic.due(sent, packs, j.src.phone(), j.name, viewers, now, wall)) {
+                for (final relay_logic.out m : relay_logic.due(told, packs, j.src.phone(), j.name, viewers, now, wall)) {
                     long t = wall;
                     for (final relay_logic.pack p : packs)
                         if (m.kind.equals("data") && m.id.equals(relay_logic.pack_id(p.id)))

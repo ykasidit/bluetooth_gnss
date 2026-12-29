@@ -43,7 +43,7 @@ final class fake_bms implements ble_port {
 
     static void put(byte[] f, int o, long v, int n) {
         for (int i = 0; i < n; i++)
-            f[o + i] = (byte) (v >> 8 * i);
+            f[o + i] = (byte) (v >> (8 * i));
     }
 
     static byte[] info() {
@@ -70,6 +70,7 @@ final class fake_bms implements ble_port {
             q.offer(new ev(g, ev.DATA, 0, java.util.Arrays.copyOfRange(b, i, Math.min(b.length, i + 20))));
     }
 
+    @SuppressWarnings("NonAtomicVolatileUpdate") // counted down by the link's one thread
     @Override
     public void open(String addr, long g, BlockingQueue<ev> q) throws IOException, InterruptedException {
         opens.incrementAndGet();
@@ -91,6 +92,7 @@ final class fake_bms implements ble_port {
         }
     }
 
+    @SuppressWarnings("NonAtomicVolatileUpdate") // counted down by the link's one thread
     @Override
     public void write(byte[] b) {
         commands.add(b[4] & 0xff);

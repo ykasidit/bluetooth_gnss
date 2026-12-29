@@ -89,13 +89,15 @@ tasks.withType(Test).configureEach {
     testLogging { exceptionFormat "full"; events "failed" }
 }
 tasks.withType(JavaCompile).configureEach {
-    options.compilerArgs += ["-Werror"]
+    options.compilerArgs += ["-Werror", "-Xmaxwarns", "1000", "-Xmaxerrs", "1000"]
     options.errorprone {
+        enabled = true // without this line it silently never ran (2026-12-29: a planted bug compiled)
         disableWarningsInGeneratedCode = true
         excludedPaths = ".*/shared_java/.*" // Bluetooth GNSS's own build checks these
         disable("ClassName", "MemberName") // snake_case, the house's Java
+        disable("StatementSwitchToExpressionSwitch") // a plain switch is the house style
         if (name.toLowerCase().contains("test")) {
-            disable("NullAway")
+            disable("NullAway", "ClassCanBeStatic") // test fakes: r.new now_source()
         } else {
             error("NullAway")
             option("NullAway:AnnotatedPackages", "com.clearevo.batray")

@@ -57,7 +57,7 @@ final class finder {
             final String adv = rec == null ? null : rec.getDeviceName();
             final String n = adv != null ? adv : r.getDevice().getName();
             final List<ParcelUuid> u = rec == null ? null : rec.getServiceUuids();
-            final boolean jk = u != null && u.contains(new ParcelUuid(gatt_port.SERVICE)) || n != null && n.toUpperCase(Locale.ROOT).startsWith("JK");
+            final boolean jk = (u != null && u.contains(new ParcelUuid(gatt_port.SERVICE))) || (n != null && n.toUpperCase(Locale.ROOT).startsWith("JK"));
             final String addr = r.getDevice().getAddress();
             if ((n != null || jk) && (seen.size() < FOUND_MAX || seen.containsKey(addr)))
                 seen.put(addr, new found(n == null ? "JK BMS" : n, addr, r.getRssi(), jk));

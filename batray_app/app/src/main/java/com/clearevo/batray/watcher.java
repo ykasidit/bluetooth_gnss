@@ -56,7 +56,7 @@ final class watcher implements relay.source {
     final ConcurrentHashMap<Integer, String> active = new ConcurrentHashMap<>(); // battery -> its running alerts (JSON list)
     final ArrayBlockingQueue<String[]> rows = new ArrayBlockingQueue<>(400); // {day row, wall ms}
     final ConcurrentHashMap<Integer, Long> row_at = new ConcurrentHashMap<>();
-    final AtomicReference<relay_logic.phone> phone = new AtomicReference<>(new relay_logic.phone(-1, true, 0, "", "", true));
+    final newest<relay_logic.phone> phone = new newest<>(new relay_logic.phone(-1, true, 0, "", "", true));
     final long since = SystemClock.elapsedRealtime();
     final Thread thread = new Thread(this::run, "watch");
 
@@ -66,7 +66,8 @@ final class watcher implements relay.source {
     private long last_look = -LOOK_MS, last_show = -SHOW_MS, last_beat, last_reset;
     private int resets;
     private boolean enable_owed, seen_off;
-    private long owed_at;
+    private long owed_at, off_since;
+    static final long OFF_MS = 10 * 60_000;
     static final long OWED_MS = 120_000;
     private String last_shown = "";
     private boolean stop_owed;
@@ -227,7 +228,7 @@ final class watcher implements relay.source {
         for (int i = 0; o != null && i < o.length(); i++)
             off.add(o.optString(i));
         long newest = since;
-        final double hour = LocalTime.now().toSecondOfDay() / 3600.0;
+        final double hour = LocalTime.now(java.time.ZoneId.systemDefault()).toSecondOfDay() / 3600.0;
         for (final bms_link l : links.values()) {
             final bms_link.view v = l.shown.get();
             final long at = v.reading_at == link_logic.NONE ? known_since.getOrDefault(l.id, since) : v.reading_at;
@@ -264,7 +265,7 @@ final class watcher implements relay.source {
     @SuppressLint("MissingPermission") // refused: told
     @SuppressWarnings("deprecation")
     private void bluetooth(long now, long newest, boolean allowed) {
-        if (Build.VERSION.SDK_INT >= 33 || links.isEmpty() && !enable_owed)
+        if (Build.VERSION.SDK_INT >= 33 || (links.isEmpty() && !enable_owed))
             return;
         final BluetoothManager bm = ctx.getSystemService(BluetoothManager.class);
         final BluetoothAdapter a = bm == null ? null : bm.getAdapter();
@@ -279,11 +280,18 @@ final class watcher implements relay.source {
             }
             if (enable_owed) {
                 // a slow phone may still go off: the promise ends when it was off and is on, or never went off at all
-                if (!a.isEnabled() || !seen_off && now - owed_at < OWED_MS)
+                if (!a.isEnabled() || (!seen_off && now - owed_at < OWED_MS))
                     return;
                 enable_owed = false;
                 store.update(dir, (s) -> s.remove("bt_owed"));
                 Log.repeat_reset("bt enable");
+            }
+            off_since = a.isEnabled() ? 0 : off_since == 0 ? now : off_since;
+            if (allowed && off_since != 0 && now - off_since > OFF_MS) { // by hand, or Android gave its own Bluetooth up: nobody is here to see it
+                off_since = now;
+                final boolean ok = a.enable();
+                Log.repeat(TAG, "bt off", "watch: Bluetooth was off for " + OFF_MS / 60_000 + " min, switched on: " + (ok ? "asked" : "refused"));
+                return;
             }
             if (newest > last_reset)
                 resets = 0;
@@ -317,7 +325,7 @@ final class watcher implements relay.source {
         for (final bms_link l : links.values())
             b.append(b.length() == 0 ? "" : "\n").append(summary(l));
         final relay.job j = job.get();
-        final String title = "Watching " + links.size() + (links.size() == 1 ? " battery" : " batteries") + (j == null ? "" : j.shown.get().state.equals("live") ? ", sharing" : ", sharing waits for the internet");
+        final String title = "Watching " + links.size() + (links.size() == 1 ? " battery" : " batteries") + (j == null ? "" : j.shown.get().state.equals("live") ? ", sharing" : j.shown.get().state.equals("retry") ? ", sharing waits for the internet" : ", sharing starts");
         if (last_shown.equals(title + b))
             return;
         last_shown = title + b;

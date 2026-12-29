@@ -258,6 +258,12 @@ public final class main_activity extends Activity {
             case "notify":
                 i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
                 break;
+            case "unused": // the app's own page below 30, and where a maker left this one out
+                i = Build.VERSION.SDK_INT >= 30 ? new Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, me) : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me);
+                break;
+            case "lock":
+                i = new Intent(Settings.ACTION_SECURITY_SETTINGS);
+                break;
             case "view": {
                 final String link = link();
                 if (link == null)

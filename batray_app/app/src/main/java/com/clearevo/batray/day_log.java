@@ -109,7 +109,7 @@ public final class day_log {
         for (final File f : l)
             sum += f.length();
         // a phone that is full of other things is not made free by the readings: the last KEEP_DAYS stay
-        while (sum > MAX_BYTES && !l.isEmpty() || l.size() > KEEP_DAYS && d.getUsableSpace() < FREE_MIN) {
+        while ((sum > MAX_BYTES && !l.isEmpty()) || (l.size() > KEEP_DAYS && d.getUsableSpace() < FREE_MIN)) {
             final File f = l.remove(0);
             sum -= f.length();
             if (!f.delete())

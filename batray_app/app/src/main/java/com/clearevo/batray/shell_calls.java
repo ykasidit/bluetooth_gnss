@@ -1,6 +1,7 @@
 package com.clearevo.batray;
 
 import android.Manifest;
+import android.app.KeyguardManager;
 import android.app.NotificationManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
@@ -56,7 +57,11 @@ final class shell_calls {
         return new JSONObject().put("near", near).put("notify", c.getSystemService(NotificationManager.class).areNotificationsEnabled())
                 .put("bluetooth", a != null && a.isEnabled()).put("battery", pm.isIgnoringBatteryOptimizations(c.getPackageName()))
                 .put("location", Build.VERSION.SDK_INT >= 31 || Build.VERSION.SDK_INT < 28 || lm == null || lm.isLocationEnabled())
-                .put("old", Build.VERSION.SDK_INT < 31).put("can_reset", Build.VERSION.SDK_INT < 33);
+                .put("old", Build.VERSION.SDK_INT < 31).put("can_reset", Build.VERSION.SDK_INT < 33)
+                // Android stops an app nobody opened for months (12+) or takes its permissions (11), however long it watches
+                .put("unused_ok", Build.VERSION.SDK_INT < 30 || c.getPackageManager().isAutoRevokeWhitelisted())
+                // behind a screen lock an app is started after a restart only once somebody unlocks the phone
+                .put("locked", c.getSystemService(KeyguardManager.class).isDeviceSecure());
     }
 
     static JSONObject state(Context c) throws JSONException {
@@ -68,7 +73,7 @@ final class shell_calls {
             final JSONObject p = packs.getJSONObject(i);
             final JSONObject o = new JSONObject().put("id", p.getInt("id")).put("name", p.getString("name")).put("phase", "stopped");
             final bms_link l = w == null ? null : w.links.get(p.getInt("id"));
-            if (l != null)
+            if (w != null && l != null)
                 live(o, l.shown.get(), now, w.active.get(l.id));
             out.put(o);
         }

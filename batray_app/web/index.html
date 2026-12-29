@@ -79,7 +79,7 @@ dialog .btns{justify-content:flex-end}
     <details><summary>Readings and log</summary>
       <p class="dim">Every reading is kept on this phone, one file a day, up to 1 GB. The oldest day goes first.</p>
       <div class="btns"><button data-send="1">Send today's readings</button><button data-send="7">Send 7 days</button><button data-send="log">Send the log</button></div></details>
-    <label class="row" id="btRow" hidden><div>Restart Bluetooth when no battery answers for 10 minutes</div><input type="checkbox" role="switch" class="sw" id="btReset"></label>
+    <label class="row" id="btRow" hidden><div>Restart Bluetooth when no battery answers for 10 minutes, and switch it on when it is off that long</div><input type="checkbox" role="switch" class="sw" id="btReset"></label>
     <div class="row"><div class="dim" id="version"></div><button class="text" id="exit">Exit app</button></div></section>
 </main>
 <main id="find" hidden><section class="card wide"><p id="findText" role="status">Searching</p><p class="dim">Not in the list? A battery that another phone is connected to stays hidden: close BatRay in Chrome, and the JK app, there first.</p><div id="found"></div></section></main>

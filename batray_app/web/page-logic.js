@@ -61,6 +61,8 @@ export function steps(s) {
   if (!u.bluetooth) l.push({ id: 'bluetooth', text: 'Bluetooth is off', button: 'Turn on' });
   if (!u.location && !s.packs.length) l.push({ id: 'location', text: 'Turn location on while you search: this Android finds no Bluetooth batteries without it', button: 'Open' });
   if (!u.battery) l.push({ id: 'battery', text: 'Let BatRay run all the time, or Android stops it with the screen off', button: 'Allow' });
+  if (u.unused_ok === false) l.push({ id: 'unused', text: 'Switch off "Pause app activity if unused" (or "Remove permissions"), or Android stops BatRay when nobody opens it for a few months', button: 'Open' });
+  if (u.locked) l.push({ id: 'lock', text: 'This phone has a screen lock: after a restart or a power cut BatRay starts only once somebody unlocks it. If the phone stays alone, set the lock to None or Swipe', button: 'Open' });
   if (!u.notify) l.push({ id: 'notify', text: 'Notifications are off, so no alert can reach you', button: 'Open' });
   return l;
 }

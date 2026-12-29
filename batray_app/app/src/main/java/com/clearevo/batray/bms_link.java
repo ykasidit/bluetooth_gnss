@@ -64,7 +64,7 @@ public final class bms_link {
     final on_reading sink;
     final LinkedBlockingQueue<ble_port.ev> q = new LinkedBlockingQueue<>(QUEUE_MAX);
     final AtomicBoolean stop = new AtomicBoolean();
-    final AtomicReference<view> shown;
+    final newest<view> shown;
     final AtomicReference<@Nullable Thread> thread = new AtomicReference<>(null);
 
     // the loop's own (its thread only)
@@ -85,7 +85,7 @@ public final class bms_link {
         this.lim = lim;
         this.clock = clock;
         this.sink = sink;
-        this.shown = new AtomicReference<>(new view("connecting", 0, link_logic.NONE, null, null, null, link_logic.NONE, link_logic.NONE, 0, 0, ""));
+        this.shown = new newest<>(new view("connecting", 0, link_logic.NONE, null, null, null, link_logic.NONE, link_logic.NONE, 0, 0, ""));
     }
 
     static void start(bms_link l) {

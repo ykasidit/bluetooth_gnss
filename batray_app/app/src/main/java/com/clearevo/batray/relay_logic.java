@@ -112,7 +112,7 @@ public final class relay_logic {
             once(o, s, "settings", p, p.settings);
             final Long at = s.data_at.get(p.id), of = s.data_of.get(p.id);
             // the relay counts a kept message's age from its arrival: an old reading sent on a new socket would look new
-            if (p.reading == null || wall - p.at_ms > DATA_FRESH_MS || of != null && of == p.at_ms || at != null && now - at < (viewers > 0 ? DATA_MS : DATA_IDLE_MS))
+            if (p.reading == null || wall - p.at_ms > DATA_FRESH_MS || (of != null && of == p.at_ms) || (at != null && now - at < (viewers > 0 ? DATA_MS : DATA_IDLE_MS)))
                 continue;
             s.data_at.put(p.id, now);
             s.data_of.put(p.id, p.at_ms);
