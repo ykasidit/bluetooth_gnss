@@ -40,6 +40,7 @@ import java.util.concurrent.atomic.AtomicReference;
 // screen reads snapshots, and says "changed" after it saved something.
 final class watcher implements relay.source {
     static final String TAG = "watch";
+    static final int IMPORT_AGAIN_S = 600;
     static final long TICK_MS = 1000, LOOK_MS = 5000, SHOW_MS = 10_000, HEARTBEAT_MS = 15 * 60_000;
 
     /** What the loop tells the service; both are called on the loop's thread. */
@@ -100,8 +101,10 @@ final class watcher implements relay.source {
         this.upload = new log_upload(dir, Log.getTraceLog(ctx), () -> trace_shell.head(ctx), this);
     }
 
+    static java.util.function.LongSupplier clock = SystemClock::elapsedRealtime; // a test puts its own
+
     static long now() {
-        return SystemClock.elapsedRealtime();
+        return clock.getAsLong();
     }
 
     void changed() {
@@ -166,7 +169,7 @@ final class watcher implements relay.source {
         int r = 1;
         while (r != 0 && !stop.get()) {
             r = history.import_csv();
-            for (long t = now(); r < 0 && !stop.get() && now() - t < TIDY_MS; )
+            for (int i = 0; i < IMPORT_AGAIN_S && r < 0 && !stop.get(); i++)
                 SystemClock.sleep(1000);
         }
     }

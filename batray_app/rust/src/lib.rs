@@ -92,6 +92,7 @@ pub extern "C" fn Java_com_clearevo_batray_native_1bms_store_1open(env: JNIEnv, 
         if s.as_ref().is_some_and(|(x, _)| *x == d) {
             return Ok(());
         }
+        *s = None; // another folder: nothing goes on into the old one
         let n = catch_unwind(|| Store::open(std::path::Path::new(&d), now)).map_err(|_| "the store failed".to_string())?.map_err(|e| e.to_string())?;
         *s = Some((d, Arc::new(n)));
         Ok(())

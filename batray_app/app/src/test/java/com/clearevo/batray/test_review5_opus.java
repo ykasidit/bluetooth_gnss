@@ -83,6 +83,7 @@ public class test_review5_opus {
         final File db = new File(d, "db");
         Files.write(db.toPath(), new byte[]{1}); // a folder that cannot be made now
         final watcher w = new watcher(new ctx(d), new quiet_shell());
+        watcher.clock = () -> System.nanoTime() / 1_000_000; // Android's stands still on a PC
         w.thread.start();
         try {
             Thread.sleep(1500);
@@ -94,6 +95,7 @@ public class test_review5_opus {
         } finally {
             w.end();
             w.thread.join(5000);
+            watcher.clock = android.os.SystemClock::elapsedRealtime;
         }
     }
 
