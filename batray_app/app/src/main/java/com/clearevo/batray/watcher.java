@@ -166,7 +166,6 @@ final class watcher implements relay.source {
 
     /** The day files of 0.1.x, one a call; what does not go in now (a full phone) is tried again. */
     private void take_over() {
-        history.renames(); // what a process that was ended left
         int r = 1;
         while (r != 0 && !stop.get()) {
             r = history.import_csv();
@@ -197,7 +196,7 @@ final class watcher implements relay.source {
         for (final Map.Entry<Integer, JSONObject> e : want.entrySet()) {
             if (links.containsKey(e.getKey()))
                 continue;
-            final bms_link l = new bms_link(e.getKey(), e.getValue().getInt("slot"), e.getValue().getString("name"), e.getValue().getString("addr"), new gatt_port(ctx), new link_logic.limits(), SystemClock::elapsedRealtime, this::reading);
+            final bms_link l = new bms_link(e.getKey(), e.getValue().getInt("slot"), e.getValue().getString("name"), store.key(e.getValue()), e.getValue().getString("addr"), new gatt_port(ctx), new link_logic.limits(), SystemClock::elapsedRealtime, this::reading);
             known_since.put(e.getKey(), now());
             links.put(e.getKey(), l);
             bms_link.start(l);
@@ -230,7 +229,7 @@ final class watcher implements relay.source {
 
     /** A reading, on its link's thread: the store keeps one a battery every 3 s. */
     private void reading(bms_link l, String json, long wall) {
-        final String r = history.reading(l.name, json, wall);
+        final String r = history.reading(l.key, json, wall);
         if (!r.isEmpty())
             rows.put(l.id, r);
     }
@@ -479,7 +478,7 @@ final class watcher implements relay.source {
         final List<relay_logic.pack> o = new ArrayList<>();
         for (final bms_link l : links.values()) {
             final bms_link.view v = l.shown.get();
-            o.add(new relay_logic.pack(l.id, l.slot, l.name, v.live(), v.reading, v.info, v.settings, Math.max(0, v.reading_wall_ms), v.drops, v.fails, rows.getOrDefault(l.id, "")));
+            o.add(new relay_logic.pack(l.id, l.slot, l.name, l.key, v.live(), v.reading, v.info, v.settings, Math.max(0, v.reading_wall_ms), v.drops, v.fails, rows.getOrDefault(l.id, "")));
         }
         return o;
     }

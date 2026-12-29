@@ -129,16 +129,22 @@ public final class store {
         }
         final int slot = Integer.numberOfTrailingZeros(~slots);
         a.put(new JSONObject().put("id", id).put("slot", slot).put("name", free_name(s, name, "Battery " + (slot + 1), addr)).put("addr", addr));
+        final JSONObject b = a.getJSONObject(a.length() - 1), keys = s.optJSONObject("keys");
+        b.put("key", keys == null ? b.getString("name") : keys.optString(addr, b.getString("name")));
         s.put("packs", a).put("next", id + 1);
         return true;
     }
 
     /** `name` cut to 32 characters, with a number behind it when another battery has it or had it: readings are kept by
-     *  name, and two JK BMS of one model call themselves the same. */
+     *  first name, and two JK BMS of one model call themselves the same. */
     static String free_name(JSONObject s, String name, String none, String addr) throws JSONException {
         final String c = name.replaceAll("[,\"\\p{Cntrl}]", " ").trim(), n = c.isEmpty() ? none : c;
         final JSONObject names = s.has("names") ? s.getJSONObject("names") : new JSONObject();
         s.put("names", names);
+        for (int i = 0; i < packs(s).length(); i++) { // 0.1.x did not note them all
+            final JSONObject p = packs(s).getJSONObject(i);
+            names.put(p.getString("name"), p.getString("addr")).put(key(p), p.getString("addr"));
+        }
         for (int k = 1; ; k++) {
             final String end = k == 1 ? "" : " " + k, t = n.substring(0, Math.min(n.length(), 32 - end.length())) + end;
             if (!names.optString(t, addr).equals(addr))
@@ -148,12 +154,9 @@ public final class store {
         }
     }
 
-    static String name_of(JSONObject s, int id) throws JSONException {
-        final JSONArray p = packs(s);
-        for (int i = 0; i < p.length(); i++)
-            if (p.getJSONObject(i).getInt("id") == id)
-                return p.getJSONObject(i).getString("name");
-        return "";
+    /** The name a battery's readings are stored under: the first one it had here, whatever the person calls it later. */
+    static String key(JSONObject pack) {
+        return pack.optString("key", pack.optString("name"));
     }
 
     public static void rename_pack(JSONObject s, int id, String name) throws JSONException {
@@ -161,7 +164,7 @@ public final class store {
         for (int i = 0; i < p.length(); i++) {
             final JSONObject b = p.getJSONObject(i);
             if (b.getInt("id") == id)
-                b.put("name", free_name(s, name, b.getString("name"), b.getString("addr")));
+                b.put("key", key(b)).put("name", free_name(s, name, b.getString("name"), b.getString("addr")));
         }
         s.put("packs", p);
     }
@@ -171,6 +174,8 @@ public final class store {
         for (int i = 0; i < a.length(); i++)
             if (a.getJSONObject(i).getInt("id") != id)
                 b.put(a.getJSONObject(i));
+            else // added again, it goes on where it was
+                s.put("keys", (s.has("keys") ? s.getJSONObject("keys") : new JSONObject()).put(a.getJSONObject(i).getString("addr"), key(a.getJSONObject(i))));
         s.put("packs", b);
     }
 }

@@ -168,8 +168,6 @@ public final class main_activity extends Activity {
             try {
                 final JSONObject a = new JSONObject(args);
                 final JSONObject r = shell_calls.change(getFilesDir(), name, a);
-                if (name.equals("rename"))
-                    slow.execute(history::renames);
                 if (r == null)
                     return handle(name, a).toString();
                 final watcher w = watch_service.running.get();

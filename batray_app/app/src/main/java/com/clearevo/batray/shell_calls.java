@@ -82,7 +82,7 @@ final class shell_calls {
         final long now = watcher.now();
         for (int i = 0; i < packs.length(); i++) {
             final JSONObject p = packs.getJSONObject(i);
-            final JSONObject o = new JSONObject().put("id", relay_logic.pack_id(p.getInt("id"))).put("name", p.getString("name")).put("phase", "stopped").put("off", p.optBoolean("off")).put("live", false);
+            final JSONObject o = new JSONObject().put("id", relay_logic.pack_id(p.getInt("id"))).put("name", p.getString("name")).put("key", store.key(p)).put("phase", "stopped").put("off", p.optBoolean("off")).put("live", false);
             final bms_link l = w == null ? null : w.links.get(p.getInt("id"));
             if (l != null)
                 live(o, l.shown.get(), now);
@@ -144,11 +144,7 @@ final class shell_calls {
                 c = (s) -> store.remove_pack(s, pack_of(a));
                 break;
             case "rename":
-                c = (s) -> {
-                    final String was = store.name_of(s, pack_of(a));
-                    store.rename_pack(s, pack_of(a), a.getString("name"));
-                    history.rename(dir, was, store.name_of(s, pack_of(a))); // the readings are kept by name
-                };
+                c = (s) -> store.rename_pack(s, pack_of(a), a.getString("name"));
                 break;
             case "share":
                 c = (s) -> s.put("share", store.share(s).put("on", a.getBoolean("on")).put("name", share_logic.clean_name(a.optString("name"))));

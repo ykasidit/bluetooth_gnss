@@ -68,7 +68,7 @@ public final class bms_link {
     private boolean fed;
     private boolean quiet;        // how the last link ended; the loop's own
     final int id, slot;     // the battery's number, and its place at the relay and in native_bms
-    final String addr;
+    final String addr, key; // key = its readings' name in the store
     volatile String name; // the person can change it while the link is up
     final ble_port port;
     final link_logic.limits lim;
@@ -89,9 +89,14 @@ public final class bms_link {
     private int others;
 
     bms_link(int id, int slot, String name, String addr, ble_port port, link_logic.limits lim, LongSupplier clock, on_reading sink) {
+        this(id, slot, name, name, addr, port, lim, clock, sink);
+    }
+
+    bms_link(int id, int slot, String name, String key, String addr, ble_port port, link_logic.limits lim, LongSupplier clock, on_reading sink) {
         this.id = id;
         this.slot = slot;
         this.name = name;
+        this.key = key;
         this.addr = addr;
         this.port = port;
         this.lim = lim;

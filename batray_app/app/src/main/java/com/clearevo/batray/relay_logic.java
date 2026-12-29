@@ -19,7 +19,7 @@ public final class relay_logic {
     /** One battery as the sender sees it. */
     public static final class pack {
         final int id, slot;
-        final String name;
+        final String name, key; // key = its readings' name in the store and in the viewers' copies
         final boolean on;
         final @Nullable String reading, info, settings;
         final long at_ms; // wall clock of the reading, 0 = none
@@ -27,9 +27,14 @@ public final class relay_logic {
         final String row; // the newest stored row, "" = none
 
         pack(int id, int slot, String name, boolean on, @Nullable String reading, @Nullable String info, @Nullable String settings, long at_ms, int drops, int fails, String row) {
+            this(id, slot, name, name, on, reading, info, settings, at_ms, drops, fails, row);
+        }
+
+        pack(int id, int slot, String name, String key, boolean on, @Nullable String reading, @Nullable String info, @Nullable String settings, long at_ms, int drops, int fails, String row) {
             this.id = id;
             this.slot = slot;
             this.name = name;
+            this.key = key;
             this.on = on;
             this.reading = reading;
             this.info = info;
@@ -66,6 +71,10 @@ public final class relay_logic {
     /** The page's envelope {k, p, v, t}; v is JSON as it is, extra ready to append. */
     static String envelope(String kind, String id, String name, String v, long t, String extra) {
         return "{\"k\":\"" + kind + "\",\"p\":{\"id\":" + JSONObject.quote(id) + ",\"name\":" + JSONObject.quote(name) + "},\"v\":" + v + ",\"t\":" + t + extra + "}";
+    }
+
+    private static String envelope(String kind, pack p, String v, long t, String extra) {
+        return "{\"k\":\"" + kind + "\",\"p\":{\"id\":" + JSONObject.quote(pack_id(p.id)) + ",\"name\":" + JSONObject.quote(p.name) + ",\"key\":" + JSONObject.quote(p.key) + "},\"v\":" + v + ",\"t\":" + t + extra + "}";
     }
 
     /** About no single battery, kept by the relay for whoever comes. */
@@ -123,7 +132,7 @@ public final class relay_logic {
     private static String list(List<pack> packs) throws JSONException {
         final JSONArray l = new JSONArray();
         for (final pack p : packs)
-            l.put(new JSONObject().put("id", pack_id(p.id)).put("name", p.name).put("demo", false).put("connected", p.on));
+            l.put(new JSONObject().put("id", pack_id(p.id)).put("name", p.name).put("key", p.key).put("demo", false).put("connected", p.on));
         return l.toString();
     }
 
@@ -133,7 +142,7 @@ public final class relay_logic {
         if (k.equals("data") && !p.row.isEmpty() && !p.row.equals(s.rows.put(p.id, p.row)))
             row = ",\"r\":" + p.row; // the stored row goes once, so a viewer's copy stays complete
         // t is when it was read: a viewer never takes an old reading for a new one
-        return new out(k, envelope(k, pack_id(p.id), p.name, String.valueOf(v), k.equals("data") ? p.at_ms : wall, row), k + p.slot, "");
+        return new out(k, envelope(k, p, String.valueOf(v), k.equals("data") ? p.at_ms : wall, row), k + p.slot, "");
     }
 
     private static JSONObject status_pack(pack p) throws JSONException {

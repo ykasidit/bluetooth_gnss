@@ -313,7 +313,7 @@ const NO_CONN = Object.freeze(connState());                  // a remote pack's 
 const CONN_OPTS = (() => { const q = new URLSearchParams(location.search), ms = Number(q.get('connsec')); return q.has('test') && ms > 0 ? { secMs: ms, gapMs: Math.round(1.5 * ms) } : {}; })();   // gapMs: the 1.5 s gap between tries, scaled alike
 class Pack {
   constructor(id, name, { remote = false, native = false } = {}) {
-    this.id = id; this.name = name; this.remote = remote;
+    this.id = id; this.name = name; this.storeKey = ''; this.remote = remote;
     this.bms = remote ? null : new JkBms();
     this.device = null; this.info = null; this.settings = null; this.data = null; this.lastFrameAt = null;
     this.native = native; this.counts = null;                       // read by the app's service: the drops and failures it counted
@@ -331,6 +331,8 @@ class Pack {
   /** The connection state the loop writes; read-only here (a remote pack has none). */
   get cs() { return this.conn ? this.conn.cs : NO_CONN; }
   get label() { return this.demo ? 'DEMO' : (this.device && (this.device.name || this.device.id)) || this.name; }
+  /** Its readings' name in the store: a battery the person renamed keeps the first one, here and at every viewer. */
+  get stored() { return this.storeKey || this.label; }
   get isActive() { return active === this; }
   plog(msg) { log(packs.size > 1 || viewMode ? `[${this.label}] ${msg}` : msg); }
 
@@ -885,7 +887,7 @@ async function learnFor(p, volts) {
   const want = range.filter((d) => d === today || !map.has(d));
   try {
     for (let k = 0; k < want.length; k += CUT_DAYS_PER_CALL) {            // a few days per call: each kept as it comes, a slow store still gets there
-      const part = want.slice(k, k + CUT_DAYS_PER_CALL), got = await hist.cutDays(p.label, volts, part);
+      const part = want.slice(k, k + CUT_DAYS_PER_CALL), got = await hist.cutDays(p.stored, volts, part);
       if (p.cutCache !== map) { p.learnLoading = false; return; }       // the setting changed meanwhile: the next frame reads afresh
       for (const d of part) map.set(d, null);                            // a day without rows of this pack is known too
       for (const d of got) map.set(d.day, d);
@@ -970,7 +972,7 @@ const daysFor = (p, from, to) => (p.demo ? ['demo'] : daysInRange(from, to));
 function recordRow(p, d, t, remoteRow = null) {
   if (p.remote && !remoteRow) return null;
   if (p.demo) {                                                          // a demo trend from every frame, in the worker's memory database: never a file that looks like a real bank
-    const row = rowFromReading(p.label, d, t); row.id = ++histMem.demoId; queueRow(row, 'demo'); return null;
+    const row = rowFromReading(p.stored, d, t); row.id = ++histMem.demoId; queueRow(row, 'demo'); return null;
   }
   if (APP) return null;                                                  // the service stores the readings itself
   if (histS.backend === 'memory') return null;                          // no file storage: nothing is kept in RAM either (0.9.74, the card says why)
@@ -978,7 +980,7 @@ function recordRow(p, d, t, remoteRow = null) {
   if (!histMem.ready) {                                                  // the store is still opening: ids come once today's file says where it stands
     if (p.remote || !rowDue(p.lastRowAt, t)) return null;                // (they were numbered from 1 and dropped as "already stored", history review 2026-11-01)
     p.lastRowAt = t;
-    const row = rowFromReading(p.label, d, t); row.id = null; queueRow(row);
+    const row = rowFromReading(p.stored, d, t); row.id = null; queueRow(row);
     return null;
   }
   if (!histS.day || day > histS.day) {                                   // a new UTC day: ids start again at 1 in its database
@@ -1002,7 +1004,7 @@ function recordRow(p, d, t, remoteRow = null) {
   // row per pack every MIN_ROW_MS
   if (!rowDue(p.lastRowAt, t)) return null;
   p.lastRowAt = t;
-  const row = rowFromReading(p.label, d, t); row.id = nextRowId(histS); reserveIds();
+  const row = rowFromReading(p.stored, d, t); row.id = nextRowId(histS); reserveIds();
   queueRow(row);
   return row;
 }
@@ -1541,7 +1543,7 @@ async function askResetSettings() { const a = await openSheet('resetSettings'); 
  *  5 s while the card waits, plus what is still queued. */
 function refreshSpan(p) {
   const now = Date.now(); if (now - histMem.spanAt < 5000 || !p) return; histMem.spanAt = now;
-  void readSpan(p.label, now - 86400e3, p.demo ? ['demo'] : daysInRange(now - 86400e3, now));   // the window's two UTC days, not every stored file every 5 s (long-run review round 3)
+  void readSpan(p.stored, now - 86400e3, p.demo ? ['demo'] : daysInRange(now - 86400e3, now));   // the window's two UTC days, not every stored file every 5 s (long-run review round 3)
 }
 async function readSpan(label, from, days) {
   try { const r = await hist.span(label, from, days); histS.spanFirst = r.first; histS.spanLast = r.last; }
@@ -1549,7 +1551,7 @@ async function readSpan(label, from, days) {
 }
 function spanForWait(p) {
   let first = histS.spanFirst, last = histS.spanLast;
-  for (const rows of histMem.pending.values()) for (const r of rows) if (r.p === p.label) { if (first === null || r.t < first) first = r.t; if (last === null || r.t > last) last = r.t; }
+  for (const rows of histMem.pending.values()) for (const r of rows) if (r.p === p.stored) { if (first === null || r.t < first) first = r.t; if (last === null || r.t > last) last = r.t; }
   return first === null || last === null ? 0 : last - first;
 }
 // while the history has too little to draw, say so with a bar instead of a blank History tab (owner, 2026-09-20)
@@ -1584,7 +1586,7 @@ async function drawHistory(p, force = false) {
     const first = histS.days[0] ? dayStartMs(histS.days[0].day) : null;
     const { from, to } = chartRange(histS.range, now, first);
     const stepMs = bucketStep(from, to);
-    const q = await hist.query({ p: p.label, from, to, stepMs, days: daysFor(p, from, to) });
+    const q = await hist.query({ p: p.stored, from, to, stepMs, days: daysFor(p, from, to) });
     histMem.series = { s: seriesFromBuckets(q.parts), energy: q.energy, from, to, stepMs }; histMem.drawAt = Date.now(); histMem.failAt = 0;
     if (q.first !== null) { histS.spanFirst = q.first; histS.spanLast = q.last; }
     // eslint-disable-next-line house/ui-after-await -- drawHistory is single-flight (histMem.drawing); a range change meanwhile sets histMem.redraw and is drawn right after
@@ -2699,7 +2701,7 @@ async function startView() {
         viewPacks(viewS, env.v);
         const ids = new Set(env.v.map((x) => x.id));
         for (const p of [...packs.values()]) if (!ids.has(p.id)) { log(`live: pack "${p.label}" removed (the reader no longer lists it)`); removePack(p); }
-        for (const x of env.v) { const p = packs.get(x.id) || addRemotePack(x.id, x.name, 'listed'); p.name = x.name; if (x.demo && !p.demo) p.demo = { stop() {} }; p.readerConnected = !!x.connected; p.remoteLive = packLiveNow(p, viewer.state.live); }
+        for (const x of env.v) { const p = packs.get(x.id) || addRemotePack(x.id, x.name, 'listed'); p.name = x.name; if (typeof x.key === 'string') p.storeKey = x.key; if (x.demo && !p.demo) p.demo = { stop() {} }; p.readerConnected = !!x.connected; p.remoteLive = packLiveNow(p, viewer.state.live); }
         pickLivePack(); if (active && active.remote) { setRemoteStatus(active); refreshCard(); }
         renderPackBar(); return;
       }
@@ -2712,6 +2714,7 @@ async function startView() {
         return;
       }
       if (!p) p = addRemotePack(env.p.id, env.p.name, env.retained ? 'retained' : 'live');
+      if (typeof env.p.key === 'string') p.storeKey = env.p.key;
       // a frozen tab gets the whole queue on resume (the 2026-09-22 log: 20 s of replay): a reading older than
       // FRESH_MS is kept for the history but never painted, and does not count as the reader being there
       const seen = viewerDataSeen(viewS, !!env.stale, Math.round((Date.now() - env.t) / 1000));
@@ -3380,7 +3383,7 @@ if (window.__batrayTest) Object.assign(window.__batrayTest, {
   openSharePanel, beginShare, startTv, stopTv, castToTv, tvState: () => (tv ? tv.state : null), logLines: () => logLines.slice(), logHeaderLines, autoUpload, autoUpState: () => ({ ...autoUp }), logSeq: () => logSeq,
   wakeState: () => ({ lock: wakeS.held, drops: wakeS.drops, refusals: wakeS.refusals, video: wakeS.videoOn, mode: wakeS.mode }), castState: () => ({ ...castS }),
   shareState: () => ({ ...shareS }), tvUiState: () => ({ ...tvS }), histState: () => ({ ...histS, pending: pendingRows(), plot: !!histMem.plot, series: histMem.series ? histMem.series.s.t.length : 0 }), logState: () => ({ ...logS, pending: logS.pending.length }), logSet: (k, v) => { logS[k] = v; }, logLine: (m) => log(m), flushLog, setLogKeep, logList: () => hist.logList(), logRead: (n) => hist.logRead(n), downloadLogs, clearLogs, backupSettings, restoreSettings, resetSettings, renderStorage, memTick, appState, openBrowse, browseDelete, browseState: () => ({ ...browseS }), histSeed: async (rows) => { const byDay = new Map(); for (const r of rows) { const d = dayKey(r.t); byDay.set(d, (byDay.get(d) || []).concat([r])); } let n = 0; for (const [d, rs] of byDay) { const info = await hist.info(d); let id = info.maxId; const r = await hist.insert(d, rs.map((x) => ({ ...x, id: x.id || ++id }))); n += r.inserted; if (d === histS.day) { histS.nextId = Math.max(histS.nextId, id + 1); histS.todayRows = Math.max(histS.todayRows, id); histS.contig = (await hist.info(d)).contig; } } histS.days = await hist.days(); histMem.series = null; return n; }, remoteTake: (name, d, t, row) => { const p = packs.get(`r-${name}`) || addPack(new Pack(`r-${name}`, name, { remote: true })); p.remoteLive = true; return p.take(d, t, row); }, flushHistory, backupHistory, restoreHistory, histRequest, requestHistory, storeReceived, renderKnown, tarParse, clearHistory: freshHistory, maintainHistory, histList: () => hist.days(), histInfo: (d) => hist.info(d), histRows: (d, after, limit) => hist.rows(d, after, limit), histQuery: (q) => hist.query(q), histSlow: (ms) => hist.slow(ms), castTimeouts: (ms, tvMs) => { if (ms) castFlowMs = ms; if (tvMs) castTvMs = tvMs; }, castFlow: () => ({ busy: castS.busy, phase: castS.phase, requestAt: castS.requestAt }), renderTv: () => renderTv(), tvInfoSeen, tvRequest, tvNow, tvReq: () => ({ ...tvReqS }), activeLabel: () => (active ? active.label : null), histSpin: (ms) => hist.spin(ms), histCorrupt: (day) => hist.corrupt(day), histRestart: () => hist.b.restart(), histStats: () => hist.statsLine(), histInsert: (d, rows) => hist.insert(d, rows), histTimeouts: (t) => Object.assign(hist.timeouts, t), histStuckSilent: (ms) => { hist.stuckSilentMs = ms; }, histStatsRaw: () => JSON.parse(JSON.stringify(hist.stats)), histExport: (d) => hist.exportDay(d), gzipBytes, packIds: () => [...packs.keys()], cutState: () => { const c = cutFor(active); return { pct: c.pct, mode: c.mode, v: c.v, learn: c.learn, from: cutSet().from, loading: active ? active.learnLoading : false }; }, helloCut: (v) => helloCutSeen(v), tab: () => ({ id: TAB.id, how: TAB.how, why: TAB.why, role: TAB.role }), tabKey: (name) => tk(name), hasStores: async () => hist.stores(), connState: () => (active && active.cs ? { ...active.cs } : null),
-  uiState: () => ({ ...uiS }), openSheet, closeSheet, setKeepAwake, rxHistFile, compatState: () => compatS, browserInfo: () => browserInfo, histLockOut: () => hist.lockOut(1000, new Error('test')), histOffState: () => ({ off: histOff(), text: $('histOff').textContent, grey: $('trendCard').classList.contains('histoff'), cardShown: !$('trendCard').hidden }), statusState: () => ({ ...statusS }), statusTick, pubLink: () => (publisher ? publisher.link : null), readerState: () => ({ ...readerS, gone: viewer ? viewer.state.gone : null, reader: viewer ? viewer.state.reader : null }), packData: () => (active ? active.data : null),
+  packNames: (id) => { const p = packs.get(id); return p ? [p.label, p.stored] : null; }, uiState: () => ({ ...uiS }), openSheet, closeSheet, setKeepAwake, rxHistFile, compatState: () => compatS, browserInfo: () => browserInfo, histLockOut: () => hist.lockOut(1000, new Error('test')), histOffState: () => ({ off: histOff(), text: $('histOff').textContent, grey: $('trendCard').classList.contains('histoff'), cardShown: !$('trendCard').hidden }), statusState: () => ({ ...statusS }), statusTick, pubLink: () => (publisher ? publisher.link : null), readerState: () => ({ ...readerS, gone: viewer ? viewer.state.gone : null, reader: viewer ? viewer.state.reader : null }), packData: () => (active ? active.data : null),
   tvFrame: (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; drawTvFrame(c.getContext('2d'), w, h, { tick: 3, ...tvModel() }); return c.toDataURL('image/png'); },
 });
 
@@ -3733,7 +3736,7 @@ alerts = initAlerts({
 function seeBattery(x) {
   let p = packs.get(x.id);
   if (!p) { p = new Pack(x.id, x.name, { native: true }); packs.set(p.id, p); }
-  p.device = { id: x.id, name: x.name }; p.counts = { drops: x.drops, fails: x.fails };
+  p.device = { id: x.id, name: x.name }; p.storeKey = x.key || ''; p.counts = { drops: x.drops, fails: x.fails };
   const changed = APP.follow(x) || p.shownWhy !== x.why || p.shownName !== x.name;
   p.shownWhy = x.why; p.shownName = x.name;
   if (x.info && JSON.stringify(x.info) !== p.infoText) { p.infoText = JSON.stringify(x.info); p.onInfo(x.info); }
