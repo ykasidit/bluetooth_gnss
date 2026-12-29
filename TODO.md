@@ -8,6 +8,8 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
 
 - [ ] Owner: try it on a phone. Nothing of it has run on one: the Bluetooth link to a real JK BMS, two batteries at once, a
       day with the screen off, a restart of the phone, Bluetooth switched off and on by the app (Android 12 and older).
+- [ ] Owner: OK to deploy the relay (proof of the real app) and BatRay page 0.9.112 (its warning)? Both are committed, not
+      live. Then: does a real phone show "On, verified"? No proof from a real phone has been seen yet.
 - [ ] Later: rules that act by themselves (as Home Assistant / ESPHome, on this phone alone). Which actions, over what?
 - [ ] Later: take over the link of the old Chrome reader; a link to the app on the BatRay page (needs a deploy); Thai.
 - [ ] Before Google Play: the direct "ignore battery optimisation" question is restricted there; a privacy policy; the final id.
