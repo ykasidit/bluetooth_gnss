@@ -1,7 +1,7 @@
 // BatRay for Android, the page: asks the shell for the state once a second and shows it. Nothing here is state of its
 // own but what the person has open. Text is set, never built into markup.
 // Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
-import { CHARTS, FRESH_S, RULES, figures, flow, known, packStatus, path, range, shareText, steps, switches, unprovenText } from './page-logic.js';
+import { CHARTS, FRESH_S, RULES, figures, flow, known, packStatus, path, range, shareText, steps, switches, unprovenText, logText } from './page-logic.js';
 
 const $ = (id) => document.getElementById(id);
 const shell = window.shell;
@@ -144,6 +144,7 @@ function show(s) {
   $('shareBtns').hidden = $('shareNew').hidden = !(s.share.on && s.share.link);
   for (const [id] of RULES) { const x = $(`rule_${id}`); if (x) x.checked = !s.off.includes(id); }
   $('btRow').hidden = !s.setup.can_reset; $('btReset').checked = s.bt_reset;
+  $('logOn').checked = s.log.on; const lt = logText(s.log, new Date(), s.running); set($('logNow'), lt); $('logNow').hidden = !lt;
   set($('version'), `BatRay ${s.version}`);
 }
 
@@ -200,6 +201,12 @@ $('shareSend').onclick = () => { call('share_link'); };
 $('shareView').onclick = () => { call('open', { what: 'view' }); };
 $('shareNew').onclick = async () => { if (await ask('Make a new link?', 'The link you sent before gets no more readings. You send the new one to everybody again.', 'New link')) { call('share_new'); refresh(); } };
 $('btReset').onchange = () => { call('bt_reset', { on: $('btReset').checked }); };
+$('logOn').onchange = async () => {
+  const on = $('logOn').checked;
+  if (on) $('logOn').checked = false;
+  if (on && !await ask('Send the log?', 'For finding out what goes wrong on a phone nobody is near. Every 15 minutes its new lines go to clearevo.com until you switch this off: what BatRay did, errors, this phone\'s model, battery names and readings. Not your share link, and not where you are. Only the author reads it; it is deleted after 90 days.', 'Send')) return;
+  call('debug', { on }); refresh();
+};
 $('exit').onclick = async () => { if (await ask('Exit BatRay?', 'Watching and sharing stop until you open it again and tap Start.', 'Exit')) call('exit'); };
 for (const b of document.querySelectorAll('[data-send]')) {
   b.onclick = async () => {

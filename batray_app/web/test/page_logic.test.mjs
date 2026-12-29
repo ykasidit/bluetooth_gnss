@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CHARTS, figures, flow, packStatus, path, range, shareText, span, steps, unprovenText } from '../page-logic.js';
+import { CHARTS, figures, flow, packStatus, path, range, shareText, span, steps, unprovenText, logText } from '../page-logic.js';
 
 const ok = { near: true, bluetooth: true, location: true, battery: true, notify: true, old: false };
 test('a battery says what it is doing, and how old the reading is', () => {
@@ -40,4 +40,12 @@ test('a chart breaks its line at a hole and keeps zero for a current', () => {
 test('the logic touches no browser, and no text is built into markup', () => {
   assert.doesNotMatch(readFileSync(new URL('../page-logic.js', import.meta.url), 'utf8'), /document|window|fetch|setTimeout|Date\.now/);
   assert.doesNotMatch(readFileSync(new URL('../main.js', import.meta.url), 'utf8'), /innerHTML|\.then\(/);
+});
+
+test('the log\'s upload is said as long as it is on', () => {
+  const now = new Date(2026, 11, 29, 15, 0);
+  assert.equal(logText({ on: false, sent_at: 1, why: 'x' }, now, true), '');
+  assert.equal(logText({ on: true, sent_at: 0, why: '' }, now, true), 'The log is sent to clearevo.com every 15 minutes.');
+  assert.match(logText({ on: true, sent_at: +new Date(2026, 11, 29, 9, 5), why: '' }, now, true), /Last sent 09:05\./);
+  assert.match(logText({ on: true, sent_at: 0, why: 'no network' }, now, false), /while BatRay is watching\. The last try failed \(no network\)/);
 });

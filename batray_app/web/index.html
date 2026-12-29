@@ -76,9 +76,11 @@ dialog .btns{justify-content:flex-end}
     <button class="text" id="shareNew" hidden>Make a new link</button></section>
   <section class="card" id="more">
     <details><summary>Alerts on this phone</summary><div id="rules"></div></details>
+    <div class="dim" id="logNow" role="status" hidden></div>
     <details><summary>Readings and log</summary>
       <p class="dim">Every reading is kept on this phone, one file a day, up to 1 GB. The oldest day goes first.</p>
-      <div class="btns"><button data-send="1">Send today's readings</button><button data-send="7">Send 7 days</button><button data-send="log">Send the log</button></div></details>
+      <div class="btns"><button data-send="1">Send today's readings</button><button data-send="7">Send 7 days</button><button data-send="log">Send the log</button></div>
+      <label class="row"><div>Send the log to clearevo.com every 15 minutes</div><input type="checkbox" role="switch" class="sw" id="logOn"></label></details>
     <label class="row" id="btRow" hidden><div>Restart Bluetooth when no battery answers for 10 minutes, and switch it on when it is off that long</div><input type="checkbox" role="switch" class="sw" id="btReset"></label>
     <div class="row"><div class="dim" id="version"></div><button class="text" id="exit">Exit app</button></div></section>
 </main>

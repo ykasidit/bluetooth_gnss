@@ -88,7 +88,8 @@ final class shell_calls {
         }
         final JSONArray off = cfg.optJSONArray("off");
         return new JSONObject().put("version", trace_shell.version(c)).put("watch", cfg.optBoolean("watch")).put("running", w != null).put("packs", out).put("share", sh)
-                .put("off", off == null ? new JSONArray() : off).put("bt_reset", cfg.optBoolean("bt_reset", true)).put("setup", setup(c)).put("days", day_log.days(c.getFilesDir()).size());
+                .put("off", off == null ? new JSONArray() : off).put("bt_reset", cfg.optBoolean("bt_reset", true)).put("setup", setup(c))
+                .put("log", new JSONObject().put("on", cfg.optBoolean("debug")).put("sent_at", w == null ? 0 : w.upload.sent_wall).put("why", w == null ? "" : w.upload.why)).put("days", day_log.days(c.getFilesDir()).size());
     }
 
     private static void live(JSONObject o, bms_link.view v, long now, @Nullable String active) throws JSONException {
@@ -120,6 +121,12 @@ final class shell_calls {
                 break;
             case "share":
                 c = (s) -> s.put("share", store.share(s).put("on", a.getBoolean("on")).put("name", share_logic.clean_name(a.optString("name"))));
+                break;
+            case "debug": // from now on, and a little of what went before
+                c = (s) -> {
+                    s.put("debug", a.getBoolean("on"));
+                    s.remove("log_at");
+                };
                 break;
             case "share_new": // the old link shows nothing new any more
                 c = (s) -> {

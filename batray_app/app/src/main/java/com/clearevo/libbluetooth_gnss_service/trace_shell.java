@@ -48,6 +48,11 @@ public final class trace_shell {
             Log.d("start", "an earlier run ended " + Log.format(x.getTimestamp()) + ": " + app_trace.reason_name(x.getReason()) + ", " + app_trace.importance_name(x.getImportance()) + ", " + x.getDescription());
     }
 
+    /** The first line of a log that goes to clearevo.com, as its server wants it. */
+    public static String head(Context c) {
+        return "BatRay v" + version(c) + " Android | " + Build.MANUFACTURER + " " + Build.MODEL + " | Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")";
+    }
+
     public static String version(Context c) {
         try {
             final String v = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;

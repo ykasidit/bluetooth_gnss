@@ -65,6 +65,7 @@ final class watcher implements relay.source {
     private final Map<Integer, Long> known_since = new TreeMap<>();
     private long last_look = -LOOK_MS, last_show = -SHOW_MS, last_beat, last_reset;
     private int resets;
+    final log_upload upload;
     private JSONObject last_cfg = new JSONObject();
     private boolean enable_owed, seen_off;
     private long owed_at, off_since;
@@ -78,6 +79,7 @@ final class watcher implements relay.source {
         this.ctx = ctx;
         this.sh = sh;
         this.dir = ctx.getFilesDir();
+        this.upload = new log_upload(dir, Log.getTraceLog(ctx), () -> trace_shell.head(ctx), this);
     }
 
     static long now() {
@@ -103,6 +105,7 @@ final class watcher implements relay.source {
         enable_owed = store.load(dir).optBoolean("bt_owed"); // we switched it off, and the process ended before it was on again
         owed_at = now();
         boolean read = true;
+        upload.start();
         while (!stop.get()) {
             try {
                 final JSONObject cfg = read ? store.load_or_null(dir) : null;
@@ -127,6 +130,7 @@ final class watcher implements relay.source {
         final relay.job j = job.getAndSet(null);
         if (j != null)
             relay.stop(j);
+        relay.stop(upload.j);
         flush();
         Log.d(TAG, "watch: ended");
     }
@@ -225,6 +229,7 @@ final class watcher implements relay.source {
     private void look(long now) throws JSONException {
         final JSONObject now_cfg = store.load_or_null(dir), cfg = now_cfg == null ? last_cfg : now_cfg;
         last_cfg = cfg;
+        upload.on = cfg.optBoolean("debug");
         final List<String> off = new ArrayList<>();
         final JSONArray o = cfg.optJSONArray("off");
         for (int i = 0; o != null && i < o.length(); i++)

@@ -67,6 +67,14 @@ export function steps(s) {
   return l;
 }
 
+/** The log's upload, always in sight while it is on. */
+export function logText(l, now, running) {
+  if (!l.on) return '';
+  const t = l.sent_at ? new Date(l.sent_at) : null;
+  const last = t ? ` Last sent ${t.toDateString() === now.toDateString() ? '' : `${t.toLocaleDateString()} `}${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}.` : '';
+  return `The log is sent to clearevo.com every 15 minutes${running ? '' : ' while BatRay is watching'}.${last}${l.why ? ` The last try failed (${l.why}).` : ''}`;
+}
+
 /** Loud, beside the switch: this phone did not prove to the server that it runs the real BatRay. */
 export function unprovenText(h) {
   return h.on && h.unproven ? `Not verified: ${h.unproven}. Sharing works, but on a day when the live server is misused by others, unverified shares are the first to stop.` : '';

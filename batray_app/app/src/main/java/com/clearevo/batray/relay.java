@@ -321,14 +321,19 @@ public final class relay {
 
     /** One request to the relay; the answer's status and body (capped). */
     static answer http(job j, String method, String path, String send) throws IOException {
+        return http(j, method, path, send.getBytes(StandardCharsets.UTF_8), "application/json");
+    }
+
+    static answer http(job j, String method, String path, byte[] send, String type) throws IOException {
         final Socket s = open(j);
         try {
             final String host = host();
             final String req = method + " " + path + " HTTP/1.1\r\nHost: " + host + "\r\nOrigin: " + share_logic.ORIGIN
-                    + "\r\nUser-Agent: BatRay-Android\r\nAccept: application/json\r\nContent-Type: application/json\r\n"
-                    + "Content-Length: " + send.length() + "\r\nConnection: close\r\n\r\n" + send; // ASCII: base64 in JSON
+                    + "\r\nUser-Agent: BatRay-Android\r\nAccept: application/json\r\nContent-Type: " + type + "\r\n"
+                    + "Content-Length: " + send.length + "\r\nConnection: close\r\n\r\n";
             s.setSoTimeout(share_logic.HTTP_MS);
             s.getOutputStream().write(req.getBytes(StandardCharsets.US_ASCII));
+            s.getOutputStream().write(send);
             s.getOutputStream().flush();
             final InputStream in = new BufferedInputStream(s.getInputStream());
             final String sl = line(in);

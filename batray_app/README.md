@@ -29,3 +29,9 @@ our signed app on an unmodified, locked phone. A
 room is made without it and the proof follows (only a relay that makes no more rooms that day is shown it at once), so
 nothing about it can stop a share or change its link. The chip is asked at most every three hours while unproven. The page says
 "verified", or loudly why not. A relay that does not ask is no reason for a notice. Not tried on a real phone.
+
+## The log to clearevo.com
+
+"Send the log to clearevo.com every 15 minutes" is off until the person says yes to what it holds, and is said on the
+screen as long as it is on. `log_upload`: new whole lines only, to the BatRay page's own `/batray/api/log` (90 days, read
+by the author), 1 MB at most at once, 256 KB of what went before the first time; what fails comes again, over a restart too.
