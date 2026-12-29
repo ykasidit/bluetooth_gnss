@@ -1,93 +1,521 @@
 <!doctype html>
-<!-- BatRay for Android by ClearEvo.com. Copyright (C) 2026 Kasidit Yusuf. Free software, GNU GPL v2 or later; NO WARRANTY. -->
+<!--
+  BatRay by ClearEvo.com - JK BMS monitor over Web Bluetooth
+  Copyright (C) 2026 Kasidit Yusuf
+  Free software under the GNU General Public License v2 (see LICENSE); NO WARRANTY.
+  Source: https://github.com/ykasidit/clearevo_online_tools
+  https://www.clearevo.com/
+-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BatRay</title>
-<link rel="icon" href="data:,">
+<title>BatRay by ClearEvo.com - JK BMS monitor in Chrome, watch your battery live from anywhere</title>
+<meta name="description" content="Read your JiKong (JK) BMS from Chrome over Web Bluetooth: pack voltage, state of charge, current, power, per-cell voltages, temperatures, capacity, cycles and the configured protection settings. Nothing to install, nothing uploaded; frame layout chosen from the firmware version and cross-checked against the cell sum.">
+<link rel="stylesheet" href="uplot.css">
+<link rel="icon" href="data:image/svg+xml,<svg viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'><rect width='64' height='64' rx='13' fill='%230c2035'/><path d='M32 14 C24 14 12 20 5 29 C15 29 23 34 28 41 L32 46 L36 41 C41 34 49 29 59 29 C52 20 40 14 32 14 Z' fill='%231c5680' stroke='%235bb6e6' stroke-width='3' stroke-linejoin='round'/><path d='M32 46 C33.5 51 30.5 55 33 60' fill='none' stroke='%235bb6e6' stroke-width='3' stroke-linecap='round'/><path d='M27 15 C25 12.5 24 10 25.5 7.5 M37 15 C39 12.5 40 10 38.5 7.5' fill='none' stroke='%235bb6e6' stroke-width='3' stroke-linecap='round'/><g fill='%23cdefff'><circle cx='27.5' cy='21' r='2'/><circle cx='36.5' cy='21' r='2'/></g><path d='M23 28 H29 M35 28 H41 M25 32 H29 M35 32 H39' stroke='%230a2338' stroke-width='2' stroke-linecap='round'/></svg>">
+<meta name="theme-color" content="#0c2035">
 <style>
-:root{--bg:#070f18;--card:#0d1f33;--line:#1c3550;--ink:#e6eef7;--dim:#a7bccf;--blue:#5bb6e6;--btn:#1f6f9e;--good:#5fd39a;--warn:#ffd24a;--bad:#ff8a80}
-*{box-sizing:border-box}
-html{background:var(--bg)}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+/* ClearEvo instrument dark theme - same chrome as the DICOM viewer (original UI, no vendor copy) */
+html,body{height:100%;margin:0;background:#070f18;color:#cdd9e5;font-family:'Segoe UI',Tahoma,'DejaVu Sans',Arial,sans-serif;font-size:12px}
+body{overflow:hidden}
+@supports (height:100dvh){html,body{height:100dvh}}
+button,select,input{font-family:inherit}
 [hidden]{display:none!important}
-header{display:flex;align-items:center;gap:12px;height:56px;padding:0 16px;position:sticky;top:0;background:var(--bg);z-index:2}
-h1{font-size:20px;font-weight:500;margin:0;flex:1}
-main{display:grid;gap:12px;padding:4px 12px 32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start;max-width:1200px;margin:0 auto}
-.card{background:var(--card);border-radius:16px;padding:16px;min-width:0}
-.wide{grid-column:1/-1}
-h2{font-size:18px;font-weight:500;margin:0;overflow-wrap:anywhere}
-.row{display:flex;align-items:center;gap:12px;min-height:48px}
-.row>:first-child{flex:1;min-width:0}
-.dim{color:var(--dim);font-size:14px}
-.loud{margin:10px 0 0;padding:10px 12px;border:1px solid var(--warn);border-radius:12px;color:var(--warn)}.good{color:var(--good)}.busy{color:var(--warn)}.bad{color:var(--bad)}.off{color:var(--dim)}
-button{font:inherit;font-weight:500;color:var(--ink);background:#183350;border:0;border-radius:24px;min-height:48px;padding:0 20px;flex:none}
-button:active{filter:brightness(1.3)}
-button.main{background:var(--btn);color:#fff}
-button.text{background:none;color:var(--blue);padding:0 12px}
-button[aria-pressed=true]{background:var(--btn);color:#fff}
-.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.soc{display:flex;align-items:baseline;gap:12px;margin:8px 0 4px;font-variant-numeric:tabular-nums}
-.soc b{font-size:52px;font-weight:500;line-height:1.1}
-.soc span{font-size:18px}
-.bar{height:10px;border-radius:5px;background:#183350;overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:var(--good)}
-.bar.low i{background:var(--warn)}.bar.crit i{background:var(--bad)}
-.old{opacity:.5}
-.figs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 8px;margin:16px 0 8px;font-variant-numeric:tabular-nums}
-.figs div{min-width:0}.figs b{display:block;font-weight:500}.figs small{color:var(--dim);font-size:13px}
-.alarm{background:#4a1d22;border-radius:12px;padding:10px 12px;margin-top:8px}
-.chart{width:100%;height:150px;display:block;margin-top:8px;overflow:visible}
-.chart text{fill:var(--dim);font-size:12px}
-details summary{min-height:48px;display:flex;align-items:center;color:var(--blue);list-style:none;font-weight:500}
-summary::-webkit-details-marker{display:none}
-summary::after{content:'';width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 4px 0 auto}
-details[open]>summary::after{transform:rotate(225deg);margin-top:4px}
-#steps .row{padding:8px 0}
-.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:4px 12px;font-size:14px;font-variant-numeric:tabular-nums}
-input[type=text]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid #47637f;border-radius:8px;height:48px;padding:0 12px;width:100%}
-.sw{appearance:none;-webkit-appearance:none;width:52px;height:32px;border-radius:16px;background:#33475c;position:relative;flex:none;margin:8px 0}
-.sw::after{content:'';position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#cdd9e5;transition:transform .15s}
-.sw:checked{background:var(--btn)}.sw:checked::after{transform:translateX(20px);background:#fff}
-label.row{cursor:pointer}
-dialog{background:#142a42;color:var(--ink);border:0;border-radius:24px;padding:24px;width:min(420px,calc(100vw - 32px))}
-dialog::backdrop{background:#000a}
-dialog p{margin:12px 0}
-dialog .btns{justify-content:flex-end}
-:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+#app{display:flex;flex-direction:column;position:absolute;inset:0}
+.title-bar{display:flex;align-items:center;gap:8px;background:#0d1f33;border-bottom:1px solid #1c3550;padding:6px 12px}
+.title-bar-text{font-weight:600;color:#e6eef7;letter-spacing:.3px;overflow:hidden;white-space:nowrap;flex:1;display:flex;align-items:center;gap:8px;padding-right:140px}
+.title-bar-text svg{width:22px;height:22px;flex:0 0 auto}
+.title-bar-controls{position:fixed;top:8px;right:12px;display:flex;align-items:center;z-index:999}
+.title-bar .fontbtn{width:24px;height:18px;font:bold 10px Tahoma,sans-serif;color:#cdd9e5;background:#183350;border:1px solid #2aa9e0;border-radius:4px;cursor:pointer;padding:0;margin-left:3px}
+.toolbar{display:flex;gap:1px;align-items:stretch;flex-wrap:wrap;background:#0d1f33;border-bottom:1px solid #1c3550;padding:4px 8px}
+.tbrow{display:flex;gap:1px;align-items:stretch;flex:1 1 auto;min-width:0}
+.tbtn{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:transparent;border:1px solid transparent;border-radius:6px;color:#a7bccf;padding:4px 9px;min-width:46px;cursor:pointer;font-size:10px;line-height:1}
+.tbtn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tbtn:hover{background:#183350;color:#e9f2fb}
+.tbtn.on{background:#0d3a5c;border-color:#2aa9e0;color:#8fd8ff}
+.tbtn.busy{background:#0b2a44;border-color:#2aa9e0;border-style:dashed;color:#8fd8ff;animation:busyPulse 1.2s ease-in-out infinite}
+@keyframes busyPulse{50%{opacity:.55}}
+body.lowpower .tbtn.busy{animation:none}
+@media (prefers-reduced-motion:reduce){.tbtn.busy{animation:none}}
+.tbtn:disabled{opacity:.4;cursor:default;background:transparent}
+.tsep{width:1px;align-self:center;height:30px;background:#1c3550;margin:0 5px}
+.toolbar label.chk{align-self:center;color:#a7bccf;font-size:11px;display:flex;align-items:center;gap:5px;cursor:pointer;padding:0 6px}
+.toolbar label.chk input{accent-color:#2aa9e0}
+#stat{margin-left:auto;align-self:center;color:#7fb0d8;font-size:11px;padding:0 6px;text-align:right}
+#stat.good{color:#5fd39a}#stat.bad{color:#ff8a80}#stat.demo{color:#ffd24a}
+#main{flex:1;overflow:auto;min-height:0;padding:12px 14px 20px}
+.panel{max-width:1100px;margin:0 auto}
+#flowCard{padding:8px 12px 4px;position:relative}
+#flow{display:block;width:100%;max-width:640px;height:auto;margin:0 auto}
+#flow.portrait{max-width:none;max-height:62vh;margin:0 auto}
+/* portrait / full screen: the picture is big, so are its numbers */
+#flow.portrait #fSoc{font-size:40px}#flow.portrait #fSoh,#flow.portrait #fSysLbl{font-size:17px}#flow.portrait #fPower{font-size:30px}#flow.portrait #fAmps{font-size:18px}#flow.portrait #fEta{font-size:17px}#flow.portrait #updated{font-size:13px}
+#flowCard.full .chip,#flowCard:fullscreen .chip{font-size:14px;padding:4px 12px}
+@media (max-width:700px){.chip{font-size:12px;padding:3px 10px}}
+#flowFull{position:absolute;top:2px;right:6px;z-index:2;text-decoration:none;font-size:18px;color:#7fb0d8;line-height:1;padding:4px 6px}
+/* full screen: the picture and its chips fill the viewport (Fullscreen API where it exists, fixed overlay otherwise) */
+#flowCard.full,#flowCard:fullscreen{position:fixed;inset:0;z-index:60;margin:0;border:none;border-radius:0;background:#0a1626;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:8px}
+#flowCard.full #flow,#flowCard:fullscreen #flow{width:100%;max-width:none;max-height:calc(100vh - 90px);flex:0 1 auto}
+#flowCard.full .chips,#flowCard:fullscreen .chips{justify-content:center}
+#flowCard.full #flowFull,#flowCard:fullscreen #flowFull{top:auto;bottom:10px;right:12px;font-size:24px;color:#cdd9e5;border:1px solid #26476a;border-radius:8px;padding:6px 12px;background:#12283f}
+#notesCard .check{margin-top:6px}#notesCard .check:first-of-type{margin-top:0}
+#fFill{fill:#12283f}
+#fFill.on{fill:#2aa9e0}
+#fFill.on.low{fill:#ffb74d}
+#fFill.on.crit{fill:#e0685f}
+@keyframes flowIn{to{stroke-dashoffset:52}}
+@keyframes flowOut{to{stroke-dashoffset:-52}}
+#fDash.chg{stroke:#5fd39a;animation:flowIn 1.2s linear infinite}
+#fDash.dis{stroke:#ffb74d;animation:flowOut 1.2s linear infinite}
+#fPower.chg{fill:#5fd39a}#fPower.dis{fill:#ffb74d}
+.arr path{fill:none;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+#fArrOut path{stroke:#ffb74d}#fArrIn path{stroke:#5fd39a}
+.arr{display:none}.arr.show{display:inline}
+#offline{display:none;position:sticky;top:0;z-index:5;height:0;overflow:visible}
+body.offline #offline{display:block}
+#offline .box{margin:28px auto 0;max-width:420px;background:#0d1f33;border:1px solid #2f6a8f;border-radius:12px;padding:20px 22px;box-shadow:0 8px 40px rgba(0,0,0,.6);display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+#offlineTxt{font:600 15px 'Segoe UI',Tahoma,sans-serif;color:#eaf4ff}
+#reIdle,#reState{display:flex;flex-direction:column;align-items:center;gap:12px}
+#reState[hidden],#reIdle[hidden]{display:none}
+#reCount{font:600 14px 'DejaVu Sans Mono',monospace;color:#ffd24a;line-height:1.5}
+.demobtn .bt{width:20px;height:20px;vertical-align:-4px;margin-right:8px}
+body.offline #readouts{filter:grayscale(1);opacity:.45}
+body.offline #fDash{animation:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 4px 2px;font:11px 'DejaVu Sans Mono',monospace}
+.chip{border:1px solid #1c3550;border-radius:12px;padding:2px 9px;color:#a7bccf;background:#0a1626;white-space:nowrap}
+.chip.ok{color:#5fd39a;border-color:#2b5a45}.chip.bad{color:#ff8a80;border-color:#7a2f2a;font-weight:700}.chip.warn{color:#ffd24a;border-color:#6b5a1a}
+#etaLine{display:block;line-height:1.8}
+#etaLine input[type=number]{width:52px;background:#12283f;color:#cdd9e5;border:1px solid #26476a;border-radius:4px;padding:1px 4px;font:inherit}#etaLine #cutoffV{width:64px}
+.cutopt{display:block}.cutopt label{cursor:pointer}.cutopt input[type=radio]{accent-color:#4ec4e0;vertical-align:middle}.cutnote{color:#a7bccf;margin:2px 0 4px}#cutNote{color:#cdd9e5}
+.ranges{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.ranges button{background:#12283f;color:#cdd9e5;border:1px solid #26476a;border-radius:8px;padding:4px 12px;font:inherit;cursor:pointer}.ranges button.on{background:#1c5680;border-color:#2aa9e0;color:#fff}#trend{width:100%;min-height:200px}.params button{--line:#cdd9e5;display:inline-flex;align-items:center;gap:6px;padding:4px 10px}.params button .dot{width:9px;height:9px;border-radius:50%;background:#3a5878;flex:none}.params button.on{background:#12283f;border-color:var(--line);color:#fff}.params button.on .dot{background:var(--line)}.params button .val{color:#9fb3c8;font-variant-numeric:tabular-nums}.params button.on .val{color:var(--line)}.params button .val:empty{display:none}#trend .uplot{font-family:'Segoe UI',Tahoma,sans-serif}#trend .u-select{background:rgba(74,169,224,.25)}
+.serverNote{color:#8fa6bd;font-size:12px;line-height:1.5;padding:2px 12px 6px}.serverNote a{color:#4aa9e0}.tvpanel .serverNote{padding:0}
+.storage{margin:10px 0 6px;border:1px solid #1c3550;border-radius:8px;background:#0d1f33;overflow:hidden}.stHead{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;background:#12283f;font-weight:600;color:#eaf4ff}.stHead span:last-child{color:#4aa9e0;font-weight:400}.stRow{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-top:1px solid #1c3550}.stName{display:flex;flex-direction:column;min-width:0}.stSize{color:#8fa6bd;font-size:12px}.stBtns{display:flex;gap:6px;flex-wrap:wrap}.stBtn{background:#12283f;color:#cdd9e5;border:1px solid #26476a;border-radius:8px;padding:4px 10px;font:inherit;font-size:13px;cursor:pointer}.stBtn.danger{border-color:#7a3a3a;color:#ff8a80}.stBtn[hidden]{display:none}
+.sheetBox .items{display:flex;flex-direction:column;gap:6px;margin:6px 0}.sheetBox .item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;background:#0d1f33;border:1px solid #1c3550;border-radius:8px}.sheetBox .item .nm{font-family:'DejaVu Sans Mono',monospace;font-size:12px;color:#cdd9e5;word-break:break-all}.sheetBox .item .sz{color:#8fa6bd;font-size:12px;white-space:nowrap}.sheetBox .item .stBtn{flex:0 0 auto}
+.prog{height:8px;background:#12283f;border:1px solid #1c3550;border-radius:5px;overflow:hidden;margin-top:8px}.prog .bar{height:100%;background:#2aa9e0;transition:width .5s linear}
+#trend{width:100%;height:130px;display:block;background:#0a1626;border:1px solid #1c3550;border-radius:6px}
+.check{margin:10px 0 0;font:11px 'DejaVu Sans Mono',monospace;color:#6f8aa6;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.check .ok{color:#5fd39a}.check .warn{color:#ffd24a}
+#frontNote,#frontNotif,#frontTone{display:block;margin:6px 0;padding:8px 10px;border:1px solid #8a6a1a;border-radius:8px;background:rgba(255,210,74,.08);color:#ffe4a0;line-height:1.5}#frontNote b,#frontNotif b{color:#ffd24a}   /* 0.9.104: the reader must stay in front - said where it is read */
+.card{background:#0a1626;border:1px solid #1c3550;border-radius:8px;margin-top:10px;padding:10px 12px}
+.card h2{margin:0 0 8px;font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:#7fb0d8;font-weight:600;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.card h2 .note{text-transform:none;letter-spacing:0;font-weight:400;color:#6f8aa6}
+#cellsWrap{overflow-x:auto}
+#cells{display:flex;gap:4px;align-items:flex-end;height:96px;min-width:max-content;padding:0 2px}
+.cell{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;width:40px;height:100%;gap:3px}
+.cell .bar{width:100%;background:#1c5680;border:1px solid #2aa9e0;border-bottom:none;border-radius:3px 3px 0 0;min-height:3px;transition:height .3s}
+.cell.min .bar{background:#4a3a12;border-color:#ffd24a}
+.cell.max .bar{background:#0d3a5c;border-color:#8fe3ff}
+.cell .mv{font:10px 'DejaVu Sans Mono',monospace;color:#a7bccf;white-space:nowrap}
+.cell .n{font-size:9px;color:#5f7a94}
+#cellsEmpty{color:#6f8aa6;font-size:11px;padding:6px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1px;background:#1c3550;border:1px solid #1c3550;border-radius:6px;overflow:hidden}
+.grid .kv{background:#0a1626;padding:7px 10px;display:flex;justify-content:space-between;gap:8px}
+.grid .kv .k{color:#7fb0d8;font-size:11px}
+.grid .kv .v{font:12px 'DejaVu Sans Mono',monospace;color:#cdd9e5;font-variant-numeric:tabular-nums}
+details.card summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:#7fb0d8;font-weight:600}
+details.card summary::-webkit-details-marker{display:none}
+details.card summary .note{text-transform:none;letter-spacing:0;font-weight:400;color:#6f8aa6}
+details.card summary::before{content:'▸';color:#4aa9e0}
+details[open].card summary::before{content:'▾'}
+details.card .hint{display:flex;gap:10px;align-items:flex-start;margin-top:8px;color:#a7bccf;font-size:11px;line-height:1.5}
+details.card .hint .tbtn{flex:0 0 auto;border-color:#26476a;background:#12283f}
+details.card .hint a{color:#4aa9e0}
+pre#log{background:#050b12;border:1px solid #1c3550;border-radius:6px;padding:10px;max-height:240px;overflow:auto;margin:8px 0 0;font:11px/1.55 'DejaVu Sans Mono',monospace;color:#a7bccf;white-space:pre-wrap;word-break:break-all}
+.linkbtn{background:none;border:none;color:#4aa9e0;text-decoration:underline;cursor:pointer;font:12px 'Segoe UI',Tahoma,sans-serif;padding:2px}
+.linkbtn:hover{color:#8fd0ff}
+.demobtn.known{background:linear-gradient(#2e9e5a,#1c6f3d);border-color:#5fd39a;margin-bottom:2px}
+.demobtn{font:600 14px 'Segoe UI',Tahoma,sans-serif;color:#fff;background:linear-gradient(#1c86c8,#125a92);border:1px solid #2aa9e0;border-radius:7px;padding:11px 20px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.demobtn:hover{background:linear-gradient(#2a96d8,#1a6aa2)}
+.demobtn:disabled{background:#183350;border-color:#26476a;color:#7f97ad;cursor:default;box-shadow:none}
+#empty[hidden]{display:none}
+#empty{display:flex;flex-direction:column;align-items:center;text-align:center;color:#9fb3c8;gap:12px;padding:26px 16px 10px}
+#empty>svg{width:88px;height:88px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.5))}
+#emptyTxt{font:14px Tahoma,'Segoe UI',sans-serif;max-width:520px;line-height:1.5}
+#emptyWhy{font:12px Tahoma,'Segoe UI',sans-serif;max-width:520px;line-height:1.5;color:#7f97ad}
+#loading{display:none;position:sticky;top:0;z-index:4;margin:-12px -14px 10px;background:#0d1f33;border-bottom:1px solid #1c3550;color:#8fd8ff;font:600 11px Tahoma,sans-serif;padding:6px 12px 7px;align-items:center;gap:10px}
+body.loading #loading{display:flex}
+#loading .track{flex:0 0 140px;height:5px;background:#12283f;border-radius:3px;overflow:hidden}
+#loading .bar{width:40%;height:100%;background:#2aa9e0;border-radius:3px;animation:loadSlide 1.1s ease-in-out infinite alternate}
+@keyframes loadSlide{from{transform:translateX(-60%)}to{transform:translateX(220%)}}
+#demoBadge{display:none;position:sticky;top:0;z-index:5;margin:-12px -14px 10px;background:#4a3a12;color:#ffd24a;border-bottom:1px solid #ffd24a;text-align:center;font:600 11px Tahoma,sans-serif;padding:4px 8px;letter-spacing:.5px}
+body.demo #demoBadge{display:block}
+#demoBadge button{margin-left:12px;background:transparent;border:1px solid #ffd24a;color:#ffd24a;border-radius:5px;padding:2px 9px;font:600 11px Tahoma,sans-serif;cursor:pointer;vertical-align:middle}
+#demoBadge button:hover{background:#ffd24a;color:#1a1200}
+.chipbar[hidden],#packBar[hidden],#shareLink[hidden],#qrPanel[hidden],#qrShow[hidden]{display:none!important}
+.item.ck{justify-content:flex-start;align-items:flex-start}.item.ck .mk{flex:0 0 18px;font-weight:700;font-size:15px;line-height:20px}.ck-ok .mk,.ck-done .mk{color:#7ddc8a}.ck-missing .mk{color:#ff8a80}.ck-todo .mk,.ck-unknown .mk{color:#ffd24a}.item.ck .cb{flex:1 1 auto;min-width:0}.item.ck .cn{color:#cdd9e5;font-size:13px}.item.ck .ch{color:#8fa6bd;font-size:12px;margin-top:2px}
+.histoff #trend,.histoff #histRanges,.histoff #histParams,.histoff #trendEnergy,.histoff #stHist{opacity:.35;pointer-events:none}
+#histOff{color:#ffd99a}
+.bootFail{margin:12px;padding:12px;border:2px solid #ffd24a;border-radius:8px;background:#2a2410;color:#ffe9a8;font:14px/1.5 'Segoe UI',Tahoma,sans-serif}
+.readerOff{margin:8px 12px 0;padding:10px 12px;border:1px solid #6b4d1e;border-radius:8px;background:#22190a;color:#ffd99a;font:13px/1.45 'Segoe UI',Tahoma,sans-serif;cursor:pointer}
+.readerOff b{color:#ffe9a8}
+.readerOff .more{color:#9fc6e8;text-decoration:underline}
+#phoneWarn,#linkWarn{cursor:default}#phoneWarn.low{border-color:#b33;background:#2a0f0f;color:#ffb3b3;font-weight:600}
+.chname{font:600 18px 'Segoe UI',Tahoma,sans-serif;color:#eaf4ff;text-align:center;letter-spacing:.3px}
+#viewName{margin:2px 0 8px;color:#8fe3ff;font-size:20px}#viewName[hidden]{display:none}
+.qrpanel .chname{color:#123}
+#shareName{background:#12283f;color:#cdd9e5;border:1px solid #26476a;border-radius:4px;padding:3px 6px;font:13px 'Segoe UI',Tahoma,sans-serif;max-width:min(260px,100%)}
+.tvpanel{padding:4px 0 2px;font:12px 'Segoe UI',Tahoma,sans-serif;color:#cdd9e5;display:flex;flex-direction:column;gap:8px}
+details.card[hidden]{display:none}details.card>summary{cursor:pointer;font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:#7fb0d8;font-weight:600;display:flex;gap:10px;align-items:center;flex-wrap:wrap;list-style:none}
+details.card>summary::-webkit-details-marker{display:none}details.card>summary::before{content:'▸';font-size:11px}details.card[open]>summary::before{content:'▾'}
+details.card>summary .note{text-transform:none;letter-spacing:0;font-weight:400;color:#6f8aa6}details.card>summary .linkbtn{margin-left:auto}.tvnote{color:#a7bccf;line-height:1.5}.tvnote.tvstep{color:#eaf4ff;font-weight:600;margin-top:6px}.tvnote.warn{color:#ffd24a}.tvrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#tvVideo,#tvLocal{width:100%;aspect-ratio:16/9;background:#000;border:1px solid #1c3550;border-radius:6px;display:block}#tvQr{background:#fff;padding:8px;border-radius:6px;width:min(100%,260px);height:auto}
+.tvpanel select,#keepAwake{background:#12283f;color:#cdd9e5;border:1px solid #26476a;border-radius:4px;padding:2px 6px;font:inherit}
+.tvbox{position:relative;display:block;width:min(100%,360px)}.castbtn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:1px solid #26476a;border-radius:8px;background:#12283f;color:#cdd9e5;cursor:pointer;flex:0 0 auto}.castbtn:hover{background:#1a3a5c}.castbtn:disabled{opacity:.45;cursor:default}.castbtn.overlay{position:absolute;top:6px;right:6px;width:40px;height:40px;background:rgba(10,22,36,.72);border-color:rgba(255,255,255,.25)}.casticon,.waiticon{display:block}.castbtn .waiticon{display:none}.castbtn.busy .casticon{display:none}.castbtn.busy .waiticon{display:block}.castbtn.busy{opacity:.55;cursor:wait}
+.tvpanel .qrlink{font:11px 'DejaVu Sans Mono',monospace;word-break:break-all;color:#7fb0d8}
+.qrpanel{display:flex;flex-direction:column;align-items:center;gap:6px;background:#fff;color:#123;padding:12px 12px 10px;margin-top:8px;border-radius:8px;font:12px 'Segoe UI',Tahoma,sans-serif}
+.qrpanel canvas{width:min(78vw,340px);height:auto;image-rendering:pixelated;image-rendering:crisp-edges}
+.qrpanel .qrhint{font-size:13px;color:#123;text-align:center;max-width:340px}
+.qrpanel .qrlink{font:10px monospace;color:#567;word-break:break-all;max-width:340px;text-align:center}
+.qrpanel .linkbtn{color:#1c5680;font-size:13px}
+.chipbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;background:#0e2438;border-bottom:1px solid #1c3550;padding:5px 12px;font:12px 'Segoe UI',Tahoma,sans-serif;color:#cdd9e5}
+.chipbar .dot{width:9px;height:9px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 6px #ff4d4d;animation:blink 1.4s infinite}
+@keyframes blink{50%{opacity:.35}}
+/* Motion is decoration here, never a gate: readings paint on the first frame
+   and nothing waits for an animation to finish (owner rule 2026-09-17, after a
+   JK app update put a gauge animation in front of the first SOC read). */
+@media (prefers-reduced-motion:reduce){#fDash.chg,#fDash.dis,.chipbar .dot,#loading .bar{animation:none}.cell .bar,}
+#shareLink{flex:1 1 220px;min-width:160px;background:#12283f;color:#cdd9e5;border:1px solid #26476a;border-radius:5px;padding:3px 6px;font:11px monospace}
+#packBar{display:flex;flex-wrap:wrap;gap:6px;padding:6px 12px;background:#0b1a2b;border-bottom:1px solid #1c3550}
+.pchip{background:#12283f;border:1px solid #26476a;color:#cdd9e5;border-radius:16px;padding:4px 11px;font:12px 'Segoe UI',Tahoma,sans-serif;cursor:pointer;display:inline-flex;gap:7px;align-items:center}
+.pchip.on{border-color:#5bb6e6;background:#0d3a5c;color:#eaf4ff}
+.pchip.off{opacity:.65}
+.pchip.add{border-style:dashed;color:#8fb3cf}
+.pchip .ps{font-weight:700}.pchip .pi{font-family:'DejaVu Sans Mono',Consolas,monospace;color:#a7bccf}.pchip .pst{font-size:10px;color:#ffd24a}.pchip .pst.off{color:#ff8a8a}
+body.view #empty,body.view #oneApp{display:none}
+.status-bar{background:#0a1626;border-top:1px solid #1c3550;color:#6f8aa6;font-size:11px;padding:4px 12px}
+.status-bar p{margin:0}
+.status-bar a{color:#4aa9e0}
+#toast{position:fixed;left:50%;bottom:48px;transform:translateX(-50%);z-index:1500;background:rgba(9,22,36,.96);border:1px solid #ffd24a;color:#ffe9a8;font:13px/1.5 'Segoe UI',Tahoma,sans-serif;padding:10px 16px;border-radius:9px;max-width:min(520px,90vw);text-align:center;box-shadow:0 2px 12px rgba(0,0,0,.6)}
+#toast[hidden]{display:none}
+#about{position:fixed;inset:0;z-index:2000;display:none;align-items:center;justify-content:center;background:rgba(3,10,18,.72);padding:16px}
+#about p.note{color:#8ea6bd;font-size:12px}
+#about .box{background:#0d1f33;border:1px solid #2f6a8f;border-radius:12px;max-width:560px;width:100%;max-height:88vh;overflow:auto;padding:22px 24px;box-shadow:0 8px 40px rgba(0,0,0,.6);color:#cdd9e5;font:13px/1.6 'Segoe UI',Tahoma,'DejaVu Sans',sans-serif}
+#about a{color:#4aa9e0}
+#about p.learn{border:1px solid #8a6d1f;background:#2a2410;border-radius:8px;padding:10px 12px;color:#f1e3b8}
+@media (max-width:700px){
+  /* one scrolling row of icons, the status line under it, a compact title bar (UI_GUIDELINES.md) */
+  .tbtn .lbl{display:none}.tbtn{min-width:44px;padding:4px 6px;flex:0 0 auto}
+  .toolbar{padding:2px 6px;flex-wrap:wrap}
+  .tbrow{flex:1 1 100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .tbrow::-webkit-scrollbar{display:none}
+  .toolbar label.chk{flex:0 0 auto;white-space:nowrap}
+  .title-bar{padding:4px 10px}.title-bar-text{padding-right:150px;font-size:13px}
+  .title-bar-controls{top:5px;right:8px}.title-bar .fontbtn{min-height:34px;min-width:34px;height:34px;font-size:10px}
+  #stat{flex-basis:100%;text-align:left;padding:2px 4px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+  .chipbar{padding:4px 10px;font-size:11px;gap:6px;flex-wrap:nowrap}
+  .chipbar #liveTxt,.chipbar #viewTxt{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+  #packBar{padding:4px 8px}
+}
+.agrp{margin:8px 0 10px;line-height:1.9}
+.agrp>b{display:block;color:#a7bccf;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+.agrp label.chk{display:flex;flex-wrap:wrap;align-items:center;gap:5px;cursor:pointer}
+.agrp label.chk input[type=checkbox]{accent-color:#2aa9e0}
+.agrp .arow{margin:2px 0 6px 22px}
+.agrp .arow .note,.agrp .note{color:#6f8aa6;font-size:11px;display:block}
+.agrp label.chk .note{display:inline}
+.agrp .note.warn{color:#f0c060}
+.agrp input[type=text],.agrp input[type=password],.agrp input[type=number],.agrp input:not([type]){background:#0b1a2b;color:#e6f0f8;border:1px solid #2a4258;border-radius:3px;padding:2px 5px;font:12px 'Segoe UI',Tahoma,sans-serif;max-width:min(220px,100%)}
+.agrp input[type=number]{width:5em}
+.arule .rl{min-width:14em}
+
+/* ---- UI_GUIDELINES.md: touch targets, bottom sheet, viewer tab bar, low power ---- */
+@media (max-width:700px),(pointer:coarse){
+  .tbtn,.linkbtn,.pchip,.demobtn,#stopDemo,.tabbar button,.sheetBox .opts button,.sheetBox .item .stBtn,.optbtn,.ranges button,.stBtn,#flowFull,details.card>summary,#etaLine input[type=number],.cutopt label,.toolbar label.chk{min-height:48px}
+  .cutopt label{display:inline-flex;align-items:center;gap:6px}
+  .tbtn{min-width:48px}.fontbtn{min-height:40px;min-width:40px}.linkbtn{padding:10px 8px}.pchip{padding:6px 14px}
+  #demoBadge button{min-height:48px;padding:4px 14px}
+}
+.optbtn{background:#12283f;color:#cdd9e5;border:1px solid #26476a;border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer;max-width:100%;text-align:left}
+.optbtn::after{content:' ▾';color:#4aa9e0}
+#gBatt,#gSys,#fPower,#fAmps,#fEta,#strip,#cellsStat,#cells{cursor:pointer}
+#sheet{position:fixed;inset:0;z-index:1800;display:flex;align-items:flex-end;justify-content:center}
+#sheet[hidden]{display:none}
+#sheet .sheetBack{position:absolute;inset:0;background:rgba(3,10,18,.62)}
+.sheetBox{position:relative;width:100%;max-width:560px;max-height:80dvh;overflow:auto;background:#0d1f33;border:1px solid #2f6a8f;border-bottom:none;border-radius:16px 16px 0 0;padding:8px 18px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -8px 40px rgba(0,0,0,.6);color:#cdd9e5;font:14px/1.5 'Segoe UI',Tahoma,sans-serif;touch-action:pan-y;animation:sheetUp .18s ease-out}
+@keyframes sheetUp{from{transform:translateY(40px);opacity:.6}to{transform:none;opacity:1}}
+.sheetBox .grab{width:44px;height:5px;border-radius:3px;background:#3d6389;margin:4px auto 12px}
+.sheetBox h3{margin:0 0 6px;font-size:17px;color:#eaf4ff;font-weight:600}
+.sheetBox .lead{font-size:15px;color:#eaf4ff;margin:0 0 10px}
+.sheetBox .lead.ok{color:#5fd39a}.sheetBox .lead.watch{color:#ffd24a}.sheetBox .lead.act{color:#ff8a80}
+.sheetBox .rows{display:grid;grid-template-columns:1fr auto;gap:5px 14px;color:#8ea6bd;font-size:12px}
+.sheetBox .rows .v{color:#cdd9e5;font-family:'DejaVu Sans Mono',Consolas,monospace;text-align:right}
+.sheetBox .opts{display:flex;flex-direction:column;gap:8px;margin:6px 0}
+.sheetBox .opts button{display:flex;align-items:center;gap:10px;background:#12283f;border:1px solid #26476a;color:#cdd9e5;border-radius:10px;padding:12px 14px;font:15px 'Segoe UI',Tahoma,sans-serif;cursor:pointer;text-align:left}
+.sheetBox .opts button.on{border-color:#2aa9e0;background:#0d3a5c;color:#8fd8ff}
+.sheetBox .opts button.on::before{content:'✓';color:#5fd39a}
+.sheetBox .acts{display:flex;gap:12px;justify-content:flex-end;align-items:center;margin-top:12px}
+.tabbar{display:flex;justify-content:space-around;background:#0d1f33;border-top:1px solid #1c3550;padding:2px 0 calc(2px + env(safe-area-inset-bottom))}
+.tabbar[hidden]{display:none}
+.tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:none;border:none;color:#7fb0d8;font:11px 'Segoe UI',Tahoma,sans-serif;padding:6px 0;cursor:pointer;min-height:52px}
+.tabbar button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tabbar button.on{color:#8fd8ff}.tabbar button.on svg{stroke-width:2.4}
+body.tabbed [data-tab]:not([hidden]){display:none}
+body.tabbed[data-tab=now] [data-tab=now]:not([hidden]),body.tabbed[data-tab=history] [data-tab=history]:not([hidden]){display:block}
+body.tabbed[data-tab=now] details[data-tab=now]:not([hidden]){display:block}
+body.lowpower #fDash.chg,body.lowpower #fDash.dis,body.lowpower .chipbar .dot,body.lowpower #loading .bar,body.lowpower .sheetBox{animation:none}
 </style>
+<script>
+/* BatRay boot trail (0.9.71): each page load's stages go to localStorage before any module runs (the one before is
+   kept as <key>_prev); app.js adds its own and reads the previous load's at start. A load that never gets past
+   'html' (a script that did not load, a stuck page process) says so on screen after 12 s and in the next log.
+   0.9.77: per tab - the key carries this tab's id (sessionStorage); a new tab writes under 'new' and app.js moves it
+   once it has chosen the tab's store (__batrayBootMove). */
+(function () { try {
+  var id = null; try { id = sessionStorage.getItem('batray_tab'); } catch (x) { /* no session storage */ }
+  var k = 'batrayTab:' + (id || 'new') + ':boot', prev = localStorage.getItem(k); if (prev && id) localStorage.setItem(k + '_prev', prev);
+  window.__batrayBootKey = k; window.__batrayBootMove = function (nk) { k = nk; };
+  var b = { t: Date.now(), st: [['html', 0]], err: null }; localStorage.setItem(k, JSON.stringify(b));
+  window.__batrayBoot = function (stage, err) { try { var r = JSON.parse(localStorage.getItem(k) || 'null') || b; r.st.push([stage, Date.now() - r.t]); if (r.st.length > 20) r.st.splice(1, r.st.length - 20); if (err) r.err = String(err).slice(0, 300); localStorage.setItem(k, JSON.stringify(r)); } catch (x) { /* storage full or blocked */ } };
+  addEventListener('error', function (e) { var t = e.target, src = t && t.src ? ' ' + String(t.src).split('/').pop() : '', f = (e.filename || '').split('/').pop(); window.__batrayBoot('error', (e.message || 'load failed') + (f ? ' @' + f + ':' + e.lineno : '') + src); }, true);
+  setTimeout(function () { if (!window.__batrayStarted) { window.__batrayBoot('stuck'); var d = document.getElementById('bootFail'); if (d) d.hidden = false; } }, 12000);
+} catch (x) { /* no storage: nothing to keep */ } })();
+</script>
 </head>
 <body>
-<header><h1 id="title">BatRay</h1><button class="text" id="close" hidden>Done</button></header>
-<main id="home">
-  <section class="card wide" id="setup" hidden><h2>To do</h2><div id="steps"></div></section>
-  <section class="card wide" id="first" hidden><h2>Watch your battery from anywhere</h2>
-    <p>Leave this phone near the battery, on its charger. BatRay reads your JK BMS over Bluetooth all day, with the screen off.</p>
-    <p class="dim">A JK BMS talks to one phone at a time: close BatRay in Chrome, and the JK app, on every other phone first.</p></section>
-  <section class="card wide" id="stopped" hidden><div class="row"><div>BatRay is not watching.</div><button class="main" id="start">Start</button></div></section>
-  <div id="packs" style="display:contents"></div>
-  <section class="card" id="addCard"><button class="main" id="add" style="width:100%">Add a battery</button></section>
-  <section class="card" id="share"><label class="row"><h2>Share live</h2><input type="checkbox" role="switch" class="sw" id="shareOn"></label>
-    <div class="dim" id="shareText" role="status"></div>
-    <p class="loud" id="unproven" hidden></p>
-    <div class="btns" id="shareBtns" hidden><button class="main" id="shareSend">Send the link</button><button id="shareView">Open it here</button></div>
-    <button class="text" id="shareNew" hidden>Make a new link</button></section>
-  <section class="card" id="more">
-    <details><summary>Alerts on this phone</summary><div id="rules"></div></details>
-    <div class="dim" id="logNow" role="status" hidden></div>
-    <details><summary>Readings and log</summary>
-      <p class="dim">Every reading is kept on this phone, one file a day, up to 1 GB. The oldest day goes first.</p>
-      <div class="btns"><button data-send="1">Send today's readings</button><button data-send="7">Send 7 days</button><button data-send="log">Send the log</button></div>
-      <label class="row"><div>Send the log to clearevo.com every 15 minutes</div><input type="checkbox" role="switch" class="sw" id="logOn"></label></details>
-    <label class="row"><div>Reconnect by itself when a battery's connection is lost</div><input type="checkbox" role="switch" class="sw" id="autoConnect"></label>
-    <label class="row"><div>Start again by itself after the phone restarts</div><input type="checkbox" role="switch" class="sw" id="autoStart"></label>
-    <label class="row" id="btRow" hidden><div>Restart Bluetooth when no battery answers for 10 minutes, and switch it on when it is off that long</div><input type="checkbox" role="switch" class="sw" id="btReset"></label>
-    <div class="row"><div class="dim" id="version"></div><button class="text" id="exit">Exit app</button></div></section>
-</main>
-<main id="find" hidden><section class="card wide"><p id="findText" role="status">Searching</p><p class="dim">Not in the list? A battery that another phone is connected to stays hidden: close BatRay in Chrome, and the JK app, there first.</p><div id="found"></div></section></main>
-<dialog id="ask"><h2 id="askTitle"></h2><p id="askText"></p><input type="text" id="askInput" maxlength="32" autocomplete="off" hidden><div class="btns"><button class="text" id="askNo">Cancel</button><button class="main" id="askYes"></button></div></dialog>
-<script type="module" src="main.js"></script>
+<div id="bootFail" class="bootFail" role="alert" hidden><b>This screen did not start.</b> The batteries are still read in the background. Update "Android System WebView" and Chrome in the Play Store, then open BatRay again.<br><b>หน้าจอนี้ไม่เริ่มทำงาน</b> แบตเตอรี่ยังถูกอ่านอยู่เบื้องหลัง อัปเดต "Android System WebView" และ Chrome ใน Play Store แล้วเปิด BatRay ใหม่</div>
+<div id="readerBusy" class="bootFail" role="alert" hidden><b>BatRay is already open as the reader in another tab or window of this browser.</b> Only one reader can run at a time: two would both talk to the BMS. Close the other BatRay tabs (a share link someone sent you, the one that shows their battery, is not a reader and can stay open). This page starts by itself once they are closed.<br><br><b>BatRay เปิดเป็นเครื่องอ่านอยู่แล้วในอีกแท็บหรืออีกหน้าต่างของเบราว์เซอร์นี้</b> เปิดเครื่องอ่านได้ทีละหนึ่งเท่านั้น เพราะสองแท็บจะคุยกับ BMS พร้อมกัน ปิดแท็บ BatRay อื่น (แท็บที่เปิดจากลิงก์แชร์ที่คนอื่นส่งมาเพื่อดูแบตเตอรี่ของเขาไม่ใช่เครื่องอ่าน เปิดค้างไว้ได้) แล้วหน้านี้จะเริ่มทำงานเอง</div>
+<div id="app">
+  <div class="title-bar"><div class="title-bar-text"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><rect width="64" height="64" rx="13" fill="#0c2035"/><path d="M32 14 C24 14 12 20 5 29 C15 29 23 34 28 41 L32 46 L36 41 C41 34 49 29 59 29 C52 20 40 14 32 14 Z" fill="#1c5680" stroke="#5bb6e6" stroke-width="3" stroke-linejoin="round"/><path d="M32 46 C33.5 51 30.5 55 33 60" fill="none" stroke="#5bb6e6" stroke-width="3" stroke-linecap="round"/><path d="M27 15 C25 12.5 24 10 25.5 7.5 M37 15 C39 12.5 40 10 38.5 7.5" fill="none" stroke="#5bb6e6" stroke-width="3" stroke-linecap="round"/><g fill="#cdefff"><circle cx="27.5" cy="21" r="2"/><circle cx="36.5" cy="21" r="2"/></g><path d="M23 28 H29 M35 28 H41 M25 32 H29 M35 32 H39" stroke="#0a2338" stroke-width="2" stroke-linecap="round"/></svg><span id="titleText">BatRay by ClearEvo.com</span></div>
+    <div class="title-bar-controls"><button class="fontbtn" id="bAbout" type="button" title="about BatRay" style="width:auto;padding:0 6px" data-i18n="about">About</button><button class="fontbtn" id="fMinus" type="button" title="smaller text">A-</button><button class="fontbtn" id="fPlus" type="button" title="larger text">A+</button></div>
+  </div>
+  <div class="toolbar">
+    <div class="tbrow">
+    <button class="tbtn" id="disconnect" title="drop the Bluetooth link"><svg viewBox="0 0 24 24"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg><span class="lbl">Connect</span></button>
+    <label class="chk" title="after a drop, reconnect to the last BMS automatically after a 10 s countdown"><input type="checkbox" id="autoRe" checked> <span data-i18n="autoRe">auto reconnect</span></label>
+    <div class="tsep" id="tsep"></div>
+    <button class="tbtn" id="share" title="share a live link: readings are encrypted on this device, the key exists only in the link"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg><span class="lbl" data-i18n="share">Share live</span></button>
+    <button class="tbtn" id="tv" title="show this picture on a TV (Chromecast, Google TV, TV browser, VLC)"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span class="lbl" data-i18n="tv">Show on TV</span></button>
+    <button class="tbtn" id="langBtn" title="language"><span style="font-size:18px;line-height:1">🌐</span><span class="lbl" id="langLbl">EN</span></button>
+    <div class="tsep"></div>
+    <button class="tbtn" id="debugBtn" aria-pressed="false" title="debug log: off"><svg viewBox="0 0 24 24"><path d="M8 10a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0z"/><path d="M12 6V3M9 6.5 7 4.5M15 6.5l2-2M4 12h4M16 12h4M5 19l3-2.5M19 19l-3-2.5"/></svg><span class="lbl" data-i18n="debugLog">Debug log</span></button>
+    <button class="tbtn" id="upload" hidden title="debug: upload the log to clearevo.com (asks first)"><svg viewBox="0 0 24 24"><path d="M7 12a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0z"/><path d="M11 8V5M8 8.5 6 6.5M14 8.5l2-2M3 14h4M15 14h4M4 21l3-2.5M18 21l-3-2.5"/><path d="M19 10V3M16.5 5.5 19 3l2.5 2.5"/></svg><span class="lbl" data-i18n="uploadLog">Upload log</span></button>
+    </div>
+    <span id="stat">ready</span>
+  </div>
+  <div id="liveChip" class="chipbar" hidden><span class="dot"></span><span id="liveTxt"></span><button id="shareCopy" type="button" class="linkbtn" data-i18n="copyLink">copy link</button><button id="shareSend" type="button" class="linkbtn" hidden></button><button id="qrShow" type="button" class="linkbtn" hidden data-i18n="qrShow">show QR</button><input id="shareLink" readonly hidden><button id="liveStop" type="button" class="linkbtn" data-i18n="shareStop">stop sharing</button></div>
+  <div id="viewChip" class="chipbar" hidden><span class="dot"></span><span id="viewTxt"></span><button id="viewStop" type="button" class="linkbtn" hidden data-i18n="cancel">Cancel</button></div>
+  <div class="serverNote" id="serverNote" hidden></div>
+  <div id="packBar" hidden></div>
+  <div id="main">
+    <div id="demoBadge"><span data-i18n="demoBadge">DEMO - simulated JK BMS, not a real battery</span><button id="stopDemo" type="button" data-i18n="stopDemo">Stop demo</button></div>
+    <div id="loading"><div class="track"><div class="bar"></div></div><span id="loadTxt"></span></div>
+    <div id="offline">
+      <div class="box">
+        <div id="offlineTxt">Disconnected</div>
+        <div id="reState" hidden>
+          <div id="reCount">reconnecting in 10 s</div>
+          <button id="reNow" class="demobtn" style="padding:8px 18px" hidden data-i18n="reNow">Reconnect</button>
+          <button id="cancelRe" class="linkbtn" data-i18n="cancel">Cancel</button>
+        </div>
+        <div id="reIdle">
+          <button id="connectAgain" class="demobtn"><svg class="bt" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="connectBig">Connect to your JK BMS</span></button>
+          <button id="demoAgain" class="linkbtn" data-i18n="demoAgain">or run the DEMO again</button>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div id="viewName" class="chname" data-tab="now" hidden></div>
+      <div id="readerOff" class="readerOff" data-tab="now" role="button" tabindex="0" hidden></div>
+      <div id="phoneWarn" class="readerOff" data-tab="now" role="status" hidden></div>
+      <div id="linkWarn" class="readerOff" data-tab="now" role="status" hidden></div>
+      <details class="card" id="sharePanel" data-tab="now" hidden open>
+        <summary><span data-i18n="shareH">Share live</span> <span class="note" data-i18n="shareSetupNote">a name for the viewers, and whether to keep the earlier link</span></summary>
+        <div class="tvpanel">
+          <div class="tvrow"><label><span data-i18n="shareNameLbl">name shown to viewers</span> <input id="shareName" type="text" maxlength="40" size="22"></label></div>
+          <div class="tvrow"><label class="chk"><input type="checkbox" id="shareReuse"> <span data-i18n="shareReuse">use the last share link</span> <span class="tvnote" id="shareReuseInfo"></span></label></div>
+          <div class="tvnote" data-i18n="shareReuseHint">The same link and QR keep working for anyone who kept them, even after this phone restarts. Untick for a fresh link that makes the old one useless.</div>
+          <div class="readerOff" style="cursor:default;margin:8px 0" id="shareWarn" role="note" data-i18n="shareWarn">For your own batteries only. A browser cannot prove to the live server that it runs the real BatRay, so sharing from it is counted and limited. On a day when others misuse the server, shares made in a browser are the first to stop.</div>
+          <div class="tvnote serverNote" id="serverNoteShare"></div>
+          <div class="tvrow"><button id="shareGo" type="button" class="demobtn" style="padding:6px 16px" data-i18n="shareGo">Start sharing</button> <button id="shareCancel" type="button" class="linkbtn" data-i18n="cancel">Cancel</button></div>
+        </div>
+      </details>
+      <details class="card" id="qrPanel" data-tab="now" hidden open>
+        <summary><span data-i18n="qrSummary">QR code of the live view</span> <span class="note" data-i18n="qrHint">Point the other phone's camera at this code to open the live view</span></summary>
+        <div class="qrpanel">
+          <div id="qrName" class="chname"></div>
+          <canvas id="qrCanvas" width="10" height="10" aria-label="QR code of the share link"></canvas>
+          <div class="qrlink" id="qrLink"></div>
+          <div class="qrrow"><button id="qrCopy" type="button" class="linkbtn" data-i18n="copyLink">copy link</button> · <button id="qrHide" type="button" class="linkbtn" data-i18n="qrHide">hide QR</button></div>
+        </div>
+      </details>
+      <details class="card" id="tvPanel" data-tab="now" hidden open>
+        <summary><span data-i18n="tvH">Show on TV</span> <span class="note" data-i18n="tvSummary">Chromecast / Google TV, TV browser or VLC - not encrypted</span> <button id="tvClose" type="button" class="linkbtn" data-i18n="close">Close</button></summary>
+        <div class="tvpanel">
+    <div class="tvnote" data-i18n="tvIntro">For a Chromecast or Google TV: turns this picture into a small video, about 15 s behind. Cast loads Google's cast library, only then. Other TVs or VLC can try the link below; only Chromecast and Google TV are supported.</div>
+      <div class="tvnote warn" data-i18n="tvPrivacy">Not encrypted, unlike Share live: clearevo.com holds the last few seconds of the picture so the TV can fetch it, and anyone with the link can watch. Stop it when you are done.</div>
+      <div class="tvnote tvstep" data-i18n="tvStep1">Step 1: start the TV stream (works on any network; on a viewer, the reader phone makes it when it can)</div>
+      <div class="tvrow"><label><span data-i18n="tvRes">resolution</span> <button id="tvRes" type="button" class="optbtn" data-value="1920x1080">1080p</button></label> <button id="tvStart" type="button" class="demobtn" style="padding:6px 16px" data-i18n="tvStart">Start TV stream</button> <button id="tvStop" type="button" class="linkbtn" hidden data-i18n="tvStop">stop TV stream</button></div>
+      <div class="tvnote" id="tvAskNote" hidden></div>
+      <div class="check" id="tvViewersRow"><label class="chk"><input type="checkbox" id="tvViewers" checked> <span data-i18n="tvViewersLabel">Viewers may start the TV stream on this phone (it draws, encodes and uploads the video; the live readings always go first)</span></label></div>
+      <div id="tvLive" hidden>
+        <div class="tvnote" id="tvStat"></div>
+        <div class="tvrow" id="tvPreviewRow"><div class="tvbox"><canvas id="tvLocal" width="640" height="360" aria-label="TV picture drawn on this device"></canvas><video id="tvVideo" playsinline muted controls hidden></video><button id="tvCastOverlay" type="button" class="castbtn overlay" data-i18n-aria="tvCast" aria-label="Cast to TV" title="Cast to TV"><svg class="casticon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z"/></svg><svg class="waiticon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6 2v6h.01L6 8.01 10 12l-4 4 .01.01H6V22h12v-5.99h-.01L18 16l-4-4 4-3.99-.01-.01H18V2H6zm10 14.5V20H8v-3.5l4-4 4 4zm-4-5l-4-4V4h8v3.5l-4 4z"/></svg></button></div></div>
+        <div class="tvnote tvstep" id="tvStep2" data-i18n="tvStep2">Step 2: tap Cast to TV, or open the link below in a TV browser or VLC</div>
+        <div class="tvnote" id="tvIdleNote" hidden data-i18n="tvIdleRule">A stream asked for from a viewer stops when no TV has been on it for 3 minutes.</div>
+        <div class="tvnote warn" id="tvNet" hidden data-i18n="tvNet">This phone is on mobile data. The TV stream works on any network, but Cast usually finds TVs only on the TV's Wi-Fi - if no TV shows up, join that Wi-Fi.</div>
+        <div class="tvrow" id="tvCastRow"><button id="tvCast" type="button" class="castbtn" data-i18n-aria="tvCast" aria-label="Cast to TV" title="Cast to TV"><svg class="casticon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z"/></svg><svg class="waiticon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6 2v6h.01L6 8.01 10 12l-4 4 .01.01H6V22h12v-5.99h-.01L18 16l-4-4 4-3.99-.01-.01H18V2H6zm10 14.5V20H8v-3.5l4-4 4 4zm-4-5l-4-4V4h8v3.5l-4 4z"/></svg></button> <span class="tvnote" id="tvCastHint"></span></div>
+        <div class="tvrow"><button id="tvCastTest" type="button" class="linkbtn" data-i18n="tvCastTest">TV shows nothing? cast a 6 s test pattern instead</button></div>
+        <div class="tvnote" id="tvNoPreview" hidden>This browser cannot play the stream itself, so there is no preview here (Chrome on Android has one). Cast, the link or the QR code still work.</div>
+        <div class="tvnote" id="tvBg" data-i18n="tvBg">Keep this tab in front while the TV plays: in the background Chrome slows this page (the stream keeps real time) and pauses it about a minute after you leave, and then the TV picture stops.</div>
+        <div class="tvnote" data-i18n="tvOpenHint">TV browser or a player such as VLC: open this link</div>
+        <div class="qrlink" id="tvLink"></div>
+        <div class="tvrow"><button id="tvCopy" type="button" class="linkbtn" data-i18n="copyLink">copy link</button> · <button id="tvQrBtn" type="button" class="linkbtn" data-i18n="qrShow">show QR</button></div>
+        <canvas id="tvQr" width="10" height="10" hidden aria-label="QR code of the TV stream link"></canvas>
+      </div>
+        </div>
+      </details>
+      <div id="empty">
+        <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><rect width="64" height="64" rx="13" fill="#0c2035"/><path d="M32 14 C24 14 12 20 5 29 C15 29 23 34 28 41 L32 46 L36 41 C41 34 49 29 59 29 C52 20 40 14 32 14 Z" fill="#1c5680" stroke="#5bb6e6" stroke-width="3" stroke-linejoin="round"/><path d="M32 46 C33.5 51 30.5 55 33 60" fill="none" stroke="#5bb6e6" stroke-width="3" stroke-linecap="round"/><path d="M27 15 C25 12.5 24 10 25.5 7.5 M37 15 C39 12.5 40 10 38.5 7.5" fill="none" stroke="#5bb6e6" stroke-width="3" stroke-linecap="round"/><g fill="#cdefff"><circle cx="27.5" cy="21" r="2"/><circle cx="36.5" cy="21" r="2"/></g><path d="M23 28 H29 M35 28 H41 M25 32 H29 M35 32 H39" stroke="#0a2338" stroke-width="2" stroke-linecap="round"/></svg>
+        <div id="emptyTxt" data-i18n-html="emptyTxt">Press <b>Connect</b> and pick your JK (JiKong) BMS in the Bluetooth chooser - readings stay on your device.</div>
+        <button id="connectKnown" class="demobtn known" hidden><svg class="bt" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="connectKnownTxt"></span></button>
+        <button id="connectBig" class="demobtn"><svg class="bt" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="connectBig">Connect to your JK BMS</span></button>
+        <div id="emptyWhy" data-i18n="emptyWhy">Needs Chrome or Edge with Bluetooth (Android or desktop). The chooser lists every nearby Bluetooth device - pick the BMS (JK units often advertise a plain name).</div>
+        <a id="liveDemo" class="linkbtn" style="margin-top:14px;display:inline-block" href="https://www.clearevo.com/batray/?view=G7Mqt_nv_te5Vq3Ye8DfyA#k=qOZe1xrVxvTfYHUobOqjmg" target="_blank" rel="noopener" data-i18n="liveDemo">No BMS nearby? See it live: the author's LFP banks</a>
+        <button id="demoBtn" class="linkbtn" hidden data-i18n="demoBtn">No BMS nearby? Try a DEMO (simulated BMS)</button>
+      </div>
+      <div id="readouts" hidden>
+        <div class="card" id="flowCard" data-tab="now">
+          <button id="flowFull" type="button" class="linkbtn" aria-label="full screen" title="full screen">⛶</button>
+          <!-- Battery and system are drawn once each at their own origin; app.js
+               lays them out landscape (wide screens) or portrait (phones, full
+               screen) by setting the group transforms, line path and text positions. -->
+          <svg id="flow" viewBox="0 0 640 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="energy flow between battery and system">
+            <text id="updated" x="6" y="14" font-size="11" fill="#6f8aa6" font-family="'DejaVu Sans Mono',Consolas,monospace" data-i18n="noData">no data yet</text>
+            <text id="updR" x="170" y="26" font-size="9" fill="#6f8aa6" font-family="'DejaVu Sans Mono',Consolas,monospace" style="white-space:pre"></text>
+            <text id="updL" x="170" y="38" font-size="9" fill="#6f8aa6" font-family="'DejaVu Sans Mono',Consolas,monospace" style="white-space:pre"></text>
+            <g id="setupWarn" role="button" tabindex="0" aria-label="Reader setup: something is missing or not confirmed - tap for the list" data-i18n-aria="setupWarnLabel" style="cursor:pointer" hidden><rect x="-6" y="-19" width="34" height="28" fill="transparent"/><text x="0" y="2" font-size="20" fill="#ffd24a">⚠</text></g>
+            <!-- upright battery (0.9.20): a level that fills from the bottom, 20 % ticks, inverter cut-off as a red dashed line -->
+            <g id="gBatt">
+              <rect x="42" y="0" width="36" height="12" rx="3" fill="#5bb6e6"/>
+              <rect x="0" y="10" width="120" height="150" rx="12" fill="#0d1f33" stroke="#5bb6e6" stroke-width="4"/>
+              <rect id="fFill" x="9" y="151" width="102" height="0" rx="6"/>
+              <path id="fTicks" d="M9 45.4 H19 M101 45.4 H111 M9 71.8 H19 M101 71.8 H111 M9 98.2 H19 M101 98.2 H111 M9 124.6 H19 M101 124.6 H111" stroke="#3d6389" stroke-width="2" fill="none"/>
+              <path id="fCut" d="M9 137.8 H111" stroke="#ff8a80" stroke-width="2" stroke-dasharray="4 4" fill="none"/>
+              <text id="fSoc" x="60" y="97" text-anchor="middle" font-size="34" font-weight="700" fill="#eaf4ff" style="paint-order:stroke;stroke:#0a1626;stroke-width:6px;stroke-linejoin:round">-</text>
+              <text id="fSoh" x="60" y="184" text-anchor="middle" font-size="14" fill="#7fb0d8" font-family="'DejaVu Sans Mono',Consolas,monospace">-</text>
+            </g>
+            <!-- flow line battery <-> system, chevrons: > discharge (to the system), < charge (into the battery) -->
+            <path id="fLine" d="M166 95 H444" fill="none" stroke="#26476a" stroke-width="3" stroke-linecap="round"/>
+            <path id="fDash" d="M166 95 H444" fill="none" stroke="#26476a" stroke-width="3" stroke-linecap="round" stroke-dasharray="14 12"/>
+            <g id="fArrOut" class="arr"><path d="M262 71 L276 85 L262 99 M312 71 L326 85 L312 99 M362 71 L376 85 L362 99"/></g>
+            <g id="fArrIn" class="arr"><path d="M278 71 L264 85 L278 99 M328 71 L314 85 L328 99 M378 71 L364 85 L378 99"/></g>
+            <text id="fPower" x="320" y="62" text-anchor="middle" font-size="24" font-weight="700" fill="#eaf4ff" font-family="'DejaVu Sans Mono',Consolas,monospace" style="paint-order:stroke;stroke:#0d1f33;stroke-width:8px;stroke-linejoin:round">-</text>
+            <text id="fAmps" x="320" y="122" text-anchor="middle" font-size="15" fill="#a7bccf" font-family="'DejaVu Sans Mono',Consolas,monospace" style="paint-order:stroke;stroke:#0d1f33;stroke-width:6px;stroke-linejoin:round">-</text>
+            <text id="fEta" x="320" y="158" text-anchor="middle" font-size="13" fill="#a7bccf" font-family="'DejaVu Sans Mono',Consolas,monospace" style="paint-order:stroke;stroke:#0d1f33;stroke-width:6px;stroke-linejoin:round"></text>
+            <g id="gSys" transform="translate(448,45)">
+              <rect x="0" y="0" width="160" height="100" rx="12" fill="#0d1f33" stroke="#5bb6e6" stroke-width="4"/>
+              <path d="M80 20 l-22 34 h18 l-6 30 l30 -40 h-18 z" fill="#8fe3ff"/>
+              <text id="fSysLbl" x="80" y="123" text-anchor="middle" font-size="13" fill="#7fb0d8">SYSTEM</text>
+            </g>
+          </svg>
+          <div class="chips" id="strip"></div>
+        </div>
+        <div class="check warn" data-tab="now" id="frontNote" hidden data-i18n-html="frontNote"><b>Keep this tab in front and the screen on.</b> Another tab or app in front, or the screen going off (a tap on the screen can do it), can stop the readings: Chrome pauses a page in the background about a minute later unless it plays sound - that is what the quiet tone in Notes is for. BatRay only reads: to change BMS settings in the JK app, press <b>Disconnect</b> or close this tab first.</div>
+        <div class="check warn" data-tab="now" id="frontTone" hidden></div>
+        <div class="check warn" data-tab="now" id="frontNotif" hidden data-i18n-html="frontNotif">Notifications are not allowed for this page, so BatRay cannot tell you when it is in the background: tick <b>Chrome notifications</b> under Alerts.</div>
+        <div class="check warn" data-tab="now" id="btNote" hidden data-i18n="btKeepOn">Keep Bluetooth on: with it off, a reconnect on this Chrome version can close the tab.</div>
+        <div class="card" data-tab="now" id="cellsCard">
+          <h2><span data-i18n="cellsH">Cell voltages</span> <span class="note" id="cellsNote" data-i18n="cellsNote">bar height exaggerates the spread: scale runs from the lowest cell - 50 mV to the highest + 50 mV</span></h2>
+          <div class="check" id="cellsStat"></div>
+          <div id="cellsWrap"><div id="cells"></div></div>
+        </div>
+        <div class="card" id="trendWait" data-tab="history">
+          <h2><span data-i18n="trendH">History</span></h2>
+          <div class="check" id="trendWaitTxt"></div>
+          <div class="prog"><div class="bar" id="trendWaitBar" style="width:0%"></div></div>
+        </div>
+        <div class="card" id="trendCard" data-tab="history" hidden>
+          <div class="check warn" id="histOff" role="status" hidden></div>
+          <h2><span data-i18n="trendH">History</span> <span class="note" data-i18n="trendNote">one row per reading, stored on this device for 30 days; sent only to your viewers while you share</span></h2>
+          <div class="ranges" id="histRanges" role="group" aria-label="time range"><button type="button" data-range="1h" data-i18n="r1h">1 h</button><button type="button" data-range="6h" class="on" data-i18n="r6h">6 h</button><button type="button" data-range="24h" data-i18n="r24h">24 h</button><button type="button" data-range="7d" data-i18n="r7d">7 d</button><button type="button" data-range="all" data-i18n="rAll">all</button></div>
+          <div class="ranges params" id="histParams" role="group" aria-label="lines on the chart"></div>
+          <div class="check" id="trendEnergy"></div>
+          <div id="trend" aria-label="the chosen readings over time"></div>
+          <div class="check" data-i18n="trendLegend">power: green charge, amber discharge · battery %: blue line, right axis · red dashes: inverter cut-off · two fingers zoom, a mouse drags a window</div>
+          <div class="storage" id="storage">
+            <div class="stHead"><span data-i18n="stStorage">Storage on this device</span><span id="stUse"></span></div>
+            <div class="stRow" id="stHist"><div class="stName"><span data-i18n="stHistory">History data</span><span class="stSize" id="stHistSize"></span></div><div class="stBtns"><button type="button" id="histBrowse" class="stBtn" data-i18n="stBrowse">Browse</button><button type="button" id="histBackup" class="stBtn" data-i18n="stDownload">Download</button><button type="button" id="histRestore" class="stBtn" data-i18n="stRestore">Restore</button><button type="button" id="histClear" class="stBtn danger" data-i18n="stClear">Clear</button></div></div>
+            <div class="stRow" id="stSet"><div class="stName"><span data-i18n="stSettings">Settings</span><span class="stSize" id="stSetSize"></span></div><div class="stBtns"><button type="button" id="setBrowse" class="stBtn" data-i18n="stBrowse">Browse</button><button type="button" id="setBackup" class="stBtn" data-i18n="stDownload">Download</button><button type="button" id="setRestore" class="stBtn" data-i18n="stRestore">Restore</button><button type="button" id="setReset" class="stBtn danger" data-i18n="stClear">Clear</button></div></div>
+            <div class="stRow" id="stLog"><div class="stName"><span data-i18n="stLogs">Debug logs</span><span class="stSize" id="stLogSize"></span></div><div class="stBtns"><button type="button" id="logBrowse" class="stBtn" data-i18n="stBrowse">Browse</button><button type="button" id="logDownload" class="stBtn" data-i18n="stDownload">Download</button><button type="button" id="logClear" class="stBtn danger" data-i18n="stClear">Clear</button></div></div>
+            <input type="file" id="histFile" accept=".tar,application/x-tar" hidden><input type="file" id="setFile" accept=".json,application/json" hidden>
+          </div>
+          <div class="check" id="memUse"></div>
+          <div class="check" id="histNote"></div>
+        </div>
+        <div class="card" data-tab="now" id="moreCard">
+          <h2><span data-i18n="moreH">More</span> <span class="note" data-i18n="moreNote">same frame as the meters, not covered by the cell-sum check; offsets verified against captured frames from 24-cell, 32-cell and JK-PB firmware (see how to use)</span></h2>
+          <div class="grid" id="secondary"></div>
+          <button type="button" id="readerPhone" class="linkbtn" data-i18n="readerPhoneBtn" hidden>Reader phone</button>
+        </div>
+        <div class="card" id="settingsCard" data-tab="now" hidden>
+          <h2><span data-i18n="settingsH">BMS settings</span> <span class="note" data-i18n="settingsNote">as configured in the BMS (read-only here)</span></h2>
+          <div class="grid" id="settings"></div>
+        </div>
+        <div class="card" id="notesCard" data-tab="now">
+          <h2><span data-i18n="notesH">Notes</span></h2>
+          <div class="check" id="etaLine"><span id="cutoffPre" data-i18n="cutoffPre">Time to empty counts down to your inverter's low-battery cut-off:</span>
+            <div class="cutopt"><label><input type="radio" name="cutMode" id="cutModePct" value="pct" checked> <span data-i18n="cutByPct">at</span></label> <input id="cutoff" type="number" min="0" max="95" step="1" value="10" size="3" aria-label="inverter cut-off, percent of capacity"> <span data-i18n="cutPctPost">% of capacity (default 10 %)</span></div>
+            <div class="cutopt"><label><input type="radio" name="cutMode" id="cutModeV" value="v"> <span data-i18n="cutByV">at a pack voltage of</span></label> <input id="cutoffV" type="number" min="1" max="1000" step="0.1" size="5" aria-label="inverter cut-off, pack voltage"> <span data-i18n="cutVPost">V</span></div>
+            <div class="cutnote" data-i18n="cutVHelp">Pick the voltage when the inverter does not talk to the BMS and cuts at its own low-voltage setting.</div>
+            <div class="cutnote" id="cutSrcRow"><span id="cutSrc" hidden></span> <button type="button" id="cutUseReader" class="linkbtn" data-i18n="cutUseReader" hidden>Use the reader's</button></div>
+            <div class="cutnote" id="cutNote" hidden></div>
+            <span id="cutoffPost" data-i18n="cutoffPost">Straight-line from the smoothed current; charging slows near full, so time to full is optimistic.</span></div>
+          <div class="check" id="toneRow"><label class="chk"><input type="checkbox" id="toneOn" checked> <span data-i18n="toneLabel">Keep reading while another tab or app is in front: play a quiet tone</span></label> <span id="toneState"></span><div class="cutnote" data-i18n="toneNote">Chrome pauses a page in the background unless it plays sound. This is a 30 Hz note at a very low level, meant to be inaudible (through headphones you may hear a faint hum). Android shows it as playing media, and it takes the phone's sound: another app's audio pauses while it plays, and BatRay takes the sound back within a minute. After the page reopens by itself, Chrome waits for one tap on the page before it can play. New: not yet proven on phones - keep the tab in front anyway.</div></div>
+          <div class="check"><span id="layout"></span></div>
+          <div class="check" id="device" hidden></div>
+          <div class="check" id="oneApp" hidden data-i18n-html="oneApp">A JK BMS accepts one app at a time - to use the JK app again, press <b>Disconnect</b> here first.</div>
+          <div class="check" id="keepAwakeRow"><label><span data-i18n="keepAwakePre">Keep the screen on with a silent video:</span> <button id="keepAwake" type="button" class="optbtn" data-value="auto" data-i18n="keepAwakeAuto">only if the phone drops the screen lock</button></label> <span data-i18n="keepAwakePost">Chrome keeps the screen on while media plays; some phones let go of the normal screen lock after hours (seen on an old Sony). The video is silent (1 % volume), but Android may lower other apps' sound while it plays.</span></div>
+          <div class="check"><label class="chk"><input type="checkbox" id="autoResume" checked> <span data-i18n="autoResume">Resume after a reopen: a 30 s countdown, then share again and reconnect the BMS</span></label> <button type="button" id="setupOpen" class="linkbtn" data-i18n="setupOpen">Reader setup checklist</button></div>
+          <div class="check"><label class="chk"><input type="checkbox" id="lowPower"> <span data-i18n="lowPower">Low power: nothing moves on screen (for a phone that runs all day)</span></label></div>
+          <video id="keepVideo" loop playsinline preload="none" width="16" height="16" aria-hidden="true" tabindex="-1" style="position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.02;pointer-events:none"></video>
+        </div>
+      </div>
+      <div class="card" id="appCard" data-tab="now" hidden>
+        <h2><span data-i18n="cardH"></span> <span class="note" data-i18n="cardNote"></span></h2>
+        <div class="check warn" id="appIdle" role="status" hidden><span data-i18n="notWatching"></span> <button type="button" id="appStart" class="stBtn" data-i18n="start"></button></div>
+        <div class="check warn" id="appUnproven" hidden></div>
+        <div class="storage" id="appPacks"></div>
+        <div class="check"><label class="chk"><input type="checkbox" id="appAuto"> <span data-i18n="autoStart"></span></label></div>
+        <div class="check" id="appBtRow" hidden><label class="chk"><input type="checkbox" id="appBt"> <span data-i18n="btReset"></span></label></div>
+        <div class="check"><button type="button" id="appSetup" class="stBtn"></button> <button type="button" id="appExit" class="stBtn" data-i18n="exit"></button></div>
+      </div>
+      <details class="card" id="alertsCard" data-tab="now">
+        <summary><span data-i18n="alertsH">Alerts</span> <span class="note" data-i18n="alertsNote">Chrome notifications when the battery needs you</span></summary>
+        <div id="alertsBody"></div>
+      </details>
+      <details class="card" id="debug" data-tab="now">
+        <summary><span data-i18n="debugH">Debug</span> <span class="note" data-i18n="debugNote">raw frames - check these if the numbers look wrong</span></summary>
+        <div class="hint"><button class="tbtn" id="copy2" title="copy the raw-frame log to the clipboard"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/></svg><span class="lbl" data-i18n="copyLog">Copy log</span></button> <button class="tbtn" id="upload2" title="upload the debug log to clearevo.com (asks first)"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span class="lbl" data-i18n="uploadLog">Upload log</span></button> <span id="uploadId" class="tvnote" hidden></span><span data-i18n-html="debugHint"></span></div>
+        <div class="tvnote" data-i18n="uploadNote">Upload sends this log to clearevo.com only after you confirm the warning: browser and device details, raw BMS frames and readings, the BMS name and serial. Never the share-link key. Kept 90 days, read by the site owner to fix what you report.</div>
+        <pre id="log"></pre>
+      </details>
+    </div>
+  </div>
+  <nav id="tabs" class="tabbar" hidden aria-label="sections">
+    <button type="button" data-tab-btn="now" class="on"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M10 1h4M8 12h8"/></svg><span data-i18n="tabNow">Now</span></button>
+    <button type="button" data-tab-btn="history"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 5-8 4 5"/><path d="M3 21h18"/></svg><span data-i18n="tabHistory">History</span></button>
+  </nav>
+  <div class="status-bar"><p><span data-i18n="privacy">Runs in your browser - battery data stays on this device unless you turn on Share live or Show on TV</span> <span id="gaNote">(Google Analytics: visit stats only - <a href="/tools-privacy/" target="_blank" rel="noopener" data-i18n="verify">verify</a>)</span> - <a href="/blog/2026/09/11/how_to_monitor_your_jk_bms_battery_in_your_browser/" target="_blank" rel="noopener" data-i18n="howto">how to use</a> - <a href="/tools/" target="_blank" rel="noopener" data-i18n="tools">tools</a> - <a href="https://www.clearevo.com/">clearevo</a> - © 2026 Kasidit Yusuf, GPL v2 - <span id="sbVer"></span><span id="wake" hidden> - ☀ <span data-i18n="wakeOn">screen kept awake while connected</span></span><span id="wakeVideo" hidden> - 🎞 <span data-i18n="wakeVideo">a silent video keeps the screen on</span></span><span id="alertNote" hidden> - 🔔 <span id="alertTxt"></span></span><span id="tvNote" hidden> - 📺 <span data-i18n="tvNote">showing on TV: the picture goes through clearevo.com unencrypted</span></span><span id="liveNote" hidden> - 🔒 <span data-i18n="liveNote">sharing live: readings are encrypted on this device with a key that exists only in the share link</span></span></p></div>
+</div>
+<div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><div class="sheetBack" id="sheetBack"></div><div class="sheetBox" id="sheetBox"><div class="grab"></div><h3 id="sheetTitle"></h3><p class="lead" id="sheetLead"></p><div class="prog" id="sheetProg" hidden><div class="bar" id="sheetBar" style="width:0%"></div></div><input type="text" id="sheetInput" maxlength="32" autocomplete="off" hidden><div class="rows" id="sheetRows"></div><div class="items" id="sheetItems"></div><div class="opts" id="sheetOpts"></div><div class="acts" id="sheetActs"></div></div></div>
+<div id="toast" hidden></div>
+<div id="about">
+  <div class="box">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+      <svg width="42" height="42" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><rect width="64" height="64" rx="13" fill="#0c2035"/><path d="M32 14 C24 14 12 20 5 29 C15 29 23 34 28 41 L32 46 L36 41 C41 34 49 29 59 29 C52 20 40 14 32 14 Z" fill="#1c5680" stroke="#5bb6e6" stroke-width="3" stroke-linejoin="round"/><path d="M32 46 C33.5 51 30.5 55 33 60" fill="none" stroke="#5bb6e6" stroke-width="3" stroke-linecap="round"/><path d="M27 15 C25 12.5 24 10 25.5 7.5 M37 15 C39 12.5 40 10 38.5 7.5" fill="none" stroke="#5bb6e6" stroke-width="3" stroke-linecap="round"/><g fill="#cdefff"><circle cx="27.5" cy="21" r="2"/><circle cx="36.5" cy="21" r="2"/></g><path d="M23 28 H29 M35 28 H41 M25 32 H29 M35 32 H39" stroke="#0a2338" stroke-width="2" stroke-linecap="round"/></svg>
+      <div><div style="font-size:17px;font-weight:700;color:#eaf4ff">BatRay by ClearEvo.com <span id="aboutVer" style="font-weight:400;font-size:13px;color:#8fb3cf"></span></div><div style="color:#8fb3cf" data-i18n="aboutSub">JK (JiKong) BMS monitor over Web Bluetooth</div><div style="color:#cdd9e5;margin-top:6px;font-size:12px" data-i18n="aboutPitch">Turn an old phone, tablet or notebook into a JK BMS monitor by opening one URL - no Raspberry Pi, no ESP32, nothing to flash.</div><div style="color:#8fb3cf;margin-top:6px;font-size:12px" data-i18n="soonNote">Share live sends readings to your viewers encrypted on this device with a key that exists only in the share link, so nobody in between can read them. Without sharing, nothing leaves your device. History charts are still to come.</div></div>
+    </div>
+    <p class="learn" data-i18n-html="aboutLearn"></p>
+    <p data-i18n="aboutP1"></p>
+    <p data-i18n-html="aboutP2"></p>
+    <p data-i18n-html="aboutP3"></p>
+    <p class="note" data-i18n="asIs"></p>
+    <div style="display:flex;justify-content:flex-end;margin-top:18px"><button id="aboutClose" class="demobtn" style="padding:8px 18px" data-i18n="close">Close</button></div>
+  </div>
+</div>
+<script src="qrcode.js"></script>
+<script src="uplot.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

@@ -9,13 +9,11 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
 - [ ] Owner: try it on a phone. Nothing of it has run on one: the Bluetooth link to a real JK BMS, two batteries at once, a
       day with the screen off, a restart of the phone, Bluetooth switched off and on by the app (Android 12 and older).
 - [ ] Relay and page 0.9.112 are live (2026-12-29, owner: yes). Does a real phone show "On, verified"? Not seen yet.
-- [ ] Owner: move more of BatRay's rules into the shared Rust, page included (each step changes the live page)? Order: fault names
-      and the notification decoder; link asks and waits; the status; alerts. Until then `test_page_vectors` holds the two together.
-- [ ] Missing against the page: the reader's history for a far viewer; alerts on the owner's own phone (ntfy); the inverter
-      cut-off and time to go; editable alert limits; Thai.
+- [x] One core and one screen (owner, 2026-12-29: "get them all into the APK version, so it's the same"): `batray_core` / `batray_store` in
+      Rust for the page and the app, the page itself as the app's screen: docs/batray_one_core_plan.md. Not in the app: Cast.
 - [ ] Phones whose maker has its own "autostart" switch (the owner's iQOO): look it up per maker, say it in the setup list.
 - [ ] Later: rules that act by themselves (as Home Assistant / ESPHome, on this phone alone). Which actions, over what?
-- [ ] Later: take over the link of the old Chrome reader; a link to the app on the BatRay page (needs a deploy); Thai.
+- [ ] Later: take over the link of the old Chrome reader; a link to the app on the BatRay page (needs a deploy).
 - [ ] Before Google Play: the direct "ignore battery optimisation" question is restricted there; a privacy policy; the final id.
 - [ ] Alerts sound on the phone beside the battery only. Wanted on your own phone too with the page closed?
 

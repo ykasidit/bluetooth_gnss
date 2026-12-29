@@ -22,7 +22,7 @@ def copyShared = tasks.register("copyShared", Sync) {
 }
 def webOut = layout.buildDirectory.dir("web_assets")
 def copyWeb = tasks.register("copyWeb", Sync) {
-    from("${rootDir}/web") { include "*.html", "*.js" }
+    from("${rootDir}/web") { include "*.html", "*.js", "*.css" }
     into webOut.map { it.dir("web") }
 }
 def jniOut = layout.buildDirectory.dir("rust_jni")

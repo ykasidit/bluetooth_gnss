@@ -8,9 +8,9 @@ alerts), the live page included, and wants everything the page has in the APK, h
 ## Shape
 
     public/batray (HTML / JS, the only screen)            one copy, in Chrome and in the APK
-      ports.js: which shell is under it
+      app.js: APP (native.js) is null in Chrome
         Chrome shell: Web Bluetooth, WebSocket, OPFS worker, Notification
-        app shell (native.js): the same three doors over the WebView message channel
+        app shell (native.js): the same doors over the WebView's bridge (shell.call, JSON)
     rust/batray_core (pure, no IO, no clock, forbid unsafe)   every rule
         wasm for the page (one door: call(json) -> json) | rlib for the app
     batray_native (JNI): batray_core + the day store (rusqlite, bundled SQLite)
@@ -53,3 +53,9 @@ random comparison (as test/batray_jk_oracle.js). SQLite itself: the same C libra
   button in the app (a WebView has no Cast); the link and QR work, and a Chrome viewer casts.
 - ntfy stays off in the page (NTFY_ENABLED) and is offered in the app: there it goes out from the phone's own address.
 - Web Push, tone, tab stores, reader lock, wake video, browser gate: Chrome's own troubles, absent in the app.
+
+## As built (2026-12-29)
+
+- A fourth door: the reader session (which batteries, setup checklist, switches, log): `state`, polled twice a second.
+- The page's store ops are answered by `batray_store`; the service alone writes. 0.1.x day files are CSV, imported once.
+- Tests: `batray_app_page.mjs` (the page over a pretend app with the real store), `batray_native.test.js`, `sync_page --check`.

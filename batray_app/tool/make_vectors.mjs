@@ -1,7 +1,7 @@
 // The page's own rules as numbers for the Java tests (test_page_vectors): a change of BatRay's page that this app does
-// not follow fails there. Run after a change of public/batray:  node web/test/make_vectors.mjs
+// not follow fails there. Run after a change of public/batray:  node tool/make_vectors.mjs
 import fs from 'node:fs';
-const P = new URL('../../../../clearevo_online_tools/public/batray/', import.meta.url);
+const P = new URL('../../../clearevo_online_tools/public/batray/', import.meta.url);
 const { linkStep } = await import(new URL('jkbms.js', P)), { afterEnd } = await import(new URL('conn-logic.js', P)), { phonePowerEvent } = await import(new URL('status-logic.js', P));
 let seed = 7;
 const rnd = (n) => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
@@ -20,4 +20,4 @@ for (let i = 0; i < 300; i++) {
   power.push([a.pct, a.chg ? 1 : 0, b.pct, b.chg ? 1 : 0, phonePowerEvent(ps, b)]);
 }
 const cents = [51.8371, -10.1299, 0, -0.005, 13.125, 1.005].map((v) => [v, Math.round(v * 100) / 100]);
-fs.writeFileSync(new URL('../../app/src/test/resources/page_vectors.json', import.meta.url), JSON.stringify({ down: wait('down'), stalled: wait('stalled'), failed: wait('failed'), steps, power, cents }));
+fs.writeFileSync(new URL('../app/src/test/resources/page_vectors.json', import.meta.url), JSON.stringify({ down: wait('down'), stalled: wait('stalled'), failed: wait('failed'), steps, power, cents }));

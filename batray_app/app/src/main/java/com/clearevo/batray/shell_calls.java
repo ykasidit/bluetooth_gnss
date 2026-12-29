@@ -114,7 +114,7 @@ final class shell_calls {
     static JSONObject saved(Context c) throws JSONException {
         final JSONObject cfg = store.load(c.getFilesDir());
         return new JSONObject().put("version", trace_shell.version(c)).put("alerts", alerts.settings(cfg)).put("cut", cfg.has("cut") ? cfg.get("cut") : JSONObject.NULL).put("lang", watcher.language(cfg))
-                .put("android", Build.VERSION.SDK_INT).put("packs_max", store.PACKS_MAX);
+                .put("android", Build.VERSION.SDK_INT).put("brand", Build.BRAND == null ? "" : Build.BRAND).put("packs_max", store.PACKS_MAX);
     }
 
     private static void live(JSONObject o, bms_link.view v, long now) throws JSONException {

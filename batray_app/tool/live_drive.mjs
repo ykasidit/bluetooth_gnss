@@ -1,5 +1,5 @@
 // BatRay for Android: a simulated battery through the app's own loop and sender, to the live relay, read on the live
-// BatRay page (www.clearevo.com/batray/) in Chromium. Run it before a release:  node web/test/live_drive.mjs [shot.png]
+// BatRay page (www.clearevo.com/batray/) in Chromium. Run it before a release:  node tool/live_drive.mjs [shot.png]
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -10,7 +10,7 @@ import tls from 'node:tls';
 import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const HOST = 'www.clearevo.com', here = path.resolve(import.meta.dirname, '../..');
+const HOST = 'www.clearevo.com', here = path.resolve(import.meta.dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'batray-live-')), sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok' : 'FAIL'}: ${what}`); if (!ok) fails++; };

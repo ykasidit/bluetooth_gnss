@@ -7,19 +7,23 @@ Reads JK BMS batteries over Bluetooth LE from an Android phone left beside them 
 readings on the phone, alerts, and shares them live to the BatRay page (https://www.clearevo.com/batray/?view=...). Its own app
 (`com.clearevo.batray`) and its own Gradle project: nothing of Bluetooth GNSS's build knows about it. Not tried on a phone yet.
 
-- `rust/`: the native glue over `clearevo_engine` (the decoder and share crypto of the BatRay page), pinned to one revision.
+- `rust/`: the native glue over `clearevo_engine` (the decoder and share crypto), `batray_core` (every rule: link, status, alerts,
+  history, cut-off) and `batray_store` (the history, SQLite), pinned to one revision. The page runs the same `batray_core` as
+  WebAssembly.
 - `app/`: Java. `bms_link` (one loop per battery) over `gatt_port` (Android's Bluetooth) with the rules in `link_logic`;
   `watcher` (what runs, alerts, day files) in `watch_service`; `relay` (the share) with `relay_logic`; `alert_logic`, `store`,
   `day_log`. Five files are compiled from `../android` (named in `app/build.gradle`): the log, the WebSocket codec.
-- `web/`: the screen, one page in a WebView, loaded from the APK only.
+- `web/`: the screen: the BatRay page itself (`clearevo_online_tools/public/batray`), copied by `tool/sync_page.mjs` and never
+  edited here, in a WebView, loaded from the APK only. In the app the page asks the service for its state (`native.js`)
+  where it asks the browser in Chrome.
 
 Build and test (`../android/gradlew` and `../android/local.properties` as for Bluetooth GNSS; copy `local.properties` here):
 
     ./run_tests.sh                                          # Java, over the host build of rust/
     (cd rust && cargo test --release)
-    node --test web/test/*.test.mjs
-    node web/test/browser_check.mjs [folder for pictures]   # the screen
-    node web/test/live_drive.mjs                            # a simulated battery -> the live relay -> the live BatRay page
+    node tool/sync_page.mjs [--check]                       # the page into web/, after every change of it
+    PAGE=$PWD/web node ../../clearevo_online_tools/test/browser/batray_app_page.mjs [folder for pictures]   # the screen over a pretend app
+    node tool/live_drive.mjs                                # a simulated battery -> the live relay -> the live BatRay page
     ../android/gradlew -p . :app:lintDebug :app:assembleRelease
 
 ## Proof to the live server
@@ -32,14 +36,16 @@ nothing about it can stop a share or change its link. The chip is asked at most 
 
 ## The log to clearevo.com
 
-"Send the log to clearevo.com every 15 minutes" is off until the person says yes to what it holds, and is said on the
+The bug button (send the log to clearevo.com every 15 minutes) is off until the person says yes to what it holds, and is said on the
 screen as long as it is on. `log_upload`: new whole lines only, to the BatRay page's own `/batray/api/log` (90 days, read
 by the author), 1 MB at most at once, 256 KB of what went before the first time; what fails comes again, over a restart too.
 
 ## The same as the page
 
 `test_page_vectors` holds this app to the page's own answers for the link's asks, the waits between connects, the phone's
-power and the rounding; `node web/test/make_vectors.mjs` writes them anew after a change of `public/batray`. Differences on
+power and the rounding; `node tool/make_vectors.mjs` writes them anew after a change of `public/batray`. Differences on
 purpose: a battery counts as connected for viewers only once its current link gave a reading; a weak link's alert holds go on over gaps under 5 minutes; a failed read or a 403 never makes a new link; after
 another reader took the link the app comes back in 5 minutes. "Reconnect by itself" and "Start again by itself after the
-phone restarts" are on until switched off; Exit holds over a restart. Not here yet: the page's history for a viewer.
+phone restarts" are on until switched off; Exit holds over a restart.
+Only in Chrome: casting to a Chromecast (a WebView has no Cast; the TV link and its QR work, and a viewer in Chrome can cast).
+The TV picture is drawn by the page, so it runs while the app is on the screen.
