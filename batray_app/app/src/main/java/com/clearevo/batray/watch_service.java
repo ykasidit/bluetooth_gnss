@@ -48,7 +48,7 @@ public final class watch_service extends Service implements watcher.shell {
 
     /** Starts the watch when it is wanted; says so when Android refuses (from the background, on newer phones). */
     static boolean start(Context c, String why) {
-        if (!store.load(c.getFilesDir()).optBoolean("watch") || running.get() != null)
+        if (!store.watching(c.getFilesDir()) || running.get() != null)
             return true;
         Log.d("watch", "watch: start (" + why + ")");
         try {
@@ -110,7 +110,7 @@ public final class watch_service extends Service implements watcher.shell {
                 stopSelf();
             return START_NOT_STICKY;
         }
-        if (!store.load(getFilesDir()).optBoolean("watch")) {
+        if (!store.watching(getFilesDir())) {
             stopSelf();
             return START_NOT_STICKY;
         }

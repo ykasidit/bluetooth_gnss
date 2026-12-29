@@ -25,6 +25,7 @@ Build and test (`../android/gradlew` and `../android/local.properties` as for Bl
 ## Proof to the live server
 
 `phone_proof` has the phone's security chip sign the relay's question (Android Key Attestation, no Google Play): this is
-our signed app on an unmodified, locked phone. It goes with a new room, or later for one that exists; tried once each
-time sharing starts, at most a minute, and whatever comes of it the share goes on with the same link. The page says
+our signed app on an unmodified, locked phone. A
+room is made without it and the proof follows (only a relay that makes no more rooms that day is shown it at once), so
+nothing about it can stop a share or change its link. The chip is asked at most every three hours while unproven. The page says
 "verified", or loudly why not. A relay that does not ask is no reason for a notice. Not tried on a real phone.

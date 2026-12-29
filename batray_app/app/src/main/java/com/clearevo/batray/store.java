@@ -47,6 +47,12 @@ public final class store {
         }
     }
 
+    /** The person wants the watch; settings that cannot be read now are no "no". */
+    public static boolean watching(File dir) {
+        final JSONObject s = load_or_null(dir);
+        return s == null || s.optBoolean("watch");
+    }
+
     private static @Nullable JSONObject parse(File f) throws IOException {
         if (!f.isFile())
             return null;
@@ -116,30 +122,34 @@ public final class store {
             id = Math.max(id, p.getInt("id") + 1);
         }
         final int slot = Integer.numberOfTrailingZeros(~slots);
-        a.put(new JSONObject().put("id", id).put("slot", slot).put("name", free_name(a, name.trim().isEmpty() ? "Battery " + (slot + 1) : name, -1)).put("addr", addr));
+        a.put(new JSONObject().put("id", id).put("slot", slot).put("name", free_name(s, name, "Battery " + (slot + 1), addr)).put("addr", addr));
         s.put("packs", a).put("next", id + 1);
         return true;
     }
 
-    /** `name` cut to 32 characters, with a number behind it when another battery has it: readings are kept by name, and two
-     *  JK BMS of one model call themselves the same. */
-    static String free_name(JSONArray packs, String name, int but) throws JSONException {
-        final String n = name.replaceAll("[,\"\\p{Cntrl}]", " ").trim();
+    /** `name` cut to 32 characters, with a number behind it when another battery has it or had it: readings are kept by
+     *  name, and two JK BMS of one model call themselves the same. */
+    static String free_name(JSONObject s, String name, String none, String addr) throws JSONException {
+        final String c = name.replaceAll("[,\"\\p{Cntrl}]", " ").trim(), n = c.isEmpty() ? none : c;
+        final JSONObject names = s.has("names") ? s.getJSONObject("names") : new JSONObject();
+        s.put("names", names);
         for (int k = 1; ; k++) {
             final String end = k == 1 ? "" : " " + k, t = n.substring(0, Math.min(n.length(), 32 - end.length())) + end;
-            boolean taken = false;
-            for (int i = 0; i < packs.length(); i++)
-                taken |= packs.getJSONObject(i).getInt("id") != but && packs.getJSONObject(i).getString("name").equals(t);
-            if (!taken)
-                return t;
+            if (!names.optString(t, addr).equals(addr))
+                continue;
+            names.put(t, addr);
+            return t;
         }
     }
 
     public static void rename_pack(JSONObject s, int id, String name) throws JSONException {
         final JSONArray p = packs(s);
-        for (int i = 0; i < p.length() && !name.trim().isEmpty(); i++)
-            if (p.getJSONObject(i).getInt("id") == id)
-                p.getJSONObject(i).put("name", free_name(p, name, id));
+        for (int i = 0; i < p.length(); i++) {
+            final JSONObject b = p.getJSONObject(i);
+            if (b.getInt("id") == id)
+                b.put("name", free_name(s, name, b.getString("name"), b.getString("addr")));
+        }
+        s.put("packs", p);
     }
 
     public static void remove_pack(JSONObject s, int id) throws JSONException {

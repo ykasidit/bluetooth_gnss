@@ -65,6 +65,7 @@ final class watcher implements relay.source {
     private final Map<Integer, Long> known_since = new TreeMap<>();
     private long last_look = -LOOK_MS, last_show = -SHOW_MS, last_beat, last_reset;
     private int resets;
+    private JSONObject last_cfg = new JSONObject();
     private boolean enable_owed, seen_off;
     private long owed_at, off_since;
     static final long OFF_MS = 10 * 60_000;
@@ -109,7 +110,7 @@ final class watcher implements relay.source {
                     sync(cfg);
                 final boolean again = stop_owed; // a share that is still ending is looked at again
                 tick();
-                read = kick.poll(TICK_MS, TimeUnit.MILLISECONDS) != null || again;
+                read = kick.poll(TICK_MS, TimeUnit.MILLISECONDS) != null || again || (read && cfg == null); // not readable: again at the next look
             } catch (InterruptedException e) {
                 break;
             } catch (Throwable e) {
@@ -222,7 +223,8 @@ final class watcher implements relay.source {
     }
 
     private void look(long now) throws JSONException {
-        final JSONObject cfg = store.load(dir);
+        final JSONObject now_cfg = store.load_or_null(dir), cfg = now_cfg == null ? last_cfg : now_cfg;
+        last_cfg = cfg;
         final List<String> off = new ArrayList<>();
         final JSONArray o = cfg.optJSONArray("off");
         for (int i = 0; o != null && i < o.length(); i++)

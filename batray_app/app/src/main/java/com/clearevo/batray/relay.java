@@ -83,7 +83,8 @@ public final class relay {
         final File dir;
         final String name;
         final source src;
-        boolean tried; // the proof; the loop's own
+        @Nullable Long asked_ns; // when the chip was asked, and its answer; the loop's own
+        String proof = "";
 
         job(File dir, String name, source src) {
             this.dir = dir;
@@ -180,7 +181,10 @@ public final class relay {
 
     /** {room, pub, key}: the saved room while the relay may still know it, else a new one with a new key (saved first). */
     static String[] room(job j) throws IOException {
-        final JSONObject s = store.share(store.load(j.dir));
+        final JSONObject cfg = store.load_or_null(j.dir);
+        if (cfg == null)
+            throw new IOException("the settings are not readable now"); // never a new link for that
+        final JSONObject s = store.share(cfg);
         final String room = s.optString("room"), pub = s.optString("pub"), key = s.optString("key");
         if (share_logic.valid_id(room) && share_logic.valid_id(pub) && share_logic.valid_id(key)) {
             answer a;
@@ -192,71 +196,96 @@ public final class relay {
                 throw new IOException("no answer from clearevo.com", e);
             }
             if (!relay_logic.room_gone(a.status, a.body)) {
-                if (a.status == 200 && !s.optBoolean("proven") && !j.tried)
+                if (a.status == 200 && !s.optBoolean("proven"))
                     prove(j, room, pub);
                 return new String[]{room, pub, key};
             }
             Log.d(TAG, "share: the relay does not know the saved room any more, making a new one (a new link)");
         }
-        final @Nullable String proof = proof(j);
-        final answer a = http(j, "POST", share_logic.API + "/room", proof == null ? "" : proof);
+        // made without the proof, which follows: nothing about it can keep the share from starting. Only a relay that makes no
+        // more rooms today is shown it at once.
+        answer a = http(j, "POST", share_logic.API + "/room", "");
+        final String p = a.status == 429 ? proof(j) : null;
+        if (p != null && !p.isEmpty())
+            a = http(j, "POST", share_logic.API + "/room", p);
         final String[] rp = a.status == 200 ? share_logic.room_of(a.body) : null;
         if (rp == null)
             throw new IOException("room " + a.status);
         final byte[] k = new byte[16];
         RNG.nextBytes(k);
         final String nk = Base64.getUrlEncoder().withoutPadding().encodeToString(k);
-        if (!store.update(j.dir, (o) -> o.put("share", proven(store.share(o).put("room", rp[0]).put("pub", rp[1]).put("key", nk), proof, a.body))))
+        if (!store.update(j.dir, (o) -> o.put("share", store.share(o).put("room", rp[0]).put("pub", rp[1]).put("key", nk).put("proven", false).put("unproven", ""))))
             throw new IOException("the link could not be saved: the phone's storage is full");
         Log.d(TAG, "share: room created");
+        prove(j, rp[0], rp[1]);
         return new String[]{rp[0], rp[1], nk};
     }
 
     /** Set by the app: the phone's security chip (phone_proof); none in a JVM test. */
     static volatile java.util.function.@Nullable Function<byte[], List<byte[]>> chip = null;
 
-    static final long CHIP_MS = 60_000;
+    static final long CHIP_MS = 60_000, PROOF_MS = 8 * 60_000, CHIP_AGAIN_MS = 3 * 3600_000L;
+    private static final AtomicReference<@Nullable Thread> chip_busy = new AtomicReference<>(null);
 
-    /** The body that proves our app on a real phone, for the relay's question: "" = this phone has no answer, null = not
-     *  asked (a relay from before this, a test). Tried once a share run. */
-    private static @Nullable String proof(job j) throws IOException {
-        j.tried = true;
+    /** The body that proves our app on a real phone, for the relay's question: "" = this phone has no answer now, null = no
+     *  question (a relay from before this, or in trouble). Good for some minutes; the chip is asked again only hours later. */
+    private static @Nullable String proof(job j) throws stopped_exception {
         final java.util.function.Function<byte[], List<byte[]>> c = chip;
         if (c == null)
             return null;
-        final answer q = http(j, "GET", share_logic.API + "/attest", "");
-        if (q.status != 200)
-            return null;
+        if (j.asked_ns != null && ms(j.asked_ns) < CHIP_AGAIN_MS)
+            return ms(j.asked_ns) < PROOF_MS ? j.proof : null;
         try {
+            final answer q = http(j, "GET", share_logic.API + "/attest", "");
+            if (q.status != 200)
+                return null;
             final String ask = new JSONObject(q.body).getString("challenge");
-            final byte[] nonce = Base64.getDecoder().decode(ask);
-            // the chip's service can hang on a broken phone: on a thread of its own, and the share goes on without it
-            final java.util.concurrent.BlockingQueue<List<byte[]>> got = new java.util.concurrent.ArrayBlockingQueue<>(1);
-            final Thread t = new Thread(() -> got.offer(c.apply(nonce)), "proof");
-            t.setDaemon(true);
-            t.start();
-            List<byte[]> l = null;
+            final List<byte[]> l = ask_chip(j, c, Base64.getDecoder().decode(ask));
+            final org.json.JSONArray a = new org.json.JSONArray();
+            for (final byte[] x : l)
+                a.put(Base64.getEncoder().encodeToString(x));
+            j.proof = a.length() == 0 ? "" : new JSONObject().put("challenge", ask).put("proof", a).toString();
+            j.asked_ns = System.nanoTime();
+            return j.proof;
+        } catch (stopped_exception e) {
+            throw e;
+        } catch (IOException | JSONException | IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** On a thread of its own: the chip's service can hang on a broken phone. One that hangs is not joined by another. */
+    private static List<byte[]> ask_chip(job j, java.util.function.Function<byte[], List<byte[]>> c, byte[] nonce) throws stopped_exception {
+        final Thread old = chip_busy.get();
+        if (old != null && old.isAlive())
+            return List.of();
+        final java.util.concurrent.BlockingQueue<List<byte[]>> got = new java.util.concurrent.ArrayBlockingQueue<>(1);
+        final Thread t = new Thread(() -> {
+            try {
+                got.offer(c.apply(nonce));
+            } catch (Throwable e) { // an Error too: it would end the app
+                Log.repeat(TAG, "chip", "share: the security chip's service failed (" + e.getClass().getSimpleName() + ")");
+            }
+        }, "proof");
+        t.setDaemon(true);
+        chip_busy.set(t);
+        t.start();
+        List<byte[]> l = null;
+        try {
             for (final long from = System.nanoTime(); l == null && ms(from) < CHIP_MS && (t.isAlive() || !got.isEmpty()); ) {
                 if (j.stopped())
                     throw new stopped_exception();
                 l = got.poll(200, TimeUnit.MILLISECONDS);
             }
-            final org.json.JSONArray a = new org.json.JSONArray();
-            for (final byte[] x : l == null ? List.<byte[]>of() : l)
-                a.put(Base64.getEncoder().encodeToString(x));
-            return a.length() == 0 ? "" : new JSONObject().put("challenge", ask).put("proof", a).toString();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new stopped_exception();
-        } catch (JSONException | IllegalArgumentException e) {
-            return null;
         }
+        return l == null ? List.of() : l;
     }
 
     /** What came of the proof, beside the room: `unproven` = why not, for the screen. */
-    private static JSONObject proven(JSONObject share, @Nullable String proof, String body) throws JSONException {
-        if (proof == null)
-            return share.put("proven", false).put("unproven", "");
+    private static JSONObject proven(JSONObject share, String proof, String body) throws JSONException {
         final JSONObject r = new JSONObject(proof.isEmpty() ? "{}" : body);
         final boolean ok = r.optBoolean("proven");
         final String why = ok ? "" : r.optString("why", "this phone's security chip gave no answer");

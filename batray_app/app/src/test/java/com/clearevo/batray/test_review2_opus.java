@@ -34,8 +34,9 @@ public class test_review2_opus {
     public TemporaryFolder tmp = new TemporaryFolder();
 
     /** A relay that asks for a proof and answers POST /room with `with` (a body that holds one) or `without`. */
+    @SuppressWarnings("StaticAssignmentInConstructor") // the test points the app at this relay
     private static final class door implements AutoCloseable {
-        final ServerSocket s = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+        final ServerSocket s = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
         final AtomicInteger with = new AtomicInteger(), without = new AtomicInteger();
 
         door(int with_code, int without_code) throws IOException {
