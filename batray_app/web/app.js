@@ -399,9 +399,11 @@ let langCode = 'en';
 const wakeS = wakeState('wakeLock' in navigator, !!viewMode);   // a viewer never plays the keep-awake video (owner, 2026-09-22)
 
 /** A viewer's copy of one of the reader's packs; logged, so a chip the person did not expect can be traced. */
-function addRemotePack(id, name, why) {
+function addRemotePack(id, name, why, key) {
   log(`live: pack "${name}" added (${String(id).slice(0, 13)}…, from ${why === 'listed' ? "the reader's pack list" : `a ${why} reading`})`);
-  return addPack(new Pack(id, name, { remote: true }));
+  const p = new Pack(id, name, { remote: true });
+  if (typeof key === 'string') p.storeKey = key;                            // before it is shown: showing it asks for its history
+  return addPack(p);
 }
 function addPack(pack) { packs.set(pack.id, pack); if (!active) setActive(pack); renderPackBar(); return pack; }
 function removePack(pack) {
@@ -2701,7 +2703,7 @@ async function startView() {
         viewPacks(viewS, env.v);
         const ids = new Set(env.v.map((x) => x.id));
         for (const p of [...packs.values()]) if (!ids.has(p.id)) { log(`live: pack "${p.label}" removed (the reader no longer lists it)`); removePack(p); }
-        for (const x of env.v) { const p = packs.get(x.id) || addRemotePack(x.id, x.name, 'listed'); p.name = x.name; if (typeof x.key === 'string') p.storeKey = x.key; if (x.demo && !p.demo) p.demo = { stop() {} }; p.readerConnected = !!x.connected; p.remoteLive = packLiveNow(p, viewer.state.live); }
+        for (const x of env.v) { const p = packs.get(x.id) || addRemotePack(x.id, x.name, 'listed', x.key); p.name = x.name; if (typeof x.key === 'string') p.storeKey = x.key; if (x.demo && !p.demo) p.demo = { stop() {} }; p.readerConnected = !!x.connected; p.remoteLive = packLiveNow(p, viewer.state.live); }
         pickLivePack(); if (active && active.remote) { setRemoteStatus(active); refreshCard(); }
         renderPackBar(); return;
       }
@@ -2713,7 +2715,7 @@ async function startView() {
         if (pd.log) log(`live: an old retained ${env.k} of pack "${env.p.name}" (${String(env.p.id).slice(0, 13)}…, ${env.ageS ?? '?'} s old) ignored - the reader lists only ${(viewS.packIds || []).length} pack(s) now`);
         return;
       }
-      if (!p) p = addRemotePack(env.p.id, env.p.name, env.retained ? 'retained' : 'live');
+      if (!p) p = addRemotePack(env.p.id, env.p.name, env.retained ? 'retained' : 'live', env.p.key);
       if (typeof env.p.key === 'string') p.storeKey = env.p.key;
       // a frozen tab gets the whole queue on resume (the 2026-09-22 log: 20 s of replay): a reading older than
       // FRESH_MS is kept for the history but never painted, and does not count as the reader being there
@@ -3735,7 +3737,7 @@ alerts = initAlerts({
 /** The service's view of one battery onto its pack: a new reading, the BMS's facts, the connection. */
 function seeBattery(x) {
   let p = packs.get(x.id);
-  if (!p) { p = new Pack(x.id, x.name, { native: true }); packs.set(p.id, p); }
+  if (!p) { p = new Pack(x.id, x.name, { native: true }); p.storeKey = x.key || ''; packs.set(p.id, p); }
   p.device = { id: x.id, name: x.name }; p.storeKey = x.key || ''; p.counts = { drops: x.drops, fails: x.fails };
   const changed = APP.follow(x) || p.shownWhy !== x.why || p.shownName !== x.name;
   p.shownWhy = x.why; p.shownName = x.name;

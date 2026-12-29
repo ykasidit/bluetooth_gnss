@@ -45,12 +45,18 @@ final class shell_calls {
         return c.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** What the watch needs of the phone: [{id, state: ok | missing | off}]; the page and the viewers name them. */
-    static JSONArray setup(Context c, JSONObject cfg) throws JSONException {
+    /** "Nearby devices" (location on Android 11 and older): without it there is no Bluetooth. */
+    static boolean near(Context c) {
         boolean near = true;
         for (final String p : permissions())
             if (!p.endsWith("POST_NOTIFICATIONS"))
                 near &= has(c, p);
+        return near;
+    }
+
+    /** What the watch needs of the phone: [{id, state: ok | missing | off}]; the page and the viewers name them. */
+    static JSONArray setup(Context c, JSONObject cfg) throws JSONException {
+        final boolean near = near(c);
         final BluetoothManager bm = c.getSystemService(BluetoothManager.class);
         final BluetoothAdapter a = bm == null ? null : bm.getAdapter();
         final PowerManager pm = c.getSystemService(PowerManager.class);

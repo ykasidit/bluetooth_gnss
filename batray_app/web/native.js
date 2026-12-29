@@ -47,7 +47,7 @@ export function nativeApp(shell) {
   backend.cutDays = ({ p, volts, days }) => sql('cutDays', { p, days, k: cutArgs(volts) });
   backend.estimate = async () => call('space');
 
-  const saved = call('saved'), kick = new Channel(); let awake = null;
+  const saved = call('saved'), kick = new Channel(); let awake = null; const asks = [];
   const conns = new Map();                                          // battery id -> its connection as the page reads it
   const app = {
     version: String(saved.version || ''), android: saved.android || 0, crashed: !!saved.crashed, backend, state: call('state'), sharing: null,
@@ -146,7 +146,9 @@ export function nativeApp(shell) {
             app.state = s;
             if (app.sharing && s.share) app.sharing.see(s.share);
             seen(s);
-            for (const m of s.tv || []) if (app.sharing) app.sharing.tv(m.v, m.from);
+            asks.push(...(s.tv || []));                                     // one that came before the page had its share waits for it
+            if (app.sharing) for (const m of asks.splice(0)) app.sharing.tv(m.v, m.from);
+            else if (asks.length > 8) asks.length = 8;
           }
         } catch (e) { onError(e); }
         await select(null, { kick: (sg) => kick.ready({ signal: sg }), tick: (sg) => sleep(STATE_MS, sg) });

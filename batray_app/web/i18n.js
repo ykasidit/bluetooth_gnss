@@ -120,7 +120,7 @@ export const I18N = {
     setupTitle: 'Reader setup', setupLead: (r, t) => `${r} of ${t} ready.`, setupContinueNote: 'You can connect anyway; what is missing goes into the log and stays behind the ⚠ next to "updated".',
     setupAnyway: 'Continue anyway', setupMark: 'Done', setupUndo: 'Not done', setupFlag: 'Chrome remembers Bluetooth permissions', setupFlagOn: 'yes (getDevices is there)', setupFlagOff: 'no - chrome://flags, "Use the new permissions backend for Web Bluetooth"',
     setupWarnLabel: 'Reader setup: something is missing or not confirmed - tap for the list',
-    // what the Android app says instead (app.js words()): its service reads, stores, shares and alerts, not a browser tab
+    // what the Android app says instead (words() of the page puts them over these): its service reads, stores, shares and alerts, not a browser tab
     app: {
       alertPhone: 'this phone is unplugged or its battery is low',
       emptyTxt: 'Leave this phone near the battery, on its charger. BatRay reads your JK BMS over Bluetooth all day, also with the screen off.',

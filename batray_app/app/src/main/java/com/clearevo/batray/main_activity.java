@@ -51,6 +51,7 @@ public final class main_activity extends Activity {
     private @Nullable WebView web;
     private @Nullable finder find;
     private @Nullable ValueCallback<Uri[]> file_wanted; // main thread
+    private boolean asked;                              // main thread: this screen asked for the watch
     private int restore_call;                           // main thread
     static final int PICK_FILE = 2, PICK_BACKUP = 3;
 
@@ -128,7 +129,9 @@ public final class main_activity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        watch_service.start(this, "screen opened");
+        if (!asked || shell_calls.near(this)) // refused once is told once, not at every look
+            watch_service.start(this, "screen opened");
+        asked = true;
     }
 
     @Override
