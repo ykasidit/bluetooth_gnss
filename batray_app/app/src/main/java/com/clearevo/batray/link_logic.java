@@ -24,7 +24,7 @@ public final class link_logic {
         // the page's waits (conn-logic.js): by rounds in a row without a reading
         long[] backoff_ms = {10_000, 10_000, 20_000, 40_000, 60_000};
         long[] quiet_ms = {3000, 3000, 6000, 12_000, 24_000, 48_000, 60_000}; // the link went quiet: the BMS is there
-        long turn_ms = 60_000;       // one connect at a time, but none waits longer than this for another's
+        long turn_ms = 60_000;       // one connect at a time; a single try lasts at most 45 s
     }
 
     /** The marks of one link, written by its loop alone. */

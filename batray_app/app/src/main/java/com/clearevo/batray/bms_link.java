@@ -13,6 +13,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 
@@ -160,14 +161,29 @@ public final class bms_link {
         }
     }
 
+    private static final AtomicLong TURNS = new AtomicLong();
+
+    /** False when one battery's connect holds the turn for all of `ms`, longer than gatt_port lets a try last: Android
+     *  itself hangs there, so go on beside it. Batteries taking turns are waited for. */
+    private static boolean take_turn(long ms) throws InterruptedException {
+        for (;;) {
+            final long before = TURNS.get();
+            if (CONNECTING.tryAcquire(ms, TimeUnit.MILLISECONDS)) {
+                TURNS.incrementAndGet();
+                return true;
+            }
+            if (TURNS.get() == before)
+                return false;
+        }
+    }
+
     /** One round: up to 3 tries, a fresh Bluetooth client each. */
     private static boolean connect(bms_link l) throws InterruptedException {
         for (int n = 1; n <= l.lim.tries; n++) {
             l.phase = "connecting";
             l.attempt = n;
             publish(l);
-            // its holder is bounded by gatt_port's timeouts, but not where Android itself hangs: then go on beside it
-            final boolean turn = CONNECTING.tryAcquire(l.lim.turn_ms, TimeUnit.MILLISECONDS);
+            final boolean turn = take_turn(l.lim.turn_ms);
             if (!turn)
                 Log.repeat(TAG, "turn " + l.id, l.name + ": another battery's connect does not end, going on without waiting");
             final long t0 = l.clock.getAsLong();

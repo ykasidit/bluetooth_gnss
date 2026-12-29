@@ -57,8 +57,10 @@ final class log_upload {
             while (!j.stopped()) {
                 final ask a = asks.poll(LOOK_MS, TimeUnit.MILLISECONDS);
                 final boolean now = on;
-                if (a != null && now && (last_id.isEmpty() || relay.ms(id_ns) >= SAME_MS))
-                    round();
+                if (a != null && now && (last_id.isEmpty() || relay.ms(id_ns) >= SAME_MS)) {
+                    Log.d("log", "log: a viewer asked for it"); // first, as the page does
+                    round(true);
+                }
                 if (a != null)
                     answer(a, now);
                 if (now && (!was || relay.ms(last) >= EVERY_MS)) {
@@ -75,7 +77,8 @@ final class log_upload {
     }
 
     private void answer(ask a, boolean is_on) {
-        Log.repeat("log", "log asked", "log: a viewer asked for it, " + (is_on ? "answered" : "it is switched off"));
+        if (!is_on)
+            Log.repeat("log", "log asked", "log: a viewer asked for it, it is switched off");
         final boolean fresh = is_on && !last_id.isEmpty() && relay.ms(id_ns) < SAME_MS;
         try {
             a.share.answers.offer(new relay_logic.out("log-id", "*", "*", new JSONObject().put("nonce", a.nonce).put("id", fresh ? last_id : JSONObject.NULL)
@@ -97,6 +100,10 @@ final class log_upload {
     }
 
     void round() {
+        round(false);
+    }
+
+    private void round(boolean asked) {
         try {
             final JSONObject cfg = store.load_or_null(j.dir);
             if (cfg == null || !cfg.optBoolean("debug"))
@@ -104,10 +111,10 @@ final class log_upload {
             final long from = from(log.length(), cfg.optLong("log_at", NONE));
             final byte[] b = read(log, from);
             final int n = whole(b);
-            if (n == 0)
+            if (n == 0 && !asked)
                 return;
             final int skip = from == 0 || from == cfg.optLong("log_at", NONE) ? 0 : first(b);
-            final String text = head.get() + "\n---\n" + new String(b, skip, n - skip, StandardCharsets.UTF_8);
+            final String text = head.get() + "\n---\n" + (n == 0 ? "a viewer asked; nothing new since the last upload\n" : new String(b, skip, n - skip, StandardCharsets.UTF_8));
             final relay.answer a = relay.http(j, "POST", share_logic.API + "/log", text.getBytes(StandardCharsets.UTF_8), "text/plain");
             if (a.status != 200)
                 throw new IOException("answer " + a.status);
