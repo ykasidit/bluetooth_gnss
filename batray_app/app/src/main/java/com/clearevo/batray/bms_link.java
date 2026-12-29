@@ -232,8 +232,13 @@ public final class bms_link {
                         end = "the link dropped (Android code " + e.status + ")";
                         break;
                     }
-                    if (e.kind == ble_port.ev.DATA)
+                    if (e.kind == ble_port.ev.DATA) {
+                        if (m.rx != link_logic.NONE && now - m.rx > l.lim.stale_ms) { // it waited while the app stood still: old news
+                            end = "the app stood still for " + (now - m.rx) / 1000 + " s";
+                            break;
+                        }
                         take(l, m, e.data, now);
+                    }
                 }
                 final int s = link_logic.step(m, now, l.lim);
                 if (s == link_logic.STALL) {

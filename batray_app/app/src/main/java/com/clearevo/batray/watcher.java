@@ -127,11 +127,7 @@ final class watcher implements relay.source {
         upload.start();
         far.start();
         history.open(dir);
-        final Thread old = new Thread(() -> {
-            boolean more = true;
-            while (more && !stop.get())
-                more = history.import_csv(); // one old day a call
-        }, "import");
+        final Thread old = new Thread(this::take_over, "import");
         old.setDaemon(true);
         old.start();
         while (!stop.get()) {
@@ -163,6 +159,16 @@ final class watcher implements relay.source {
         history.flush();
         run_record.write(dir, true);
         Log.d(TAG, "watch: ended");
+    }
+
+    /** The day files of 0.1.x, one a call; what does not go in now (a full phone) is tried again. */
+    private void take_over() {
+        int r = 1;
+        while (r != 0 && !stop.get()) {
+            r = history.import_csv();
+            for (long t = now(); r < 0 && !stop.get() && now() - t < TIDY_MS; )
+                SystemClock.sleep(1000);
+        }
     }
 
     private void sync(JSONObject cfg) throws JSONException {
@@ -231,7 +237,7 @@ final class watcher implements relay.source {
         }
         if (now - last_show >= SHOW_MS) {
             last_show = now;
-            final boolean kept = history.flush();
+            final boolean kept = history.flush() || (history.open(dir) && history.flush()); // a store that did not open is tried again
             if (!kept && !full_told && dir.getUsableSpace() < FULL_BYTES) {
                 full_told = true;
                 tell("days", say("days_full"), say("days_full_body"), true, 5, "floppy_disk");

@@ -73,17 +73,21 @@ final class ntfy {
         return e instanceof answer ? String.valueOf(e.getMessage()) : e.getClass().getSimpleName();
     }
 
+    /** It will not take this message, however often it is asked; else (no internet, a busy server) it is tried again. */
     private static final class answer extends IOException {
-        answer(String t) {
+        final boolean again;
+
+        answer(String t, boolean again) {
             super(t);
+            this.again = again;
         }
     }
 
     private static void post(JSONObject to, String body) throws IOException {
         if (!Boolean.TRUE.equals(core.ask("ntfy_ok", to)))
-            throw new answer("the server or the topic is not filled in");
+            throw new answer("the server or the topic is not filled in", false);
         if (!to.optString("server").startsWith("https://"))
-            throw new answer("the server's address must begin with https://");
+            throw new answer("the server's address must begin with https://", false);
         final HttpURLConnection c = (HttpURLConnection) new URL(to.optString("server") + "/").openConnection();
         try {
             c.setConnectTimeout(CALL_MS);
@@ -97,8 +101,9 @@ final class ntfy {
             try (OutputStream o = c.getOutputStream()) {
                 o.write(body.getBytes(StandardCharsets.UTF_8));
             }
-            if (c.getResponseCode() / 100 != 2)
-                throw new answer("the server answered " + c.getResponseCode());
+            final int s = c.getResponseCode();
+            if (s / 100 != 2)
+                throw new answer("the server answered " + s, s >= 500 || s == 408 || s == 429);
         } finally {
             c.disconnect();
         }
@@ -116,6 +121,7 @@ final class ntfy {
         }
     }
 
+    /** True: done with it. */
     private static boolean deliver(message m) {
         try {
             post(m.to, m.body);
@@ -123,7 +129,7 @@ final class ntfy {
             return true;
         } catch (IOException | RuntimeException e) {
             Log.repeat("ntfy", "ntfy fail", "ntfy: not delivered (" + why(e) + ")");
-            return false;
+            return e instanceof answer a && !a.again; // refused: the next alert is not held up by it
         }
     }
 }

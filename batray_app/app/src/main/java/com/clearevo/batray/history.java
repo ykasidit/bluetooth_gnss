@@ -93,17 +93,17 @@ public final class history {
         }
     }
 
-    /** The CSV files of 0.1.x into the store, a day a call; false when none is left. */
-    public static boolean import_csv() {
+    /** The CSV files of 0.1.x into the store, a day a call: 1 = one went in, 0 = none is left, -1 = not now. */
+    static int import_csv() {
         try {
             final Object r = call(op("import_csv"));
             if (!(r instanceof JSONObject o))
-                return false;
+                return 0;
             Log.d("days", "days: " + o.optString("day") + " taken over from the older version, " + o.optInt("rows") + " rows");
-            return true;
+            return 1;
         } catch (IOException e) {
             Log.repeat("days", "import", "days: an older file was not taken over (" + e.getMessage() + ")");
-            return false;
+            return -1;
         }
     }
 }
