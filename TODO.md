@@ -10,7 +10,7 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
       day with the screen off, a restart of the phone, Bluetooth switched off and on by the app (Android 12 and older).
 - [ ] Relay and page 0.9.112 are live (2026-12-29, owner: yes). Does a real phone show "On, verified"? Not seen yet.
 - [x] One core and one screen (owner, 2026-12-29: "get them all into the APK version, so it's the same"): `batray_core` / `batray_store` in
-      Rust for the page and the app, the page itself as the app's screen: docs/batray_one_core_plan.md. Not in the app: Cast.
+      Rust for the page and the app, the page itself as the app's screen: docs/batray_one_core_plan.md. Cast in the app is Google's Android library (`tv_cast.java`): try it with a real TV.
 - [ ] Phones whose maker has its own "autostart" switch (the owner's iQOO): look it up per maker, say it in the setup list.
 - [ ] Later: rules that act by themselves (as Home Assistant / ESPHome, on this phone alone). Which actions, over what?
 - [ ] Later: take over the link of the old Chrome reader; a link to the app on the BatRay page (needs a deploy).

@@ -108,10 +108,11 @@ final class shell_calls {
             for (String m = w.tv_asks.poll(); m != null; m = w.tv_asks.poll())
                 tv.put(new JSONObject(m));
         }
+        final String cast = tv_cast.shown.get();
         final JSONObject log = new JSONObject().put("on", cfg.optBoolean("debug"));
         if (w != null)
             log.put("sent_at", w.upload.sent_wall).put("why", w.upload.why).put("id", w.upload.last_id).put("bytes", w.upload.log.length());
-        return new JSONObject().put("version", trace_shell.version(c)).put("watch", cfg.optBoolean("watch")).put("running", w != null).put("packs", out).put("share", sh).put("tv", tv).put("log", log)
+        return new JSONObject().put("version", trace_shell.version(c)).put("watch", cfg.optBoolean("watch")).put("running", w != null).put("packs", out).put("share", sh).put("tv", tv).put("cast", cast == null ? JSONObject.NULL : new JSONObject(cast)).put("log", log)
                 .put("setup", setup(c, cfg)).put("can_reset", Build.VERSION.SDK_INT < 33).put("bt_reset", cfg.optBoolean("bt_reset", true)).put("auto_start", cfg.optBoolean("auto_start", true)).put("auto_connect", cfg.optBoolean("auto_connect", true));
     }
 

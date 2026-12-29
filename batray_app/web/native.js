@@ -17,7 +17,7 @@
 
 import { Flag, Channel, TIMEOUT, select, sleep } from './sync.js';
 import { connState } from './conn-logic.js';
-import { makerOf, connOf, connCalls, shareOf, setupOf, storeAnswer, cutArgs, settingsCalls, pageKeys, foundRows, FIX } from './native-logic.js';
+import { makerOf, connOf, connCalls, shareOf, setupOf, storeAnswer, cutArgs, settingsCalls, pageKeys, foundRows, castOf, FIX } from './native-logic.js';
 
 const STATE_MS = 500, ASK_MS = 60000, LINK_MS = 25000;
 const PAGE_OPS = ['days', 'info', 'rows', 'last', 'query', 'span', 'remove', 'clear'];
@@ -47,7 +47,7 @@ export function nativeApp(shell) {
   backend.cutDays = ({ p, volts, days }) => sql('cutDays', { p, days, k: cutArgs(volts) });
   backend.estimate = async () => call('space');
 
-  const saved = call('saved'), kick = new Channel(); let awake = null; const asks = [];
+  const saved = call('saved'), kick = new Channel(); let awake = null; const asks = []; let castN = 0;
   const conns = new Map();                                          // battery id -> its connection as the page reads it
   const app = {
     version: String(saved.version || ''), android: saved.android || 0, crashed: !!saved.crashed, backend, state: call('state'), sharing: null,
@@ -71,6 +71,12 @@ export function nativeApp(shell) {
     copy: (t) => { call('copy', { t }); },
     sendLink: () => { call('share_link'); },
     awake: (on) => { if (on !== awake) { awake = on; call('awake', { on }); } },
+    /** Cast to TV: the app's own cast library (Chrome's does not run in an app); its state comes with the rest. */
+    cast: () => castOf(app.state.cast),
+    castLook(on) { call('cast_look', { on }); app.look(); },
+    /** Hands a TV the link; the state about this tap carries the number answered here, 0 = refused. */
+    castPlay(id, url, title, live) { const n = ++castN; return call('cast_play', { id, url, title, live, n }).ok ? n : 0; },
+    castEnd() { call('cast_end'); app.look(); },
     exit: () => { call('exit'); },
     testAlert: () => !!call('test_alert').ok,
     testNtfy: (to) => ask('test_ntfy', { to }, 20000),

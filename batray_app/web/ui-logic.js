@@ -234,6 +234,13 @@ export function sheetModel(kind, ctx, T) {
       m.actions = f.perm ? [{ id: 'allow', label: T.app.findAllow, primary: true }, { id: 'cancel', label: T.cancel, primary: false }] : [{ id: 'cancel', label: T.cancel, primary: false }];
       break;
     }
+    case 'castPick': {
+      const c = ctx.app.cast;
+      m.title = T.tvCast; m.lead = c.why === 'no_library' ? T.app.castNoLib : c.list.length ? T.app.castPick : T.castLooking;
+      m.items = c.list.map((x) => ({ id: x.id, name: x.name, size: c.dev && x.name === c.dev ? T.app.castOn : '', add: true, addLabel: T.app.castGo }));
+      m.actions = [...(c.dev ? [{ id: 'end', label: T.app.castEnd, primary: false }] : []), { id: 'cancel', label: T.cancel, primary: false }];
+      break;
+    }
     case 'renameBat': m.title = T.app.renameTitle(ctx.app.name); m.input = ctx.app.name; m.actions = [{ id: 'cancel', label: T.cancel, primary: false }, { id: 'ok', label: T.app.save, primary: true }]; break;
     case 'removeBat': m.title = T.app.removeTitle(ctx.app.name); m.lead = T.app.removeBody; m.actions = [{ id: 'cancel', label: T.cancel, primary: false }, { id: 'ok', label: T.app.remove, primary: true }]; break;
     case 'exitApp': m.title = T.app.exitTitle; m.lead = T.app.exitBody; m.actions = [{ id: 'cancel', label: T.cancel, primary: false }, { id: 'ok', label: T.app.exit, primary: true }]; break;

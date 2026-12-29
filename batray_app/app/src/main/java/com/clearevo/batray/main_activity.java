@@ -211,6 +211,15 @@ public final class main_activity extends Activity {
                     bms_link.tell(l, bms_link.CMD_NOW);
                 return ok(l != null);
             }
+            case "cast_look":
+                runOnUiThread(() -> tv_cast.look(this, a.optBoolean("on")));
+                return ok(true);
+            case "cast_play":
+                runOnUiThread(() -> tv_cast.play(a.optString("id"), a.optString("url"), a.optString("title"), a.optBoolean("live"), a.optInt("n")));
+                return ok(tv_cast.url_ok(a.optString("url")));
+            case "cast_end":
+                runOnUiThread(() -> tv_cast.end());
+                return ok(true);
             case "permissions":
                 runOnUiThread(() -> ask_permissions());
                 return ok(true);

@@ -2950,7 +2950,7 @@ async function watchCastMedia(sess) {
 // A 6 s H.264 test pattern (baseline profile, progressive MP4) served next to the app: if the TV plays this and not our
 // live stream, the stream is the problem, not the TV, the session or the host. Google's sample buckets were not
 // reachable from the build sandbox (403), so the file is ours.
-const CAST_TEST_URL = new URL('./test-tv.mp4', import.meta.url).href;
+const CAST_TEST_URL = new URL('./test-tv.97e49c21.mp4', import.meta.url).href;
 /** Every message the TV sends on the media namespace (MEDIA_STATUS, LOAD_FAILED with detailedErrorCode, ...): the
  *  receiver's own words on why a load failed, which the RemotePlayer events never carried (2026-09-27 log). */
 function listenCastMedia(sess) {
@@ -2963,12 +2963,48 @@ function listenCastMedia(sess) {
     sess.__batrayMediaListener = true;
   } catch (e) { log(`cast: media message listener refused: ${e.message}`); }
 }
+// ---- Cast in the Android app: its own cast library finds the TVs and hands one the link; the same sheet, phases and
+// budgets as below, read from the app's state ----
+let appCastRun = false;
+async function appCast(testVideo) {
+  if (appCastRun || (!testVideo && !tvNow())) return;
+  appCastRun = true;
+  try { await appCastFlow(testVideo); } catch (e) { log(`ERROR cast: ${e && e.message ? e.message : e}`); } finally { appCastRun = false; if (castS.busy) castFlowEnd(castS); APP.castLook(false); }
+  // eslint-disable-next-line house/ui-after-await -- the buttons follow castS, the one cast state, whoever ended the flow
+  renderCastButtons();
+}
+async function appCastFlow(testVideo) {
+  const left = new AbortController();
+  APP.castLook(true); castHint(T.castLooking);
+  const pick = openSheet('castPick'); void pick.finally(() => left.abort());
+  void every(500, () => updateSheet('castPick'), { signal: left.signal, onError: jobError('cast list') }).catch(() => {});
+  const id = await pick;
+  if (id === 'end') { APP.castEnd(); log('cast: ended by the user'); castHint(T.tvCastReady); return; }
+  const now = tvNow();
+  if (!id || id === 'cancel') { log('cast: no TV picked'); castHint(T.tvCastCancelled); return; }
+  if (!testVideo && !now) { castHint(T.tvCastStreamEnded); toast(T.tvCastStreamEnded, 9000); return; }
+  const n = APP.castPlay(id, testVideo ? CAST_TEST_URL : now.mp4Url, testVideo ? 'BatRay TV test pattern (6 s)' : `BatRay · ${shareS.name || (active ? active.label : '')}`, !testVideo);
+  castFlowStart(castS, Date.now(), 'sending'); castS.dev = ''; castFlowPhase(castS, 'waiting', Date.now()); renderCastButtons();
+  let shut = false; void openSheet('casting').finally(() => { shut = true; });
+  for (let told = false; !shut; await sleep(500)) {
+    const c = APP.cast();
+    if (c.n === n) { castS.dev = c.dev || castS.dev; castS.tvT = c.t; }
+    if (told) { updateSheet('casting'); continue; }
+    if (!n || (c.n === n && c.why)) { closeSheet('done', 'failed'); const m = T.tvCastFailed(T.app.castWhy[c.why] || T.app.castWhy.refused); castHint(m); toast(m, 9000); return; }
+    const v = c.n === n ? castTvUpdate(castS, c.player, c.idle) : 'none';
+    if (v === 'playing') { told = true; castSettleUi('playing', T.tvCastState(castS.dev, 'PLAYING')); }
+    else if (v === 'error') { told = true; castSettleUi('error', T.tvCastTvError(castS.dev)); }
+    else if (castProgress(castS, Date.now(), castTvMs).timedOut) { told = true; castSettleUi('nomedia', T.tvCastNoMedia); }
+    else { if (v === 'buffering') castFlowPhase(castS, 'buffering'); castHint(T.tvCastConnected(castS.dev)); updateSheet('casting'); }
+  }
+}
 /** The cast flow in flight, one per tap (a promise is a handle): `stage` 'active' (the sheet follows it),
  *  'detached' (the user cancelled, but Google's library still holds a picker request or a load that cannot be taken
  *  back - its late answer still sends the stream, hint only) or 'settled' (the sheet shows the result until closed). */
 let castRun = null;
 async function settled(p) { try { return { ok: true, value: await p }; } catch (error) { return { ok: false, error }; } }
 function castToTv(opts = {}) {
+  if (APP) { void appCast(!!opts.test); return; }
   const testVideo = !!opts.test;
   if (!testVideo && !(tvNow() && tvNow().url)) return;
   if (castRun !== null) {
@@ -3398,7 +3434,7 @@ function endSheet(result) { const e = sheetEnd; sheetEnd = null; if (e) { e.resu
 async function sheetResult(e) { await e.flag.wait(true); return e.result; }
 function sheetCtx() {
   const p = active;
-  return { app: APP ? { version: APP.version, android: APP.android, find: findS, name: appS.name } : null, resume: resumeS.plan ? { plan: resumeS.plan, left: resumeS.left } : null, setup: { items: setupS.items || setupCheck(), mode: setupS.mode, facts: { browser: `${browserInfo.name} ${fmtVersion(browserInfo.version)} (${browserInfo.engine})`, os: browserInfo.os, getDevices: !!(navigator.bluetooth && typeof navigator.bluetooth.getDevices === 'function'), ver: APP_VERSION } }, reader: viewMode ? { model: readerModel(), status: readerS.status, live: !!(viewer && viewer.state.reader !== false) } : null, compat: compatS, d: p ? p.data : null, settings: p ? p.settings : null, iEmaV: p && p.iEma ? p.iEma.v : null, cutoffPct: cutFor(p).pct, cutoffV: cutFor(p).mode === 'v' ? cutFor(p).v : null, upload: uploadS, cast: castSheetCtx(), browse: browseS, logFiles: logSummary(logS.files).files, logSize: fmtSize(logSummary(logS.files).bytes), setCount: Object.keys(settingsSnapshot(settingsEntries())).length, label: p ? p.label : '', lang: langCode, liveText: viewer ? els.viewTxt.textContent : (publisher ? els.liveTxt.textContent : ''), langs: Object.keys(I18N).map((k) => ({ code: k, name: I18N[k].langName })), res: $('tvRes').dataset.value, mode: wakeS.mode, histDays: histSum().days, histSize: fmtSize(histSum().bytes) };
+  return { app: APP ? { version: APP.version, android: APP.android, find: findS, cast: APP.cast(), name: appS.name } : null, resume: resumeS.plan ? { plan: resumeS.plan, left: resumeS.left } : null, setup: { items: setupS.items || setupCheck(), mode: setupS.mode, facts: { browser: `${browserInfo.name} ${fmtVersion(browserInfo.version)} (${browserInfo.engine})`, os: browserInfo.os, getDevices: !!(navigator.bluetooth && typeof navigator.bluetooth.getDevices === 'function'), ver: APP_VERSION } }, reader: viewMode ? { model: readerModel(), status: readerS.status, live: !!(viewer && viewer.state.reader !== false) } : null, compat: compatS, d: p ? p.data : null, settings: p ? p.settings : null, iEmaV: p && p.iEma ? p.iEma.v : null, cutoffPct: cutFor(p).pct, cutoffV: cutFor(p).mode === 'v' ? cutFor(p).v : null, upload: uploadS, cast: castSheetCtx(), browse: browseS, logFiles: logSummary(logS.files).files, logSize: fmtSize(logSummary(logS.files).bytes), setCount: Object.keys(settingsSnapshot(settingsEntries())).length, label: p ? p.label : '', lang: langCode, liveText: viewer ? els.viewTxt.textContent : (publisher ? els.liveTxt.textContent : ''), langs: Object.keys(I18N).map((k) => ({ code: k, name: I18N[k].langName })), res: $('tvRes').dataset.value, mode: wakeS.mode, histDays: histSum().days, histSize: fmtSize(histSum().bytes) };
 }
 /** Opens a sheet; resolves with the chosen option / action id, or null when dismissed. */
 /** @returns {Promise<any>} the answer when the sheet closes (null = dismissed) */
@@ -3423,7 +3459,7 @@ function renderSheetProgress(m) { const p = $('sheetProg'); p.hidden = m.progres
 function renderSheetItems(m) {
   const el = $('sheetItems'); const items = m.items || []; el.hidden = !items.length;
   if (items.length && items[0].kind === 'check') { delete el.dataset.html; renderCheckItems(el, items); return; }
-  const html = items.map((i) => `<div class="item"><span class="nm">${esc(i.name)}</span><span class="sz">${esc(i.size)}</span>${i.up ? `<button type="button" class="stBtn" data-up="${esc(i.id)}">${esc(T.browseUpload)}</button>` : ''}${i.del ? `<button type="button" class="stBtn danger" data-del="${esc(i.id)}">${esc(T.browseDel)}</button>` : ''}${i.add ? `<button type="button" class="stBtn" data-add="${esc(i.id)}">${esc(T.app.findAdd)}</button>` : ''}</div>`).join('');
+  const html = items.map((i) => `<div class="item"><span class="nm">${esc(i.name)}</span><span class="sz">${esc(i.size)}</span>${i.up ? `<button type="button" class="stBtn" data-up="${esc(i.id)}">${esc(T.browseUpload)}</button>` : ''}${i.del ? `<button type="button" class="stBtn danger" data-del="${esc(i.id)}">${esc(T.browseDel)}</button>` : ''}${i.add ? `<button type="button" class="stBtn" data-add="${esc(i.id)}">${esc(i.addLabel || T.app.findAdd)}</button>` : ''}</div>`).join('');
   if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }   // a row drawn anew under a finger loses the tap
 }
 /** The checklist rows, built as nodes: a mark, the item, its state and how to fix it, and Done for a manual step. */
@@ -3472,7 +3508,7 @@ function closeSheet(result = null, why = 'dismiss') {
     const u = e.target.closest('[data-up]'); if (u) { const f = u.getAttribute('data-up'); log(`browse: upload ${f}`); void uploadLog(null, f); return; }   // any stored session, not only this one (0.9.71)
     const g = e.target.closest('[data-tog]'); if (g) setupToggle(g.getAttribute('data-tog'));
     const x = e.target.closest('[data-fix]'); if (x) { log(`setup: open ${x.getAttribute('data-fix')}`); APP.fix(x.getAttribute('data-fix')); }
-    const n = e.target.closest('[data-add]'); if (n) addFound(n.getAttribute('data-add'));
+    const n = e.target.closest('[data-add]'); if (n && uiS.sheet && uiS.sheet.kind === 'castPick') closeSheet(n.getAttribute('data-add'), 'pick'); else if (n) addFound(n.getAttribute('data-add'));
   });
   // drag down to dismiss, like a messenger's sheet
   const box = $('sheetBox'); let y0 = null, dy = 0;
@@ -3829,7 +3865,7 @@ function addFound(addr) {
   userPickedPack = true; closeSheet('added', 'added');
 }
 function startApp() {
-  for (const id of ['tvCastOverlay', 'tvCastRow', 'tvCastTest', 'gaNote', 'toneRow', 'keepAwakeRow', 'emptyWhyNone', 'memUse']) { const el = $(id); if (el) el.hidden = true; }
+  for (const id of ['gaNote', 'toneRow', 'keepAwakeRow', 'emptyWhyNone', 'memUse']) { const el = $(id); if (el) el.hidden = true; }
   $('autoResume').closest('label').hidden = true; $('demoBtn').hidden = false; $('emptyWhy').hidden = false;
   $('appAuto').addEventListener('change', () => APP.set('auto_start', $('appAuto').checked));
   $('appBt').addEventListener('change', () => APP.set('bt_reset', $('appBt').checked));

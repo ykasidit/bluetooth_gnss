@@ -108,6 +108,7 @@ tasks.withType(JavaCompile).configureEach {
 dependencies {
     implementation 'androidx.webkit:webkit:1.18.0'
     implementation 'androidx.core:core:1.13.1'
+    implementation 'com.google.android.gms:play-services-cast-framework:22.1.0' // Cast to TV: Chrome's own does not run inside an app
     implementation 'androidx.annotation:annotation:1.8.0'
     compileOnly 'org.jspecify:jspecify:1.0.1'
     errorprone 'com.google.errorprone:error_prone_core:2.54.0'

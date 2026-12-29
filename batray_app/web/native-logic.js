@@ -73,6 +73,14 @@ export function storeAnswer(r) {
   if (r && r.corrupt) throw Object.assign(e, { name: 'CorruptError', day: r.corrupt });
   throw e;
 }
+/** What the phone says of its search for TVs and of the TV that plays: the app's {list, ready, why, dev, player, idle, t, n}. */
+export function castOf(c) {
+  const o = c && typeof c === 'object' ? c : {}, s = (v) => (typeof v === 'string' ? v : '');
+  return {
+    list: (Array.isArray(o.list) ? o.list : []).filter((x) => x && typeof x.id === 'string').map((x) => ({ id: x.id, name: s(x.name) || 'TV' })),
+    ready: !!o.ready, why: s(o.why), dev: s(o.dev), player: s(o.player), idle: s(o.idle), t: Number.isFinite(o.t) ? o.t : 0, n: Number.isInteger(o.n) ? o.n : 0,
+  };
+}
 /** What the page keeps for itself in a browser and the app's service needs too: page key -> [the app's call, its value]. */
 export function settingsCalls(get) {
   const parse = (t) => { try { return JSON.parse(t); } catch { return null; } };

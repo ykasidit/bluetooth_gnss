@@ -47,5 +47,7 @@ power and the rounding; `node tool/make_vectors.mjs` writes them anew after a ch
 purpose: a battery counts as connected for viewers only once its current link gave a reading; a weak link's alert holds go on over gaps under 5 minutes; a failed read or a 403 never makes a new link; after
 another reader took the link the app comes back in 5 minutes. "Reconnect by itself" and "Start again by itself after the
 phone restarts" are on until switched off; Exit holds over a restart.
-Only in Chrome: casting to a Chromecast (a WebView has no Cast; the TV link and its QR work, and a viewer in Chrome can cast).
+Cast to TV: `tv_cast.java`, Google's cast library for Android (`play-services-cast-framework`), started at the first tap; the
+list, progress and result are the page's (`appCast` in app.js). A phone without Google Play services uses the TV link or its QR.
+Not run with a real TV yet.
 The TV picture is drawn by the page, so it runs while the app is on the screen.

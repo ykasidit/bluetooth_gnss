@@ -27,6 +27,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <meta-data android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME" android:value="com.clearevo.batray.cast_options" />
         <service android:name=".watch_service" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <receiver android:name=".app_receiver" android:exported="false">
             <intent-filter>
