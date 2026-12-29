@@ -325,7 +325,7 @@ public final class relay {
                 if (out.size() > share_logic.HTTP_BODY_MAX)
                     throw new IOException("answer too long");
             }
-            return new answer(Integer.parseInt(p[1]), out.toString(StandardCharsets.UTF_8));
+            return new answer(Integer.parseInt(p[1]), new String(out.toByteArray(), StandardCharsets.UTF_8));
         } catch (NumberFormatException e) {
             throw new IOException("bad length");
         } finally {
