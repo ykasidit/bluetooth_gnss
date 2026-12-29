@@ -18,6 +18,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 
 import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
@@ -112,14 +113,18 @@ public final class main_activity extends Activity {
                 return pick(PICK_FILE);
             }
         });
-        v.setOnApplyWindowInsetsListener((x, in) -> {
-            if (Build.VERSION.SDK_INT >= 30) {
-                final android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                x.setPadding(i.left, i.top, i.right, i.bottom);
-            }
-            return in;
+        // Android 15+ draws an app under its own bars; padding on the WebView itself does not move the page (seen on a phone)
+        final FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xff0d1f33); // the page's bar goes on behind the clock
+        root.addView(v);
+        root.setOnApplyWindowInsetsListener((x, in) -> {
+            if (Build.VERSION.SDK_INT < 30)
+                return in;
+            final android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            x.setPadding(i.left, i.top, i.right, i.bottom);
+            return WindowInsets.CONSUMED;
         });
-        setContentView(v);
+        setContentView(root);
         v.loadUrl(PAGE);
         if (Build.VERSION.SDK_INT >= 33)
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);

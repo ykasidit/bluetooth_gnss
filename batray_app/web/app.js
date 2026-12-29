@@ -26,7 +26,7 @@ import { pushDecision, pushState, b64uBytes, awayDecision, AWAY_WAIT_MS } from '
 import { connState, connCard, connButton, packChipState, wakeWantedByConn, knownDevice, cancelledError, CONNECT_TRIES } from './conn-logic.js';
 import { BleConn } from './conn.js';
 import { shareState, shareTapDecision, shareSetupModel, shareSetupCancelled, shareBegin, shareStarted, shareFailed, shareStopped, shareButton, viewersChange, liveText, reachState, reachEvent, reachSettle, viewState, viewerEvent, viewHello, viewerDataSeen, viewPacks, remotePackDecision, remoteLiveDecision, remotePackState, viewPackPick, dataPublishDue, reconnectProgress } from './share-logic.js';
-import { uiState, tabTap, sheetOpen, sheetClose, backDecision, lowPowerSet, sheetModel, backdropDecision } from './ui-logic.js';
+import { uiState, menuSet, sheetOpen, sheetClose, backDecision, lowPowerSet, motionAllowed, sheetModel, backdropDecision } from './ui-logic.js';
 import { tvUiState, tvTapDecision, tvCloseDecision, tvStartDecision, tvStarted, tvStartFailed, tvStopped, tvButtons, tvPreviewWanted, tvPreviewToggle, previewState, previewEvent, previewSource, tvLink, tvMp4Link, tvReqState, tvReqDecision, tvIdleDecision, tvInfo, tvInfoValid, tvInfoDue, tvUplinkNote, tvPreviewLink, tvRemoteGone, tvAskSettled, tvHeardAt, tvOffWhy, tvDiedWhy, tvReaderCanMake, TV_ANSWER_MS, TV_INFO_EVERY_MS } from './tv-logic.js';
 import { startDemo } from './demo.js';
 import { I18N, detectLang } from './i18n.js';
@@ -46,7 +46,7 @@ import { nativeApp } from './native.js';
 import { TvStream } from './tv.js';
 import { drawTvFrame } from './tv-draw.js';
 
-export const APP_VERSION = '0.9.113';
+export const APP_VERSION = '0.9.114';
 
 // The boot trail (0.9.71): the inline script in index.html wrote stage 'html' before any module loaded; each later
 // stage is added here, so the next start can tell a page load that never finished (the owner's two blank tabs of
@@ -394,7 +394,6 @@ let snapAc = null;                                  // the share's 10 s snapshot
 // them (imperative shell) and logs every decision. Per-pack BLE state is p.cs. ----
 const shareS = shareState(), tvS = tvUiState(), castS = castState(), viewS = viewState(), reachS = reachState();
 const uiS = uiState(viewMode ? 'viewer' : 'reader');
-let tabBarOn = null;   // the Now / History bar shown (syncTabBar)
 let langCode = 'en';
 const wakeS = wakeState('wakeLock' in navigator, !!viewMode);   // a viewer never plays the keep-awake video (owner, 2026-09-22)
 
@@ -415,12 +414,12 @@ function removePack(pack) {
 function setActive(pack) {
   active = pack;
   if (!pack) {
-    els.readouts.hidden = true; els.empty.hidden = !!viewMode; els.device.hidden = true; els.settingsCard.hidden = true; syncTabBar();
+    els.readouts.hidden = true; els.empty.hidden = !!viewMode; els.device.hidden = true; els.settingsCard.hidden = true;
     document.body.classList.remove('offline', 'loading', 'demo');
     setStatus(() => (viewMode ? T.viewWaiting : T.ready));
     renderPackBar(); renderConnButton(); return;
   }
-  els.empty.hidden = true; els.readouts.hidden = false; syncTabBar();
+  els.empty.hidden = true; els.readouts.hidden = false;
   document.body.classList.toggle('demo', !!pack.demo);
   if (pack.info) renderDevice(pack.info); else els.device.hidden = true;
   if (pack.settings) renderSettings(pack.settings); else els.settingsCard.hidden = true;
@@ -1647,7 +1646,7 @@ window.addEventListener('resize', () => { if (active && active.data) paintHistor
 
 function render(d, relabelOnly = false) {
   if (!relabelOnly) {
-    els.empty.hidden = true; els.readouts.hidden = false; syncTabBar();
+    els.empty.hidden = true; els.readouts.hidden = false;
     document.body.classList.remove('offline', 'loading');
   }
   renderFlow(d);
@@ -2664,12 +2663,12 @@ $('readerOff').addEventListener('click', () => { void openSheet('reader'); });
 $('readerOff').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openSheet('reader'); } });
 $('readerPhone').addEventListener('click', () => { void openSheet('reader'); });
 async function startView() {
-  document.body.classList.add('view'); syncTabBar();
+  document.body.classList.add('view');
   $('keepAwakeRow').hidden = true;                                   // a viewer never plays the keep-awake video
   $('toneRow').hidden = true;
   $('tvViewersRow').hidden = true;                                           // only the reader decides whether viewers may start its TV stream                                        // nor the quiet tone
   $('titleText').textContent = `BatRay by ClearEvo.com v${APP_VERSION} · ${T.viewTitle}`;
-  for (const el of [els.disconnect, $('autoRe').parentElement, els.share, $('tsep')]) el.hidden = true;
+  for (const el of [els.disconnect, $('autoRe').parentElement, els.share, $('menuSetup')]) el.hidden = true;
   els.empty.hidden = true;
   if (!(await compatGate('viewer'))) {
     // eslint-disable-next-line house/ui-after-await -- the gate's sheet was the wait; nothing else runs the view before this answer
@@ -3458,7 +3457,7 @@ function openSheet(kind) {
   $('sheetOpts').innerHTML = m.options.map((o) => `<button type="button" data-opt="${esc(o.id)}"${o.on ? ' class="on"' : ''}>${esc(o.label)}</button>`).join('');
   $('sheetActs').innerHTML = m.actions.map((x) => `<button type="button" data-act="${esc(x.id)}" class="${x.primary ? 'demobtn' : 'linkbtn'}"${x.primary ? ' style="padding:10px 18px"' : ''}>${esc(x.label)}</button>`).join('');
   $('sheet').hidden = false; $('sheetBox').style.transform = ''; $('sheetBox').scrollTop = 0; sheetOpenedAt = performance.now();
-  if (!d.replace) history.pushState({ sheet: kind }, '');
+  if (history.state && history.state.menu) { history.replaceState({ sheet: kind }, ''); menuSet(uiS, false); renderMenu(); } else if (!d.replace) history.pushState({ sheet: kind }, '');
   log(`ui: sheet ${kind}`);
   const e = { flag: new Flag(false), result: null }; sheetEnd = e;
   return sheetResult(e);
@@ -3529,7 +3528,7 @@ function closeSheet(result = null, why = 'dismiss') {
     const d = backDecision(uiS);
     log(`ui: back -> ${d.action}`);
     if (d.action === 'close-sheet') { $('sheet').hidden = true; endSheet(null); }
-    else if (d.action === 'switch') renderTabs();
+    else if (d.action === 'close-menu') renderMenu();
   });
   // tappable tiles: the battery, the flow, the chips, the cells
   $('gBatt').addEventListener('click', () => openSheet('soc'));
@@ -3538,14 +3537,6 @@ function closeSheet(result = null, why = 'dismiss') {
   $('cellsStat').addEventListener('click', () => openSheet('cells'));
   $('cells').addEventListener('click', () => openSheet('cells'));
   els.liveTxt.addEventListener('click', () => openSheet('live')); els.viewTxt.addEventListener('click', () => openSheet('live'));
-  // viewer tabs
-  document.querySelectorAll('[data-tab-btn]').forEach((b) => b.addEventListener('click', () => {
-    const d = tabTap(uiS, b.dataset.tabBtn);
-    if (d.action !== 'switch') return;
-    if (history.state && history.state.tab) history.replaceState({ tab: d.tab }, ''); else history.pushState({ tab: d.tab }, '');   // one history entry for 'not on Now', so Back returns to Now once
-    log(`ui: tab ${d.tab}`); renderTabs();
-    $('main').scrollTop = 0;
-  }));
   // low power: no decorative motion (the reader phone runs all day)
   const lp = $('lowPower');
   try { lp.checked = localStorage.getItem('batray_lowpower') === '1'; } catch {}
@@ -3553,23 +3544,41 @@ function closeSheet(result = null, why = 'dismiss') {
   lp.addEventListener('change', () => { applyLow(); try { localStorage.setItem('batray_lowpower', lp.checked ? '1' : '0'); } catch {} log(`ui: low power ${lp.checked ? 'on' : 'off'}`); });
   applyLow();
 })();
-/** Now / History tabs for both roles (owner, 2026-11-28). A viewer always has them; a reader once it shows readings
- *  (History lives in the readings block, so without a pack there is only Now and no bar). */
-function syncTabBar() {
-  const on = !!viewMode || !els.readouts.hidden;
-  if (on === tabBarOn) return;
-  tabBarOn = on;
-  $('tabs').hidden = !on; document.body.classList.toggle('tabbed', on);
-  if (!on) uiS.tab = 'now';
-  renderTabs();
+// ---- the menu (owner, 2026-12-30: an Android bar with a menu, everything else one page that scrolls, as in Bluetooth
+// GNSS): a drawer on a phone, always beside the page from 1000 px. Its history entry makes Back close it ----
+const menuWide = window.matchMedia('(min-width:1000px)');
+const shownPart = (ids) => ids.split(',').map((id) => $(id)).find((e) => e && e.offsetParent !== null) || null;
+function renderMenu() {
+  const open = uiS.menu && !menuWide.matches;
+  for (const id of ['menu', 'scrim']) $(id).classList.toggle('open', open);
+  $('menuBtn').setAttribute('aria-expanded', String(open));
+  $('page').inert = open;
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-go]'))) b.hidden = !shownPart(b.dataset.go);   // only what is on the page now
 }
-function renderTabs() {
-  document.body.dataset.tab = uiS.tab;
-  document.querySelectorAll('[data-tab-btn]').forEach((b) => b.classList.toggle('on', b.dataset.tabBtn === uiS.tab));
-  // a viewer opens on Now: the chart drawn there measured its hidden card as 0 px and took the 200 px minimum, so a
-  // desktop viewer saw a narrow chart in a wide card (2026-11-27) - size it again now that the card is shown
-  if (uiS.tab === 'history' && histMem.series) paintHistory();
+function openMenu() { if (menuWide.matches || uiS.menu) return; menuSet(uiS, true); history.pushState({ menu: true }, ''); renderMenu(); $('menu').scrollTop = 0; log('ui: menu'); }
+/** Closes it; its history entry goes too, unless a sheet the tap opened has taken it over (openSheet). */
+function closeMenu() {
+  if (!uiS.menu) return;
+  menuSet(uiS, false); renderMenu();
+  if (history.state && history.state.menu) { suppressPop++; history.back(); }
 }
+function goTo(ids) {
+  const e = shownPart(ids); if (!e) return;
+  if (e.tagName === 'DETAILS') e.open = true;
+  $('main').scrollTo({ top: e.getBoundingClientRect().top - $('main').getBoundingClientRect().top + $('main').scrollTop - 8, behavior: motionAllowed(uiS, { reducedMotion: window.matchMedia('(prefers-reduced-motion:reduce)').matches }) ? 'smooth' : 'auto' });
+  log(`ui: menu -> ${e.id}`);
+}
+$('menuBtn').addEventListener('click', openMenu);
+$('scrim').addEventListener('click', closeMenu);
+$('menu').addEventListener('click', (e) => {                                 // after the row's own listener: what it opened is known
+  const b = e.target.closest('.mi'); if (!b || b.id === 'textSize' || b.classList.contains('chk')) return;
+  closeMenu();
+  if (b.dataset.go) goTo(b.dataset.go);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('sheet').hidden) closeMenu(); });
+menuWide.addEventListener('change', () => { closeMenu(); renderMenu(); });
+$('menuSetup').addEventListener('click', openChecklist);
+void every(1000, renderMenu, { first: 0, onError: jobError('menu') });
 
 // ---- misc UI ----
 async function copyLog(btn) {
@@ -3879,9 +3888,9 @@ function startApp() {
   $('appBt').addEventListener('change', () => APP.set('bt_reset', $('appBt').checked));
   $('appStart').addEventListener('click', () => APP.watch());
   $('appSetup').addEventListener('click', openChecklist);
-  onTap($('appExit'), 'exit', askExit);
-  // Android's Back: a sheet, then the History tab, then out of the app
-  window.batrayBack = () => { if (!uiS.sheet && uiS.tab === 'now') return false; history.back(); return true; };
+  onTap($('appExit'), 'exit', askExit); onTap($('menuExit'), 'exit', askExit); $('menuExit').hidden = false;
+  // Android's Back: a sheet or the menu, then out of the app
+  window.batrayBack = () => { if (!uiS.sheet && !uiS.menu) return false; history.back(); return true; };
   APP.pushSettings();
   if (APP.state.packs) seeState(APP.state);
   void APP.run(seeState, (e) => log(`ERROR state: ${e.stack || e.message}`));

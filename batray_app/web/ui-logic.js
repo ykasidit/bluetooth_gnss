@@ -1,4 +1,4 @@
-// BatRay by ClearEvo.com - UI shell decisions: tabs, bottom sheets, Back, low power, sheet contents (pure, tested)
+// BatRay by ClearEvo.com - UI shell decisions: the menu, bottom sheets, Back, low power, sheet contents (pure, tested)
 // Copyright (C) 2026 Kasidit Yusuf
 //
 // This program is free software; you can redistribute it and/or modify it
@@ -14,21 +14,16 @@
 //
 // Functional core of the UI chrome from UI_GUIDELINES.md (house rule
 // 2026-09-20): `uiState()` is the one object; these functions decide what a
-// tab tap, a tile tap, a sheet choice or the Back button does, and build the
+// menu tap, a tile tap, a sheet choice or the Back button does, and build the
 // plain-language sheet contents from a reading. No DOM, no history API here.
 import { fmtVersion, OS_LABEL, canTryAnyway } from './compat-logic.js';
 import { RESUME_S } from './resume-logic.js';
 import { checklistSummary } from './setup-logic.js';
 import { fmt, flowModel, etaModel, chipList, socClass, fmtWhen, fmtAgo, offlineLines } from './view-logic.js';
 
-// two tabs for both roles (owner, 2026-11-28): Now holds what More used to (cells, details, notes, alerts), History stays
-export const TABS = ['now', 'history'];
-export function uiState(role) { return { role: role === 'viewer' ? 'viewer' : 'reader', tab: 'now', sheet: null, lowPower: false }; }
+export function uiState(role) { return { role: role === 'viewer' ? 'viewer' : 'reader', menu: false, sheet: null, lowPower: false }; }
+export function menuSet(ui, on) { ui.menu = !!on; return ui.menu; }
 
-export function tabTap(ui, tab) {
-  if (!TABS.includes(tab) || ui.tab === tab) return { action: 'noop' };
-  ui.tab = tab; return { action: 'switch', tab };
-}
 /** A tap on the sheet's backdrop (review round 1, 2026-11-23: a reader log shows a resume sheet closed by a tap outside
  *  82 ms after it opened - the tap that opened the page, or the push's "tap to reopen", landing on the new sheet - and
  *  nothing was resumed). A backdrop tap within SHEET_GHOST_MS of opening is ignored; the resume sheet is ended only by
@@ -40,10 +35,10 @@ export function backdropDecision(kind, openForMs) {
 }
 export function sheetOpen(ui, kind) { const replace = !!ui.sheet; ui.sheet = { kind }; return { action: 'open', kind, replace }; }
 export function sheetClose(ui) { if (!ui.sheet) return { action: 'noop' }; const kind = ui.sheet.kind; ui.sheet = null; return { action: 'close', kind }; }
-/** The Back button, as a messenger user expects: closes a sheet, else goes to Now, else leaves the page. */
+/** The Back button, as a messenger user expects: closes a sheet, else the menu, else leaves the page. */
 export function backDecision(ui) {
   if (ui.sheet) { const kind = ui.sheet.kind; ui.sheet = null; return { action: 'close-sheet', kind }; }
-  if (ui.tab !== 'now') { ui.tab = 'now'; return { action: 'switch', tab: 'now' }; }
+  if (ui.menu) { ui.menu = false; return { action: 'close-menu' }; }
   return { action: 'leave' };
 }
 export function lowPowerSet(ui, on) { ui.lowPower = !!on; return ui.lowPower; }
