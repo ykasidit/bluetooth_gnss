@@ -579,10 +579,9 @@ async function mapSupervise(S, ui, cmd, signal) {
 			await mapRun(S, ui, cmd, signal);
 			return;
 		} catch (e) {
-			if (signal.aborted)
-				return;
-			post({ k: 'loop_error', loop: 'fullmap', error: String(e && e.message || e).slice(0, 120) });
-			const old = S.map;
+			if (!signal.aborted)
+				post({ k: 'loop_error', loop: 'fullmap', error: String(e && e.message || e).slice(0, 120) });
+			const old = S.map; // also when the page was left: a map that is not removed stays, WebGL context and all
 			S.map = null;
 			dropMarkers(S);
 			try {
@@ -591,6 +590,8 @@ async function mapSupervise(S, ui, cmd, signal) {
 			} catch {
 				// a map that threw may throw again on remove
 			}
+			if (signal.aborted)
+				return;
 			backoff = performance.now() - started > 60000 ? 250 : Math.min(backoff * 2, 30000);
 			await sleep(backoff / 2, signal);
 		}

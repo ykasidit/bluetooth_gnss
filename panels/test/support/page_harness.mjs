@@ -31,7 +31,7 @@ export async function harness({ route = null, args = [], exe = process.env.OLD_C
 	});
 	await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 	const base = `http://127.0.0.1:${srv.address().port}/index.html`;
-	const browser = await chromium.launch(exe ? { args: ['--no-sandbox', '--headless', ...args], executablePath: exe } : { args });
+	const browser = await chromium.launch(exe ? { args: ['--no-sandbox', '--headless', '--hide-scrollbars', ...args], executablePath: exe } : { args });
 	return {
 		/** prefs: the stored settings; answers: method -> value or (args, prefs) => value (a thrown Error = an error
 		 *  answer with its message as code); hash: the page address; viewport. */

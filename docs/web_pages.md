@@ -66,7 +66,7 @@ and its tests before writing the port.
 - The oldest WebView the page runs on is Chromium 83 (2026-12-30; it was 100: the published app on an emulated 32-bit
   Android 11 with its factory WebView showed only "This screen needs a newer Android System WebView"). `index.html`'s
   classic inline script puts in place what came later and the page calls: `replaceAll` 85, `replaceChildren` 86, a
-  listener's `signal` 90, `Object.hasOwn` 93, `throwIfAborted` 100, and says flex gaps (84) with margins. CSS keeps an
+  listener's `signal` 90, `Object.hasOwn` 93 (in the map library's workers too), `throwIfAborted` 100, and says flex gaps (84) with margins. CSS keeps an
   older word before a newer one (`overflow`, `color-mix`) and uses no `:is()` and no `inset`; no `??=` in the modules;
   `motion.js` leaves `pseudoElement` animations (84) out, which would move the whole button. Below that no module is
   loaded and the screen says to update Android System WebView (or Chrome), and posts `loop_error` `webview` with the

@@ -526,6 +526,13 @@ button.tile.pick[aria-current] .rs { color: var(--ok); font-weight: 600; }
 			Object.defineProperty(o, name, { value: fn, writable: true, configurable: true });
 	}
 	put(String.prototype, 'replaceAll', function (from, to) { return this.split(from).join(to); }); // the page passes plain strings only
+	if (typeof Object.hasOwn !== 'function' && typeof Worker === 'function') { // the map's library asks for it in its workers too
+		var W = window.Worker;
+		window.Worker = function (url, o) {
+			var js = 'Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); }; importScripts(' + JSON.stringify(String(new URL(url, location.href))) + ');';
+			return new W(URL.createObjectURL(new Blob([js], { type: 'text/javascript' })), o);
+		};
+	}
 	put(Object, 'hasOwn', function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); });
 	put(Element.prototype, 'replaceChildren', function () {
 		while (this.lastChild)
@@ -579,6 +586,7 @@ button.tile.pick[aria-current] .rs { color: var(--ok); font-weight: 600; }
 		new MutationObserver(function (l) { l.forEach(function (m) { [].forEach.call(m.addedNodes, own); }); }).observe(document.head, { childList: true });
 		var st = document.createElement('style'); // an icon before bare words is its button's only element
 		st.textContent = 'button:not(.iconbtn) > .ic:first-child { margin-right: 8px; } #menu nav a > .ic:first-child { margin-right: 16px; }' // :focus-visible is 86
+			+ ' @keyframes pagein { from { opacity: 0; } } @keyframes pageback { from { opacity: 0; } }' // overflow-x: clip is 90
 			+ ' :focus { outline: 2px solid var(--link); outline-offset: 2px; }';
 		document.body.appendChild(st);
 	}
