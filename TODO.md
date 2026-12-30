@@ -62,8 +62,9 @@ delete an item when it is done; add new ones here, not only in CLAUDE.md.
 - [x] Offline maps download area (final review 2 F6, 2026-12-20): moved to the full-screen map (its Offline maps
       panel, the button below Map layers; pan / zoom freely, no receiver needed, the map reopens where it was left).
       The main screen keeps a short line (saved count, the running download) and "Choose the area on the full map".
-- [ ] Web screen needs Android System WebView / Chromium 100 or later (final review 2 F3); an older one shows "update
-      the WebView" instead of the app. Tablets / head units without the Play Store cannot update it. Acceptable?
+- [x] The web screen runs on Android System WebView / Chromium 83 or later since 2026.12.300 (it was 100). Devices whose
+  WebView is older still and cannot be updated get "update Android System WebView".
+- [ ] 32-bit: tried on an emulated 32-bit Android 11 only (2026-12-30: installs, DEMO replay, every page), not on a real phone.
 - [ ] With the link alarm on and auto-reconnect off, a lost link keeps the service alive while the alarm shows (R37-2). OK?
 
 - [x] **32-bit ARM (armeabi-v7a), for 32-bit Fire tablets and older phones: in the APK since 2026.12.250 (owner, 2026-12-25).**
