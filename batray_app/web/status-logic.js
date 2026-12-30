@@ -48,29 +48,14 @@ export function statusDue(o) { return core('status_due', o); }
  *  'vanished'   the socket just dropped (1006) with the page in front: the app or phone was killed, or the network
  *  'unknown'    none of the above */
 export function endReason({ code = null, lastWhy = null, lastVis = null } = {}) {
-  if (lastWhy === 'pagehide' || code === 1001) return 'closed';
-  if (lastWhy === 'freeze' || code === 4004) return 'frozen';              // 4004: the reader closed its socket as Chrome froze it
-  if (lastWhy === 'hidden' || lastVis === false) return 'hidden';
-  if (code === 4001) return 'unanswered';
-  if (code === 1006) return 'vanished';
-  return 'unknown';
+  return core('end_reason', { code, lastWhy, lastVis });
 }
 
 /** The viewer's picture of an absent reader: when it was last heard from (the relay's word when it has one, else the
  *  last status), how it ended, and what it last said. `status` = the last status envelope's value, `statusAt` = when it
  *  was sent (local clock estimate), `gone` = { at, code, reason } from the relay (local clock estimate). */
 export function offlineModel({ status = null, statusAt = null, gone = null, now }) {
-  if (!status && !gone) return null;
-  const since = gone && gone.at ? gone.at : statusAt;
-  const lastReading = status ? Math.max(0, ...status.packs.map((p) => p.at || 0)) || null : null;
-  return {
-    since, agoMs: since ? Math.max(0, now - since) : null,
-    reason: endReason({ code: gone ? gone.code : null, lastWhy: status ? status.why : null, lastVis: status ? status.vis : null }),
-    code: gone ? gone.code : null,
-    packs: status ? status.packs : [], lastReading,
-    bat: status ? status.bat : null, br: status ? status.br : '', hist: status ? status.hist : null, ver: status ? status.ver : '',
-    statusAt, why: status ? status.why : null,
-  };
+  return core('offline', { status, statusAt, gone, now });
 }
 
 /** One compact line for a log: everything in the snapshot, short. */

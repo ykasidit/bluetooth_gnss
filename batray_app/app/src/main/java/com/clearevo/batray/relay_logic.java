@@ -3,6 +3,7 @@ package com.clearevo.batray;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -68,23 +69,31 @@ public final class relay_logic {
         return "android-" + id;
     }
 
-    /** The page's envelope {k, p, v, t}; v is JSON as it is, extra ready to append. */
-    static String envelope(String kind, String id, String name, String v, long t, String extra) {
-        return "{\"k\":\"" + kind + "\",\"p\":{\"id\":" + JSONObject.quote(id) + ",\"name\":" + JSONObject.quote(name) + "},\"v\":" + v + ",\"t\":" + t + extra + "}";
+    /** A message as the viewers read it (share.rs message); v is JSON text, row the stored row or "". */
+    private static String envelope(String kind, @Nullable pack p, String v, long t, String row) {
+        try {
+            final JSONObject m = core.object("message", kind, p == null ? null : new JSONObject().put("id", pack_id(p.id)).put("name", p.name).put("key", p.key), null, t);
+            m.put("v", new JSONTokener(v).nextValue());
+            if (!row.isEmpty())
+                m.put("r", new JSONObject(row));
+            return m.toString();
+        } catch (JSONException e) {
+            throw new IllegalStateException(kind, e);
+        }
     }
 
-    private static String envelope(String kind, pack p, String v, long t, String extra) {
-        return "{\"k\":\"" + kind + "\",\"p\":{\"id\":" + JSONObject.quote(pack_id(p.id)) + ",\"name\":" + JSONObject.quote(p.name) + ",\"key\":" + JSONObject.quote(p.key) + "},\"v\":" + v + ",\"t\":" + t + extra + "}";
+    private static String slot(String kind, @Nullable pack p) {
+        return (String) core.ask("slot", kind, p == null ? null : p.slot);
     }
 
     /** About no single battery, kept by the relay for whoever comes. */
     static out kept(String kind, String v, long t) {
-        return new out(kind, envelope(kind, "*", "*", v, t, ""), kind, "");
+        return new out(kind, envelope(kind, null, v, t, ""), slot(kind, null), "");
     }
 
     /** For one viewer. */
     static out answer(String kind, String v, long t, String to) {
-        return new out(kind, envelope(kind, "*", "*", v, t, ""), "", to);
+        return new out(kind, envelope(kind, null, v, t, ""), "", to);
     }
 
     /** All that is due now. now = monotonic ms, wall = the clock, facts = what the status says (batray_core status.rs), cut =
@@ -108,7 +117,7 @@ public final class relay_logic {
             final String k = send.getJSONObject(i).getString("k"), id = send.getJSONObject(i).optString("id");
             switch (k) {
                 case "hello":
-                    o.add(kept(k, new JSONObject().put("channel", name).put("version", facts.optString("ver")).put("cut", hello_cut).toString(), wall));
+                    o.add(kept(k, core.object("hello", name, facts.optString("ver"), hello_cut).toString(), wall));
                     break;
                 case "packs":
                     o.add(kept(k, list(packs), wall));
@@ -132,29 +141,21 @@ public final class relay_logic {
     private static String list(List<pack> packs) throws JSONException {
         final JSONArray l = new JSONArray();
         for (final pack p : packs)
-            l.put(new JSONObject().put("id", pack_id(p.id)).put("name", p.name).put("key", p.key).put("demo", false).put("connected", p.on));
-        return l.toString();
+            l.put(new JSONObject().put("id", pack_id(p.id)).put("name", p.name).put("key", p.key).put("connected", p.on));
+        return core.ask("packs", l).toString();
     }
 
     private static out of_pack(sent s, String k, pack p, long wall) {
         final String v = k.equals("info") ? p.info : k.equals("settings") ? p.settings : p.reading;
         String row = "";
         if (k.equals("data") && !p.row.isEmpty() && !p.row.equals(s.rows.put(p.id, p.row)))
-            row = ",\"r\":" + p.row; // the stored row goes once, so a viewer's copy stays complete
+            row = p.row; // the stored row goes once, so a viewer's copy stays complete
         // t is when it was read: a viewer never takes an old reading for a new one
-        return new out(k, envelope(k, p, String.valueOf(v), k.equals("data") ? p.at_ms : wall, row), k + p.slot, "");
+        return new out(k, envelope(k, p, String.valueOf(v), k.equals("data") ? p.at_ms : wall, row), slot(k, p), "");
     }
 
     private static JSONObject status_pack(pack p) throws JSONException {
-        final JSONObject r = p.reading == null ? new JSONObject() : new JSONObject(p.reading);
-        return new JSONObject().put("name", p.name).put("connected", p.on).put("at", p.at_ms == 0 ? JSONObject.NULL : p.at_ms)
-                .put("soc", cents(r, "soc")).put("v", cents(r, "packV")).put("a", cents(r, "current")).put("drops", p.drops).put("fails", p.fails);
-    }
-
-    /** As the page rounds them. */
-    private static Object cents(JSONObject r, String k) {
-        final double v = r.optDouble(k);
-        return Double.isNaN(v) ? JSONObject.NULL : Math.floor(v * 100 + 0.5) / 100;
+        return core.object("status_pack", new JSONObject().put("name", p.name).put("connected", p.on).put("at", p.at_ms).put("d", p.reading == null ? JSONObject.NULL : new JSONObject(p.reading)).put("drops", p.drops).put("fails", p.fails));
     }
 
     /** A viewer's request {type: log-req | hist-req | req, from, ..}; req = sealed, see open_tv, else null. */
@@ -163,10 +164,7 @@ public final class relay_logic {
             return null;
         try {
             final JSONObject o = new JSONObject(text);
-            final String t = o.optString("type");
-            if (!o.optString("from").matches("[0-9A-Za-z_-]{1,40}"))
-                return null;
-            return t.equals("hist-req") || (t.equals("req") && o.has("b")) || (t.equals("log-req") && o.optString("nonce").matches("[0-9A-Za-z]{1,32}")) ? o : null;
+            return (Boolean) core.ask("request_ok", o) ? o : null;
         } catch (JSONException e) {
             return null;
         }
@@ -191,10 +189,10 @@ public final class relay_logic {
     /** The relay itself says that it does not know this room. Anything else, a 403 of something in front of it too, keeps
      *  the room: nobody is at this phone to send people a new link. */
     static boolean room_gone(int status, String body) {
-        return status == 404 && body.contains("no such room");
+        return (Boolean) core.ask("room_gone", status, body);
     }
 
     static String link(String room, String key) {
-        return "https://www.clearevo.com/batray/?view=" + room + "#k=" + key;
+        return (String) core.ask("share_link", "https://www.clearevo.com", room, key);
     }
 }

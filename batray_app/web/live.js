@@ -25,7 +25,7 @@
 // Each side is ONE loop (house rule): open the socket, serve it until it dies
 // (messages, a ping every SIG_PING_MS, dead after SIG_DEAD_MS of silence),
 // count down, again. The socket callbacks only set a flag or push a channel.
-import { makeKeyB64, shareLink, importKey, encrypt, decrypt, validEnvelope, staleEnvelope, sigDecision, readerPresent, reqGateState, reqAdmit, reqDropLog, FRESH_MS, SIG_PING_MS, SIG_DEAD_MS } from './live-logic.js';
+import { makeKeyB64, shareLink, importKey, encrypt, decrypt, validEnvelope, slotOf, staleEnvelope, sigDecision, readerPresent, reqGateState, reqAdmit, reqDropLog, FRESH_MS, SIG_PING_MS, SIG_DEAD_MS } from './live-logic.js';
 import { Flag, Channel, sleep, select, isAbort, abortError, deadline } from './sync.js';
 
 const API = '/batray/api';
@@ -256,10 +256,8 @@ export class Publisher {
   backlog() { return this.sock ? this.sock.backlog : 0; }
   /** The retain slot of an envelope: the relay keeps the newest per slot for late viewers. History chunks have none. */
   slotOf(env) {
-    if (env.k === 'hist-file' || env.k === 'log-id' || env.once) return null;   // answers to one viewer are never retained
-    if (!env.p || env.p.id === '*') return env.k;
-    if (!this.slots.has(env.p.id)) this.slots.set(env.p.id, this.slots.size);
-    return `${env.k}${this.slots.get(env.p.id)}`;
+    if (env.p && env.p.id !== '*' && !this.slots.has(env.p.id)) this.slots.set(env.p.id, this.slots.size);
+    return slotOf(env, env.p ? this.slots.get(env.p.id) : null);
   }
   /** Encrypt and send; `to` addresses one viewer (its id from a hist-req), else every viewer gets it. */
   async publish(env, to = null) {

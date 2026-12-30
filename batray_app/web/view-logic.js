@@ -73,14 +73,14 @@ export function flowModel(d, settings, T) {
 }
 
 /** The time-to-go line: to the inverter cut-off while discharging, to full while charging. */
-export function etaModel({ remainAh, nominalAh, currentA, cutoffPct, cutoffV = null }, T) {
-  const r = timeToGo({ remainAh, nominalAh, currentA, cutoffPct });
+export function etaModel({ remainAh, nominalAh, currentA, cutoffPct, cutoffV = null, packV = null, est = false }, T) {
+  const r = timeToGo({ remainAh, nominalAh, currentA, cutoffPct, cutoffV, packV, est });
   // a voltage cut-off this pack has not learned yet, while discharging: say so rather than show nothing
   const learning = r.kind === 'unknown' && cutoffPct === null && cutoffV !== null && typeof currentA === 'number' && currentA < -0.05 && typeof remainAh === 'number';
   return {
     kind: learning ? 'learning' : r.kind,
-    text: r.kind === 'empty' ? (cutoffV !== null ? T.etaEmptyV(fmtSpan(r.hours, T), fmt(cutoffV, 1)) : T.etaEmpty(fmtSpan(r.hours, T), cutoffPct)) : learning ? T.etaLearning(fmt(cutoffV, 1)) : r.kind === 'full' ? T.etaFull(fmtSpan(r.hours, T)) : r.kind === 'atCutoff' ? T.etaAtCutoff : '',
-    bad: r.kind === 'atCutoff', hidden: r.kind === 'unknown' && !learning,
+    text: r.kind === 'empty' ? (est ? T.etaEmptyEst(fmtSpan(r.hours, T), r.to) : cutoffV !== null ? T.etaEmptyV(fmtSpan(r.hours, T), fmt(cutoffV, 1)) : T.etaEmpty(fmtSpan(r.hours, T), cutoffPct)) : learning ? T.etaLearning(fmt(cutoffV, 1)) : r.kind === 'full' ? T.etaFull(fmtSpan(r.hours, T)) : r.kind === 'atCutoff' ? T.etaAtCutoff : r.kind === 'nearV' ? T.etaNearV(fmt(cutoffV, 1)) : '',
+    bad: r.kind === 'atCutoff' || r.kind === 'nearV', hidden: r.kind === 'unknown' && !learning,
   };
 }
 
@@ -169,24 +169,25 @@ export function cutNote(cut, T, { loading = false, days = 30, minHours = 24 } = 
   if (cut.v === null) return T.cutNoteNoV;
   const v = fmt(cut.v, 1), l = cut.learn;
   if (!l) return loading ? T.cutNoteLoading : T.cutNoteWait;
-  if (l.why === 'store') return T.cutNoteStore;
-  if (l.why === 'demo') return T.cutNoteDemo;
-  if (l.why === 'hours') return T.cutNoteHours(v, Math.floor(l.hours || 0), minHours);
-  if (l.why === 'never') return l.low ? T.cutNoteNever(v, fmt(l.low.v, 1), Math.round(l.low.soc), days) : T.cutNoteNeverNone(v, days);
+  if (!l.ready) {
+    const why = l.why === 'store' ? T.cutNoteStore : l.why === 'demo' ? T.cutNoteDemo : l.why === 'hours' ? T.cutNoteHours(v, Math.floor(l.hours || 0), minHours)
+      : l.low ? T.cutNoteNever(v, fmt(l.low.v, 1), Math.round(l.low.soc), days) : T.cutNoteNeverNone(v, days);
+    return cut.est ? `${T.cutNoteEst(cut.pct, typeof l.floor === 'number' && Math.floor(l.floor) <= cut.pct ? v : null)} ${why}` : why;
+  }
   return l.n === 1 ? T.cutNoteOne(v, Math.round(l.soc)) : T.cutNoteReady(v, Math.round(l.soc), l.n, l.min, l.max);
 }
 
 /** The model tv-draw paints: the picture's numbers laid out for a TV. */
-export function buildTvModel({ label, demo, data: d, settings, iEmaV, lastFrameAt, readerAt = null, now, cutoffPct, cutoffV = null, T }) {
+export function buildTvModel({ label, demo, data: d, settings, iEmaV, lastFrameAt, readerAt = null, now, cutoffPct, cutoffV = null, est = false, T }) {
   const clock = new Date(now).toTimeString().slice(0, 8);
   const base = { label: label || '', clock, brand: 'BatRay by ClearEvo.com', footer: demo ? T.demoBadge : '' };
   if (!d) return { ...base, waiting: true, waitingTxt: T.tvWaiting, updatedTxt: T.noData };
   const age = lastFrameAt ? Math.round((now - lastFrameAt) / 1000) : null;
   const f = flowModel(d, settings, T);
-  const e = etaModel({ remainAh: d.remainAh, nominalAh: d.nominalAh, currentA: iEmaV !== null && iEmaV !== undefined ? iEmaV : d.current, cutoffPct, cutoffV }, T);
+  const e = etaModel({ remainAh: d.remainAh, nominalAh: d.nominalAh, currentA: iEmaV !== null && iEmaV !== undefined ? iEmaV : d.current, cutoffPct, cutoffV, packV: d.packV, est }, T);
   const a = ageLabel(age, T);
   return {
-    ...base, soc: d.soc === undefined ? null : d.soc, cutoffPct, battLine: f.battLine, dir: f.dir,
+    ...base, soc: d.soc === undefined ? null : d.soc, cutoffPct: est ? null : cutoffPct, battLine: f.battLine, dir: f.dir,
     powerTxt: f.powerTxt, ampsTxt: f.ampsTxt, etaTxt: e.text, etaBad: e.bad, sysLbl: f.sysLbl, chips: chipList(d, T),
     updatedTxt: a.text, stale: a.stale, readingTxt: readerAt ? T.tvReading(clockMs(readerAt).slice(0, 8)) : '',   // the reader's own clock for the reading
   };

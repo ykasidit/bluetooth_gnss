@@ -40,7 +40,7 @@ export const validRoom = validKey;
 
 /** Viewer link. The key rides in the fragment, which browsers never send to any server. */
 export function shareLink(origin, room, keyB64) {
-  return `${origin}/batray/?view=${room}#k=${keyB64}`;
+  return core('share_link', origin, room, keyB64);
 }
 /** Parse a viewer link (or the current location) into { room, key } or null. */
 export function parseShare(href) {
@@ -71,12 +71,12 @@ export async function decrypt(key, bytes) {
 
 /** Wire envelope: kind = data | info | settings | packs | hello; pack = { id, name }. */
 export function envelope(kind, pack, v, extra = null) {
-  return { k: kind, p: { id: pack.id, name: pack.label || pack.name }, v, t: Date.now(), ...(extra || {}) };   // extra: { r: the stored row } on a live reading
+  const m = core('message', kind, pack && pack.id !== '*' ? { id: pack.id, name: pack.label || pack.name } : null, null, Date.now());
+  m.v = v; return Object.assign(m, extra);                                 // the value stays here (history is bulk); extra: { r: the stored row } on a live reading
 }
-export function validEnvelope(m) {
-  return !!m && typeof m === 'object' && ['data', 'info', 'settings', 'packs', 'hello', 'hist-file', 'status', 'log-id', 'tv'].includes(m.k)
-    && m.p && typeof m.p.id === 'string' && m.p.id.length <= 64 && typeof m.t === 'number';
-}
+export function validEnvelope(m) { return !!m && typeof m === 'object' && core('valid', m.k, m.p ? m.p.id : null, m.t); }
+/** The relay's place for a message (it keeps the newest of each), or null: history and answers are for one viewer. n = the pack's number here. */
+export function slotOf(env, n) { return (env.once ? '' : core('slot', env.k, n)) || null; }
 
 // 2026-09-17: "reader offline" over a screen that was updating every 3 s.
 // Rule, same as for the Bluetooth link: freshness decides. Data that arrived
@@ -92,9 +92,9 @@ export const SIG_DEAD_MS = CORE.share.SIG_DEAD_MS;        // no message of any k
 /** What the signalling socket should do now. */
 export function sigDecision({ lastMsgAt, lastPingAt, now }) { return core('socket', lastMsgAt, lastPingAt, now); }
 /** An envelope older than FRESH_MS when it arrives came out of a queue (a frozen tab, a stalled link), not from now. */
-export function staleEnvelope(env, now = Date.now(), freshMs = FRESH_MS) { return typeof env.t === 'number' && now - env.t > freshMs; }
+export function staleEnvelope(env, now = Date.now(), freshMs = FRESH_MS) { return core('stale', env.t, now, freshMs); }
 export function dataFlowing(lastRxAt, now = Date.now(), freshMs = FRESH_MS) {
-  return lastRxAt !== null && lastRxAt !== undefined && now - lastRxAt < freshMs;
+  return core('flowing', lastRxAt, now, freshMs);
 }
 
 /**
@@ -102,16 +102,9 @@ export function dataFlowing(lastRxAt, now = Date.now(), freshMs = FRESH_MS) {
  * gone. serverLive is the relay's word (session registered); it is overridden
  * by fresh data, never the other way round.
  */
-export const SILENT_MS = 35000;          // a sharing reader sends its hello every 10 s: this much silence with its socket in the room = frozen or hung
+export const SILENT_MS = CORE.share.SILENT_MS;          // a sharing reader sends its hello every 10 s: this much silence with its socket in the room = frozen or hung
 export function readerPresent({ serverLive, lastRxAt, openAt = null, lastAnyAt = null, now = Date.now(), freshMs = FRESH_MS, silentMs = SILENT_MS }) {
-  if (dataFlowing(lastRxAt, now, freshMs)) return true;
-  if (serverLive === null || serverLive === undefined) return null;
-  // The room's "live" only means a reader socket exists. Android froze the reader tab with its socket up: the relay
-  // answers its pings by itself, so the room said live for hours with nothing arriving (share review 2026-11-01).
-  // A sharing reader sends at least its hello every 10 s; nothing for silentMs since this viewer's socket opened (and
-  // since the last thing received - stale or not: a reader phone whose clock is off still sends) = not there.
-  if (serverLive && openAt !== null && now - Math.max(openAt, lastRxAt || 0, lastAnyAt || 0) > silentMs) return false;
-  return !!serverLive;
+  return core('reader_present', { serverLive, lastRxAt, openAt, lastAnyAt, now, freshMs, silentMs });
 }
 
 // ---- channel name (shown above the QR and at the top of the viewer) ----

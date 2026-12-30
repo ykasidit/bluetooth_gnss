@@ -20,10 +20,8 @@
 import { core, CORE } from './core.js';
 import { statusLine } from './status-logic.js';
 
-export const LOG_FILE_MAX = 10 * 1048576;
-export const LOG_FILES_MAX = 10;
-export const LOG_FLUSH_MS = 3000;
-export const LOG_UPLOAD_MAX = 4 * 1048576;        // what the relay accepts (log.rs MAX_LOG_BYTES)
+// files of LOG_FILE_MAX, the newest LOG_FILES_MAX kept; an upload is at most what the relay takes
+export const { LOG_FILE_MAX, LOG_FILES_MAX, LOG_FLUSH_MS, LOG_UPLOAD_MAX, LOG_REQUEUE_MAX, AUTO_UPLOAD_MS } = CORE.log;
 export const LOG_KEY = 'batray_debuglog';        // localStorage: '1' = the person ticked it; off until then (0.9.75)
 /** Owner 2026-10-06: the debug log is kept only after the person ticks the box - consent first, nothing by default. */
 export const logKeepOn = (raw) => raw === '1';
@@ -34,11 +32,8 @@ export function logState(on = true, sid = null) {
 export function newSessionId() { return Math.random().toString(36).slice(2, 8).padEnd(6, '0'); }
 const utf8 = new TextEncoder();
 /** log-2026-09-23T01-02-03Z-<sid>.txt: sorts by time, names the session, opens anywhere. */
-export function logFileName(startMs, sid) { return `log-${new Date(startMs).toISOString().replace(/\.\d{3}Z$/, 'Z').replace(/:/g, '-')}-${sid}.txt`; }
-export function parseLogName(name) {
-  const m = /^log-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z-([a-z0-9]{6})\.txt$/.exec(name);
-  return m ? { start: Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}Z`), sid: m[5] } : null;
-}
+export function logFileName(startMs, sid) { return core('log_name', startMs, sid); }
+export function parseLogName(name) { return core('log_parse', name); }
 /** A line was logged: queue it for the file (the ring buffer is the caller's). */
 export function logQueue(ls, line) {
   if (!ls.on) return false;
@@ -48,9 +43,7 @@ export function logQueue(ls, line) {
 /** Where the queued lines go: the current file, or a new one when the current would pass fileMax (or none is open).
  *  A new file starts with the header facts block, so every file is a complete, uploadable log on its own. */
 export function flushPlan(ls, now) {
-  if (!ls.pending.length) return { action: 'noop' };
-  const roll = !ls.file || ls.fileBytes + ls.pendBytes > ls.fileMax;
-  return { action: 'write', file: roll ? logFileName(now, ls.sid) : ls.file, roll, bytes: ls.pendBytes, lines: ls.pending.length };
+  return core('log_flush', { lines: ls.pending.length, bytes: ls.pendBytes, file: ls.file, fileBytes: ls.fileBytes, fileMax: ls.fileMax, now, sid: ls.sid });
 }
 /** Take the queued lines out BEFORE the write is awaited (0.9.82): lines logged while a write was in flight went into
  *  the same array and flushDone emptied it after the write - each lost for good (the seahut reader's log 2026-10-29
@@ -61,12 +54,9 @@ export function logTake(ls) {
 }
 /** A write failed: its lines go back in front of what was queued meanwhile, at most maxBytes kept (the newest) - a store
  *  that stays down must not grow the queue without bound (history review 2026-11-01: they had been dropped). */
-export const LOG_REQUEUE_MAX = 1048576;
 export function logUntake(ls, lines, maxBytes = LOG_REQUEUE_MAX) {
-  const all = lines.concat(ls.pending);
-  let bytes = 0, from = all.length;
-  while (from > 0) { const b = utf8.encode(all[from - 1]).length + 1; if (bytes + b > maxBytes) break; bytes += b; from--; }
-  ls.pending = all.slice(from); ls.pendBytes = bytes;
+  const all = lines.concat(ls.pending), sizes = all.map((l) => utf8.encode(l).length + 1), from = core('log_keep_from', sizes, maxBytes);
+  ls.pending = all.slice(from); ls.pendBytes = sizes.slice(from).reduce((a, b) => a + b, 0);
   return all.length - ls.pending.length;
 }
 /** After the write landed. */
@@ -75,40 +65,29 @@ export function flushDone(ls, file, fileBytes, wrote) {
 }
 /** Files beyond the newest `max`, oldest first (names sort by time). */
 export function logRetention(files, max = LOG_FILES_MAX) {
-  const sorted = [...files].filter((f) => parseLogName(f.name)).sort((a, b) => (a.name < b.name ? -1 : 1));
-  return sorted.length > max ? sorted.slice(0, sorted.length - max) : [];
+  const go = core('log_retention', files.map((f) => f.name), max);
+  return go.map((n) => files.find((f) => f.name === n));
 }
 export function logSummary(files) { return { files: files.length, bytes: files.reduce((a, f) => a + (f.bytes || 0), 0) }; }
 /** What Upload sends: the stored session file when it fits the relay's limit, its tail (after the header) when it does
  *  not, else the ring buffer. `header` = the facts block, `ring` = the buffer text. */
 export function uploadBody({ header, ring, stored, limit = LOG_UPLOAD_MAX }) {
   const head = header.join('\n') + '\n---\n';
-  if (stored && stored.length) {
-    // the relay takes only text that starts with the BatRay header line: a stored file without one gets ours on top
-    if (stored.length <= limit) return stored.startsWith('BatRay v') ? { body: stored, source: 'file' } : { body: head + stored, source: 'file' };
-    const room = Math.max(0, limit - head.length - 120);
-    const cut = stored.length - room;
-    return { body: `${head}(stored log is ${stored.length} B: this is its tail from byte ${cut})\n${stored.slice(cut)}`, source: 'file-tail' };
-  }
+  const u = core('log_upload', { stored: stored ? stored.length : 0, ours: !!stored && stored.startsWith('BatRay v'), head: head.length, limit });
+  if (u.source === 'file') return { body: u.head ? head + stored : stored, source: u.source };   // the relay takes only text that starts with the header line
+  if (u.source === 'file-tail') return { body: `${head}(stored log is ${stored.length} B: this is its tail from byte ${u.cut})\n${stored.slice(u.cut)}`, source: u.source };
   return { body: head + ring, source: 'ring' };
 }
 /** Auto upload (0.9.88, owner 2026-11-21: "if debug is enabled, toast that and auto upload every 15 minutes"): while
  *  the debug log is on, the lines logged since the last auto upload go to the relay every AUTO_UPLOAD_MS, under the
  *  device header. `au.sent` = the line number (count of lines logged this page load) the last upload reached; a failed
  *  upload leaves it, so the next one carries the backlog. Lines that left the ring before they were sent are counted. */
-export const AUTO_UPLOAD_MS = 15 * 60000;
 export function autoUploadState(from = 0) { return { sent: from, n: 0, fails: 0, lastId: null }; }
 /** seq = lines logged so far; ring = the newest lines in memory (ring[last] is line seq). Null when nothing is new. */
 export function autoUploadPlan(au, { seq, ring, header, sid, limit = LOG_UPLOAD_MAX }) {
-  if (seq <= au.sent) return null;
-  const first = seq - ring.length;                       // lines before this one left the ring
-  const from = Math.max(au.sent, first), lost = from - au.sent, n = au.n + 1;
   const head = header.join('\n') + '\n---\n';
-  const mark = (cut) => `(auto upload ${n} of session ${sid}: lines ${from + cut + 1}-${seq}${lost + cut ? `, ${lost + cut} earlier lines not in memory any more (the stored file has them)` : ''})\n`;
-  const lines = ring.slice(from - first);
-  let cut = 0, size = lines.reduce((a, l) => a + l.length + 1, 0);
-  while (cut < lines.length && head.length + mark(cut).length + size > limit) { size -= lines[cut].length + 1; cut++; }   // too big: keep the newest
-  return { body: head + mark(cut) + lines.slice(cut).join('\n'), from, to: seq, lost: lost + cut, n };
+  const p = seq <= au.sent ? null : core('log_auto', { sent: au.sent, seq, sizes: ring.map((l) => l.length + 1), n: au.n, sid, head: head.length, limit });
+  return p && { body: head + p.mark + ring.slice(p.skip + p.cut).join('\n'), from: p.from, to: p.to, lost: p.lost, n: p.n };
 }
 export function autoUploadDone(au, plan, id) {
   if (id) { au.sent = plan.to; au.n = plan.n; au.fails = 0; au.lastId = id; } else au.fails++;

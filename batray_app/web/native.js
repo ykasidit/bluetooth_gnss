@@ -17,7 +17,8 @@
 
 import { Flag, Channel, TIMEOUT, select, sleep } from './sync.js';
 import { connState } from './conn-logic.js';
-import { makerOf, connOf, connCalls, shareOf, setupOf, storeAnswer, cutArgs, settingsCalls, pageKeys, foundRows, castOf, FIX } from './native-logic.js';
+import { cutArgs } from './cutoff-logic.js';
+import { makerOf, connOf, connCalls, shareOf, setupOf, storeAnswer, settingsCalls, pageKeys, foundRows, castOf, FIX } from './native-logic.js';
 
 const STATE_MS = 500, ASK_MS = 60000, LINK_MS = 25000;
 const TV_ASK_MS = 10000;   // a viewer's TV request waits this long for the page's share

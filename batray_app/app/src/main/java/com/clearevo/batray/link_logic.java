@@ -1,5 +1,6 @@
 package com.clearevo.batray;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.jspecify.annotations.Nullable;
@@ -16,10 +17,15 @@ public final class link_logic {
 
     private static final JSONObject K = core.object("constants").optJSONObject("link");
 
-    private static long[] waits(int base_s, int n) {
+    /** The core's waits (after_end) by rounds in a row without a reading. */
+    private static long[] waits(String end, int n) {
         final long[] t = new long[n];
-        for (int i = 0; i < n; i++)
-            t[i] = Math.round(((Number) core.ask("backoff_s", base_s, i)).doubleValue() * 1000);
+        try {
+            for (int i = 0; i < n; i++)
+                t[i] = Math.round(core.object("after_end", end, new JSONObject().put("autoRe", true).put("hasDevice", true).put("fails", i)).getDouble("seconds") * 1000);
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
         return t;
     }
 
@@ -34,7 +40,7 @@ public final class link_logic {
         int tries = K.optInt("CONNECT_TRIES");
         long gap_ms = K.optLong("CONNECT_GAP_MS");
         // by rounds in a row without a reading; a link that went quiet is there, only its stream stopped
-        long[] backoff_ms = waits(10, 6), quiet_ms = waits(3, 8);
+        long[] backoff_ms = waits("failed", 6), quiet_ms = waits("stalled", 8);
         long turn_ms = 60_000;       // one connect at a time; a single try lasts at most 45 s
     }
 
@@ -86,26 +92,18 @@ public final class link_logic {
 
     /** The 20-byte request frame. */
     public static byte[] command(int cmd) {
-        final byte[] f = new byte[20];
-        f[0] = (byte) 0xaa;
-        f[1] = 0x55;
-        f[2] = (byte) 0x90;
-        f[3] = (byte) 0xeb;
-        f[4] = (byte) cmd;
-        int sum = 0;
-        for (int i = 0; i < 19; i++)
-            sum += f[i] & 0xff;
-        f[19] = (byte) sum;
+        final JSONArray a = (JSONArray) core.ask("command", cmd);
+        final byte[] f = new byte[a.length()];
+        for (int i = 0; i < f.length; i++)
+            f[i] = (byte) a.optInt(i);
         return f;
     }
 
     // ---- a Bluetooth stack that answers nobody any more: off and on again (Android 12 and older only) ----
-    public static final long RESET_AFTER_MS = 10 * 60_000, RESET_MAX_WAIT_MS = 2 * 3600_000;
+    public static final long RESET_MAX_WAIT_MS = K.optLong("RESET_MAX_WAIT_MS");
 
-    /** No battery gave a reading for a long time although every one was tried: true = switch Bluetooth off and on.
-     *  resets = how often that was done since the last reading: 10 min, 20, 40 ... at most every 2 h. */
+    /** No battery gave a reading for a long time although every one was tried: true = switch Bluetooth off and on (link.rs). */
     public static boolean reset_due(long now, long last_reading, long last_reset, int resets) {
-        final long wait = Math.min(RESET_MAX_WAIT_MS, RESET_AFTER_MS << Math.min(resets, 8));
-        return now - Math.max(last_reading, last_reset) >= wait;
+        return (Boolean) core.ask("reset_due", now, last_reading, last_reset, resets);
     }
 }

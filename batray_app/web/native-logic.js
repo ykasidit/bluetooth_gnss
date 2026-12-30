@@ -17,7 +17,6 @@
 // functions turn that state into what the page already works with: a pack's connection state, a share's state, the
 // setup checklist.
 
-import { GAP_MS, STOP_MS, DIS_A, IDLE_A, DROP, STANDBY_A, cutTol } from './cutoff-logic.js';
 
 /** One battery's link as a pack's connection state (conn-logic.js connState): what the page reads of it. */
 export function connOf(p) {
@@ -64,8 +63,6 @@ export function signalWord(rssi) { return rssi >= -65 ? 'strong' : rssi >= -80 ?
 export function foundRows(list) {
   return (Array.isArray(list) ? list : []).filter((x) => x && typeof x.addr === 'string').map((x) => ({ id: x.addr, name: String(x.name || ''), jk: !!x.jk, signal: signalWord(x.rssi), last: x.addr.slice(-5) }));
 }
-/** The arguments of the store's cutDays: the page's constants, one copy (history-sql.js binds the same in Chrome). */
-export function cutArgs(volts) { return [GAP_MS, DIS_A, IDLE_A, DROP, STANDBY_A, STOP_MS, volts + cutTol(volts), volts - 2 * cutTol(volts)]; }
 /** The answer of a store call, or the error the page's history code knows. */
 export function storeAnswer(r) {
   if (r && r.ok !== undefined && r.ok !== false) return r.ok;

@@ -38,31 +38,11 @@ export const DOWN_WAIT_MS = 2000;          // a closed link reports itself down 
 export function connState() {
   return { phase: 'idle', hasDevice: false, attempt: 0, left: 0, count: 0, origin: null, stalled: false, stalledAge: 0, connectedAt: null, gotData: false, failRounds: 0 };
 }
-export const retryableConnectError = (msg) => !/cancel|not found|no such|permission/i.test(String(msg || ''));
-export const cancelledError = (msg) => /cancel/i.test(String(msg || ''));
-
-/** A command in a phase -> what the loop does: 'choose' (the chooser) | 'go' (connect the device it has) | 'stop'
- *  (back to idle; a link that is up is closed) | 'short' (the countdown to RECONNECT_S.adapter) | 'sheet' (stuck:
- *  say why again) | 'ignore'. Commands: connect (Connect, Connect again, Add BMS), known (the remembered BMS, the
- *  resume), now (Reconnect now), cancel (the busy button, Cancel on the countdown), disconnect (the sunk button),
- *  auto-off (auto reconnect unticked), adapter (Bluetooth came back). */
-export function cmdIn(phase, cmd, { hasDevice = false } = {}) {
-  if (phase === 'stuck') return /^(connect|known|now)$/.test(cmd) ? 'sheet' : cmd === 'disconnect' ? 'stop' : 'ignore';
-  switch (cmd) {
-    case 'connect': return phase === 'connecting' || phase === 'choosing' ? 'ignore' : 'choose';   // while connected: the chooser drops the link first
-    case 'known': return phase === 'idle' || phase === 'countdown' ? 'go' : 'ignore';
-    case 'now': return (phase === 'idle' || phase === 'countdown') && hasDevice ? 'go' : 'ignore';
-    case 'cancel': case 'disconnect': return phase === 'idle' ? 'ignore' : 'stop';
-    case 'auto-off': return phase === 'countdown' ? 'stop' : 'ignore';
-    case 'adapter': return phase === 'countdown' ? 'short' : 'ignore';
-    default: return 'ignore';
-  }
-}
-
+export const cancelledError = (msg) => core('cancelled', String(msg || ''));
+/** A command in a phase -> 'choose' | 'go' | 'stop' | 'short' | 'sheet' | 'ignore' (batray_core link.rs command_in). */
+export function cmdIn(phase, cmd, { hasDevice = false } = {}) { return core('command_in', phase, cmd, hasDevice); }
 /** After a failed attempt: the same tap tries again CONNECT_GAP_MS later, up to CONNECT_TRIES (2026-09-18). */
-export function retryDecision(attempt, msg) {
-  return attempt < CONNECT_TRIES && retryableConnectError(msg) ? { retry: true, gapMs: CONNECT_GAP_MS } : { retry: false };
-}
+export function retryDecision(attempt, msg) { return core('retry', attempt, String(msg || '')) ? { retry: true, gapMs: CONNECT_GAP_MS } : { retry: false }; }
 
 /** How a round ended -> the next phase. end: 'failed' (every try of this round) | 'down' (the link fell) | 'stalled'
  *  (quiet past STALE_MS, dropped) | 'gap' (queued readings of a frozen tab, dropped) | 'settled' (a stuck connect

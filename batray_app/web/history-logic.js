@@ -31,9 +31,9 @@ export const XFER_BACKLOG = CORE.history.XFER_BACKLOG;         // send the next 
 export const XFER_BACKLOG_TV = 16 * 1024;       // ... while the reader makes a TV stream: below its yield line (tv-logic TV_YIELD_BYTES), or no segment ever goes (0.9.110 review G3)
 /** The transfer's pacing line: a bulk transfer must not park the socket where the TV stream always yields. */
 export function xferBacklog(tvRunning) { return tvRunning ? XFER_BACKLOG_TV : XFER_BACKLOG; }
-export const HIST_REQ_MS = 10 * 60e3;           // a viewer asks again this often (it asks at once when the link comes up)
-export const GAP_REQ_MS = 5000;                 // ... and this soon after a live row shows a hole in its copy of today
-export const GAP_ASKS_MAX = 3;                  // unanswered 5 s gap requests before falling back to the 10 min rhythm (2026-09-22 log: asked every 5 s for 5 h)
+export const HIST_REQ_MS = CORE.history.HIST_REQ_MS;           // a viewer asks again this often (it asks at once when the link comes up)
+export const GAP_REQ_MS = CORE.history.GAP_REQ_MS;                 // ... and this soon after a live row shows a hole in its copy of today
+export const GAP_ASKS_MAX = CORE.history.GAP_ASKS_MAX;                  // unanswered 5 s gap requests before falling back to the 10 min rhythm (2026-09-22 log: asked every 5 s for 5 h)
 export const MIN_ROW_MS = CORE.history.MIN_ROW_MS;                 // one stored row per pack per 3 s: a BMS that pushes frames every second is shown, not logged, faster
 // ---- the chart's lines (owner ask 2026-10-02: pick the readings, up to four at a time) ----
 // Every column a bucket averages; a line is one of them. `scale` groups lines that share a y axis (the three
@@ -134,20 +134,16 @@ export function nextRowId(hs) { const id = hs.nextId; hs.nextId = id + 1; hs.tod
  *  a re-send of one already there), 'gap' when ids are missing before it (the row is stored anyway; the reader is
  *  asked for the rows after `contig`), 'old' when it is from a day that is not today. */
 export function replicaDecision(hs, row, today) {
-  if (typeof row.id !== 'number') return { action: 'mem', why: 'no id' };
-  if (dayKey(row.t) !== today) return { action: 'old' };
-  if (row.id <= hs.contig) return { action: 'append', dup: true };
-  if (row.id === hs.contig + 1) { hs.contig = row.id; return { action: 'append' }; }
-  return { action: 'gap', expected: hs.contig + 1, got: row.id };
+  const r = core('replica', hs.contig, row.id, row.t, today);
+  if (r.contig !== undefined) { hs.contig = r.contig; delete r.contig; }
+  return r;
 }
 
 /** A viewer's today after a received file (review round 6): the reader sends the rows it has above `after`, so a
  *  file whose `after` is within the viewer's complete run makes the copy complete to its last id - whatever ids the
  *  reader lost (a wiped or renewed file goes on numbering above the lost ones). Else the run is unchanged. */
 export function receivedContig(contig, dbContig, after, lastId) {
-  const c = Math.max(contig || 0, dbContig || 0);
-  if (!Number.isInteger(after) || !Number.isInteger(lastId) || after > c) return c;
-  return Math.max(c, lastId);
+  return core('received_contig', contig || 0, dbContig || 0, after, lastId);
 }
 
 /** The reader's id mark (round 7): today's next id, kept beside the store, so a delete, a Clear, a renewed or wiped
@@ -160,23 +156,16 @@ export const ID_BLOCK = CORE.history.ID_BLOCK;
 export function idReserve(nextId, mark, block = ID_BLOCK) { return core('id_reserve', nextId, mark, block); }
 /** A viewer's closed runs per day (round 7): {day: id}, from received files (receivedContig). Parsed defensively. */
 export function parseRuns(raw) {
-  let m; try { m = JSON.parse(raw || 'null'); } catch { return {}; }
-  const out = {};
-  if (m && typeof m === 'object' && !Array.isArray(m)) for (const [d, v] of Object.entries(m)) if (/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isInteger(v) && v > 0) out[d] = v;
-  return out;
+  return core('runs', raw || '');
 }
 /** Only the days still on disk whose file still reaches the mark: a deleted, wiped or renewed file never looks
  *  complete because of a mark it no longer backs. */
 export function pruneRuns(done, days) {
-  const max = new Map((days || []).map((d) => [d.day, d.maxId || 0]));
-  const out = {};
-  for (const [d, v] of Object.entries(done || {})) if (max.has(d) && max.get(d) >= v) out[d] = v;
-  return out;
+  return core('runs_kept', done || {}, days || []);
 }
 /** The run a viewer reports for a day: its file's own run from id 1, or the closed run when the file reaches it. */
 export function haveContig(dbContig, dbMaxId, done) {
-  const c = dbContig || 0;
-  return Number.isInteger(done) && (dbMaxId || 0) >= done ? Math.max(c, done) : c;
+  return core('have_contig', dbContig || 0, dbMaxId || 0, done);
 }
 
 /** From a listing of day databases, what to delete: the oldest past days, until the browser's free space is at
@@ -188,14 +177,7 @@ export function retentionDecision(days, today, { usage = 0, quota = 0, headroom 
 /** The write hit the quota: drop the oldest past day and try again, once per day. */
 export function quotaDecision(days, today) { return core('quota', days, today); }
 export function historySummary(days, todayRows, { usage = 0, quota = 0, headroom = HEADROOM_BYTES, today = null } = {}) {
-  const bytes = days.reduce((a, d) => a + (d.bytes || 0), 0);
-  const keys = days.map((d) => d.day).sort();
-  const past = days.filter((d) => d.day !== today);
-  // bytes a stored day costs: the average past day, else today's so far, else a guess (7 MB for two packs)
-  const perDay = past.length ? past.reduce((a, d) => a + (d.bytes || 0), 0) / past.length : (bytes ? Math.max(bytes, 1) : 7 * 1048576);
-  const room = quota > 0 ? Math.max(0, quota - headroom - usage) : null;
-  const estDays = room === null ? null : new Set(keys).size + Math.floor(room / perDay);
-  return { days: new Set(keys).size, bytes, oldest: keys[0] || null, newest: keys[keys.length - 1] || null, todayRows, usage, quota, free: quota > 0 ? Math.max(0, quota - usage) : null, perDay, estDays, headroom };
+  return core('hist_summary', days, todayRows, { usage, quota, headroom, today });
 }
 
 /** What a viewer should be sent, newest day first: for each day the rows after the id the viewer has (its `have`
@@ -217,20 +199,8 @@ export function queueMerge(queue, plan, from, keepIds = 1) { return core('queue_
  *  ms), within GAP_REQ_MS after a hole in today's copy (GAP_ASKS_MAX unanswered asks, then the rhythm), and
  *  every HIST_REQ_MS while live. */
 export function histReqDecision(hs, { live, now, gap = false }) {
-  if (!live) { hs.wasLive = false; return { action: 'noop' }; }
-  const linkUp = !hs.wasLive; hs.wasLive = true;
-  if (linkUp) { hs.reqAt = now; hs.gapAsks = 0; return { action: 'request', why: 'link up' }; }
-  if (gap && hs.gapAsks < GAP_ASKS_MAX) {
-    if (now - hs.reqAt < GAP_REQ_MS) return { action: 'noop' };
-    // an answer is still arriving (a file in the assembly, or the last chunk this recently): its later files may
-    // fill the hole, and asking now makes the reader send them again (2026-11-26: 3268 and 19663 rows sent twice)
-    // (a half file counts for 3 x GAP_REQ_MS: an answer that stopped mid-file must not block the ask until the 10 min one)
-    const quietMs = typeof hs.rxAt === 'number' ? now - hs.rxAt : null;   // null: a chunk came without a time - still arriving
-    if (hs.rx ? quietMs === null || quietMs < 3 * GAP_REQ_MS : quietMs !== null && quietMs < GAP_REQ_MS) return { action: 'noop' };
-    hs.gapAsks++; hs.reqAt = now; return { action: 'request', why: 'gap' };
-  }
-  if (now - hs.reqAt < HIST_REQ_MS) return { action: 'noop' };
-  hs.reqAt = now; return { action: 'request', why: 'periodic' };
+  const r = core('hist_ask', { wasLive: hs.wasLive, reqAt: hs.reqAt, gapAsks: hs.gapAsks, rx: !!hs.rx, rxAt: hs.rxAt }, { live, now, gap });
+  Object.assign(hs, r.st); return r.why ? { action: 'request', why: r.why } : { action: 'noop' };
 }
 /** Base64 chunks of a file for the wire. */
 export function chunkB64(b64, size = Math.ceil(XFER_CHUNK * 4 / 3)) {
@@ -241,15 +211,16 @@ export function chunkB64(b64, size = Math.ceil(XFER_CHUNK * 4 / 3)) {
  *  when a chunk last arrived (no gap ask while an answer is still coming). */
 export function rxChunk(hs, c, now = null) {
   if (typeof now === 'number') hs.rxAt = now;
-  const key = `${c.day}:${c.after || 0}`;
   // a chunk 0 always starts a fresh assembly: the same file sent again after a link drop would otherwise land on the
   // half-finished parts of the first try and be dropped for a whole request round (share review 2026-11-01)
-  if (!hs.rx || hs.rx.key !== key || hs.rx.of !== c.of || c.n === 0) hs.rx = { key, day: c.day, after: c.after || 0, of: c.of, next: 0, parts: [] };
-  if (c.n !== hs.rx.next) { hs.rx = null; return { action: 'drop', why: `chunk ${c.n} of ${c.of} out of order` }; }
-  hs.rx.parts.push(c.b64); hs.rx.next++;
-  if (hs.rx.next < hs.rx.of) return { action: 'wait', have: hs.rx.next, of: c.of };
-  const file = { day: hs.rx.day, after: hs.rx.after, b64: hs.rx.parts.join('') }; hs.rx = null;
-  return { action: 'file', file };
+  const r = core('piece', hs.rx && { key: hs.rx.key, next: hs.rx.next, of: hs.rx.of }, { day: c.day, after: c.after || 0, of: c.of, n: c.n });
+  const parts = r.fresh || !hs.rx ? [] : hs.rx.parts;                       // the bytes stay here
+  hs.rx = null;
+  if (r.action === 'drop') return { action: 'drop', why: `chunk ${c.n} of ${c.of} out of order` };
+  parts.push(c.b64);
+  if (r.action === 'file') return { action: 'file', file: { day: c.day, after: c.after || 0, b64: parts.join('') } };
+  hs.rx = { ...r.rx, day: c.day, after: c.after || 0, parts };
+  return { action: 'wait', have: r.rx.next, of: c.of };
 }
 
 /** The visible window for a range button; `first` = the oldest stored time (for "all"). */

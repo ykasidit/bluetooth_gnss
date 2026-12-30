@@ -19,7 +19,7 @@
 // on so that turning a channel on is the only step.
 import { RULES, defaultSettings, loadSettings, Evaluator, formatEvent, ntfyOk } from './alerts-logic.js';
 import { makeKeyB64 } from './live-logic.js';
-import { alarmLabels } from './jkbms.js';
+import { core } from './core.js';
 import { every } from './sync.js';
 
 const API = '/batray/api';
@@ -84,12 +84,7 @@ export function initAlerts({ log, T, getPacks, viewMode, onStatus, toast = (_msg
   // ---- evaluation ----
   function sampleOf(p) {
     const d = p.data;
-    return {
-      soc: d ? d.soc : null, current: d ? d.current : null, cellDelta: d ? d.cellDelta : null,
-      alarm: d && d.errors ? alarmLabels(d.errors).join(', ') : '',
-      ageS: p.lastFrameAt ? (Date.now() - p.lastFrameAt) / 1000 : null, connected: !!p.connected,
-      ownLinkDown: !!(p.remote && !p.remoteLive),                // a viewer whose own link is down cannot judge the BMS's silence
-    };
+    return core('alert_sample', d && { soc: d.soc, current: d.current, cellDelta: d.cellDelta, errors: d.errors }, p.lastFrameAt ? (Date.now() - p.lastFrameAt) / 1000 : null, p.connected, p.remote && !p.remoteLive);
   }
   function tick() {
     const A = T().alerts;

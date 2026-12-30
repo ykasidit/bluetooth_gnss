@@ -58,20 +58,7 @@ export const FRAME_DEVICE_INFO = 0x03;
 export const FRAME_LOGBOOK = 0x05;
 export { decodeDeviceInfo, decodeSettings, decodeCellInfo, feedFrames };
 
-export function buildCommand(cmd, value = 0) {
-  const f = new Uint8Array(20);
-  f[0] = 0xaa; f[1] = 0x55; f[2] = 0x90; f[3] = 0xeb;
-  f[4] = cmd;
-  f[5] = 0x00; // length
-  f[6] = value & 0xff;
-  f[7] = (value >> 8) & 0xff;
-  f[8] = (value >> 16) & 0xff;
-  f[9] = (value >> 24) & 0xff;
-  let sum = 0;
-  for (let i = 0; i < 19; i++) sum += f[i];
-  f[19] = sum & 0xff;
-  return f;
-}
+export function buildCommand(cmd, value = 0) { return Uint8Array.from(core('command', cmd, value >>> 0)); }
 
 export function hex(bytes, sep = ' ') {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(sep);

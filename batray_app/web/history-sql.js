@@ -24,7 +24,7 @@
 // (p, t) index is also the range index every chart query walks.
 
 import { CORE } from './core.js';
-import { cutTol, GAP_MS, STOP_MS, DIS_A, IDLE_A, DROP, STANDBY_A } from './cutoff-logic.js';
+import { cutArgs } from './cutoff-logic.js';
 
 // every statement and the schema: rust/batray_core/src/sql.rs, the same text the Android app runs
 const SQL = CORE.sql;
@@ -115,14 +115,15 @@ export function buckets(db, { p, from, to, stepMs }) {
 /** One day's facts for the learned voltage cut-off over SQLite: the same as cutDayFromRows in cutoff-logic.js (a cut
  *  = a discharge row at or near the voltage whose next row, within STOP_MS, no longer discharges). */
 export function cutDay(db, p, volts) {
-  const top = volts + cutTol(volts);
-  const agg = db.selectObject(SQL.CUT_HOURS, [p, GAP_MS]);
-  const ends = db.selectObjects(SQL.CUT_ENDS, [p, DIS_A, IDLE_A, DROP, STANDBY_A, STOP_MS, top, volts - 2 * cutTol(volts)]);
+  const [gap, ...k] = cutArgs(volts);
+  const agg = db.selectObject(SQL.CUT_HOURS, [p, gap]);
+  const ends = db.selectObjects(SQL.CUT_ENDS, [p, ...k]);
   const first = db.selectObject(SQL.CUT_FIRST, [p]);
   const last = db.selectObject(SQL.CUT_LAST, [p]);
-  const low = db.selectObject(SQL.CUT_LOW, [p, DIS_A]);
+  const low = db.selectObject(SQL.CUT_LOW, [p, k[0]]);
+  const floor = db.selectObject(SQL.CUT_FLOOR, [p, k[0], k[5]]);
   const plain = (o) => (o ? { ...o } : null);
-  return { n: agg ? agg.n : 0, ms: agg ? agg.ms : 0, ends: ends.map(plain), first: plain(first), last: plain(last), low: plain(low) };
+  return { n: agg ? agg.n : 0, ms: agg ? agg.ms : 0, ends: ends.map(plain), first: plain(first), last: plain(last), low: plain(low), floor: floor ? floor.soc : null };
 }
 
 /** Charged / discharged watt-hours of pack p between from and to: each row's power over the time since the row

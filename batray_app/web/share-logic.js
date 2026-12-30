@@ -105,8 +105,7 @@ export function viewPacks(vs, list) { vs.packIds = Array.isArray(list) ? list.ma
  *  to SILENT_MS: without the freshness test the chip said live over an hours-old retained picture (Fable review
  *  2026-11-01). freshMs is live-logic's FRESH_MS, passed in by the shell. */
 export function remoteLiveDecision({ live, readerConnected, lastFrameAt, now, freshMs }) {
-  if (!live || readerConnected === false) return false;
-  return lastFrameAt === null || lastFrameAt === undefined || now - lastFrameAt <= freshMs;
+  return core('pack_live', { live, readerConnected, lastFrameAt, now, freshMs });
 }
 /** What a viewer says about one remote pack. 2026-11-21 viewer log: the reader's Bluetooth link to m-00 had been down
  * for 12 h while the stream and the other pack were live, and the page said "Reconnecting to the live stream" and
@@ -129,19 +128,12 @@ export function reconnectProgress(step, now) {
   return { pct: Math.round(((i + frac) / of) * 100), leftS: Math.max(0, Math.ceil((step.at + step.ms - now) / 1000)), n: i + 1, of, phase: step.phase };
 }
 export function remotePackState({ streamLive, readerGone, packLive, readerConnected }) {
-  if (packLive) return 'live';
-  if (readerGone) return 'readerOff';
-  if (!streamLive) return 'stream';
-  return readerConnected === false ? 'packOff' : 'packStale';
+  return core('pack_state', { streamLive, readerGone, packLive, readerConnected });
 }
 /** The pack a viewer shows: the person's own pick stands; otherwise move off a pack that is not live to the first
  * that is (the same log: the page opened on the 12 h old pack while the other one was streaming). */
 export function viewPackPick(packs, activeId, userPicked) {
-  if (userPicked) return activeId;
-  const cur = packs.find((p) => p.id === activeId);
-  if (cur && cur.live) return activeId;
-  const live = packs.find((p) => p.live);
-  return live ? live.id : activeId;
+  return core('pack_pick', packs.map((p) => ({ id: p.id, live: p.live })), activeId, userPicked);
 }
 export function remotePackDecision(vs, { id, known, retained }) {
   if (known) return { action: 'use' };

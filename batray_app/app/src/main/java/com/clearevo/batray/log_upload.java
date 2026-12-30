@@ -19,8 +19,9 @@ import java.util.function.Supplier;
  *  does it, so a phone nobody is near can be looked into. One loop on its own thread; what could not be sent stays for the
  *  next time, over a restart too. */
 final class log_upload {
-    static final long EVERY_MS = 15 * 60_000, LOOK_MS = 500;
-    static final int FIRST = 256 * 1024, MOST = 1024 * 1024; // the first time, and ever at once: the newest
+    private static final JSONObject K = core.object("constants").optJSONObject("log");
+    static final long EVERY_MS = K.optLong("AUTO_UPLOAD_MS"), LOOK_MS = 500;
+    static final int FIRST = K.optInt("TAIL_FIRST"), MOST = K.optInt("TAIL_MOST"); // the first time, and ever at once: the newest
     static final long NONE = -1;
 
     final relay.job j;
@@ -87,12 +88,7 @@ final class log_upload {
         if (!is_on)
             Log.repeat("log", "log asked", "log: a viewer asked for it, it is switched off");
         final boolean fresh = core.ask("log_ask", is_on, last_id, 0, relay.ms(id_ns)).equals("reuse");
-        try {
-            a.share.answers.offer(relay_logic.answer("log-id", new JSONObject().put("nonce", a.nonce).put("id", fresh ? last_id : JSONObject.NULL)
-                    .put("why", !is_on ? "off" : fresh ? "" : "upload failed").put("sid", "android").toString(), System.currentTimeMillis(), a.from));
-        } catch (JSONException e) {
-            // no NaN in it
-        }
+        a.share.answers.offer(relay_logic.answer("log-id", core.ask("log_answer", !is_on ? "off" : "upload", a.nonce, fresh ? last_id : "", "android").toString(), System.currentTimeMillis(), a.from));
     }
 
     private static final class ask {
@@ -158,7 +154,7 @@ final class log_upload {
 
     /** Where to read from: behind what was sent, else (the first time, or a log started again) near the end. */
     static long from(long len, long at) {
-        return at < 0 || at > len ? Math.max(0, len - FIRST) : Math.max(at, len - MOST);
+        return ((Number) core.ask("log_tail", len, at)).longValue();
     }
 
     private static byte[] read(File f, long from) throws IOException {

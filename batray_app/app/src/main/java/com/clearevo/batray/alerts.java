@@ -45,12 +45,8 @@ public final class alerts {
     }
 
     /** What the rules judge of a battery; age_s = since its last reading (since the watch began when there was none). */
-    public static JSONObject sample(@Nullable JSONObject r, double age_s) throws JSONException {
-        final JSONObject o = new JSONObject().put("ageS", age_s).put("connected", true);
-        if (r == null)
-            return o;
-        final Object bits = core.ask("fault_names", r.optLong("errors"), core.object("constants").getJSONObject("link").getLong("NEWS_BITS"));
-        return o.put("soc", r.opt("soc")).put("current", r.opt("current")).put("cellDelta", r.opt("cellDelta")).put("alarm", ((JSONArray) bits).join(", ").replace("\"", ""));
+    public static JSONObject sample(@Nullable JSONObject r, double age_s) {
+        return core.object("alert_sample", r, age_s, true, false);
     }
 
     /** One look at one battery: its events, each with title and body in the person's language. now_ms = monotonic. */
