@@ -2,8 +2,8 @@ package com.clearevo.batray;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.io.DataInputStream;
 import java.io.InputStream;
@@ -29,7 +29,7 @@ public class test_plugs {
         assertTrue(q.getJSONObject("body").getJSONObject("params").getBoolean("on"));
         final JSONArray s = (JSONArray) plugs.ask("shelly_state", new JSONObject("{\"switch:0\":{\"id\":0,\"output\":true,\"apower\":8.9}}"));
         assertEquals(8.9, s.getJSONObject(0).getDouble("w"), 0);
-        assertThrows(IllegalArgumentException.class, () -> plugs.ask("shelly_set", 2, 0, null));
+        refused(() -> plugs.ask("shelly_set", 2, 0, null));
     }
 
     @Test
@@ -39,14 +39,14 @@ public class test_plugs {
         final JSONObject b = ((JSONObject) plugs.ask("sonoff_ask", dev, "a device key", iv, new JSONObject().put("on", true))).getJSONObject("body");
         final JSONObject r = (JSONObject) plugs.ask("sonoff_found", new JSONObject().put("id", "10010afa40").put("encrypt", "true").put("iv", iv).put("data1", b.getString("data")), "a device key");
         assertTrue("what is sealed opens again", r.getJSONObject("state").getJSONArray("switches").getJSONObject(0).getBoolean("on"));
-        assertThrows(IllegalArgumentException.class, () -> plugs.ask("sonoff_ask", dev, "", iv, new JSONObject()));
+        refused(() -> plugs.ask("sonoff_ask", dev, "", iv, new JSONObject()));
     }
 
     @Test
     public void tuya_over_a_socket() throws Exception {
         final JSONObject cfg = new JSONObject().put("id", "bf0000000000000000test").put("key", "0123456789abcdef").put("version", "3.3");
         assertFalse(plugs.tuya_open(1, new JSONObject().put("id", "x").put("key", "short").put("version", "3.3")));
-        assertThrows(IllegalArgumentException.class, () -> step(1, "tick", 0));
+        refused(() -> step(1, "tick", 0));
         assertTrue(plugs.tuya_open(1, cfg));
         assertTrue(step(1, "tick", 0).getBoolean("dial"));
         try (ServerSocket l = new ServerSocket(0, 1, InetAddress.getLoopbackAddress()); Socket me = new Socket(l.getInetAddress(), l.getLocalPort()); Socket plug = l.accept()) {
@@ -68,7 +68,21 @@ public class test_plugs {
         }
         assertEquals("lost", step(1, "closed", 4).getJSONArray("events").getJSONObject(0).getString("k"));
         native_bms.tuya_close(1);
-        assertThrows(IllegalArgumentException.class, () -> step(1, "tick", 5));
+        refused(() -> step(1, "tick", 5));
+    }
+
+    interface asked {
+        Object run() throws Exception;
+    }
+
+    static void refused(asked a) throws Exception {
+        final Object r;
+        try {
+            r = a.run();
+        } catch (IllegalArgumentException e) {
+            return;
+        }
+        fail("not refused: " + r);
     }
 
     static void assertArray(byte[] want, byte[] got) {
