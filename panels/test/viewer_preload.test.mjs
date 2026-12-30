@@ -43,7 +43,7 @@ test('what the import map puts in place has the same names as what it replaces',
 		}
 	assert.ok(n >= 8, `${n} names were checked`);
 	for (const id of ['reccard', 'corrections', 'corrline', 'ubloxcard'])
-		assert.match(/html\.viewer :is\(([^)]*)\)/.exec(html)[1], new RegExp(`#${id}\\b`), `${id} is hidden in the viewer: nothing fills it`);
+		assert.match(/^(html\.viewer #menubtn,.*)\{ display: none !important; \}$/m.exec(html)[1], new RegExp(`html\\.viewer #${id}\\b`), `${id} is hidden in the viewer: nothing fills it`);
 	const map = read('pages/map.js'), mine = read('viewer-pages.js');
 	for (const k of ['id', 'title', 'icon']) {
 		const v = new RegExp(`^\\t${k}: ('[^']*')`, 'm').exec(map)[1];

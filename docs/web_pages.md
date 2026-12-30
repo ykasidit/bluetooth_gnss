@@ -63,13 +63,16 @@ and its tests before writing the port.
   link); lists use `ui.js` `syncKeyed` (one node per key, built again only when its signature - its texts and the
   language - changed) and label / value rows `syncRows` (one `.prow` per key, only changed text written). A
   rebuild that cannot run on a timer or on data is listed in `PRESSABLE_REDRAW_OK` with its reason.
-- The oldest WebView the page runs on is Chromium 100 (final review 2 F3): `AbortSignal.prototype.throwIfAborted`
-  (Chromium 100) is the newest API the modules call (`replaceChildren` 86, `replaceAll` 85, `CompressionStream`
-  80, module scripts 61). `index.html` loads the modules from a classic inline script that tests these first; on
-  an older WebView no module is loaded and the screen says, in English or Japanese by `navigator.language`, to
-  update Android System WebView (or Chrome) from the Play Store, and posts `loop_error` `webview` with the missing
-  names. MainActivity writes the WebView package's versionName once per process ("web screen: WebView ...",
-  `web_logic.webview_version_text`). A new API newer than Chromium 100 joins the test in `index.html` and this line.
+- The oldest WebView the page runs on is Chromium 83 (2026-12-30; it was 100: the published app on an emulated 32-bit
+  Android 11 with its factory WebView showed only "This screen needs a newer Android System WebView"). `index.html`'s
+  classic inline script puts in place what came later and the page calls: `replaceAll` 85, `replaceChildren` 86, a
+  listener's `signal` 90, `Object.hasOwn` 93, `throwIfAborted` 100, and says flex gaps (84) with margins. CSS keeps an
+  older word before a newer one (`overflow`, `color-mix`) and uses no `:is()` and no `inset`; no `??=` in the modules;
+  `motion.js` leaves `pseudoElement` animations (84) out, which would move the whole button. Below that no module is
+  loaded and the screen says to update Android System WebView (or Chrome), and posts `loop_error` `webview` with the
+  missing names. MainActivity writes the WebView package's versionName once per process ("web screen: WebView ...",
+  `web_logic.webview_version_text`). Checks: `test/old_webview.test.mjs` (sources), `test/old_webview_browser.mjs`, and
+  every browser check in the real old browser with `OLD_CHROME=<chromium 83>` (snapshot 756066).
 - The main screen's map is Dart's MapPreviewSection (final review 2 F6): hidden behind "Waiting for the receiver's
   position" until there is one, not interactive (MapLibre `interactive: false`: no drag, zoom or rotate, the canvas
   leaves `touch-action` to the page), centred on each position at zoom 16 (at most once a frame), and a tap on it or

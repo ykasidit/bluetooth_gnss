@@ -66,7 +66,7 @@ html[data-theme=light] { color-scheme: light; --bg: #eef3f5; --card: #ffffff; --
 		--float: 0 1px 3px rgba(20,40,50,.3), 0 4px 8px 3px rgba(20,40,50,.16); --floatdown: 0 1px 2px rgba(20,40,50,.3), 0 1px 3px 1px rgba(20,40,50,.15); }
 /* one colour per satellite system (sky, bars, table): the same everywhere; shape and words say it too */
 .sysGP { --sc: #7ccf5a; } .sysGL { --sc: #4fb8f0; } .sysGA { --sc: #b39dff; } .sysGB, .sysBD { --sc: #ff8fc0; } .sysGQ { --sc: #ffd54f; } .sysGI { --sc: #ffb27d; }
-html[data-theme=light] .sysGP { --sc: #2e7d32; } html[data-theme=light] .sysGL { --sc: #01579b; } html[data-theme=light] .sysGA { --sc: #5e35b1; } html[data-theme=light] :is(.sysGB, .sysBD) { --sc: #ad1457; }
+html[data-theme=light] .sysGP { --sc: #2e7d32; } html[data-theme=light] .sysGL { --sc: #01579b; } html[data-theme=light] .sysGA { --sc: #5e35b1; } html[data-theme=light] .sysGB, html[data-theme=light] .sysBD { --sc: #ad1457; }
 html[data-theme=light] .sysGQ { --sc: #7a5900; } html[data-theme=light] .sysGI { --sc: #a13f00; }
 html[data-font=plex] { --font: "IBM Plex Sans", system-ui, sans-serif; }
 html[data-font=b612] { --font: "B612", system-ui, sans-serif; } /* the default is the phone's own font (id "roboto") */
@@ -82,7 +82,7 @@ body { padding: 0 env(safe-area-inset-right) calc(16px + env(safe-area-inset-bot
 /* one bar at the top: the main screen's header; a page's own bar takes its place and the header keeps only the fix badge */
 header, .pagebar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 4px; min-height: 56px; box-sizing: border-box;
 	padding: calc(4px + env(safe-area-inset-top)) 8px 4px 4px; background: var(--bg); transition: background-color var(--fade) var(--ease), box-shadow var(--fade) var(--ease); }
-html.lifted :is(header, .pagebar) { background: var(--bar); box-shadow: var(--sh2); }
+html.lifted header, html.lifted .pagebar { background: var(--bar); box-shadow: var(--sh2); }
 #topmark { position: absolute; top: 0; height: 1px; width: 1px; }
 header .htitle { flex: 1 1 0; min-width: 0; padding-left: 4px; container-type: inline-size; }
 @media (max-width: 479px) { header #disconnect { display: none; } } /* a phone's bar has no room for four: the three dots' list has it, and the status card */
@@ -97,7 +97,7 @@ html.onpage.linked #page > .pagebar { padding-right: 106px; }
 button { min-height: 48px; min-width: 48px; background: var(--tonal); color: var(--fg); border: 0; border-radius: 24px; padding: 6px 18px; font: inherit; font-weight: 600;
 	display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-align: center; transition: background-color var(--fade) var(--ease), color var(--fade) var(--ease); }
 /* the press starts under the finger and spreads (motion.js) */
-button, summary, #menu nav a { position: relative; overflow: clip; }
+button, summary, #menu nav a { position: relative; overflow: hidden; overflow: clip; }
 button::after, summary::after, #menu nav a::after { content: ""; position: absolute; left: -50px; top: -50px; width: 100px; height: 100px;
 	border-radius: 50%; background: currentColor; opacity: 0; pointer-events: none; }
 button .ic { width: 20px; height: 20px; }
@@ -125,16 +125,16 @@ button.iconbtn[aria-pressed=true] { background: var(--sel); color: var(--link); 
 .hic > .ic, .sechead > .ic { color: var(--link); }
 .sthead { display: flex; gap: 14px; align-items: flex-start; }
 .sthead .grow { flex: 1 1 0; min-width: 0; }
-#sticon { width: 48px; height: 48px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--warn) 22%, var(--card)); color: var(--warn); }
+#sticon { width: 48px; height: 48px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; background: var(--tonal); background: color-mix(in srgb, var(--warn) 22%, var(--card)); color: var(--warn); }
 #sticon { position: relative; }
-#sticon::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid currentColor; opacity: 0; pointer-events: none; }
+#sticon::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 50%; border: 2px solid currentColor; opacity: 0; pointer-events: none; }
 #sticon .ic { width: 28px; height: 28px; }
 /* the state card leads: its ground carries the state */
 #status { background: var(--heldbg); }
 #status.ok { background: var(--okbg); }
 #sticon .yes, #status.ok #sticon .no { display: none; }
 #status.ok #sticon .yes { display: block; }
-#status.ok #sticon { background: color-mix(in srgb, var(--ok) 22%, var(--card)); color: var(--ok); }
+#status.ok #sticon { background: var(--tonal); background: color-mix(in srgb, var(--ok) 22%, var(--card)); color: var(--ok); }
 #headline { font-size: 20px; line-height: 1.25; font-weight: 600; }
 #mockline { color: var(--dim); font-variant-numeric: tabular-nums; }
 #note { color: var(--warn); }
@@ -186,7 +186,7 @@ h1:lang(zh), h2:lang(zh), h3:lang(zh), .rt:lang(zh), button:lang(zh), summary:la
 .offpanel ul { padding-left: 18px; }
 .offpanel li { margin: 4px 0; }
 .dim { color: var(--dim); font-size: 13px; }
-#menu { position: fixed; inset: 0 auto 0 0; width: min(320px, 85vw); background: var(--bar); z-index: 20; overflow-y: auto;
+#menu { position: fixed; top: 0; bottom: 0; left: 0; width: min(320px, 85vw); background: var(--bar); z-index: 20; overflow-y: auto;
 	box-shadow: var(--sh3); border-radius: 0 16px 16px 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
 	transition: transform var(--move) var(--ease), display var(--move) allow-discrete; }
 /* the menu slides in from its edge and the shade fades with it; closing, they take no tap from the page below */
@@ -200,12 +200,11 @@ html:not(.wide) #menu[hidden] { transform: translateX(-100%); pointer-events: no
 #menu nav .sec { width: 100%; background: none; text-align: left; }
 #menu nav a:focus, #menu nav a:hover, #menu nav .sec:focus, #menu nav .sec:hover:enabled { background: var(--sel); }
 #menu .mh { height: 4px; margin: 4px 16px 0; border-top: 1px solid var(--line); }
-#scrim { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 19; transition: opacity var(--move) linear, display var(--move) allow-discrete; }
+#scrim { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,.4); z-index: 19; transition: opacity var(--move) linear, display var(--move) allow-discrete; }
 #scrim[hidden] { opacity: 0; pointer-events: none; transition-duration: calc(var(--move) * .8); }
 @starting-style { #scrim:not([hidden]) { opacity: 0; } }
 /* the live viewer's copy of this screen (viewer-bridge.js): it shows the phone and has nothing that acts on it */
-html.viewer :is(#menubtn, #morebtn, #menu, #disconnect, #sdisconnect, #sshare, #schange, #ccancel, #cchange, #idle, #checklist, #posshare, #skycompass, #tripreset, #silence,
-	#reccard, #corrections, #corrline, #ubloxcard, #offline, #autooffer, #follow, #fmoffbtn, #fmoff, #banners button, .fmbanner button) { display: none !important; }
+html.viewer #menubtn, html.viewer #morebtn, html.viewer #menu, html.viewer #disconnect, html.viewer #sdisconnect, html.viewer #sshare, html.viewer #schange, html.viewer #ccancel, html.viewer #cchange, html.viewer #idle, html.viewer #checklist, html.viewer #posshare, html.viewer #skycompass, html.viewer #tripreset, html.viewer #silence, html.viewer #reccard, html.viewer #corrections, html.viewer #corrline, html.viewer #ubloxcard, html.viewer #offline, html.viewer #autooffer, html.viewer #follow, html.viewer #fmoffbtn, html.viewer #fmoff, html.viewer #banners button, html.viewer .fmbanner button { display: none !important; }
 html.viewer.wide body { padding-left: 0; }
 /* a wide screen: the menu stands beside the page (nav.js menuPlace) */
 html.wide body { padding-left: calc(280px + env(safe-area-inset-left)); }
@@ -223,7 +222,7 @@ html.moved #page > main[data-page=fullmap] { animation-name: fadein; }
 /* a tablet: the connected sections stand in two columns, a value near its label */
 html.wide #page-main { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
 html.wide #page-main > * { grid-column: 1 / -1; min-width: 0; }
-html.wide #page-main > :is(#position, #sats, #tripsec, #mapsec, #corrections, #ubloxcard, #details, #live, #sent) { grid-column: auto; }
+html.wide #page-main > #position, html.wide #page-main > #sats, html.wide #page-main > #tripsec, html.wide #page-main > #mapsec, html.wide #page-main > #corrections, html.wide #page-main > #ubloxcard, html.wide #page-main > #details, html.wide #page-main > #live, html.wide #page-main > #sent { grid-column: auto; }
 #ubloxcard:empty { display: none; }
 html.wide #page-main > #sats { grid-row: span 3; }
 .page p, .page .rs, .page .rt { overflow-wrap: anywhere; } /* a long name (an intent, a host, a file) wraps, never widens the page */
@@ -246,7 +245,7 @@ button.info[aria-expanded=true] { color: var(--link); }
 .hic > .grow, .sechead > .grow { flex: 1 1 0; min-width: 0; }
 .tick { display: flex; align-items: center; justify-content: center; min-width: 48px; min-height: 48px; margin-left: -8px; } /* a tick box's 48 px target */
 input[type=checkbox], input[type=radio] { width: 24px; height: 24px; flex: 0 0 auto; accent-color: var(--used); margin: 0; }
-input[role=switch] { appearance: none; width: 52px; height: 32px; margin: 8px 0; border-radius: 16px; border: 2px solid var(--dim); background: var(--bg); box-sizing: border-box; position: relative; transition: background-color var(--fade) var(--ease); }
+input[role=switch] { -webkit-appearance: none; appearance: none; width: 52px; height: 32px; margin: 8px 0; border-radius: 16px; border: 2px solid var(--dim); background: var(--bg); box-sizing: border-box; position: relative; transition: background-color var(--fade) var(--ease); }
 input[role=switch]::before { content: ""; position: absolute; top: 6px; left: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--dim); transition: transform var(--fade) var(--ease); }
 input[role=switch]:enabled:active::before { transform: scale(1.75); } /* the handle swells under the finger */
 input[role=switch]:checked { background: var(--used); border-color: var(--used); }
@@ -264,7 +263,7 @@ canvas.qr { display: block; width: min(260px, 70vw); height: auto; margin: 10px 
 .tickrow input { width: 24px; height: 24px; flex: none; }
 .brow { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 12px; }
 .brow:empty { display: none; }
-dialog { background: var(--dlg); color: var(--fg); box-shadow: var(--sh3); border: 0; border-radius: 28px; padding: 20px; max-width: min(520px, 92vw); max-height: 85vh; overflow-y: auto; }
+dialog { position: fixed; top: 0; right: 0; bottom: 0; left: 0; margin: auto; background: var(--dlg); color: var(--fg); box-shadow: var(--sh3); border: 0; border-radius: 28px; padding: 20px; max-width: min(520px, 92vw); max-height: 85vh; overflow-y: auto; }
 dialog::backdrop { background: rgba(0,0,0,.4); animation: fadein var(--fade) linear; }
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
 dialog[open] { animation: rise .2s var(--land); }
@@ -273,7 +272,7 @@ dialog:not(.full) > .dbody { overflow-y: auto; min-height: 96px; flex: 0 1 auto;
 dialog:not(.full) > .dbody:empty { display: none; }
 dialog:not(.full) > :not(.dbody) { flex: 0 0 auto; }
 /* the bar's three dots: a small list under them, a tap beside it closes it */
-dialog.pop[open] { display: block; margin: 0; inset: calc(env(safe-area-inset-top) + 4px) calc(env(safe-area-inset-right) + 8px) auto auto; padding: 8px 0; min-width: 200px; border-radius: 16px; animation: pop .15s var(--land); transform-origin: top right; }
+dialog.pop[open] { display: block; margin: 0; top: calc(env(safe-area-inset-top) + 4px); right: calc(env(safe-area-inset-right) + 8px); bottom: auto; left: auto; padding: 8px 0; min-width: 200px; border-radius: 16px; animation: pop .15s var(--land); transform-origin: top right; }
 dialog.pop::backdrop { background: none; }
 @keyframes pop { from { opacity: 0; transform: scale(.9); } }
 dialog.pop button { display: flex; align-items: center; justify-content: flex-start; gap: 16px; width: 100%; min-height: 48px; padding: 4px 20px; border-radius: 0; background: none; font-weight: 400; text-align: left; }
@@ -314,15 +313,15 @@ summary > .chev { margin-left: auto; color: var(--dim); transition: transform va
 details[open] > summary > .chev, button[aria-expanded=true] > .chev { transform: rotate(180deg); }
 /* every expander opens and closes by moving: height and fade together, the page below slides. A WebView without
    ::details-content or interpolate-size opens at once, as before. */
-details::details-content { height: 0; overflow: clip; overflow-clip-margin: 6px; transition: height var(--move) var(--ease), content-visibility var(--move) allow-discrete; }
+details::details-content { height: 0; overflow: hidden; overflow: clip; overflow-clip-margin: 6px; transition: height var(--move) var(--ease), content-visibility var(--move) allow-discrete; }
 details[open]::details-content { height: auto; }
 details > :not(summary) { opacity: 0; transition: opacity var(--fade) linear; }
 details[open] > :not(summary) { opacity: 1; }
 @starting-style { details[open] > :not(summary) { opacity: 0; } }
 details.row { display: block; }
-.moretext, .unfold { overflow: clip; overflow-clip-margin: 6px; transition: height var(--move) var(--ease), opacity var(--fade) linear, padding var(--move) var(--ease), display var(--move) allow-discrete; }
+.moretext, .unfold { overflow: hidden; overflow: clip; overflow-clip-margin: 6px; transition: height var(--move) var(--ease), opacity var(--fade) linear, padding var(--move) var(--ease), display var(--move) allow-discrete; }
 .moretext[hidden], .unfold[hidden] { height: 0; opacity: 0; padding-bottom: 0; }
-@starting-style { :is(.moretext, .unfold):not([hidden]) { height: 0; opacity: 0; padding-bottom: 0; } }
+@starting-style { .moretext:not([hidden]), .unfold:not([hidden]) { height: 0; opacity: 0; padding-bottom: 0; } }
 /* WP-P1b corrections: full-screen dialogs (stream chooser, share), stream list and map, QR code */
 dialog.full { background: var(--bg); width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; box-sizing: border-box; }
 dialog.full .fbody { padding: 0 12px 16px; }
@@ -367,9 +366,9 @@ button.wide + button { margin-top: 16px; } /* clear of the shadow above; never a
 .why { color: var(--used); font-size: 13px; }
 .warn { color: var(--warn); }
 /* connecting: the receiver, called: two soft rings go out from it, one after the other */
-.call { width: 72px; height: 72px; margin: 36px auto 32px; border-radius: 50%; background: color-mix(in srgb, var(--link) 20%, var(--card)); color: var(--link); display: flex; align-items: center; justify-content: center; position: relative; }
+.call { width: 72px; height: 72px; margin: 36px auto 32px; border-radius: 50%; background: var(--tonal); background: color-mix(in srgb, var(--link) 20%, var(--card)); color: var(--link); display: flex; align-items: center; justify-content: center; position: relative; }
 .call .ic { width: 36px; height: 36px; }
-.call::before, .call::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--link); opacity: 0; animation: call 2.4s cubic-bezier(0, 0, .2, 1) infinite; }
+.call::before, .call::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 50%; background: var(--link); opacity: 0; animation: call 2.4s cubic-bezier(0, 0, .2, 1) infinite; }
 .call::after { animation-delay: 1.2s; }
 @keyframes call { from { transform: scale(1); opacity: .3; } to { transform: scale(1.9); opacity: 0; } }
 #connecting { text-align: center; }
@@ -385,7 +384,7 @@ details.card { padding: 4px 16px; }
 .lcr .nm { font-weight: 700; }
 .lcr .tm { color: var(--dim); }
 .lcr .did { margin-left: auto; overflow: hidden; text-overflow: ellipsis; color: var(--ok); }
-.lcr.bad :is(.nm, .did) { color: var(--warn); }
+.lcr.bad .nm, .lcr.bad .did { color: var(--warn); }
 #sshare[aria-pressed=true] { background: var(--okbg); color: var(--ok); box-shadow: inset 0 0 0 1.5px var(--ok); }
 /* a row is pressed from edge to edge of its card */
 .card > .link, .sect > .link { width: calc(100% + 32px); margin: 0 -16px; padding: 6px 16px !important; border-radius: 0; }
@@ -516,24 +515,88 @@ button.tile.pick[aria-current] .rs { color: var(--ok); font-weight: 600; }
 <div id="scrim" hidden></div>
 <div id="menu" hidden></div>
 <script>
-// The WebView check (final review 2 F3): a classic script that runs on any WebView. The page's modules need Chromium
-// 100 or later (AbortSignal.throwIfAborted, Chromium 100, is the newest API they call; replaceChildren 86,
-// replaceAll 85, CompressionStream 80, module scripts 61). On an older WebView they are not loaded at all and the
+// The WebView check (final review 2 F3): a classic script that runs on any WebView. The page runs on Chromium 83 or
+// later (Android 11 as it left the factory; test/old_webview_browser.mjs runs it there). What it calls that came later
+// is put in place here, in the words of 2020: String replaceAll 85, replaceChildren 86, a listener's signal 90,
+// Object.hasOwn 93, AbortSignal.throwIfAborted 100. On an older WebView the modules are not loaded at all and the
 // screen says what to update, instead of hanging on "Loading status..." (docs/web_pages.md).
 (function () {
+	function put(o, name, fn) {
+		if (typeof o[name] !== 'function')
+			Object.defineProperty(o, name, { value: fn, writable: true, configurable: true });
+	}
+	put(String.prototype, 'replaceAll', function (from, to) { return this.split(from).join(to); }); // the page passes plain strings only
+	put(Object, 'hasOwn', function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); });
+	put(Element.prototype, 'replaceChildren', function () {
+		while (this.lastChild)
+			this.removeChild(this.lastChild);
+		this.append.apply(this, arguments);
+	});
+	if (typeof AbortSignal === 'function') {
+		put(AbortSignal.prototype, 'throwIfAborted', function () {
+			if (this.aborted)
+				throw new DOMException('aborted', 'AbortError');
+		});
+		var asked = false;
+		window.addEventListener('btgnss-probe', function () {}, { get signal() { asked = true; return undefined; } });
+		if (!asked) { // a listener given a signal would stay for good
+			var add = EventTarget.prototype.addEventListener;
+			EventTarget.prototype.addEventListener = function (type, fn, o) {
+				var me = this, s = o && typeof o === 'object' ? o.signal : null;
+				if (s && s.aborted)
+					return;
+				add.call(me, type, fn, o);
+				if (s)
+					add.call(s, 'abort', function () { me.removeEventListener(type, fn, o); }, { once: true });
+			};
+		}
+	}
+	// flex gaps came with Chromium 84: before it the same rules, said with margins, for each sheet as it comes
+	function gaps(sheet) {
+		var out = [];
+		[].forEach.call(sheet.cssRules, function (r) {
+			var s = r.style, c = s && parseFloat(s.columnGap), w = s && parseFloat(s.rowGap);
+			if (!s || !/flex$/.test(s.display) || !(c > 0 || w > 0))
+				return;
+			var sel = function (tail) { return r.selectorText.split(',').map(function (x) { return x + tail; }).join(','); };
+			if (/^column/.test(s.flexDirection))
+				out.push(sel(' > :not(:last-child)') + '{margin-bottom:' + w + 'px}');
+			else
+				out.push(sel(' > :not(:last-child)') + '{margin-right:' + c + 'px}', s.flexWrap === 'wrap' && w > 0 ? sel(' > *') + '{margin-bottom:' + w + 'px}' : '');
+		});
+		out.filter(Boolean).forEach(function (r) { sheet.insertRule(r, sheet.cssRules.length); });
+	}
+	var probe = document.createElement('div');
+	probe.style.cssText = 'display:flex;flex-direction:column;row-gap:1px;position:absolute';
+	probe.innerHTML = '<div></div><div></div>';
+	document.body.appendChild(probe);
+	if (probe.scrollHeight !== 1) {
+		var own = function (n) {
+			if (n.nodeName === 'STYLE' && n.sheet)
+				gaps(n.sheet);
+		};
+		[].forEach.call(document.querySelectorAll('style'), own);
+		new MutationObserver(function (l) { l.forEach(function (m) { [].forEach.call(m.addedNodes, own); }); }).observe(document.head, { childList: true });
+		var st = document.createElement('style'); // an icon before bare words is its button's only element
+		st.textContent = 'button:not(.iconbtn) > .ic:first-child { margin-right: 8px; } #menu nav a > .ic:first-child { margin-right: 16px; }' // :focus-visible is 86
+			+ ' :focus { outline: 2px solid var(--link); outline-offset: 2px; }';
+		document.body.appendChild(st);
+	}
+	probe.remove();
 	var missing = [];
 	if (!('noModule' in HTMLScriptElement.prototype))
 		missing.push('module scripts');
-	if (typeof AbortController !== 'function' || typeof AbortSignal !== 'function' || typeof AbortSignal.prototype.throwIfAborted !== 'function')
-		missing.push('AbortSignal.throwIfAborted');
-	if (typeof Element.prototype.replaceChildren !== 'function')
-		missing.push('replaceChildren');
-	if (typeof String.prototype.replaceAll !== 'function')
-		missing.push('replaceAll');
+	if (typeof AbortSignal !== 'function')
+		missing.push('AbortSignal');
 	if (typeof window.CompressionStream !== 'function')
 		missing.push('CompressionStream');
 	if (typeof window.HTMLDialogElement !== 'function')
 		missing.push('dialog');
+	try {
+		new Function('a', 'return a?.b ?? 1;'); // Chromium 80: the modules would not parse
+	} catch (e) {
+		missing.push('ES2020');
+	}
 	if (missing.length === 0) {
 		// in this order, as the parser would run them (async = false keeps the order)
 		// in a frame this is the live viewer's copy of the screen (clearevo.com/btgnss/): viewer-bridge.js answers for

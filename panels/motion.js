@@ -2,6 +2,7 @@
 // icon's arrival and its pulse, the bar that lifts over a scrolled page. transform / opacity only; nothing moves with
 // the phone's "remove animations". Copyright (C) 2026 Kasidit Yusuf. GPL v2 or later.
 const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+const PSEUDO = 'pseudoElement' in KeyframeEffect.prototype;
 const LANDING = 'cubic-bezier(.05, .7, .1, 1)';
 const PULSE_GAP_MS = 900; // a fast receiver pulses like a heart, it does not flicker
 const DISC = 100;
@@ -9,6 +10,8 @@ const TOUCH_WAIT_MS = 60; // a finger that starts a scroll leaves no ripple
 
 /** @param {Element} e @param {Keyframe[]} frames @param {KeyframeAnimationOptions} o @returns {Animation|null} */
 function move(e, frames, o) {
+	if (o.pseudoElement && !PSEUDO)
+		return null; // Chromium before 84 knows no pseudoElement and would send the whole button flying from under the finger
 	return still.matches || document.hidden || e.getClientRects().length === 0 ? null : e.animate(frames, o);
 }
 

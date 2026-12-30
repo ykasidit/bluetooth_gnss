@@ -56,7 +56,7 @@ const LABEL_SIDE = { GP: 'r', GL: 'l', GA: 'b', GB: 't', GQ: 'tr', GI: 'bl' };
 
 const CSS = `
 .fm { position: relative; height: 70vh; height: 70dvh; min-height: 330px; margin: 0 4px; }
-.fm .fmmap { position: absolute; inset: 0; border-radius: 12px; }
+.fm .fmmap { position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 12px; }
 .fm .fmtop { position: absolute; top: 0; left: 0; right: 64px; display: flex; flex-direction: column; gap: 4px; padding: 8px; pointer-events: none; }
 .fm .fmtop > * { pointer-events: auto; }
 .fm .fmhint, .fm .fmnote { background: rgba(11,22,38,.85); color: #e6edf5; padding: 4px 8px; border-radius: 4px; font-size: 13px; align-self: flex-start; overflow-wrap: anywhere; }

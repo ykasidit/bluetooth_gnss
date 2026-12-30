@@ -14,8 +14,9 @@ export const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 
 /** Start the server and browser. Returns { open(opts), close() }. route: (url, res) => true when it answered (a
- *  test's own tiles); args: Chromium's flags (a check that needs WebGL passes swiftshader's). */
-export async function harness({ route = null, args = [] } = {}) {
+ *  test's own tiles); args: Chromium's flags (a check that needs WebGL passes swiftshader's); exe (or
+ *  OLD_CHROME): another Chromium, e.g. the oldest one the page runs on. */
+export async function harness({ route = null, args = [], exe = process.env.OLD_CHROME || '' } = {}) {
 	const srv = http.createServer((q, r) => {
 		if (route && route(q.url.split('?')[0], r))
 			return;
@@ -30,13 +31,20 @@ export async function harness({ route = null, args = [] } = {}) {
 	});
 	await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 	const base = `http://127.0.0.1:${srv.address().port}/index.html`;
-	const browser = await chromium.launch({ args });
+	const browser = await chromium.launch(exe ? { args: ['--no-sandbox', '--headless', ...args], executablePath: exe } : { args });
 	return {
 		/** prefs: the stored settings; answers: method -> value or (args, prefs) => value (a thrown Error = an error
 		 *  answer with its message as code); hash: the page address; viewport. */
 		async open({ prefs = {}, answers = {}, hash = '', viewport = { width: 412, height: 900 }, lang = 'en-US', scale = 1 } = {}) {
 			const ctx = await browser.newContext({ viewport, locale: lang, deviceScaleFactor: scale });
 			const page = await ctx.newPage();
+			if (exe) // what the CHECKS call and an old Chromium lacks; never anything the page calls (index.html puts that in place)
+				await page.addInitScript(() => {
+					Element.prototype.checkVisibility = Element.prototype.checkVisibility || function () {
+						return this.getClientRects().length > 0 && getComputedStyle(this).visibility === 'visible';
+					};
+					Array.prototype.at = Array.prototype.at || function (i) { return this[i < 0 ? this.length + i : i]; };
+				});
 			const errors = [];
 			page.on('pageerror', (e) => errors.push(String(e)));
 			page.on('console', (m) => {

@@ -21,7 +21,7 @@ const sources = () => [...fs.readdirSync(WEB).filter((f) => /\.(js|html|css)$/.t
 // units Chromium learned after 100: dvh / svh / lvh and their width, inline and block forms (108)
 const NEW_UNIT = /([a-z-]+)\s*:\s*[^;{}]*\b\d+(?:\.\d+)?(?:d|s|l)v(?:h|w|i|b|min|max)\b[^;{}]*/g;
 
-test('premise: the start check lets a Chromium 100 WebView in and tests no CSS unit', () => {
+test('premise: the start check knows throwIfAborted (put in place since 2026-12-30) and tests no CSS unit', () => {
 	const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
 	assert.match(html, /throwIfAborted/, 'index.html no longer names throwIfAborted (Chromium 100) as the newest API');
 	assert.doesNotMatch(html, /CSS\.supports\([^)]*dvh/, 'index.html tests dvh now: the floor moved, this check is out of date');

@@ -39,7 +39,7 @@ html.liveline #page > .pagebar { flex: none; }
 html.liveline #page > main { flex: 1 1 0; min-height: 0; padding: 0; overflow: hidden; container: live / size; }
 html.liveline .lv { height: 100%; min-height: 0; }
 html.liveline .lvlist { min-height: 72px; }
-.lv > :is(.lvpaused, .lvtop, .lvchips) { flex: none; }
+.lv > .lvpaused, .lv > .lvtop, .lv > .lvchips { flex: none; }
 .lv .lvchips { display: flex; gap: 8px; overflow-x: auto; padding: 6px 12px; scrollbar-width: none; }
 .lv .lvchips button { flex: 0 0 auto; white-space: nowrap; font-size: 13px; font-variant-numeric: tabular-nums; padding: 4px 12px; border-radius: 12px; }
 .lv .lvchips button[aria-pressed=true] { background: var(--btn); color: var(--onbtn); }
@@ -64,9 +64,9 @@ html[data-theme=light] .lv .lvpaused { color: #fff; }
 .lv .lvpaused .ps { font-size: 13px; }
 .lv .lvpaused button { background: var(--bg); color: var(--warn); flex: none; }
 html.livepaused #page > .pagebar { background: var(--warn); color: var(--bg); }
-html.livepaused #page > .pagebar :is(h1, button) { color: inherit; }
+html.livepaused #page > .pagebar h1, html.livepaused #page > .pagebar button { color: inherit; }
 html.livepaused #fixbadge { color: var(--bg); border-color: currentColor; }
-html[data-theme=light].livepaused :is(#page > .pagebar, #fixbadge) { color: #fff; }
+html[data-theme=light].livepaused #page > .pagebar, html[data-theme=light].livepaused #fixbadge { color: #fff; }
 .lv .lvline { flex: 0 1 auto; max-height: 68%; overflow-y: auto; background: var(--card); border-top: 2px solid var(--warn); padding: 8px 16px 12px; }
 .lv .lvline .lh { display: flex; align-items: center; gap: 4px; }
 .lv .lvline .lh h2 { flex: 1 1 0; margin: 0; min-width: 0; overflow-wrap: break-word; }
@@ -81,7 +81,7 @@ html[data-theme=light].livepaused :is(#page > .pagebar, #fixbadge) { color: #fff
 	.lv.sel .lvchips { display: none; } /* the room goes to the lines around the opened one */
 }
 @container live (max-height: 460px) {
-	.lv.sel :is(.lvtop:not(:focus-within), .lvpaused .ps) { display: none; } /* a search being typed keeps its field over the keyboard */
+	.lv.sel .lvtop:not(:focus-within), .lv.sel .lvpaused .ps { display: none; } /* a search being typed keeps its field over the keyboard */
 	.lv.sel .lvlist { min-height: 48px; }
 	.lv.sel .lvline { max-height: none; flex: 1 1 calc(100% - 156px); }
 }

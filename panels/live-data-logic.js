@@ -117,7 +117,8 @@ export function liveTake(s, a) {
 		else {
 			if (s.rows.length && add[0][SEQ] > newest + 1 && add[0][KIND] !== 'gap') { // told already: the viewer's page keeps the list for its screen
 				const gap = gapRow(add, newest);
-				s.gap ??= { row: gap, vals: { ...s.vals } };
+				if (!s.gap)
+					s.gap = { row: gap, vals: { ...s.vals } };
 				add.unshift(gap);
 			}
 			for (const r of add)
