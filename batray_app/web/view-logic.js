@@ -172,6 +172,7 @@ export function cutNote(cut, T, { loading = false, days = 30, minHours = 24 } = 
   if (!l.ready) {
     const why = l.why === 'store' ? T.cutNoteStore : l.why === 'demo' ? T.cutNoteDemo : l.why === 'hours' ? T.cutNoteHours(v, Math.floor(l.hours || 0), minHours)
       : l.low ? T.cutNoteNever(v, fmt(l.low.v, 1), Math.round(l.low.soc), days) : T.cutNoteNeverNone(v, days);
+    if (cut.est && typeof l.cut === 'number') return `${T.cutNoteEstCut(cut.pct, v)} ${why}`;
     return cut.est ? `${T.cutNoteEst(cut.pct, typeof l.floor === 'number' && Math.floor(l.floor) <= cut.pct ? v : null)} ${why}` : why;
   }
   return l.n === 1 ? T.cutNoteOne(v, Math.round(l.soc)) : T.cutNoteReady(v, Math.round(l.soc), l.n, l.min, l.max);
