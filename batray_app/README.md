@@ -50,3 +50,9 @@ Cast to TV: `tv_cast.java`, Google's cast library for Android (`play-services-ca
 list, progress and result are the page's (`appCast` in app.js). A phone without Google Play services uses the TV link or its QR.
 Not run with a real TV yet.
 The TV picture is drawn by the page, so it runs while the app is on the screen.
+
+## Smart plugs (2026-12-30): the way in only
+
+`plugs.java` / `native_bms.home`, `tuya_open`, `tuya_step` reach the shared crate `smart_home` (clearevo_online_tools
+`rust/smart_home`, its README): Shelly, Sonoff (eWeLink) and Tuya on the local network, no maker's cloud. Tested with
+`test_plugs` and the crate's own tests; no search, socket, setting or screen uses it yet, and no real plug was tried.

@@ -12,8 +12,11 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # the JK BMS decoder and the share crypto; BatRay's rules and the stored history (the page runs the same rules as
 # WebAssembly): all of one revision
-clearevo_engine = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "44c45cb1a3179a13713ea0ad9493eeafbddc55cd", default-features = false, features = ["jkbms", "share"] }
-batray_core = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "44c45cb1a3179a13713ea0ad9493eeafbddc55cd" }
-batray_store = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "44c45cb1a3179a13713ea0ad9493eeafbddc55cd" }
+clearevo_engine = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "514a2273556078f1359b134be496b9f636cd7f17", default-features = false, features = ["jkbms", "share"] }
+batray_core = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "514a2273556078f1359b134be496b9f636cd7f17" }
+batray_store = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "514a2273556078f1359b134be496b9f636cd7f17" }
+# smart plugs on the local network (Shelly, Sonoff, Tuya); not on any screen yet
+smart_home = { git = "https://github.com/ykasidit/clearevo_online_tools", rev = "514a2273556078f1359b134be496b9f636cd7f17" }
+getrandom = "0.4"
 jni = "0.8.1"
 serde_json = { version = "1.0.109", features = ["float_roundtrip"] }

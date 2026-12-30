@@ -31,4 +31,15 @@ public final class native_bms {
 
     /** One of the store's calls: {op, ..} -> {ok} or {error}; see history. */
     public static native @Nullable String store(String call);
+
+    /** Smart plugs, Shelly and Sonoff: {f, a} -> {r} or {e}; see plugs. */
+    public static native @Nullable String home(String call);
+
+    /** A Tuya plug's link begins anew; null, or why not. */
+    public static native @Nullable String tuya_open(int id, String cfg);
+
+    /** One step of a Tuya plug's loop -> {r} or {e}. */
+    public static native @Nullable String tuya_step(int id, String step);
+
+    public static native void tuya_close(int id);
 }

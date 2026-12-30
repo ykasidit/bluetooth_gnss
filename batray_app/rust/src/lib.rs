@@ -107,3 +107,67 @@ pub extern "C" fn Java_com_clearevo_batray_native_1bms_store(env: JNIEnv, _class
     let r = s.zip(string(&env, call)).and_then(|(s, c)| catch_unwind(AssertUnwindSafe(|| s.call(&c))).ok());
     text(&env, Some(r.unwrap_or_else(|| "{\"error\":\"the store is not open\",\"corrupt\":null}".into())))
 }
+
+// ---- smart plugs (smart_home): not on any screen yet
+
+/// Random bytes of the system, for smart_home (nonces and IVs). Without them it fails loudly, never weakly: the panic is
+/// caught at the entry.
+struct Os;
+impl smart_home::rand_core::TryRng for Os {
+    type Error = std::convert::Infallible;
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+        Ok(getrandom::u32().expect("random"))
+    }
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+        Ok(getrandom::u64().expect("random"))
+    }
+    fn try_fill_bytes(&mut self, b: &mut [u8]) -> Result<(), Self::Error> {
+        getrandom::fill(b).expect("random");
+        Ok(())
+    }
+}
+
+const PLUGS_MAX: usize = 64;
+static PLUGS: LazyLock<Mutex<HashMap<i32, smart_home::tuya::Plug>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// smart_home's rules that keep no state (Shelly, Sonoff): JSON in, JSON out.
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_batray_native_1bms_home(env: JNIEnv, _class: JClass, call: JString) -> jstring {
+    let r = string(&env, call).and_then(|c| catch_unwind(|| smart_home::call(&c)).ok());
+    text(&env, Some(r.unwrap_or_else(|| "{\"e\":\"the rule failed\"}".into())))
+}
+
+/// The link of Tuya plug `id` begins anew: {id, key, version}. Null, or why not.
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_batray_native_1bms_tuya_1open(env: JNIEnv, _class: JClass, id: jint, cfg: JString) -> jstring {
+    let r = string(&env, cfg).and_then(|c| serde_json::from_str(&c).ok()).ok_or("not a plug".to_string());
+    let r = r.and_then(|c| smart_home::tuya::open(&c)).and_then(|p| {
+        let mut m = PLUGS.lock().unwrap_or_else(|e| e.into_inner());
+        if m.len() >= PLUGS_MAX && !m.contains_key(&id) {
+            return Err("too many plugs".into());
+        }
+        m.insert(id, p);
+        Ok(())
+    });
+    text(&env, r.err())
+}
+
+/// One step of its loop (smart_home::tuya::step) -> {r} or {e}. A plug that made it panic is closed.
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_batray_native_1bms_tuya_1step(env: JNIEnv, _class: JClass, id: jint, o: JString) -> jstring {
+    let r = string(&env, o).and_then(|o| serde_json::from_str(&o).ok()).ok_or("not a step".to_string()).and_then(|o| {
+        let mut m = PLUGS.lock().unwrap_or_else(|e| e.into_inner());
+        let p = m.get_mut(&id).ok_or("no such plug".to_string())?;
+        catch_unwind(AssertUnwindSafe(|| smart_home::tuya::step(p, &o, &mut Os))).unwrap_or_else(|_| {
+            m.remove(&id);
+            Err("the link failed".into())
+        })
+    });
+    let r = r.map_or_else(|e| serde_json::json!({ "e": e }), |r| serde_json::json!({ "r": r }));
+    text(&env, Some(r.to_string()))
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_clearevo_batray_native_1bms_tuya_1close(_env: JNIEnv, _class: JClass, id: jint) {
+    PLUGS.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+}
