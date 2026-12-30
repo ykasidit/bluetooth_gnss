@@ -89,6 +89,10 @@ export const FRESH_MS = CORE.share.FRESH_MS;          // a JK BMS is read every 
 // half-open TCP link after a Wi-Fi change gets no close event, and with no viewers nothing is ever sent on it).
 export const SIG_PING_MS = CORE.share.SIG_PING_MS;        // send {type:'ping'} this often; the relay answers {type:'pong'} without waking (owner: 10 s)
 export const SIG_DEAD_MS = CORE.share.SIG_DEAD_MS;        // no message of any kind for this long = the socket is dead at either end or at the relay: close and reopen (owner: 30 s)
+/** Failures in a row after a socket ended (upMs = how long it was up), and the seconds until the next try: 4, doubling
+ *  to 60, over again after one that held a minute (owner, 2026-12-30: the page as the app). */
+export const failsAfter = (fails, upMs) => core('share_fails', fails, upMs);
+export const retryAfterS = (base, fails) => core('backoff_s', base, fails);
 /** What the signalling socket should do now. */
 export function sigDecision({ lastMsgAt, lastPingAt, now }) { return core('socket', lastMsgAt, lastPingAt, now); }
 /** An envelope older than FRESH_MS when it arrives came out of a queue (a frozen tab, a stalled link), not from now. */

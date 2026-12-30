@@ -28,5 +28,8 @@ export const learnCut = (days, volts) => core('cut_learn', days, volts);
 /** A setting { mode: 'pct' | 'v', pct, v } with sane numbers, or null. */
 export const cutSetting = (x) => core('cut_setting', x);
 export const viewerCut = (own, reader) => core('cut_viewer', own, reader);
+/** What a reader tells its viewers it has learned at `volts`, or null; and what a viewer goes by. */
+export const cutTold = (learn, volts) => core('cut_told', learn, volts);
+export const cutHeard = (own, said, volts) => core('cut_heard', own, said, volts);
 /** { pct (null = not known yet), mode, v, learn, est: the % is an estimate, not learned }. */
 export const effectiveCut = (o) => core('cut_effective', o);

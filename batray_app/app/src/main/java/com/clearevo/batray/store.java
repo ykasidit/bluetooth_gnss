@@ -175,7 +175,31 @@ public final class store {
         s.put("packs", p);
     }
 
+    /** What battery `id` taught about the cut-off, as the page worked it out (batray_core cutoff.rs told). */
+    static void learned(JSONObject s, int id, @Nullable JSONObject v) throws JSONException {
+        final JSONObject l = s.has("learned") ? s.getJSONObject("learned") : new JSONObject();
+        l.remove(relay_logic.pack_id(id));
+        final JSONArray p = packs(s);
+        for (int i = 0; v != null && i < p.length(); i++)
+            if (p.getJSONObject(i).getInt("id") == id)
+                l.put(relay_logic.pack_id(id), v);
+        s.put("learned", l);
+    }
+
+    /** The cut-off for the viewers: the person's setting and what each battery taught; null = never set. */
+    static @Nullable JSONObject cut(JSONObject s) {
+        final JSONObject c = s.optJSONObject("cut"), l = s.optJSONObject("learned");
+        if (c == null || l == null)
+            return c;
+        try {
+            return new JSONObject(c.toString()).put("learned", l);
+        } catch (JSONException e) {
+            return c;
+        }
+    }
+
     public static void remove_pack(JSONObject s, int id) throws JSONException {
+        learned(s, id, null); // its number may be another battery's one day
         taken(s); // its name stays its own
         final JSONArray a = packs(s), b = new JSONArray();
         for (int i = 0; i < a.length(); i++)

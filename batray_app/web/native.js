@@ -50,6 +50,7 @@ export function nativeApp(shell) {
   backend.estimate = async () => call('space');
 
   const saved = call('saved'), kick = new Channel(); let awake = null; const asks = []; let castN = Math.floor(Math.random() * 1e9), shared = false;   // the app outlives the page: a new page's first tap must not be an old one's number
+  const told = new Map();                                           // battery id -> what was last handed over
   const conns = new Map();                                          // battery id -> its connection as the page reads it
   const app = {
     version: String(saved.version || ''), android: saved.android || 0, crashed: !!saved.crashed, backend, state: call('state'), sharing: null,
@@ -69,6 +70,8 @@ export function nativeApp(shell) {
     findStop: () => { call('find_stop'); },
     add(name, addr) { const ok = !!call('add', { name, addr }).ok; if (ok) { call('watch'); app.look(); } return ok; },
     rename(id, name) { call('rename', { id, name }); app.look(); },
+    /** What a battery taught about the cut-off (null = nothing), for the viewers. */
+    learned(id, v) { const t = JSON.stringify(v); if (told.get(id) !== t) { told.set(id, t); call('learned', { id, v }); } },
     remove(id) { call('remove', { id }); app.look(); },
     copy: (t) => { call('copy', { t }); },
     sendLink: () => { call('share_link'); },
@@ -117,7 +120,7 @@ export function nativeApp(shell) {
       Object.assign(was, n);
       return true;
     },
-    forget: (id) => { conns.delete(id); },
+    forget: (id) => { conns.delete(id); told.delete(id); },
     /** The share as the page's publisher (live.js Publisher): the service has the socket, the page shows it. */
     share(hooks) {
       const pub = {

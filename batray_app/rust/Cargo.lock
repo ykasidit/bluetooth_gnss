@@ -167,7 +167,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 [[package]]
 name = "batray_core"
 version = "0.1.0"
-source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=514a2273556078f1359b134be496b9f636cd7f17#514a2273556078f1359b134be496b9f636cd7f17"
+source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=6765c8e453015e9afe2118b7205e8cd784159bdc#6765c8e453015e9afe2118b7205e8cd784159bdc"
 dependencies = [
  "jkbms",
  "serde_json",
@@ -189,7 +189,7 @@ dependencies = [
 [[package]]
 name = "batray_store"
 version = "0.1.0"
-source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=514a2273556078f1359b134be496b9f636cd7f17#514a2273556078f1359b134be496b9f636cd7f17"
+source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=6765c8e453015e9afe2118b7205e8cd784159bdc#6765c8e453015e9afe2118b7205e8cd784159bdc"
 dependencies = [
  "base64 0.22.1",
  "batray_core",
@@ -284,6 +284,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ccm"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0be9b34d99d395af800e996c5784f810f8400ccd64202f91859dc677825b5378"
+dependencies = [
+ "aead 0.6.1",
+ "cipher 0.5.3",
+ "ctr 0.10.1",
+ "ctutils",
+]
+
+[[package]]
 name = "cesu8"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -331,7 +343,7 @@ dependencies = [
 [[package]]
 name = "clearevo_engine"
 version = "0.1.0"
-source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=514a2273556078f1359b134be496b9f636cd7f17#514a2273556078f1359b134be496b9f636cd7f17"
+source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=6765c8e453015e9afe2118b7205e8cd784159bdc#6765c8e453015e9afe2118b7205e8cd784159bdc"
 dependencies = [
  "aes-gcm 0.10.3",
  "anyhow",
@@ -434,7 +446,9 @@ version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
+ "getrandom",
  "hybrid-array",
+ "rand_core",
 ]
 
 [[package]]
@@ -635,6 +649,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "r-efi",
+ "rand_core",
 ]
 
 [[package]]
@@ -818,7 +833,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "jkbms"
 version = "0.1.0"
-source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=514a2273556078f1359b134be496b9f636cd7f17#514a2273556078f1359b134be496b9f636cd7f17"
+source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=6765c8e453015e9afe2118b7205e8cd784159bdc#6765c8e453015e9afe2118b7205e8cd784159bdc"
 
 [[package]]
 name = "jni"
@@ -1245,11 +1260,12 @@ checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 [[package]]
 name = "smart_home"
 version = "0.1.0"
-source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=514a2273556078f1359b134be496b9f636cd7f17#514a2273556078f1359b134be496b9f636cd7f17"
+source = "git+https://github.com/ykasidit/clearevo_online_tools?rev=6765c8e453015e9afe2118b7205e8cd784159bdc#6765c8e453015e9afe2118b7205e8cd784159bdc"
 dependencies = [
  "aes 0.9.4",
  "base64 0.23.1",
  "cbc",
+ "ccm",
  "md-5",
  "rand_core",
  "rustuya-core",

@@ -187,6 +187,9 @@ final class shell_calls {
             case "cut":
                 c = (s) -> s.put("cut", a.get("v"));
                 break;
+            case "learned": // what a battery taught the page about the cut-off, for the viewers; null = nothing
+                c = (s) -> store.learned(s, pack_of(a), a.optJSONObject("v"));
+                break;
             case "lang":
                 c = (s) -> s.put("lang", a.getString("v").equals("th") ? "th" : "en");
                 break;

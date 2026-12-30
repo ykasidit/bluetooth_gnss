@@ -490,7 +490,7 @@ final class watcher implements relay.source {
 
     @Override
     public @Nullable JSONObject cut() {
-        return cfg_now.get().optJSONObject("cut");
+        return store.cut(cfg_now.get());
     }
 
     @Override

@@ -25,11 +25,11 @@
 // Each side is ONE loop (house rule): open the socket, serve it until it dies
 // (messages, a ping every SIG_PING_MS, dead after SIG_DEAD_MS of silence),
 // count down, again. The socket callbacks only set a flag or push a channel.
-import { makeKeyB64, shareLink, importKey, encrypt, decrypt, validEnvelope, slotOf, staleEnvelope, sigDecision, readerPresent, reqGateState, reqAdmit, reqDropLog, FRESH_MS, SIG_PING_MS, SIG_DEAD_MS } from './live-logic.js';
+import { makeKeyB64, shareLink, importKey, encrypt, decrypt, validEnvelope, slotOf, staleEnvelope, sigDecision, readerPresent, reqGateState, reqAdmit, reqDropLog, failsAfter, retryAfterS, FRESH_MS, SIG_PING_MS, SIG_DEAD_MS } from './live-logic.js';
 import { Flag, Channel, sleep, select, isAbort, abortError, deadline } from './sync.js';
 
 const API = '/batray/api';
-const RETRY_S = 4;             // reopen countdown after the socket dies
+const RETRY_S = 4;             // reopen countdown after the socket dies: the first one (retryAfterS)
 // A socket that ends within this long of the tab coming back reopens at once: the resume and the socket's close race
 // (a freeze closes it 4004, Android drops it in the background) and a resume spent on pinging the dead socket left the
 // full countdown to sit out - 3-4 s of "reconnecting" on every return (owner, 2026-11-28).
@@ -120,7 +120,7 @@ async function serve(sock, signal, { onMsg, onTick, onSlept, log, now, resumed }
  *  a coarse signal - false is reliable, true only means "not known offline"). */
 function watchNet(self) {
   self.state.net = navigator.onLine !== false;
-  self.netHandler = () => { const v = navigator.onLine !== false; if (v !== self.state.net) { self.state.net = v; self.emit(); } };
+  self.netHandler = () => { const v = navigator.onLine !== false; if (v !== self.state.net) { self.state.net = v; self.emit(); if (v) self.nudge('the network is back'); } };
   window.addEventListener('online', self.netHandler); window.addEventListener('offline', self.netHandler);
 }
 function unwatchNet(self) { if (self.netHandler) { window.removeEventListener('online', self.netHandler); window.removeEventListener('offline', self.netHandler); self.netHandler = null; } }
@@ -153,8 +153,8 @@ export class Publisher {
     this.state = { viewers: 0, live: false, retryIn: null, error: null, sent: 0, dropped: 0, sig: null, net: true };   // sig null = not tried yet
     this.stopped = false; this.reused = false; this.lastStatusKey = null;
     this.retryS = opts.retryS || RETRY_S;
-    this.now = () => Date.now();
-    this.resumed = new Channel(); this.kickAt = null;     // the tab came back: a countdown ends early, a serving socket is pinged now
+    this.now = () => Date.now(); this.mono = () => performance.now();
+    this.resumed = new Channel(); this.kickAt = null; this.kickWhy = ''; this.fails = 0;     // the tab came back: a countdown ends early, a serving socket is pinged now
     this.ac = null; this.task = null;
   }
   /** The app's paint hook: a throw in it is logged, never the end of the loop (long-run review 2026-11-05). */
@@ -201,23 +201,27 @@ export class Publisher {
         this.opening = null;
         if (isAbort(e)) throw e;
         this.state.sig = false; this.state.error = e.message; this.emit();
-        this.log(`live: ${e.message}`);
-        await this.retryWait(this.retryS, signal);
+        const s = this.nextTry(0);
+        this.log(`live: ${e.message} - trying again in ${s} s`);
+        await this.retryWait(s, signal);
         continue;
       }
       this.opening = null; this.sock = sock; this.state.sig = true; this.state.live = true; this.emit();
       this.log(`signal: socket open (pub) in ${Date.now() - t0} ms - publishing`);
-      const why = await serve(sock, signal, { onMsg: (m) => this.onMsg(m), log: this.log, now: this.now, resumed: this.resumed });
+      const up0 = this.mono(), why = await serve(sock, signal, { onMsg: (m) => this.onMsg(m), log: this.log, now: this.now, resumed: this.resumed });
       this.sock = null; sock.close();
       this.state.sig = false; this.state.live = false; this.emit();
-      this.log(`signal: socket ${why} - reopening ${this.fastNow() ? 'now (tab resumed)' : `in ${this.retryS} s`}`);
-      await this.retryWait(this.retryS, signal);
+      const s = this.nextTry(this.mono() - up0);
+      this.log(`signal: socket ${why} - reopening ${this.fastNow() ? `now (${this.kickWhy})` : `in ${s} s`}`);
+      await this.retryWait(s, signal);
     }
   }
+  /** The seconds until the next try, after a socket that was up for upMs. */
+  nextTry(upMs) { this.fails = failsAfter(this.fails, upMs); return retryAfterS(this.retryS, this.fails); }
   /** The countdown on the chip; the tab resuming (nudge) ends it early. */
   async retryWait(seconds, signal) {
     if (this.fastNow()) {   // the tab just came back: no countdown
-      this.kickAt = null; this.resumed.clear(); this.log('live: tab resumed, reconnecting now');
+      this.kickAt = null; this.resumed.clear(); this.log(`live: ${this.kickWhy}, reconnecting now`);
       this.state.retryIn = null; this.emit(); return;
     }
     const dl = deadline(seconds * 1000);                                    // a throttled tab is not owed the missed seconds, a clock set back adds none
@@ -227,7 +231,7 @@ export class Publisher {
       this.state.retryIn = left; this.emit();
       const step = Math.min(1000, dl.left());
       const r = await select(signal, { tick: (s) => sleep(step, s), resume: (s) => this.resumed.ready({ signal: s }) });
-      if (r.key === 'resume') { this.resumed.take(); this.kickAt = null; this.log('live: tab resumed, reconnecting now'); break; }
+      if (r.key === 'resume') { this.resumed.take(); this.kickAt = null; this.log(`live: ${this.kickWhy}, reconnecting now`); break; }
     }
     this.state.retryIn = null; this.emit();
   }
@@ -271,7 +275,7 @@ export class Publisher {
     sock.send(m); this.state.sent++;
   }
   /** The tab just came back: end a countdown now, ping a serving socket now. */
-  nudge() { if (this.stopped) return; this.kickAt = this.now(); this.resumed.push(1); }
+  nudge(why = 'tab resumed') { if (this.stopped) return; this.kickAt = this.now(); this.kickWhy = why; this.fails = 0; this.resumed.push(1); }
   fastNow() { return this.kickAt !== null && this.now() - this.kickAt <= RESUME_FAST_MS; }
   /** The page is about to be frozen (Chrome Android, about a minute after it is hidden): close the socket with a code
    *  the relay keeps (4004 'frozen'), so viewers and the "reader stopped" push learn it now instead of never - a
@@ -314,10 +318,10 @@ export class Viewer {
     // gone: how the reader's socket ended, while it is away ({ at (this clock), code, reason }, from the relay, 0.9.71)
     this.state = { viewers: 0, live: false, reader: null, retryIn: null, error: null, received: 0, stale: 0, sig: null, net: true, gone: null, step: null };   // null = not known yet
     this.lastRxAt = null; this.serverLive = null; this.lastStatusKey = null;
-    this.now = () => Date.now();
+    this.now = () => Date.now(); this.mono = () => performance.now();
     this.stopped = false;
     this.retryS = opts.retryS || RETRY_S;
-    this.resumed = new Channel(); this.kickAt = null;
+    this.resumed = new Channel(); this.kickAt = null; this.kickWhy = ''; this.fails = 0;
     this.ac = null; this.task = null;
   }
   /** The app's paint hook: a throw in it is logged, never the end of the loop (long-run review 2026-11-05). */
@@ -342,25 +346,29 @@ export class Viewer {
         this.opening = null;
         if (isAbort(e)) throw e;
         this.state.sig = false; this.state.error = e.message; this.emit();
-        this.log(`live: ${e.message}`);
-        await this.retryWait(this.retryS, signal);
+        const s = this.nextTry(0);
+        this.log(`live: ${e.message} - trying again in ${s} s`);
+        await this.retryWait(s, signal);
         continue;
       }
       this.opening = null; this.sock = sock; this.state.sig = true; this.openAt = this.now(); this.setStep('data', FRESH_MS); this.emit();
       this.log(`signal: socket open (view) in ${Date.now() - t0} ms`);
       // the page's own sleep is not the reader's silence: the watch starts again at the wake (viewer log 2026-11-21: a
       // 44 s background sleep fired "Reader offline" then "Reader online" 4 s later)
-      const why = await serve(sock, signal, { onMsg: (m) => this.onMsg(m), onTick: () => this.judgeReader(), onSlept: () => { this.openAt = this.now(); }, log: this.log, now: this.now, resumed: this.resumed });
+      const up0 = this.mono(), why = await serve(sock, signal, { onMsg: (m) => this.onMsg(m), onTick: () => this.judgeReader(), onSlept: () => { this.openAt = this.now(); }, log: this.log, now: this.now, resumed: this.resumed });
       this.sock = null; sock.close();
       this.state.sig = false; this.state.live = false; this.emit();
-      this.log(`signal: socket ${why} - reopening ${this.fastNow() ? 'now (tab resumed)' : `in ${this.retryS} s`}`);
-      await this.retryWait(this.retryS, signal);
+      const s = this.nextTry(this.mono() - up0);
+      this.log(`signal: socket ${why} - reopening ${this.fastNow() ? `now (${this.kickWhy})` : `in ${s} s`}`);
+      await this.retryWait(s, signal);
     }
   }
+  /** The seconds until the next try, after a socket that was up for upMs. */
+  nextTry(upMs) { this.fails = failsAfter(this.fails, upMs); return retryAfterS(this.retryS, this.fails); }
   /** The countdown on the chip; the tab resuming ends it early. */
   async retryWait(seconds, signal) {
     if (this.fastNow()) {   // the tab just came back: no countdown
-      this.kickAt = null; this.resumed.clear(); this.log('live: tab resumed, reconnecting now');
+      this.kickAt = null; this.resumed.clear(); this.log(`live: ${this.kickWhy}, reconnecting now`);
       this.state.retryIn = null; this.emit(); return;
     }
     this.setStep('wait', seconds * 1000);
@@ -371,7 +379,7 @@ export class Viewer {
       this.state.retryIn = left; this.emit();
       const step = Math.min(1000, dl.left());
       const r = await select(signal, { tick: (s) => sleep(step, s), resume: (s) => this.resumed.ready({ signal: s }) });
-      if (r.key === 'resume') { this.resumed.take(); this.kickAt = null; this.log('live: tab resumed, reconnecting now'); break; }
+      if (r.key === 'resume') { this.resumed.take(); this.kickAt = null; this.log(`live: ${this.kickWhy}, reconnecting now`); break; }
     }
     this.state.retryIn = null; this.emit();
   }
@@ -432,7 +440,7 @@ export class Viewer {
   /** Ask the reader to upload its debug log now (0.9.89); its answer is a `log-id` envelope with this nonce. */
   askLog(nonce) { if (!this.sock) return false; this.sock.send({ type: 'log-req', nonce }); return true; }
   /** The tab just came back: end a countdown now, ping a serving socket now. */
-  nudge() { if (this.stopped) return; this.kickAt = this.now(); this.resumed.push(1); }
+  nudge(why = 'tab resumed') { if (this.stopped) return; this.kickAt = this.now(); this.kickWhy = why; this.fails = 0; this.resumed.push(1); }
   fastNow() { return this.kickAt !== null && this.now() - this.kickAt <= RESUME_FAST_MS; }
   /** The page is about to be frozen: leave the room now (review round 2: a frozen viewer tab still counted as a viewer,
    *  so the reader kept publishing every frame for it, and the relay queued them to a socket nobody read). The loop

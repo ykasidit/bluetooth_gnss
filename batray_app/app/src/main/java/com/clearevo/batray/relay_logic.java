@@ -102,7 +102,7 @@ public final class relay_logic {
         final JSONArray ps = new JSONArray(), ls = new JSONArray();
         for (final pack p : packs) {
             ls.put(status_pack(p));
-            ps.put(new JSONObject().put("id", pack_id(p.id)).put("on", p.on).put("at", p.at_ms).put("info", mark(p.info)).put("settings", mark(p.settings)));
+            ps.put(new JSONObject().put("id", pack_id(p.id)).put("on", p.on).put("at", p.at_ms).put("info", mark(p.info)).put("settings", mark(p.settings)).put("row", row_id(p.row)));
         }
         final Object hello_cut = cut == null ? JSONObject.NULL : cut;
         final JSONObject status = core.object("status", new JSONObject(facts.toString()).put("now", wall).put("packs", ls).put("why", JSONObject.NULL.equals(s.state) ? "online" : "tick"));
@@ -132,6 +132,11 @@ public final class relay_logic {
             }
         }
         return o;
+    }
+
+    /** The number of a stored row: they are one count over all batteries, and the viewers need them in order. */
+    private static Object row_id(String row) throws JSONException {
+        return row.isEmpty() ? JSONObject.NULL : new JSONObject(row).opt("id");
     }
 
     private static Object mark(@Nullable String t) {
