@@ -359,13 +359,13 @@ export const page = {
 
 		async function report() {
 			let pick = null;
-			const choice = (id, title, sub) => el('button', { type: 'button', class: 'choice', id: `report_${id}`, onclick: () => {
+			const choice = (id, title, sub) => el('button', { type: 'button', class: id === 'github' ? 'choice two best' : 'choice two', id: `report_${id}`, onclick: () => {
 				pick = id;
 				closeTopDialog();
 			} }, el('div', { class: 'rt' }, title), el('div', { class: 'rs' }, sub));
 			await dialog(tr('Report a problem'), [
-				choice('github', tr('Open a GitHub issue'), tr('Needs a GitHub account. The end of the log is filled in; you see it before sending.')),
-				choice('file', tr('Send the log file'), tr('By email or any other app on this phone. The whole log, compressed (.txt.gz).')),
+				choice('github', tr('Open a GitHub issue'), tr('The best way: the developer and other users can see it and help. It is public and needs a GitHub account. The end of the log is filled in; you see it before sending.')),
+				choice('file', tr('Send the log file'), tr('The backup way: to Google Drive, email or any other app on this phone. The whole log, compressed (.txt.gz).')),
 				el('p', { class: 'dim' }, logPrivacyNote()),
 			], [[null, tr('Cancel')]], { signal });
 			if (signal.aborted || pick === null)

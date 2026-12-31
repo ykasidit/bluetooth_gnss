@@ -95,8 +95,9 @@ public class test_webview_help {
     @Test
     public void the_report() {
         final java.util.function.UnaryOperator<String> enc = (x) -> java.net.URLEncoder.encode(x, java.nio.charset.StandardCharsets.UTF_8);
-        final String mail = webview_help.report_uri(true, "a&b\nc", enc), web = webview_help.report_uri(false, "a&b\nc", enc);
-        assertTrue(mail, mail.startsWith("mailto:support@clearevo.com?subject=") && mail.endsWith("&body=%0A%0Aa%26b%0Ac"));
+        final String web = webview_help.report_uri("a&b\nc", enc);
         assertTrue(web, web.startsWith("https://github.com/ykasidit/bluetooth_gnss/issues/new?title=") && web.contains("a%26b%0Ac"));
+        for (final String r : webview_help.REPORT)
+            assertTrue(r, r.contains("GitHub"));
     }
 }

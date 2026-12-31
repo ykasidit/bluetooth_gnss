@@ -371,22 +371,18 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    /** An email to the developer the person sends themselves; without an email app, a GitHub issue in the browser. */
+    /** A new GitHub issue in the browser with the details, which the person submits; without a browser they are copied. */
     void report_no_web(String details) {
-        for (final boolean mail : new boolean[]{true, false}) {
-            try {
-                startActivity(new Intent(mail ? Intent.ACTION_SENDTO : Intent.ACTION_VIEW,
-                        android.net.Uri.parse(webview_help.report_uri(mail, details, android.net.Uri::encode))));
-                return;
-            } catch (android.content.ActivityNotFoundException | SecurityException e) {
-                Log.d(TAG, "web screen: report by " + (mail ? "email" : "browser") + " did not open (" + e.getClass().getSimpleName() + ")");
-            }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(webview_help.report_uri(details, android.net.Uri::encode))));
+            return;
+        } catch (android.content.ActivityNotFoundException | SecurityException e) {
+            Log.d(TAG, "web screen: the report did not open (" + e.getClass().getSimpleName() + ")");
         }
-        // neither: the technical lines on the clipboard, to send in any way
         final android.content.ClipboardManager c = getSystemService(android.content.ClipboardManager.class);
         if (c != null)
-            c.setPrimaryClip(android.content.ClipData.newPlainText("Bluetooth GNSS", details));
-        android.widget.Toast.makeText(this, "Copied - support@clearevo.com", android.widget.Toast.LENGTH_LONG).show();
+            c.setPrimaryClip(android.content.ClipData.newPlainText("Bluetooth GNSS", details + "\n" + webview_help.ISSUES));
+        android.widget.Toast.makeText(this, "Copied - " + webview_help.ISSUES, android.widget.Toast.LENGTH_LONG).show();
     }
 
     String app_version() {

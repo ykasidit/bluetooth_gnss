@@ -74,8 +74,9 @@ and its tests before writing the port.
   phone's Chromium version and the one needed, a button to the Play Store page of what Android uses (Chrome on Android 7
   to 9) or, without a Play Store or with a maker's own WebView, to the phone's settings, and Try again, in 13 languages
   (it is all such a person sees). Under it, always in English, the technical lines a screenshot must carry (owner,
-  2026-12-31): what failed and what is missing, WebView package and version, Android, phone, ABI, app version. Report opens an email to support@clearevo.com with them (a
-  GitHub issue without an email app, else they are copied); the person sends it. The same message stands when no WebView can be made. Back from the store it tries
+  2026-12-31): what failed and what is missing, WebView package and version, Android, phone, ABI, app version. Report opens a
+  GitHub issue with them (without a browser they are copied); the person submits it. The Report page asks: a GitHub
+  issue first (highlighted: others can help), the whole log file to Google Drive, email or another app as the backup. The same message stands when no WebView can be made. Back from the store it tries
   again by itself (onStart). MainActivity writes the WebView package's versionName once per process ("web screen: WebView ...",
   `web_logic.webview_version_text`). Checks: `test/old_webview.test.mjs` (sources), `test/old_webview_browser.mjs`, and
   every browser check in the real old browser with `OLD_CHROME=<chromium 83>` (snapshot 756066).

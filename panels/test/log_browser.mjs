@@ -92,6 +92,9 @@ async function openLog(p) {
 async function report(p, which) {
 	await p.page.click('#logreport');
 	await p.page.waitForSelector(`#report_${which}`);
+	// a GitHub issue first and highlighted, the file as the backup (owner, 2026-12-31)
+	const order = await p.page.$$eval('dialog .choice', (l) => l.map((b) => b.id + (b.classList.contains('best') ? '*' : '')));
+	ok(order.join() === 'report_github*,report_file', `the report's choices: ${order.join()}`);
 	await p.page.click(`#report_${which}`);
 }
 

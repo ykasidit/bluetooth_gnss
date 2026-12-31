@@ -290,6 +290,10 @@ dialog h2 { font-size: 20px; line-height: 1.25; margin: 0 0 12px; }
 .page > p { margin: 8px 16px; }
 .bar1 input { min-height: 48px; background: var(--bg); color: var(--fg); border: 1px solid var(--free); border-radius: 12px; padding: 0 12px; font: inherit; width: 100%; box-sizing: border-box; }
 button.choice { width: 100%; justify-content: flex-start; text-align: left; padding: 10px 16px; margin: 6px 0; border-radius: 16px; font-weight: 400; }
+/* a name over its words; .best: the way we would like it done */
+button.choice.two { flex-direction: column; align-items: flex-start; gap: 2px; }
+button.choice.two .rt { font-weight: 600; }
+button.choice.best, button.choice.best .rs { background-color: var(--btn); color: var(--onbtn); }
 button[aria-pressed=true] { background: var(--btn); color: var(--onbtn); }
 .help p { margin: 0 0 6px; }
 h2.helph { margin-top: 14px; }

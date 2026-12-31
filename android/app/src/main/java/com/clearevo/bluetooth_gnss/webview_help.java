@@ -116,12 +116,13 @@ public final class webview_help {
         return word(lang, REPORT);
     }
 
-    /** The report's address: an email to the developer with the technical lines, or where no email app is a GitHub
-     *  issue. enc: percent-encoding (android.net.Uri.encode). The person sees it and sends it, or not. */
-    public static String report_uri(boolean mail, String technical, java.util.function.UnaryOperator<String> enc) {
-        final String title = enc.apply("Bluetooth GNSS: the screen does not open (WebView)");
-        return mail ? "mailto:support@clearevo.com?subject=" + title + "&body=" + enc.apply("\n\n" + technical)
-                : "https://github.com/ykasidit/bluetooth_gnss/issues/new?title=" + title + "&body=" + enc.apply("```\n" + technical + "\n```");
+    static final String ISSUES = "https://github.com/ykasidit/bluetooth_gnss/issues";
+
+    /** A new GitHub issue with the technical lines (owner, 2026-12-31: issues only, others can help there too). enc:
+     *  percent-encoding (android.net.Uri.encode). The person sees it and submits it, or not. */
+    public static String report_uri(String technical, java.util.function.UnaryOperator<String> enc) {
+        return ISSUES + "/new?title=" + enc.apply("Bluetooth GNSS: the screen does not open (WebView)")
+                + "&body=" + enc.apply("```\n" + technical + "\n```");
     }
 
     private static String word(String lang, String[] row) {
@@ -243,17 +244,17 @@ public final class webview_help {
     static final String[] BTN_REPORT = {"Report", "Informar", "Relatar", "Signaler", "Melden", "Segnala", "Сообщить", "Laporkan",
         "รายงาน", "報告する", "报告", "回報", "報告"};
     static final String[] REPORT = {
-        "Still not working? Tap Report to email the details below to the developer. Nothing is sent until you send it.",
-        "¿Sigue sin funcionar? Toca Informar para enviar al desarrollador un correo con los datos de abajo. No se envía nada hasta que tú lo envíes.",
-        "Ainda não funciona? Toque em Relatar para enviar os dados abaixo por e-mail ao desenvolvedor. Nada é enviado até você enviar.",
-        "Cela ne fonctionne toujours pas ? Touchez Signaler pour envoyer par e-mail au développeur les détails ci-dessous. Rien n'est envoyé tant que vous ne l'envoyez pas.",
-        "Funktioniert es weiterhin nicht? Tippe auf Melden, um dem Entwickler die Angaben unten per E-Mail zu schicken. Gesendet wird erst, wenn du die E-Mail abschickst.",
-        "Non funziona ancora? Tocca Segnala per inviare via email allo sviluppatore i dettagli qui sotto. Non viene inviato nulla finché non lo invii tu.",
-        "Всё ещё не работает? Нажмите «Сообщить», чтобы отправить разработчику по почте сведения ниже. Ничего не отправляется, пока вы сами не отправите письмо.",
-        "Masih belum berfungsi? Ketuk Laporkan untuk mengirim detail di bawah ini lewat email ke pengembang. Tidak ada yang terkirim sebelum Anda mengirimnya.",
-        "ยังใช้งานไม่ได้ใช่ไหม แตะ รายงาน เพื่อส่งรายละเอียดด้านล่างทางอีเมลถึงผู้พัฒนา จะไม่มีการส่งข้อมูลใดจนกว่าคุณจะกดส่งเอง",
-        "それでも動かない場合は、「報告する」をタップすると、下の詳細を開発者にメールで送れます。ご自身で送信するまで何も送られません。",
-        "仍然无法使用？点按“报告”，通过电子邮件将下方的详细信息发给开发者。在您发送之前不会发出任何内容。",
-        "仍然無法使用？輕觸「回報」，以電子郵件將下方的詳細資料傳給開發人員。在您傳送之前不會送出任何內容。",
-        "仍然無法使用？輕按「報告」，以電郵將下方的詳細資料傳給開發人員。在您傳送之前不會送出任何內容。"};
+        "Still not working? Tap Report to open a GitHub issue with the details below, so that the developer and others can help. It is public and needs a GitHub account; you submit it yourself.",
+        "¿Sigue sin funcionar? Toca Informar para abrir un issue de GitHub con los datos de abajo; así el desarrollador y otras personas pueden ayudar. Es público y necesita una cuenta de GitHub; lo envías tú.",
+        "Ainda não funciona? Toque em Relatar para abrir uma issue no GitHub com os dados abaixo; assim o desenvolvedor e outras pessoas podem ajudar. É pública e requer uma conta do GitHub; quem envia é você.",
+        "Cela ne fonctionne toujours pas ? Touchez Signaler pour ouvrir une issue GitHub avec les détails ci-dessous : le développeur et d'autres personnes pourront aider. Elle est publique et demande un compte GitHub ; c'est vous qui l'envoyez.",
+        "Funktioniert es weiterhin nicht? Tippe auf Melden, um ein GitHub-Issue mit den Angaben unten zu öffnen; so können der Entwickler und andere helfen. Es ist öffentlich und braucht ein GitHub-Konto; abschicken musst du es selbst.",
+        "Non funziona ancora? Tocca Segnala per aprire una issue su GitHub con i dettagli qui sotto: lo sviluppatore e altre persone potranno aiutare. È pubblica e richiede un account GitHub; la invii tu.",
+        "Всё ещё не работает? Нажмите «Сообщить», чтобы открыть issue на GitHub со сведениями ниже: помочь смогут разработчик и другие люди. Оно публичное, нужен аккаунт GitHub; отправляете его вы сами.",
+        "Masih belum berfungsi? Ketuk Laporkan untuk membuka issue GitHub dengan detail di bawah ini, agar pengembang dan orang lain dapat membantu. Isinya publik dan perlu akun GitHub; Anda sendiri yang mengirimnya.",
+        "ยังใช้งานไม่ได้ใช่ไหม แตะ รายงาน เพื่อเปิด GitHub issue พร้อมรายละเอียดด้านล่าง ผู้พัฒนาและคนอื่นจะได้ช่วยกันได้ เนื้อหาเป็นสาธารณะและต้องมีบัญชี GitHub โดยคุณเป็นผู้กดส่งเอง",
+        "それでも動かない場合は、「報告する」をタップすると、下の詳細が入った GitHub issue が開き、開発者やほかの人が助けることができます。公開され、GitHub アカウントが必要です。送信はご自身で行います。",
+        "仍然无法使用？点按“报告”，创建包含下方详细信息的 GitHub issue，开发者和其他人都可以提供帮助。内容是公开的，需要 GitHub 账号，由您自己提交。",
+        "仍然無法使用？輕觸「回報」，建立包含下方詳細資料的 GitHub issue，開發人員和其他人都可以提供協助。內容是公開的，需要 GitHub 帳號，由您自己送出。",
+        "仍然無法使用？輕按「報告」，建立包含下方詳細資料的 GitHub issue，開發人員和其他人都可以提供協助。內容是公開的，需要 GitHub 帳戶，由您自己提交。"};
 }
