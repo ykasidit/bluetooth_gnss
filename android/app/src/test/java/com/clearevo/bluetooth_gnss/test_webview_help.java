@@ -84,7 +84,7 @@ public class test_webview_help {
     public void a_screenshot_tells_us_everything_in_english() {
         final String t = webview_help.technical(web_logic.NO_WEB_OLD, "missing: ES2020", 74, G, "74.0.3729.186", G, "10 (API 29)", "Maker Model", "armeabi-v7a", "2026.12.310");
         for (final String s : new String[]{"WebView too old - missing: ES2020", G + " 74.0.3729.186", "Chromium: 74, needed: 83+",
-            "Android 10 (API 29), Maker Model, armeabi-v7a", "Bluetooth GNSS 2026.12.310", "Play Store > " + G})
+            "Android 10 (API 29), Maker Model, armeabi-v7a", "Technical details: Bluetooth GNSS 2026.12.310", "Play Store > " + G})
             assertTrue(s, t.contains(s));
         final String none = webview_help.technical(web_logic.NO_WEB_MISSING, "AndroidRuntimeException", 0, "", "", "", "8.1", "M", "arm64-v8a", "1");
         assertTrue(none, none.contains("no WebView could be made - AndroidRuntimeException") && none.contains("WebView: none")

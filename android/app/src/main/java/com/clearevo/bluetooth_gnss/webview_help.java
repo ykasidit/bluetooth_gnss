@@ -92,12 +92,11 @@ public final class webview_help {
             String android, String phone, String abi, String app_version) {
         final String kind = why == web_logic.NO_WEB_OLD ? "WebView too old" : why == web_logic.NO_WEB_MISSING ? "no WebView could be made"
                 : "WebView renderer stopped";
-        return "Technical details (for support):\n"
+        return "Technical details: Bluetooth GNSS " + app_version + "\n"
                 + kind + (why_text.isEmpty() ? "" : " - " + why_text) + "\n"
                 + "WebView: " + (pkg.isEmpty() ? "none" : pkg + " " + version) + "\n"
                 + "Chromium: " + (chromium > 0 ? String.valueOf(chromium) : "unknown") + ", needed: " + MIN_VERSION + "+\n"
                 + "Android " + android + ", " + phone + ", " + abi + "\n"
-                + "Bluetooth GNSS " + app_version + "\n"
                 + (store.isEmpty() ? "To update: Settings > System > System update" : "To update: Play Store > " + store);
     }
 

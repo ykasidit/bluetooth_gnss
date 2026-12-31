@@ -324,9 +324,10 @@ public class MainActivity extends Activity {
         final int pad = (int) (16 * getResources().getDisplayMetrics().density);
         box.setPadding(pad, pad, pad, pad);
         final android.widget.TextView t = new android.widget.TextView(this);
-        t.setText(String.join("\n\n", webview_help.lines(lang, why, chromium, store)));
-        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18);
-        t.setPadding(0, 0, 0, pad);
+        t.setText(String.join("\n", webview_help.lines(lang, why, chromium, store)));
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
+        t.setPadding(0, 0, 0, pad / 2);
+        t.setLineSpacing(0, 1.1f);
         t.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         box.addView(t);
         box.addView(no_web_button(webview_help.update_label(lang, store), pad * 3, () -> open_update(store)));
@@ -334,21 +335,21 @@ public class MainActivity extends Activity {
         final String details = webview_help.technical(why, no_web_text, chromium, pi == null ? "" : pi.packageName,
                 pi == null ? "" : web_logic.webview_version_text(pi.versionName), store,
                 android.os.Build.VERSION.RELEASE + " (API " + android.os.Build.VERSION.SDK_INT + ")",
-                android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL, String.join(" ", android.os.Build.SUPPORTED_ABIS),
+                android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL, android.os.Build.SUPPORTED_ABIS[0],
                 app_version());
         final android.widget.TextView note = new android.widget.TextView(this);
         note.setText(webview_help.report_note(lang));
-        note.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
-        note.setPadding(0, pad, 0, pad / 2);
+        note.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+        note.setPadding(0, pad / 2, 0, 0);
         box.addView(note);
         box.addView(no_web_button(webview_help.report_label(lang), pad * 3, () -> report_no_web(details)));
         final android.widget.TextView tech = new android.widget.TextView(this);
         tech.setText(details);
-        tech.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
+        tech.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
         tech.setTypeface(android.graphics.Typeface.MONOSPACE);
         tech.setTextLocale(java.util.Locale.ENGLISH);
         tech.setTextIsSelectable(true);
-        tech.setPadding(0, pad, 0, 0);
+        tech.setPadding(0, pad / 2, 0, 0);
         box.addView(tech);
         final android.widget.ScrollView all = new android.widget.ScrollView(this); // large letters on a small phone
         all.addView(box);
