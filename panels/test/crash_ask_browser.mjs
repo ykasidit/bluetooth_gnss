@@ -30,6 +30,7 @@ try {
 			await p.page.screenshot({ path: `${process.env.SHOTS}/crash_${w}_${lang}_${froze ? 1 : 0}_send.png` });
 		ok((await p.calls()).filter((c) => c.method === 'crash_told').length === 1, `${id}: it will not be asked again`);
 		await p.page.click('#report_github');
+		await p.page.click('#report_end');
 		await p.page.waitForFunction(() => /** @type {any} */ (window).__calls.some((c) => c.method === 'open_url'));
 		const u = decodeURIComponent((await p.calls()).find((c) => c.method === 'open_url').args.url);
 		ok(u.includes('CRASH: uncaught exception') && u.includes('c.java:1'), `${id}: the report carries the crash`);
