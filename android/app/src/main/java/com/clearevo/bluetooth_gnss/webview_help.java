@@ -86,6 +86,21 @@ public final class webview_help {
         return List.copyOf(out);
     }
 
+    /** What a screenshot must tell us, always in English under the message: what failed, the WebView, the phone, the app,
+     *  and the usual way to update. pkg / version: the WebView package's own ("" for none); why_text: one line. */
+    public static String technical(int why, String why_text, int chromium, String pkg, String version, String store,
+            String android, String phone, String abi, String app_version) {
+        final String kind = why == web_logic.NO_WEB_OLD ? "WebView too old" : why == web_logic.NO_WEB_MISSING ? "no WebView could be made"
+                : "WebView renderer stopped";
+        return "Technical details (for support):\n"
+                + kind + (why_text.isEmpty() ? "" : " - " + why_text) + "\n"
+                + "WebView: " + (pkg.isEmpty() ? "none" : pkg + " " + version) + "\n"
+                + "Chromium: " + (chromium > 0 ? String.valueOf(chromium) : "unknown") + ", needed: " + MIN_VERSION + "+\n"
+                + "Android " + android + ", " + phone + ", " + abi + "\n"
+                + "Bluetooth GNSS " + app_version + "\n"
+                + (store.isEmpty() ? "To update: Settings > System > System update" : "To update: Play Store > " + store);
+    }
+
     public static String update_label(String lang, String store) {
         return word(lang, store.isEmpty() ? BTN_SYSTEM : BTN_PLAY);
     }

@@ -54,7 +54,8 @@ public class MainActivity extends Activity {
     @Nullable FrameLayout root; // holds the WebView, padded by the system bars and the keyboard
     /** What is shown instead of the page (web_logic.NO_WEB_*): a WebView that could not be made, a renderer lost too often. */
     int no_web = web_logic.NO_WEB_NONE;
-    int chromium = 0; // the version of a WebView the page found too old
+    int chromium = 0; // the version of the WebView that failed, 0 = not known
+    String no_web_text = ""; // what failed, for the message's technical lines
     /** When pages were made again after a lost renderer (web_logic.remake_due; main thread only). */
     final long[] remakes_ns = new long[web_logic.REMAKES_MAX];
     @Nullable JavaScriptReplyProxy reply;
@@ -168,11 +169,11 @@ public class MainActivity extends Activity {
         Log.repeat(TAG, "loop_error " + name, "web screen: the " + name + " loop failed: " + Log.scrub(web_logic.loop_error_text(error)));
         final WebView w = web;
         if ("webview".equals(loop) && w != null)
-            w.post(() -> too_old(w)); // not inside the WebView's own call
+            w.post(() -> too_old(w, web_logic.loop_error_text(error))); // not inside the WebView's own call
     }
 
     /** The page's start check found this WebView too old: the native message with the way to update instead. */
-    void too_old(WebView w) {
+    void too_old(WebView w, String missing) {
         if (!same(w, web))
             return;
         final int v = webview_help.chromium_of(w.getSettings().getUserAgentString());
@@ -181,6 +182,7 @@ public class MainActivity extends Activity {
             ((android.view.ViewGroup) w.getParent()).removeView(w);
         w.destroy();
         chromium = v;
+        no_web_text = missing;
         no_web_show(web_logic.NO_WEB_OLD);
     }
 
@@ -205,6 +207,8 @@ public class MainActivity extends Activity {
             // updated: a plain message instead, tried again at the next onStart (FR3-O1); the class name only
             Log.repeat(TAG, "no_webview", "web screen: no WebView could be made (" + e.getClass().getSimpleName()
                     + "), a message is shown; tried again at the next start");
+            chromium = 0;
+            no_web_text = e.getClass().getSimpleName();
             no_web_show(web_logic.NO_WEB_MISSING);
             return;
         }
@@ -261,6 +265,8 @@ public class MainActivity extends Activity {
                         ((android.view.ViewGroup) v.getParent()).removeView(v);
                     v.destroy();
                     if (!again) {
+                        chromium = webview_help.chromium_of(android.webkit.WebSettings.getDefaultUserAgent(MainActivity.this));
+                        no_web_text = kind;
                         no_web_show(web_logic.NO_WEB_RENDERER);
                     } else {
                         web_logic.remake_note(remakes_ns, now);
@@ -325,6 +331,18 @@ public class MainActivity extends Activity {
         box.addView(t);
         box.addView(no_web_button(webview_help.update_label(lang, store), pad * 3, () -> open_update(store)));
         box.addView(no_web_button(webview_help.retry_label(lang), pad * 3, this::no_web_retry));
+        final android.widget.TextView tech = new android.widget.TextView(this);
+        tech.setText(webview_help.technical(why, no_web_text, chromium, pi == null ? "" : pi.packageName,
+                pi == null ? "" : web_logic.webview_version_text(pi.versionName), store,
+                android.os.Build.VERSION.RELEASE + " (API " + android.os.Build.VERSION.SDK_INT + ")",
+                android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL, String.join(" ", android.os.Build.SUPPORTED_ABIS),
+                app_version()));
+        tech.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
+        tech.setTypeface(android.graphics.Typeface.MONOSPACE);
+        tech.setTextLocale(java.util.Locale.ENGLISH);
+        tech.setTextIsSelectable(true);
+        tech.setPadding(0, pad, 0, 0);
+        box.addView(tech);
         final android.widget.ScrollView all = new android.widget.ScrollView(this); // large letters on a small phone
         all.addView(box);
         final FrameLayout r = root;
@@ -343,6 +361,14 @@ public class MainActivity extends Activity {
         b.setMinHeight(min_height); // 48 dp
         b.setOnClickListener((x) -> tapped.run());
         return b;
+    }
+
+    String app_version() {
+        try {
+            return String.valueOf(getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return "unknown";
+        }
     }
 
     static Intent play_page(String pkg) {

@@ -634,7 +634,7 @@ button.tile.pick[aria-current] .rs { color: var(--ok); font-weight: 600; }
 	if (window.parent !== window)
 		window.parent.postMessage({ k: 'viewer_drawn' }, location.origin); // the viewer page shows this instead of waiting
 	try { // the trace says why the screen is empty (names of missing features only)
-		var m = JSON.stringify({ k: 'loop_error', loop: 'webview', error: 'too old, missing: ' + missing.join(', ') });
+		var m = JSON.stringify({ k: 'loop_error', loop: 'webview', error: 'missing: ' + missing.join(', ') });
 		if (window.btgnss && typeof window.btgnss.postMessage === 'function')
 			window.btgnss.postMessage(m);
 	} catch (e) {

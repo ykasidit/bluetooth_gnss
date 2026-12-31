@@ -73,7 +73,8 @@ and its tests before writing the port.
   missing names. MainActivity then puts a native message in the page's place (2026-12-31, owner; `webview_help`): this
   phone's Chromium version and the one needed, a button to the Play Store page of what Android uses (Chrome on Android 7
   to 9) or, without a Play Store or with a maker's own WebView, to the phone's settings, and Try again, in 13 languages
-  (it is all such a person sees). The same message stands when no WebView can be made. Back from the store it tries
+  (it is all such a person sees). Under it, always in English, the technical lines a screenshot must carry (owner,
+  2026-12-31): what failed and what is missing, WebView package and version, Android, phone, ABI, app version. The same message stands when no WebView can be made. Back from the store it tries
   again by itself (onStart). MainActivity writes the WebView package's versionName once per process ("web screen: WebView ...",
   `web_logic.webview_version_text`). Checks: `test/old_webview.test.mjs` (sources), `test/old_webview_browser.mjs`, and
   every browser check in the real old browser with `OLD_CHROME=<chromium 83>` (snapshot 756066).
