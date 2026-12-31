@@ -6,7 +6,6 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-import com.clearevo.libbluetooth_gnss_service.ui_text;
 
 import org.junit.After;
 import org.junit.Test;
@@ -69,27 +68,9 @@ public class test_review_final3_fixes {
         assertEquals("killed by Android", web_logic.render_gone_kind(false));
         assertTrue("no page: made", web_logic.start_makes(false, web_logic.NO_WEB_NONE));
         assertTrue("no WebView last time: tried again", web_logic.start_makes(false, web_logic.NO_WEB_MISSING));
+        assertTrue("too old last time: back from the store, tried again", web_logic.start_makes(false, web_logic.NO_WEB_OLD));
         assertFalse("renderer past the bound: only Try again", web_logic.start_makes(false, web_logic.NO_WEB_RENDERER));
         assertFalse("a page: nothing made", web_logic.start_makes(true, web_logic.NO_WEB_NONE));
-    }
-
-    @Test
-    public void the_message_words_in_english_and_japanese() throws Exception {
-        assertEquals("", web_logic.no_web_text(web_logic.NO_WEB_NONE));
-        assertEquals("", web_logic.no_web_text(99));
-        final String missing = web_logic.no_web_text(web_logic.NO_WEB_MISSING);
-        final String renderer = web_logic.no_web_text(web_logic.NO_WEB_RENDERER);
-        assertNotEquals(missing, renderer);
-        // the same words as the page's own message for a WebView too old (panels/index.html)
-        final File page = new File(new File("../../panels").isDirectory() ? "../../panels/index.html" : "../panels/index.html");
-        final String html = new String(Files.readAllBytes(page.toPath()), StandardCharsets.UTF_8);
-        assertTrue(html.contains(missing));
-        final String ja = ui_text.t_in("ja", missing);
-        assertNotEquals(missing, ja);
-        assertTrue("the page's Japanese too", html.contains(ja));
-        for (final String s : new String[]{renderer, web_logic.TRY_AGAIN})
-            assertNotEquals(s, ui_text.t_in("ja", s));
-        assertEquals(missing, ui_text.t_in("en", missing));
     }
 
     @Test

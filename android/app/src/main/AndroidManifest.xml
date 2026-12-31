@@ -34,6 +34,8 @@
     <!-- Android 11+ package visibility: lets GoogleApiAvailability see Play services when it is a user app (e.g. sideloaded) -->
     <queries>
         <package android:name="com.google.android.gms" />
+        <!-- the way to update an old WebView: the Play Store, if the phone has it (webview_help) -->
+        <package android:name="com.android.vending" />
         <!-- "Open an app after connecting": the launchable apps to choose from -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

@@ -44,7 +44,7 @@ public final class ui_text {
     }
 
     // the app's language for one of the phone's ("zh-Hant-TW", "yue-HK"), or "": the same rule as the screen's i18n-logic.js langOfTag
-    static String lang_of_tag(String tag) {
+    public static String lang_of_tag(String tag) {
         final List<String> p = Arrays.asList(tag.toLowerCase(Locale.ROOT).split("[-_]"));
         final String l = p.get(0);
         if (JA.equals(l) || EN.equals(l))
@@ -67,7 +67,7 @@ public final class ui_text {
     }
 
     // the phone's languages in the person's order, comma separated
-    private static String phone_tags() {
+    public static String phone_tags() {
         try {
             return android.os.LocaleList.getDefault().toLanguageTags();
         } catch (RuntimeException e) {
@@ -90,6 +90,12 @@ public final class ui_text {
             set_lang(p.getString(KEY_LANG, AUTO));
         } catch (Throwable ignored) {
         }
+    }
+
+    // the stored choice, "auto" when there is none
+    public static String choice(Context ctx) {
+        final String c = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LANG, AUTO);
+        return c == null ? AUTO : c;
     }
 
     public static String t(String en) {

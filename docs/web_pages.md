@@ -70,7 +70,11 @@ and its tests before writing the port.
   older word before a newer one (`overflow`, `color-mix`) and uses no `:is()` and no `inset`; no `??=` in the modules;
   `motion.js` leaves `pseudoElement` animations (84) out, which would move the whole button. Below that no module is
   loaded and the screen says to update Android System WebView (or Chrome), and posts `loop_error` `webview` with the
-  missing names. MainActivity writes the WebView package's versionName once per process ("web screen: WebView ...",
+  missing names. MainActivity then puts a native message in the page's place (2026-12-31, owner; `webview_help`): this
+  phone's Chromium version and the one needed, a button to the Play Store page of what Android uses (Chrome on Android 7
+  to 9) or, without a Play Store or with a maker's own WebView, to the phone's settings, and Try again, in 13 languages
+  (it is all such a person sees). The same message stands when no WebView can be made. Back from the store it tries
+  again by itself (onStart). MainActivity writes the WebView package's versionName once per process ("web screen: WebView ...",
   `web_logic.webview_version_text`). Checks: `test/old_webview.test.mjs` (sources), `test/old_webview_browser.mjs`, and
   every browser check in the real old browser with `OLD_CHROME=<chromium 83>` (snapshot 756066).
 - The main screen's map is Dart's MapPreviewSection (final review 2 F6): hidden behind "Waiting for the receiver's

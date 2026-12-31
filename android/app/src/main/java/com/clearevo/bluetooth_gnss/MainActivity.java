@@ -24,6 +24,7 @@ import com.clearevo.libbluetooth_gnss_service.Log;
 import com.clearevo.libbluetooth_gnss_service.NativeParser;
 import com.clearevo.libbluetooth_gnss_service.bluetooth_gnss_service;
 import com.clearevo.libbluetooth_gnss_service.flutter_prefs;
+import com.clearevo.libbluetooth_gnss_service.ui_text;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -53,6 +54,7 @@ public class MainActivity extends Activity {
     @Nullable FrameLayout root; // holds the WebView, padded by the system bars and the keyboard
     /** What is shown instead of the page (web_logic.NO_WEB_*): a WebView that could not be made, a renderer lost too often. */
     int no_web = web_logic.NO_WEB_NONE;
+    int chromium = 0; // the version of a WebView the page found too old
     /** When pages were made again after a lost renderer (web_logic.remake_due; main thread only). */
     final long[] remakes_ns = new long[web_logic.REMAKES_MAX];
     @Nullable JavaScriptReplyProxy reply;
@@ -164,6 +166,22 @@ public class MainActivity extends Activity {
     void on_loop_error(String loop, String error) {
         final String name = web_logic.loop_name(loop);
         Log.repeat(TAG, "loop_error " + name, "web screen: the " + name + " loop failed: " + Log.scrub(web_logic.loop_error_text(error)));
+        final WebView w = web;
+        if ("webview".equals(loop) && w != null)
+            w.post(() -> too_old(w)); // not inside the WebView's own call
+    }
+
+    /** The page's start check found this WebView too old: the native message with the way to update instead. */
+    void too_old(WebView w) {
+        if (!same(w, web))
+            return;
+        final int v = webview_help.chromium_of(w.getSettings().getUserAgentString());
+        web = null;
+        if (w.getParent() instanceof android.view.ViewGroup)
+            ((android.view.ViewGroup) w.getParent()).removeView(w);
+        w.destroy();
+        chromium = v;
+        no_web_show(web_logic.NO_WEB_OLD);
     }
 
     void on_back_done(boolean leave) {
@@ -196,7 +214,7 @@ public class MainActivity extends Activity {
         }
         no_web = web_logic.NO_WEB_NONE;
         if (WEBVIEW_TOLD.compareAndSet(false, true)) {
-            // once per process: the web screen needs Chromium 100 or later (docs/web_pages.md, final 2 F3)
+            // once per process: the web screen needs Chromium 83 or later (docs/web_pages.md, final 2 F3)
             final android.content.pm.PackageInfo pi = WebViewCompat.getCurrentWebViewPackage(this);
             Log.d(TAG, "web screen: WebView " + (pi == null ? "unknown" : web_logic.webview_version_text(pi.versionName)));
         }
@@ -285,32 +303,72 @@ public class MainActivity extends Activity {
         page_at = ""; // once: a page made again after a lost renderer starts at the main screen
     }
 
-    /** The native message instead of the page (FR3-O1, FR3-O2): the words in the chosen language, and Try again. */
+    /** The native message instead of the page (FR3-O1, FR3-O2): why, the way to update, and Try again. */
     void no_web_show(int why) {
         no_web = why;
         page_ready = false;
         reply = null;
-        com.clearevo.libbluetooth_gnss_service.ui_text.load(getApplicationContext());
+        final String lang = webview_help.lang_of(ui_text.choice(getApplicationContext()), ui_text.phone_tags());
+        final android.content.pm.PackageInfo pi = WebViewCompat.getCurrentWebViewPackage(this);
+        final String store = webview_help.store_package(pi == null ? null : pi.packageName, play_opens(), android.os.Build.VERSION.SDK_INT);
+        Log.repeat(TAG, "no_web " + why, "web screen: message " + why + " shown, Chromium " + chromium + ", update through "
+                + (store.isEmpty() ? "the phone's settings" : "the Play Store"));
         final android.widget.LinearLayout box = new android.widget.LinearLayout(this);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
         final int pad = (int) (16 * getResources().getDisplayMetrics().density);
         box.setPadding(pad, pad, pad, pad);
         final android.widget.TextView t = new android.widget.TextView(this);
-        t.setText(com.clearevo.libbluetooth_gnss_service.ui_text.t(web_logic.no_web_text(why)));
+        t.setText(String.join("\n\n", webview_help.lines(lang, why, chromium, store)));
         t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18);
+        t.setPadding(0, 0, 0, pad);
         t.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         box.addView(t);
-        final android.widget.Button retry = new android.widget.Button(this);
-        retry.setText(com.clearevo.libbluetooth_gnss_service.ui_text.t(web_logic.TRY_AGAIN));
-        retry.setMinHeight(pad * 3); // 48 dp
-        retry.setOnClickListener((x) -> no_web_retry());
-        box.addView(retry);
+        box.addView(no_web_button(webview_help.update_label(lang, store), pad * 3, () -> open_update(store)));
+        box.addView(no_web_button(webview_help.retry_label(lang), pad * 3, this::no_web_retry));
+        final android.widget.ScrollView all = new android.widget.ScrollView(this); // large letters on a small phone
+        all.addView(box);
         final FrameLayout r = root;
         if (r != null) {
             r.removeAllViews();
-            r.addView(box);
+            r.addView(all);
         } else {
-            setContentView(box);
+            setContentView(all);
+        }
+    }
+
+    android.widget.Button no_web_button(String words, int min_height, Runnable tapped) {
+        final android.widget.Button b = new android.widget.Button(this);
+        b.setText(words);
+        b.setAllCaps(false);
+        b.setMinHeight(min_height); // 48 dp
+        b.setOnClickListener((x) -> tapped.run());
+        return b;
+    }
+
+    static Intent play_page(String pkg) {
+        return new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=" + pkg)).setPackage("com.android.vending");
+    }
+
+    /** A Play Store that opens an app's page: a phone without Google may hold a stand-in of its name that does not. */
+    boolean play_opens() {
+        return play_page(webview_help.GOOGLE_WEBVIEW).resolveActivity(getPackageManager()) != null;
+    }
+
+    /** The app's page in the Play Store, else the phone's update page, its About page or its settings: the first there is. */
+    void open_update(String store) {
+        final java.util.ArrayList<Intent> ways = new java.util.ArrayList<>();
+        if (!store.isEmpty())
+            ways.add(play_page(store));
+        ways.add(new Intent("android.settings.SYSTEM_UPDATE_SETTINGS")); // most phones have it; not in Android's public list
+        ways.add(new Intent(android.provider.Settings.ACTION_DEVICE_INFO_SETTINGS));
+        ways.add(new Intent(android.provider.Settings.ACTION_SETTINGS));
+        for (final Intent i : ways) {
+            try {
+                startActivity(i);
+                return;
+            } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                Log.d(TAG, "web screen: " + i.getAction() + " did not open (" + e.getClass().getSimpleName() + ")");
+            }
         }
     }
 
