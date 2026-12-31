@@ -63,7 +63,8 @@ public class test_webview_help {
     @Test
     public void every_language_has_every_word() {
         final String[][] rows = {webview_help.OLD, webview_help.VERSION, webview_help.MISSING, webview_help.RENDERER, webview_help.PLAY,
-            webview_help.SYSTEM, webview_help.NO_WAY, webview_help.BTN_PLAY, webview_help.BTN_SYSTEM, webview_help.BTN_RETRY};
+            webview_help.SYSTEM, webview_help.NO_WAY, webview_help.BTN_PLAY, webview_help.BTN_SYSTEM, webview_help.BTN_RETRY,
+            webview_help.BTN_REPORT, webview_help.REPORT};
         for (final String[] r : rows)
             assertEquals(webview_help.COLUMN.size(), r.length);
         assertEquals("a column each", webview_help.COLUMN.size(), new HashSet<>(webview_help.COLUMN.values()).size());
@@ -73,6 +74,7 @@ public class test_webview_help {
             assertTrue(l.getKey(), webview_help.PLAY[c].contains("{app}") && webview_help.PLAY[c].contains(webview_help.BTN_PLAY[c]));
             assertTrue("the button it names: " + l.getKey(), webview_help.SYSTEM[c].contains(webview_help.BTN_SYSTEM[c]));
             assertTrue("the button it names: " + l.getKey(), webview_help.RENDERER[c].contains(webview_help.BTN_RETRY[c]));
+            assertTrue("the button it names: " + l.getKey(), webview_help.REPORT[c].contains(webview_help.BTN_REPORT[c]));
             for (final String[] r : new String[][]{webview_help.OLD, webview_help.MISSING, webview_help.RENDERER})
                 assertTrue(l.getKey(), r[c].contains(webview_help.WEBVIEW_NAME));
         }
@@ -88,5 +90,13 @@ public class test_webview_help {
         assertTrue(none, none.contains("no WebView could be made - AndroidRuntimeException") && none.contains("WebView: none")
                 && none.contains("Chromium: unknown") && !none.contains("Play Store"));
         assertTrue(webview_help.technical(web_logic.NO_WEB_RENDERER, "crashed", 99, G, "1", "", "8", "M", "a", "1").contains("renderer stopped - crashed"));
+    }
+
+    @Test
+    public void the_report() {
+        final java.util.function.UnaryOperator<String> enc = (x) -> java.net.URLEncoder.encode(x, java.nio.charset.StandardCharsets.UTF_8);
+        final String mail = webview_help.report_uri(true, "a&b\nc", enc), web = webview_help.report_uri(false, "a&b\nc", enc);
+        assertTrue(mail, mail.startsWith("mailto:support@clearevo.com?subject=") && mail.endsWith("&body=%0A%0Aa%26b%0Ac"));
+        assertTrue(web, web.startsWith("https://github.com/ykasidit/bluetooth_gnss/issues/new?title=") && web.contains("a%26b%0Ac"));
     }
 }

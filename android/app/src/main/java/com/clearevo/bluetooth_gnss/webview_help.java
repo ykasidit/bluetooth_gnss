@@ -109,6 +109,22 @@ public final class webview_help {
         return word(lang, BTN_RETRY);
     }
 
+    public static String report_label(String lang) {
+        return word(lang, BTN_REPORT);
+    }
+
+    public static String report_note(String lang) {
+        return word(lang, REPORT);
+    }
+
+    /** The report's address: an email to the developer with the technical lines, or where no email app is a GitHub
+     *  issue. enc: percent-encoding (android.net.Uri.encode). The person sees it and sends it, or not. */
+    public static String report_uri(boolean mail, String technical, java.util.function.UnaryOperator<String> enc) {
+        final String title = enc.apply("Bluetooth GNSS: the screen does not open (WebView)");
+        return mail ? "mailto:support@clearevo.com?subject=" + title + "&body=" + enc.apply("\n\n" + technical)
+                : "https://github.com/ykasidit/bluetooth_gnss/issues/new?title=" + title + "&body=" + enc.apply("```\n" + technical + "\n```");
+    }
+
     private static String word(String lang, String[] row) {
         final Integer c = COLUMN.get(lang);
         return row[c == null ? 0 : c];
@@ -225,4 +241,20 @@ public final class webview_help {
         "スマートフォンの設定", "手机设置", "手機設定", "手機設定"};
     static final String[] BTN_RETRY = {"Try again", "Reintentar", "Tentar de novo", "Réessayer", "Erneut versuchen", "Riprova", "Повторить",
         "Coba lagi", "ลองอีกครั้ง", "もう一度試す", "重试", "重試", "重試"};
+    static final String[] BTN_REPORT = {"Report", "Informar", "Relatar", "Signaler", "Melden", "Segnala", "Сообщить", "Laporkan",
+        "รายงาน", "報告する", "报告", "回報", "報告"};
+    static final String[] REPORT = {
+        "Still not working? Tap Report to email the details below to the developer. Nothing is sent until you send it.",
+        "¿Sigue sin funcionar? Toca Informar para enviar al desarrollador un correo con los datos de abajo. No se envía nada hasta que tú lo envíes.",
+        "Ainda não funciona? Toque em Relatar para enviar os dados abaixo por e-mail ao desenvolvedor. Nada é enviado até você enviar.",
+        "Cela ne fonctionne toujours pas ? Touchez Signaler pour envoyer par e-mail au développeur les détails ci-dessous. Rien n'est envoyé tant que vous ne l'envoyez pas.",
+        "Funktioniert es weiterhin nicht? Tippe auf Melden, um dem Entwickler die Angaben unten per E-Mail zu schicken. Gesendet wird erst, wenn du die E-Mail abschickst.",
+        "Non funziona ancora? Tocca Segnala per inviare via email allo sviluppatore i dettagli qui sotto. Non viene inviato nulla finché non lo invii tu.",
+        "Всё ещё не работает? Нажмите «Сообщить», чтобы отправить разработчику по почте сведения ниже. Ничего не отправляется, пока вы сами не отправите письмо.",
+        "Masih belum berfungsi? Ketuk Laporkan untuk mengirim detail di bawah ini lewat email ke pengembang. Tidak ada yang terkirim sebelum Anda mengirimnya.",
+        "ยังใช้งานไม่ได้ใช่ไหม แตะ รายงาน เพื่อส่งรายละเอียดด้านล่างทางอีเมลถึงผู้พัฒนา จะไม่มีการส่งข้อมูลใดจนกว่าคุณจะกดส่งเอง",
+        "それでも動かない場合は、「報告する」をタップすると、下の詳細を開発者にメールで送れます。ご自身で送信するまで何も送られません。",
+        "仍然无法使用？点按“报告”，通过电子邮件将下方的详细信息发给开发者。在您发送之前不会发出任何内容。",
+        "仍然無法使用？輕觸「回報」，以電子郵件將下方的詳細資料傳給開發人員。在您傳送之前不會送出任何內容。",
+        "仍然無法使用？輕按「報告」，以電郵將下方的詳細資料傳給開發人員。在您傳送之前不會送出任何內容。"};
 }

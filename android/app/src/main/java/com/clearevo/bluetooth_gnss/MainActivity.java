@@ -331,12 +331,19 @@ public class MainActivity extends Activity {
         box.addView(t);
         box.addView(no_web_button(webview_help.update_label(lang, store), pad * 3, () -> open_update(store)));
         box.addView(no_web_button(webview_help.retry_label(lang), pad * 3, this::no_web_retry));
-        final android.widget.TextView tech = new android.widget.TextView(this);
-        tech.setText(webview_help.technical(why, no_web_text, chromium, pi == null ? "" : pi.packageName,
+        final String details = webview_help.technical(why, no_web_text, chromium, pi == null ? "" : pi.packageName,
                 pi == null ? "" : web_logic.webview_version_text(pi.versionName), store,
                 android.os.Build.VERSION.RELEASE + " (API " + android.os.Build.VERSION.SDK_INT + ")",
                 android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL, String.join(" ", android.os.Build.SUPPORTED_ABIS),
-                app_version()));
+                app_version());
+        final android.widget.TextView note = new android.widget.TextView(this);
+        note.setText(webview_help.report_note(lang));
+        note.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
+        note.setPadding(0, pad, 0, pad / 2);
+        box.addView(note);
+        box.addView(no_web_button(webview_help.report_label(lang), pad * 3, () -> report_no_web(details)));
+        final android.widget.TextView tech = new android.widget.TextView(this);
+        tech.setText(details);
         tech.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
         tech.setTypeface(android.graphics.Typeface.MONOSPACE);
         tech.setTextLocale(java.util.Locale.ENGLISH);
@@ -361,6 +368,24 @@ public class MainActivity extends Activity {
         b.setMinHeight(min_height); // 48 dp
         b.setOnClickListener((x) -> tapped.run());
         return b;
+    }
+
+    /** An email to the developer the person sends themselves; without an email app, a GitHub issue in the browser. */
+    void report_no_web(String details) {
+        for (final boolean mail : new boolean[]{true, false}) {
+            try {
+                startActivity(new Intent(mail ? Intent.ACTION_SENDTO : Intent.ACTION_VIEW,
+                        android.net.Uri.parse(webview_help.report_uri(mail, details, android.net.Uri::encode))));
+                return;
+            } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                Log.d(TAG, "web screen: report by " + (mail ? "email" : "browser") + " did not open (" + e.getClass().getSimpleName() + ")");
+            }
+        }
+        // neither: the technical lines on the clipboard, to send in any way
+        final android.content.ClipboardManager c = getSystemService(android.content.ClipboardManager.class);
+        if (c != null)
+            c.setPrimaryClip(android.content.ClipData.newPlainText("Bluetooth GNSS", details));
+        android.widget.Toast.makeText(this, "Copied - support@clearevo.com", android.widget.Toast.LENGTH_LONG).show();
     }
 
     String app_version() {
