@@ -33,6 +33,9 @@ interface shell_host {
     /** True when the share sheet was shown; one file = ACTION_SEND, more = ACTION_SEND_MULTIPLE. */
     boolean share_files(List<File> files, List<String> mimes, @Nullable String subject, @Nullable String text);
 
+    /** The file copied into the phone's Downloads: its name there, or null when this app may not. Called on a worker. */
+    @Nullable String save_download(File f, String mime) throws java.io.IOException;
+
     void keep_screen_on(boolean on);
 
     void copy_text(String text);

@@ -341,6 +341,17 @@ public class test_shell_calls {
             return true;
         }
 
+        @Nullable String download_name = "in Downloads.txt.gz";
+        boolean disk_full;
+
+        @Override
+        public @Nullable String save_download(File f, String mime) throws java.io.IOException {
+            seen.add("download " + f.getName() + " " + mime);
+            if (disk_full)
+                throw new java.io.IOException("No space left on device");
+            return download_name;
+        }
+
         @Override
         public void keep_screen_on(boolean on) {
             seen.add("screen " + on);
@@ -450,6 +461,27 @@ public class test_shell_calls {
     }
 
     @Test
+    public void a_file_goes_to_downloads() throws Exception {
+        final fake_host h = new fake_host();
+        final File st = new File(tmp(), "share_tmp");
+        st.mkdir();
+        h.dirs.put("share_tmp", st);
+        Files.write(new File(st, "t.txt.gz").toPath(), new byte[] {1});
+        final Map<String, Object> file = args("dir", "share_tmp", "name", "t.txt.gz", "mime", "application/gzip");
+        assertEquals("the name it got there", "in Downloads.txt.gz", ((Map<?, ?>) call(h, "save_download", file).value).get("name"));
+        assertTrue(h.seen.contains("download t.txt.gz application/gzip"));
+        h.download_name = null;
+        final answer none = call(h, "save_download", file);
+        assertTrue("no way on this phone", ((Map<?, ?>) none.value).containsKey("name") && ((Map<?, ?>) none.value).get("name") == null);
+        h.disk_full = true;
+        assertEquals(shell_logic.E_IO, call(h, "save_download", file).code);
+        assertEquals(shell_logic.E_NOT_FOUND, call(h, "save_download", args("dir", "share_tmp", "name", "gone.txt.gz")).code);
+        assertEquals(shell_logic.E_BAD_NAME, call(h, "save_download", args("dir", "share_tmp", "name", "../t.txt.gz")).code);
+        assertEquals(shell_logic.E_BAD_DIR, call(h, "save_download", args("dir", "x", "name", "t.txt.gz")).code);
+        assertEquals(shell_logic.E_NO_DIR, call(h, "save_download", args("dir", "log", "name", "t.txt.gz")).code);
+    }
+
+    @Test
     public void shares_name_files_in_the_shell_folders_only() throws Exception {
         final fake_host h = new fake_host();
         final File base = tmp();
@@ -516,7 +548,7 @@ public class test_shell_calls {
         final String body = web.substring(0, web.indexOf("\n    }\n"));
         assertTrue(body, body.contains("if (shell_calls.METHODS.contains(call.method))\n                    shell_calls.handle(m_shell, call, result);"));
         assertTrue(c.contains("final shell_host m_shell = new shell_android(this);"));
-        assertEquals(Set.of("exit_app", "crash_last", "crash_told", "app_info", "open_url", "share_text", "share_file", "share_files", "keep_screen_on", "copy_text",
+        assertEquals(Set.of("exit_app", "crash_last", "crash_told", "app_info", "open_url", "share_text", "share_file", "share_files", "save_download", "keep_screen_on", "copy_text",
                 "files_list", "file_read", "file_write", "file_delete", "file_rename", "view_track", "view_samples", "view_clear_track",
                 "view_clear_samples", "view_clear_trip", "settings_fetch", "settings_fetch_cancel", "map_file_open", "close_map_file",
                 "raw_status", "raw_delete", "raw_export", "raw_export_cancel", "live_rows", "live_clear"), shell_calls.METHODS);

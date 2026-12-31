@@ -52,6 +52,12 @@ const answers = {
 			throw new Error('Share failed');
 		return { shared: true };
 	},
+	save_download: (a) => {
+		window.__saved = { args: a, b64: btoa(window.__out[a.name] || '') };
+		if (window.__saveFails)
+			throw new Error('io');
+		return { name: window.__noDownloads ? null : a.name.replace('.txt.gz', ' (1).txt.gz') };
+	},
 	share_text: () => ({ shared: true }),
 	clear_trace_file: () => {
 		window.__trace = ''; // the page must keep the header it held (Java writes one back too)
@@ -89,13 +95,18 @@ async function openLog(p) {
 	await p.page.waitForSelector('#page pre.logview span');
 }
 
-async function report(p, which) {
+async function report(p, which, much = 'end') {
 	await p.page.click('#logreport');
 	await p.page.waitForSelector(`#report_${which}`);
 	// a GitHub issue first and highlighted, the file as the backup (owner, 2026-12-31)
 	const order = await p.page.$$eval('dialog .choice', (l) => l.map((b) => b.id + (b.classList.contains('best') ? '*' : '')));
 	ok(order.join() === 'report_github*,report_file', `the report's choices: ${order.join()}`);
 	await p.page.click(`#report_${which}`);
+	if (which !== 'github')
+		return;
+	await p.page.waitForSelector(`#report_${much}`);
+	ok((await p.page.textContent('dialog')).length > 80, 'the consent words');
+	await p.page.click(`#report_${much}`);
 }
 
 const h = await harness();
@@ -306,6 +317,36 @@ try {
 		await report(p, 'github');
 		await p.page.waitForFunction(() => (document.getElementById('notice') || {}).textContent?.includes('Could not open the browser'));
 		ok((await dlogs(p)).includes('log: could not open the issue link (no app took it)'), 'no browser: logged');
+		await p.close();
+	}
+
+	// the full log on a GitHub issue: the person's choice, saved whole in Downloads, told how to attach, named in the issue
+	for (const [name, set] of [['saved', ''], ['fails', '__saveFails'], ['no way', '__noDownloads'], ['cancel', '']]) {
+		const p = await h.open({ answers, viewport: { width: 360, height: 780 } });
+		await setup(p, 300000);
+		await p.page.evaluate((k) => {
+			if (k)
+				window[k] = true;
+		}, set);
+		await openLog(p);
+		await report(p, 'github', 'full');
+		if (set === '') {
+			await waitFor(p, () => (document.querySelector('dialog') || { textContent: '' }).textContent.includes(' (1).txt.gz'));
+			const got = await p.page.evaluate(() => window.__saved);
+			ok(zlib.gunzipSync(Buffer.from(got.b64, 'base64')).toString().includes('process start'), `${name}: the whole log`);
+			ok((await p.calls('open_url')).length === 0, `${name}: GitHub waits for the person`);
+			ok(await p.page.$eval('dialog', (d) => d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth), `${name}: the long name stays inside`);
+			await p.page.click(`dialog .brow button${name === 'cancel' ? ':not(.main)' : '.main'}`);
+		}
+		if (name === 'cancel') {
+			await p.page.waitForTimeout(300);
+			ok((await p.calls('open_url')).length === 0, 'cancelled: no GitHub');
+		} else {
+			await waitFor(p, () => window.__calls.some((c) => c.method === 'open_url'));
+			const body = new URL((await p.calls('open_url'))[0].args.url).searchParams.get('body');
+			ok(body.includes('(1).txt.gz') === (set === ''), `${name}: the issue names the file only when there is one`);
+			ok(body.includes('device: Amazon'), `${name}: the end of the log is in the text`);
+		}
 		await p.close();
 	}
 

@@ -76,7 +76,8 @@ and its tests before writing the port.
   (it is all such a person sees). Under it, always in English, the technical lines a screenshot must carry (owner,
   2026-12-31): what failed and what is missing, WebView package and version, Android, phone, ABI, app version. Report opens a
   GitHub issue with them (without a browser they are copied); the person submits it. The Report page asks: a GitHub
-  issue first (highlighted: others can help), the whole log file to Google Drive, email or another app as the backup. The same message stands when no WebView can be made. Back from the store it tries
+  issue first (highlighted: others can help; a link takes no attachment, so the person chooses the full log - told that it
+  becomes public - which is put into Downloads for them to attach, or only the end of it in the text), the whole log file to Google Drive, email or another app as the backup. The same message stands when no WebView can be made. Back from the store it tries
   again by itself (onStart). MainActivity writes the WebView package's versionName once per process ("web screen: WebView ...",
   `web_logic.webview_version_text`). Checks: `test/old_webview.test.mjs` (sources), `test/old_webview_browser.mjs`, and
   every browser check in the real old browser with `OLD_CHROME=<chromium 83>` (snapshot 756066).
@@ -123,6 +124,7 @@ Flutter screen keeps its plugins.
 | `open_url` | `{url}` | `true` when an app took it, `false` when no app can (url_launcher); ACTION_VIEW, no chooser |
 | `share_text` | `{text, subject?}` | `{shared: true}` when the share sheet was shown (share_plus `Share.share`) |
 | `share_file` | `{dir, name, mime?, subject?, text?}` | `{shared: bool}` (share_plus `shareXFiles`, one file) |
+| `save_download` | `{dir, name, mime?}` | `{name}`: the file copied to the phone's Downloads, its name there; null = this phone gives no way (Android 8-9 without the storage permission) |
 | `share_files` | `{files: [{dir, name, mime?}, ...] (1-100), subject?, text?}` | `{shared: bool}` (ACTION_SEND_MULTIPLE) |
 | `keep_screen_on` | `{on: bool}` | `true` (wakelock_plus; the hosting activity's FLAG_KEEP_SCREEN_ON) |
 | `copy_text` | `{text}` | `true` (the clipboard; a fallback for `navigator.clipboard`) |

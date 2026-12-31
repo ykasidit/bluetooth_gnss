@@ -32,6 +32,7 @@ final class shell_calls {
     static final String OPEN_URL = "open_url";
     static final String SHARE_TEXT = "share_text";
     static final String SHARE_FILE = "share_file";
+    static final String SAVE_DOWNLOAD = "save_download";
     static final String SHARE_FILES = "share_files";
     static final String KEEP_SCREEN_ON = "keep_screen_on";
     static final String COPY_TEXT = "copy_text";
@@ -61,7 +62,7 @@ final class shell_calls {
     static final String LIVE_ROWS = "live_rows";
     static final String LIVE_CLEAR = "live_clear";
 
-    static final Set<String> METHODS = Set.of(LIVE_ROWS, LIVE_CLEAR, EXIT_APP, CRASH_LAST, CRASH_TOLD, APP_INFO, OPEN_URL, SHARE_TEXT, SHARE_FILE, SHARE_FILES, KEEP_SCREEN_ON,
+    static final Set<String> METHODS = Set.of(LIVE_ROWS, LIVE_CLEAR, EXIT_APP, CRASH_LAST, CRASH_TOLD, APP_INFO, OPEN_URL, SHARE_TEXT, SHARE_FILE, SHARE_FILES, SAVE_DOWNLOAD, KEEP_SCREEN_ON,
             COPY_TEXT, FILES_LIST, FILE_READ, FILE_WRITE, FILE_DELETE, FILE_RENAME, VIEW_TRACK, VIEW_SAMPLES, VIEW_CLEAR_TRACK,
             VIEW_CLEAR_SAMPLES, VIEW_CLEAR_TRIP, SETTINGS_FETCH, SETTINGS_FETCH_CANCEL, MAP_FILE_OPEN, CLOSE_MAP_FILE,
             RAW_STATUS, RAW_DELETE, RAW_EXPORT, RAW_EXPORT_CANCEL);
@@ -126,6 +127,9 @@ final class shell_calls {
             case SHARE_FILE:
             case SHARE_FILES:
                 share(h, call, r);
+                return;
+            case SAVE_DOWNLOAD:
+                save_download(h, call, r);
                 return;
             case KEEP_SCREEN_ON: {
                 final Object on = call.argument("on");
@@ -395,6 +399,34 @@ final class shell_calls {
         }));
         if (!started)
             Log.d(TAG, m + ": answered busy");
+    }
+
+    /** One file of a shell folder copied to the phone's Downloads: {name} as it is called there, name null = this phone
+     *  gives the app no way to. */
+    static void save_download(shell_host h, app_call call, app_result r) {
+        final String m = call.method, kind = shell_logic.dir_of(call.argument("dir"));
+        if (kind == null) {
+            fail(r, m, shell_logic.E_BAD_DIR, "dir");
+            return;
+        }
+        final File root = h.dir(kind);
+        if (root == null) {
+            fail(r, m, shell_logic.E_NO_DIR, "unavailable");
+            return;
+        }
+        final Object name = call.argument("name");
+        final String mime = shell_logic.mime_of(call.argument("mime"));
+        run(h, m, () -> {
+            try {
+                final HashMap<String, Object> o = new HashMap<>();
+                o.put("name", h.save_download(shell_files.share_list(List.of(root), List.of(kind), java.util.Collections.singletonList(name)).get(0), mime));
+                return shell_files.outcome.ok(o);
+            } catch (shell_files.refused e) {
+                return shell_files.outcome.err(e.code, e.getMessage());
+            } catch (java.io.IOException e) {
+                return shell_files.outcome.err(shell_logic.E_IO, e.getClass().getSimpleName());
+            }
+        }, r);
     }
 
     static void run(shell_host h, String m, Callable<shell_files.outcome> job, app_result r) {

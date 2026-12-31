@@ -143,6 +143,47 @@ final class shell_android implements shell_host {
     }
 
     @Override
+    public @Nullable String save_download(File f, String mime) throws java.io.IOException {
+        final Context c = app.act.getApplicationContext();
+        if (android.os.Build.VERSION.SDK_INT < 29) { // no Downloads collection yet: the folder, with the old permission
+            if (c.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                return null;
+            final File dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
+            dir.mkdirs();
+            final File to = new File(dir, f.getName());
+            java.nio.file.Files.copy(f.toPath(), to.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            android.media.MediaScannerConnection.scanFile(c, new String[] {to.getPath()}, new String[] {mime}, null); // seen by the file picker
+            return to.getName();
+        }
+        final android.content.ContentResolver cr = c.getContentResolver();
+        final android.content.ContentValues v = new android.content.ContentValues();
+        v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, f.getName());
+        v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
+        v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1); // not shown until it is whole
+        final Uri u = cr.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+        if (u == null)
+            return null;
+        boolean whole = false;
+        try (java.io.OutputStream out = cr.openOutputStream(u)) {
+            if (out == null)
+                return null;
+            java.nio.file.Files.copy(f.toPath(), out);
+            whole = true;
+        } finally {
+            if (!whole)
+                cr.delete(u, null, null);
+        }
+        final android.content.ContentValues done = new android.content.ContentValues();
+        done.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+        cr.update(u, done, null, null);
+        // Android may have given it another name ("... (1)")
+        try (android.database.Cursor q = cr.query(u, new String[] {android.provider.MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null)) {
+            final String name = q != null && q.moveToFirst() ? q.getString(0) : null;
+            return name == null ? f.getName() : name;
+        }
+    }
+
+    @Override
     public void keep_screen_on(boolean on) {
         if (on)
             app.act.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

@@ -269,6 +269,7 @@ dialog::backdrop { background: rgba(0,0,0,.4); animation: fadein var(--fade) lin
 dialog[open] { animation: rise .2s var(--land); }
 dialog[open]:not(.full) { display: flex; flex-direction: column; } /* the title and the buttons stay in sight, the text between them scrolls */
 dialog:not(.full) > .dbody { overflow-y: auto; min-height: 96px; flex: 0 1 auto; }
+dialog .dbody p { overflow-wrap: anywhere; } /* a file's name is one long word */
 dialog:not(.full) > .dbody:empty { display: none; }
 dialog:not(.full) > :not(.dbody) { flex: 0 0 auto; }
 /* the bar's three dots: a small list under them, a tap beside it closes it */

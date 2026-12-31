@@ -14,7 +14,7 @@ import { button, closeTopDialog, confirmDialog, dialog, el, lead, notice } from 
 import { copyText } from '../clip.js';
 import {
 	MAX_LINES, MARK_LINE, TRACE_NAME, firstReadStart, gzipLogName, gzipNeedMb, gzipEstimate, gzipRoomOk, headerAfterRead,
-	highlightParts, issueUrl, lastHeaderBefore, lineMatches, nextReadStart, shareFailText, splitRead, startHeader,
+	ATTACH_MAX, highlightParts, issueUrl, lastHeaderBefore, lineMatches, nextReadStart, shareFailText, splitRead, startHeader,
 } from '../log-logic.js';
 
 const READ_MAX = 1 << 20; // Java's file_read cap
@@ -296,13 +296,15 @@ export const page = {
 			renderAll();
 		}
 
-		async function sendFile(version) {
+		/** The whole log packed, then through the share sheet, or (attach) into Downloads for a GitHub issue: its name there, ''
+		 *  when that did not work (the issue goes without it, no notice), null when the person cancelled. */
+		async function sendFile(version, attach = false) {
 			if (s.packing)
-				return; // one at a time
+				return null; // one at a time
 			s.packing = true;
 			let stage = 'size';
 			const fail = (msg) => {
-				if (!signal.aborted)
+				if (!signal.aborted && !attach)
 					notice(msg, FAIL_MS);
 			};
 			try {
@@ -314,7 +316,7 @@ export const page = {
 				if (!gzipRoomOk(freeB, len)) {
 					dlog(`log: not enough free space to pack the log (${Math.floor(freeB / (1 << 20))} MB free, about ${Math.floor(gzipEstimate(len) / (1 << 20))} MB needed)`);
 					fail(tr('Not enough free space on this phone to pack the log (about {len} MB needed). Free some space, or use Open a GitHub issue.', { len: gzipNeedMb(len) }));
-					return;
+					return '';
 				}
 				stage = 'pack';
 				await clearShareTmp();
@@ -333,7 +335,14 @@ export const page = {
 				});
 				if (r.key === 'dlg') {
 					dlog('log: sending the log file cancelled');
-					return;
+					return null;
+				}
+				if (attach) {
+					stage = 'save';
+					const a = r.value <= ATTACH_MAX ? await call('save_download', { dir: SHARE_DIR, name, mime: 'application/gzip' }, { signal, ms: 60000 }) : null;
+					const at = a && typeof a.name === 'string' ? a.name : '';
+					dlog(`log: the full log ${at === '' ? 'could not be put' : 'is'} in Downloads`);
+					return at;
 				}
 				stage = 'share';
 				const sh = await call('share_file', {
@@ -342,13 +351,16 @@ export const page = {
 				}, { signal, ms: 600000 });
 				if (!sh || typeof sh !== 'object')
 					throw Object.assign(new Error('no answer'), { name: 'ShareAnswer' });
+				return '';
 			} catch (e) {
 				if (isAbort(e)) {
 					dlog('log: sending the log file cancelled'); // the page was left
+					return null;
 				} else {
 					logError(`log: could not send the log file at ${stage}: ${shareFailText(e)}`);
 					stage = 'failed'; // not handed to an app: the file goes
 					fail(noSpace(e) ? tr('Not enough free space on this device.') : tr('Could not send the log file. Try Open a GitHub issue, or copy lines from the log.'));
+					return '';
 				}
 			} finally {
 				s.packing = false;
@@ -358,26 +370,50 @@ export const page = {
 		}
 
 		async function report() {
-			let pick = null;
-			const choice = (id, title, sub) => el('button', { type: 'button', class: id === 'github' ? 'choice two best' : 'choice two', id: `report_${id}`, onclick: () => {
-				pick = id;
-				closeTopDialog();
-			} }, el('div', { class: 'rt' }, title), el('div', { class: 'rs' }, sub));
-			await dialog(tr('Report a problem'), [
-				choice('github', tr('Open a GitHub issue'), tr('The best way: the developer and other users can see it and help. It is public and needs a GitHub account. The end of the log is filled in; you see it before sending.')),
-				choice('file', tr('Send the log file'), tr('The backup way: to Google Drive, email or any other app on this phone. The whole log, compressed (.txt.gz).')),
-				el('p', { class: 'dim' }, logPrivacyNote()),
-			], [[null, tr('Cancel')]], { signal });
-			if (signal.aborted || pick === null)
+			// one of two ways, the first the better one: its id, or null for Cancel
+			async function ask(title, ways, notes) {
+				let pick = null;
+				await dialog(title, [...ways.map(([id, name, sub], i) => el('button', { type: 'button', class: i === 0 ? 'choice two best' : 'choice two', id: `report_${id}`, onclick: () => {
+					pick = id;
+					closeTopDialog();
+				} }, el('div', { class: 'rt' }, name), el('div', { class: 'rs' }, sub))), ...notes.map((t) => el('p', { class: 'dim' }, t))], [[null, tr('Cancel')]], { signal });
+				return signal.aborted ? null : pick;
+			}
+			const pick = await ask(tr('Report a problem'), [
+				['github', tr('Open a GitHub issue'), tr('The best way: the developer and other users can see it and help. It is public and needs a GitHub account. You choose how much of the log goes with it, and see it before sending.')],
+				['file', tr('Send the log file'), tr('The backup way: to Google Drive, email or any other app on this phone. The whole log, compressed (.txt.gz).')],
+			], [logPrivacyNote()]);
+			if (pick === null)
 				return;
 			dlog(`log: report via ${pick}`);
 			const version = await appVersion(signal);
 			if (signal.aborted)
 				return;
 			if (pick === 'github') {
+				// the whole log goes public only on the person's own choice (owner, 2026-12-31)
+				const much = await ask(tr('How much of the log?'), [
+					['full', tr('The full log'), tr('Helps most. Everything the app did, with times, often over many days. By choosing it you agree that it becomes public.')],
+					['end', tr('Only the end of the log'), tr('The last steps, in the text of the report. They become public too.')],
+				], [tr('A GitHub issue is public: anyone can read it and open its files. Nothing is sent until you submit it.'), logPrivacyNote()]);
+				if (much === null)
+					return;
+				dlog(`log: report with the ${much === 'full' ? 'full log' : 'end of the log'}`);
+				const file = much === 'full' ? await sendFile(version, true) : '';
+				if (signal.aborted || file === null)
+					return;
+				// GitHub takes no file from a link: the person attaches it there, told how before the browser covers this
+				if (much === 'full' && file === '')
+					notice(tr('The full log could not be saved in Downloads. The report has the end of the log.'), FAIL_MS);
+				if (file !== '' && (await dialog(tr('Attach the full log'), [
+					el('p', {}, tr('The full log is in Downloads now: {name}', { name: file })),
+					el('p', {}, tr('GitHub opens next with your report filled in. There, tap Attach files (the paperclip) and choose this file.')),
+				], [[null, tr('Cancel')], [true, tr('Open GitHub'), { main: true }]], { signal })) !== true)
+					return;
+				if (signal.aborted)
+					return;
 				let ok = false;
 				try {
-					ok = (await call('open_url', { url: issueUrl(version, s.lines, { header: s.header, crash: params.crash === '1' }) }, { signal })) === true;
+					ok = (await call('open_url', { url: issueUrl(version, s.lines, { header: s.header, crash: params.crash === '1', file }) }, { signal })) === true;
 				} catch (e) {
 					if (isAbort(e))
 						return;

@@ -15,6 +15,8 @@ export const ISSUES_URL = 'https://github.com/ykasidit/bluetooth_gnss/issues';
 export const ISSUE_BODY_MAX = 6000;
 /** Longest log line the issue carries; a longer one is cut, so it cannot push the rest out. */
 export const ISSUE_LINE_MAX = 300;
+/** Largest file GitHub takes as an attachment (its docs, 2026-12-31: 25 MB). */
+export const ATTACH_MAX = 25 * 1000 * 1000;
 /** Lines before the person's mark carried with it, so the issue shows what led to it. */
 export const MARK_CONTEXT = 20;
 /** Lines of a crash's stack carried. */
@@ -108,13 +110,14 @@ export function crashBlock(lines) {
 
 /** A new-issue link: the template, the log's start header, the last "Mark problem" with the lines before it, and as
  *  many of the log's last lines as fit. header: the file's own start header, for a long session whose lines no longer
- *  hold it. crash: the last crash takes the marked moment's place.
- *  @param {string} version @param {string[]} lines @param {{ maxEncoded?: number, header?: string[], crash?: boolean }} [o] */
-export function issueUrl(version, lines, { maxEncoded = ISSUE_BODY_MAX, header = [], crash = false } = {}) {
+ *  hold it. crash: the last crash takes the marked moment's place. file: the full log saved in Downloads, to attach.
+ *  @param {string} version @param {string[]} lines @param {{ maxEncoded?: number, header?: string[], crash?: boolean, file?: string }} [o] */
+export function issueUrl(version, lines, { maxEncoded = ISSUE_BODY_MAX, header = [], crash = false, file = '' } = {}) {
 	let head = startHeader(lines);
 	if (!head.length)
 		head = header;
 	const body = (block, tail) => '**What happened?**\n\n(please describe: what you did, what you expected, what you saw)\n\n'
+		+ (file === '' ? '' : `**Full log** (please attach \`${file}\` from Downloads here: Attach files, the paperclip)\n\n`)
 		+ `**App** ${version}\n\n<details><summary>Log: start header${block.length ? (crash ? ', the crash' : ', the marked moment') : ''} and last ${tail.length} lines</summary>\n\n\`\`\`\n`
 		+ [...head.map(issueLine), ...(head.length ? ['...'] : []), ...block, ...(block.length ? ['...'] : []), ...tail].join('\n')
 		+ '\n```\n</details>\n';
