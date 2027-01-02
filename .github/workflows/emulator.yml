@@ -53,7 +53,7 @@ jobs:
           s=$(date +%s)
           timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
           echo "booted in $(($(date +%s) - s)) s"
-          find /tmp "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" "$HOME" -maxdepth 3 -name 'netsim*.ini' 2>/dev/null | tee ini.txt
+          find /tmp "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" "$HOME" -maxdepth 3 -name 'netsim*.ini' 2>/dev/null > ini.txt || true; cat ini.txt
       - name: Simulated receiver
         run: |
           pip install -q 'bumble==0.0.236'
