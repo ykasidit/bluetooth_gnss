@@ -1,6 +1,7 @@
 package com.clearevo.libbluetooth_gnss_service;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -103,7 +104,11 @@ final class session_record {
     }
 
     private static void write(File dir, String text) throws IOException {
-        Files.write(new File(dir, FILE_NAME).toPath(), text.getBytes(StandardCharsets.UTF_8));
+        // a plain stream: the end is written on the link's own thread, which close() has interrupted by then, and
+        // Files.write goes through a channel that an interrupt closes with the file already emptied
+        try (FileOutputStream out = new FileOutputStream(new File(dir, FILE_NAME))) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     static @Nullable String read(File dir) {

@@ -6,6 +6,10 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -42,5 +46,25 @@ public class test_session_record {
             assertFalse(session_record.ended(r));
         }
         assertTrue(session_record.ended("{\"ended\":true}"));
+    }
+
+    // the end of a session is written on the link's thread, which close() has interrupted by then. Android's Files.write
+    // throws there and leaves the file empty; the desktop JVM's does not, so only the source can be checked here
+    // (seen on an emulated phone, tool/emu, 2027-01-02)
+    @Test
+    public void the_end_is_written_on_an_interrupted_thread() throws Exception {
+        final String src = new String(Files.readAllBytes(Paths.get(
+                "src/main/java/com/clearevo/libbluetooth_gnss_service/session_record.java")), StandardCharsets.UTF_8);
+        assertFalse(src.contains(" Files.write(new") || src.contains("FileChannel"));
+        final File dir = Files.createTempDirectory("rec").toFile();
+        Thread.currentThread().interrupt();
+        try {
+            session_record.write_ended(dir);
+        } finally {
+            assertTrue(Thread.interrupted()); // the thread still knows
+        }
+        assertTrue(session_record.ended(session_record.read(dir)));
+        session_record.clear(dir);
+        assertTrue(dir.delete());
     }
 }
