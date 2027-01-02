@@ -1,0 +1,64 @@
+# The app on an emulated phone with a simulated Bluetooth GNSS receiver (tool/emu). GitHub's Linux machines have KVM,
+# so the emulator runs at normal speed. No secrets: a throwaway key signs the debug build.
+name: emulator
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tool/emu/**', '.github/workflows/emulator.yml']
+permissions:
+  contents: read
+jobs:
+  bluetooth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Android tools
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SM" --licenses > /dev/null || true
+          "$SM" --install 'ndk;28.2.13676358' emulator platform-tools 'system-images;android-${{ matrix.api }};google_apis;x86_64' | grep -v '%' || true
+          echo "$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator" | tr ':' '\n' >> "$GITHUB_PATH"
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+      - name: Build (throwaway key)
+        run: |
+          keytool -genkeypair -keystore ../throwaway.jks -storepass throwaway -keypass throwaway -alias t -keyalg RSA -validity 30 -dname CN=test
+          printf 'storePassword=throwaway\nkeyPassword=throwaway\nkeyAlias=t\nstoreFile=%s\n' "$(cd .. && pwd)/throwaway.jks" > ../key.properties
+          (cd android && ./gradlew --console=plain :app:assembleBtgnssDebug | tail -40)
+          find . -name '*debug*.apk' | tee apk.txt
+      - name: Emulator
+        run: |
+          emulator -version | head -2; emulator -accel-check || true
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n t -k 'system-images;android-${{ matrix.api }};google_apis;x86_64' -d pixel_6
+          nohup emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -packet-streamer-endpoint default > emulator.log 2>&1 &
+          s=$(date +%s)
+          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+          echo "booted in $(($(date +%s) - s)) s"
+          find /tmp "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" "$HOME" -maxdepth 3 -name 'netsim*.ini' 2>/dev/null | tee ini.txt
+      - name: Simulated receiver
+        run: |
+          pip install -q 'bumble==0.0.236'
+          d=$(dirname "$(head -1 ini.txt)"); echo "netsim in $d"
+          TMPDIR=$d nohup python tool/emu/receiver.py android-netsim > receiver.log 2>&1 &
+          for i in $(seq 30); do grep -q ready receiver.log && break; sleep 1; done; cat receiver.log
+      - name: Use the app
+        run: node tool/emu/drive.mjs "$(head -1 apk.txt)" emu_out
+      - name: Logs
+        if: always()
+        run: |
+          tail -40 receiver.log || true; echo ---; tail -40 emulator.log || true; echo ---; tail -60 emu_out/app_trace.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'emu-${{ matrix.api }}', path: "emu_out\nreceiver.log\nemulator.log" }
