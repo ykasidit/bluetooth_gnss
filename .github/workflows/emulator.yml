@@ -11,6 +11,8 @@ jobs:
   bluetooth:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    defaults:
+      run: { shell: 'bash -eo pipefail {0}' }
     strategy:
       fail-fast: false
       matrix:
@@ -31,18 +33,23 @@ jobs:
           yes | "$SM" --licenses > /dev/null || true
           "$SM" --install 'ndk;28.2.13676358' emulator platform-tools 'system-images;android-${{ matrix.api }};google_apis;x86_64' | grep -v '%' || true
           echo "$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator" | tr ':' '\n' >> "$GITHUB_PATH"
+          sudo apt-get install -y -q libpulse0 libnss3 libxkbfile1 > /dev/null
+          echo "ANDROID_AVD_HOME=$HOME/.android/avd" >> "$GITHUB_ENV"; mkdir -p "$HOME/.android/avd"
           rustup target add aarch64-linux-android armv7-linux-androideabi
       - name: Build (throwaway key)
         run: |
           keytool -genkeypair -keystore ../throwaway.jks -storepass throwaway -keypass throwaway -alias t -keyalg RSA -validity 30 -dname CN=test
           printf 'storePassword=throwaway\nkeyPassword=throwaway\nkeyAlias=t\nstoreFile=%s\n' "$(cd .. && pwd)/throwaway.jks" > ../key.properties
-          (cd android && ./gradlew --console=plain :app:assembleBtgnssDebug | tail -40)
+          u=$(sed -n 's/^distributionUrl=//p' android/gradle/wrapper/gradle-wrapper.properties | tr -d '\\')
+          curl -sSfL -o ../gradle.zip "$u" && unzip -q ../gradle.zip -d ../gradle
+          (cd android && ../../gradle/*/bin/gradle --console=plain :app:assembleBtgnssDebug 2>&1 | tail -60)
           find . -name '*debug*.apk' | tee apk.txt
       - name: Emulator
         run: |
           emulator -version | head -2; emulator -accel-check || true
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n t -k 'system-images;android-${{ matrix.api }};google_apis;x86_64' -d pixel_6
-          nohup emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -packet-streamer-endpoint default > emulator.log 2>&1 &
+          nohup emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 4 -memory 4096 -packet-streamer-endpoint default > emulator.log 2>&1 &
+          sleep 15; kill -0 $! || { cat emulator.log; exit 1; }
           s=$(date +%s)
           timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
           echo "booted in $(($(date +%s) - s)) s"
