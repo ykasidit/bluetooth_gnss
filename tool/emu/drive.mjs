@@ -51,13 +51,16 @@ function nodes() {
 	});
 }
 async function tap(re, ms = 20000) {
-	return until(() => {
+	const r = await until(() => {
 		const l = nodes(), h = l.find((x) => re.test(x.text)) || l.find((x) => re.test(x.desc)) || l.find((x) => re.test(x.id));
 		if (!h)
 			return false;
 		sh(`input tap ${h.x} ${h.y}`);
 		return true;
 	}, ms);
+	if (!r)
+		console.log(`  no ${re} on the screen: ${nodes().map((x) => x.text || x.desc).filter(Boolean).join(' | ').slice(0, 400)}`);
+	return r;
 }
 
 // the app's page, over the WebView's debug socket (debug build)
@@ -107,7 +110,7 @@ try {
 	ok(await tap(new RegExp(`^${NAME}$`), 60000), 'the receiver is in the phone\'s Bluetooth list');
 	shot('pairing');
 	await tap(/^(Pair|PAIR|OK)$/, 20000);
-	await until(() => new RegExp(NAME).test(sh('dumpsys bluetooth_manager').split(/Bonded devices/i)[1] || ''), 30000, 'paired');
+	await until(() => new RegExp(NAME).test(sh('dumpsys bluetooth_manager').split(/Bonded devices/i)[1] || ''), 30000, 'paired') || (() => { shot('not_paired'); throw new Error('not paired'); })();
 	shot('paired');
 
 	sh('logcat -c');

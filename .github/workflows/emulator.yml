@@ -56,10 +56,10 @@ jobs:
           find /tmp "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" "$HOME" -maxdepth 3 -name 'netsim*.ini' 2>/dev/null > ini.txt || true; cat ini.txt
       - name: Simulated receiver
         run: |
-          pip install -q 'bumble==0.0.236'
+          pip install -q 'bumble==0.0.236' grpcio protobuf
           d=$(dirname "$(head -1 ini.txt)"); echo "netsim in $d"
           TMPDIR=$d nohup python tool/emu/receiver.py android-netsim > receiver.log 2>&1 &
-          for i in $(seq 30); do grep -q ready receiver.log && break; sleep 1; done; cat receiver.log
+          for i in $(seq 30); do grep -q ready receiver.log && break; sleep 1; done; cat receiver.log; grep -q ready receiver.log
       - name: Use the app
         run: node tool/emu/drive.mjs "$(head -1 apk.txt)" emu_out
       - name: Logs
