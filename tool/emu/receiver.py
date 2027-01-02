@@ -10,7 +10,7 @@ import sys
 import time
 
 from bumble import hci
-from bumble.core import UUID
+from bumble.core import InvalidStateError, UUID
 from bumble.device import Device, DeviceConfiguration
 from bumble.rfcomm import Server, make_service_sdp_records
 from bumble.transport import open_transport
@@ -107,8 +107,12 @@ async def main():
         while True:
             await asyncio.sleep(1 - time.time() % 1)
             if s["dlc"] is not None:
-                s["dlc"].write(epoch(int(time.time()), s["fix"]).encode())
-                s["sent"] += 1
+                try:
+                    s["dlc"].write(epoch(int(time.time()), s["fix"]).encode())
+                    s["sent"] += 1
+                except InvalidStateError:  # the phone closed the channel, its link is still on its way down
+                    s["dlc"] = None
+                    print("serial link closed by the phone", flush=True)
 
 
 asyncio.run(main())

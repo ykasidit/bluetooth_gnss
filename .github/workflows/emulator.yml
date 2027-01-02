@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [33, 34, 36]
+        api: [31, 34, 35, 36] # the 33 image cannot run ARM code
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
