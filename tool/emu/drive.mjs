@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
-const [apk, out] = process.argv.slice(2);
+const [apk, out, release] = process.argv.slice(2);
 const P = 'com.clearevo.bluetooth_gnss', NAME = 'Test GNSS receiver';
 fs.mkdirSync(out, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -180,7 +180,28 @@ try {
 	ok(false, `stopped: ${e.stack}`);
 	shot('stopped');
 }
-const log = adb('logcat', '-d');
+const log = adb('logcat', '-d', '-b', 'main,system,crash');
+if (release) { // what Google Play gets: shrunk by R8, its page not reachable from outside, so only through the screen
+	try {
+		sh('logcat -c');
+		adb('uninstall', P);
+		console.log('release build:', adb('install', '-g', release).trim());
+		sh(`appops set ${P} android:mock_location allow`);
+		sh(`am start -n ${P}/.MainActivity`);
+		ok(await tap(/^(Choose receiver and connect|Connect to )/, 90000), 'release build: the main screen is up, Connect tapped');
+		ok(await tap(new RegExp(NAME), 30000), 'release build: the receiver chosen');
+		await follows('release build: the position follows', 60000);
+		shot('release_connected');
+		ok(await tap(/^Disconnect$/), 'release build: Disconnect tapped');
+		await until(async () => !(await receiver('pos')).open, 30000, 'release build: the link is closed');
+	} catch (e) {
+		ok(false, `release build stopped: ${e.stack}`);
+	}
+	shot('release_end');
+	const rl = adb('logcat', '-d', '-b', 'main,system,crash');
+	fs.writeFileSync(`${out}/logcat_release.txt`, rl);
+	ok(!/FATAL EXCEPTION[\s\S]{0,400}com\.clearevo|ANR in com\.clearevo/.test(rl), 'release build: no crash, no "not responding"');
+}
 fs.writeFileSync(`${out}/logcat.txt`, log);
 ok(!/FATAL EXCEPTION[\s\S]{0,400}com\.clearevo|ANR in com\.clearevo/.test(log) && !/session record not written/.test(log), 'no crash, no "not responding", the session record written');
 fs.writeFileSync(`${out}/app_trace.txt`, log.split('\n').filter((l) => / System\.out: 20\d\d-/.test(l)).join('\n'));

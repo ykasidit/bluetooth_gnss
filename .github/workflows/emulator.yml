@@ -4,7 +4,7 @@ name: emulator
 on:
   workflow_dispatch:
   push:
-    branches: ['ccr-*']
+    branches: [master, 'ccr-*']
     paths: ['tool/emu/**', 'android/**', 'panels/**', 'rust/**', '.github/workflows/emulator.yml']
 permissions:
   contents: read
@@ -43,7 +43,7 @@ jobs:
           printf 'storePassword=throwaway\nkeyPassword=throwaway\nkeyAlias=t\nstoreFile=%s\n' "$(cd .. && pwd)/throwaway.jks" > ../key.properties
           u=$(sed -n 's/^distributionUrl=//p' android/gradle/wrapper/gradle-wrapper.properties | tr -d '\\')
           curl -sSfL -o ../gradle.zip "$u" && unzip -q ../gradle.zip -d ../gradle
-          (cd android && ../../gradle/*/bin/gradle --console=plain :app:assembleBtgnssDebug :app:testBtgnssDebugUnitTest --tests '*test_session_record*' 2>&1 | grep -vE '^\s+at ' | tail -60)
+          (cd android && ../../gradle/*/bin/gradle --console=plain :app:assembleBtgnssDebug :app:assembleBtgnssRelease :app:testBtgnssDebugUnitTest --tests '*test_session_record*' 2>&1 | grep -vE '^\s+at ' | tail -60)
           find . -name '*debug*.apk' | tee apk.txt
       - name: Emulator
         run: |
@@ -62,7 +62,7 @@ jobs:
           TMPDIR=$d nohup python tool/emu/receiver.py android-netsim > receiver.log 2>&1 &
           for i in $(seq 30); do grep -q ready receiver.log && break; sleep 1; done; cat receiver.log; grep -q ready receiver.log
       - name: Use the app
-        run: node tool/emu/drive.mjs "$(head -1 apk.txt)" emu_out
+        run: node tool/emu/drive.mjs "$(head -1 apk.txt)" emu_out build/app/outputs/apk/btgnss/release/app-btgnss-release.apk
       - name: Logs
         if: always()
         run: |
