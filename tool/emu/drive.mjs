@@ -188,6 +188,13 @@ if (release) { // what Google Play gets: shrunk by R8, its page not reachable fr
 		console.log('release build:', adb('install', '-g', release).trim());
 		sh(`appops set ${P} android:mock_location allow`);
 		sh(`am start -n ${P}/.MainActivity`);
+		// Google Play services may end itself (an update); Android then ends every app that uses it at that moment
+		const gone = () => /Killing \d+:com\.clearevo\.\S+ .*depends on provider com\.google\.android\.gms/.test(sh('logcat -d -b system'));
+		await sleep(15000);
+		if (gone()) {
+			console.log('note: Google Play services ended itself and Android ended the app with it: opened again');
+			sh(`am start -n ${P}/.MainActivity`);
+		}
 		ok(await tap(/^(Choose receiver and connect|Connect to )/, 90000), 'release build: the main screen is up, Connect tapped');
 		ok(await tap(new RegExp(NAME), 30000), 'release build: the receiver chosen');
 		await follows('release build: the position follows', 60000);
