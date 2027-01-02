@@ -129,10 +129,21 @@ try {
 	await sleep(20000);
 	await follows('still follows with the app in the background');
 
+	// auto-reconnect is off on a new install: the app says the link is lost and stays there
 	await receiver('off');
 	sh(`am start -n ${P}/.MainActivity`);
+	await until(() => sees('Lost the connection to'), 60000, 'receiver switched off: the app says the connection is lost');
+	shot('lost');
+	await receiver('on');
+
+	// with auto-reconnect on
+	ok(await page("(() => { const b = document.getElementById('ar'); if (!b) return false; if (!b.checked) b.click(); return b.checked; })()"), 'auto-reconnect switched on');
+	ok(await until(() => click('Connect to'), 20000), 'Connect tapped');
+	await until(() => sees('Connected to'), 60000, 'connected again');
+	await follows('the position follows');
+	await receiver('off');
 	await until(() => sees('Trying again'), 60000, 'receiver switched off: the app says it is trying again');
-	shot('receiver_off');
+	shot('trying_again');
 	const links = (await receiver('on')).links;
 	await until(async () => (await receiver('pos')).links > links, 90000, 'receiver switched on: the app connected again by itself');
 	await follows('and the position follows again', 60000);
@@ -144,6 +155,24 @@ try {
 	await receiver('fix');
 	await follows('fix again: the position follows', 40000);
 
+	// Android ends the app's process (low memory): what the person is left with
+	const before = (await receiver('pos')).links;
+	adb('root');
+	await sleep(3000);
+	sh('input keyevent HOME');
+	sh(`kill -9 $(pidof ${P})`);
+	const again = await until(async () => (await receiver('pos')).links > before, 60000);
+	console.log(again ? 'note: process ended by Android: connected again by itself' : 'note: process ended by Android: not connected again within 60 s; notifications: '
+		+ [...sh('dumpsys notification --noredact').matchAll(/android\.(?:title|text)=String \(([^)]*)\)/g)].map((m) => m[1]).join(' | ').slice(0, 400));
+	sh(`am start -n ${P}/.MainActivity`);
+	await sleep(8000);
+	shot('after_kill');
+	if (!again) {
+		ok(await until(() => click('Connect to'), 60000), 'after that: Connect tapped');
+		await until(() => sees('Connected to'), 60000, 'connected');
+	}
+	await follows('after the process was ended: the position follows');
+
 	ok(await click('Disconnect'), 'Disconnect tapped');
 	await until(async () => !(await receiver('pos')).open, 30000, 'the link is closed');
 	shot('disconnected');
@@ -153,7 +182,7 @@ try {
 }
 const log = adb('logcat', '-d');
 fs.writeFileSync(`${out}/logcat.txt`, log);
-ok(!/FATAL EXCEPTION[\s\S]{0,400}com\.clearevo|ANR in com\.clearevo/.test(log), 'no crash, no "not responding"');
+ok(!/FATAL EXCEPTION[\s\S]{0,400}com\.clearevo|ANR in com\.clearevo/.test(log) && !/session record not written/.test(log), 'no crash, no "not responding", the session record written');
 fs.writeFileSync(`${out}/app_trace.txt`, log.split('\n').filter((l) => / System\.out: 20\d\d-/.test(l)).join('\n'));
 console.log(bad ? `${bad} FAILED` : 'ALL OK');
 process.exit(bad ? 1 : 0);
